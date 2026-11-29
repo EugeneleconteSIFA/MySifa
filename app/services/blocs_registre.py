@@ -433,7 +433,9 @@ BLOCS: dict[str, Bloc] = {
         appli="prod", libelle="OF à traiter", url="/prod?page=of",
         type="chiffre",
         historique=(("total", "-"), ("mappings", "-"), ("sans-of", "-")),
-        valeurs=(("total", "OF à traiter"), ("mappings", "Mappings à valider"),
+        # 29/11/2026 : un seul onglet ; « total » = dossiers sans OF (les OF
+        # trouvés à confirmer en font partie, ils ne sont plus comptés deux fois).
+        valeurs=(("total", "Dossiers sans OF"), ("mappings", "OF trouvés à confirmer"),
                  ("sans-of", "Dossiers sans OF")),
         acces="prod",
     ),

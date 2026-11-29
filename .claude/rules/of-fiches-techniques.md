@@ -590,6 +590,13 @@ verdict même produit / autre produit, son état (`etat_des_of`, un OF produit
 n'est pas choisissable) ; le dossier a son aperçu. « Relier les OF cochés »
 passe par `/api/of/{id}/planning` (action `relier`), comme partout ailleurs.
 
+**Un seul onglet « Dossiers sans OF »** (29/11/2026). « Mappings à valider »
+en est devenu le premier groupe (les mêmes dossiers étaient comptés et montrés
+deux fois) : 1. OF trouvés, à confirmer (précochage du seul ✓, « Relier tous
+les ✓ ») ; 2. Aucun OF trouvé (« Créer l'OF » = `openOfDepuisDossier`, « Chercher
+un OF ») ; 3. Réservations « ???? », repliées. `?sous=pending` mène à `sansof`.
+Le compteur `count` de `/api/admin/of-link-pending/count` = dossiers sans OF.
+
 **« Créer directement un dossier de prod »** (liste des OF, 26/11/2026). Le
 préremplissage (`/api/of/{id}/dossier-prefill`) dit d'abord ce que l'OF a déjà :
 `dossier_existant` (dossier à produire relié) → le bouton l'ouvre au planning,

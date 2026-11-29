@@ -1304,60 +1304,59 @@ function renderDossiersSansOfTab(){
       h('div',null,'Tous les dossiers actifs ont au moins un OF lié.')
     );
   }
-  const nbRappro=Number(S.dossiersSansOfRapprochables||0);
-  const nbManuel=Math.max(0, items.length-nbRappro);
-  const introTxt=[
-    h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
-      items.length+' dossier'+(items.length>1?'s':'')+' actif'+(items.length>1?'s':'')+' sans OF lié'),
-    h('div',null,'Recherche dans tous les OF existants pour en attacher un (ou plusieurs), ou importe un nouvel OF PDF.'),
-  ];
-  if(nbRappro){
-    introTxt.push(h('div',{style:'margin-top:5px;font-size:12px'},
-      h('b',{style:'color:var(--text)'},nbRappro+' rapprochable'+(nbRappro>1?'s':'')+' automatiquement'),
-      nbManuel? ' \u00b7 '+nbManuel+' sans numéro d\u2019OF exploitable (à attacher à la main)' : ''
-    ));
-  }
+  // Un seul onglet, trois groupes (29/11/2026) : les OF trouvés à confirmer
+  // (ex-« Mappings à valider »), les dossiers sans OF trouvé, les réservations.
+  const idsAmbigus=new Set((S.pendingOfMappings||[]).map(x=>Number(x.planning_id)));
+  const reservations=items.filter(it=>it.reservation&&!idsAmbigus.has(Number(it.planning_id)));
+  const sansOf=items.filter(it=>!it.reservation&&!idsAmbigus.has(Number(it.planning_id)));
   const busy=!!S.relinkRunning;
   const intro=h('div',{style:{marginBottom:'16px',padding:'12px 16px',background:'var(--accent-bg)',border:'1px solid var(--border)',borderRadius:'10px',fontSize:'13px',color:'var(--text2)',lineHeight:1.6}},
     h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
-      h('div',{style:'min-width:0;flex:1 1 240px'}, ...introTxt),
+      h('div',{style:'min-width:0;flex:1 1 240px'},
+        h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
+          items.length+' dossier'+(items.length>1?'s':'')+' à produire sans OF relié'),
+        h('div',null,'Confirmez les OF trouvés, créez ou cherchez l\'OF des autres. Les réservations attendent leur commande.')),
       h('button',{
-        style:'padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;'
+        style:'padding:9px 16px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:12px;font-weight:700;white-space:nowrap;'
              +'cursor:'+(busy?'wait':'pointer')+';opacity:'+(busy?'0.55':'1'),
         disabled:busy,
         onClick:relancerMappingAuto,
-        title:'Simule puis applique le rapprochement automatique sur tous les dossiers du planning'
-      }, busy?'Rapprochement…':'\u21bb Relancer le mapping automatique')
+        title:'Relie chaque dossier pour lequel un seul OF est certain (simulation, puis application)'
+      }, busy?'Rapprochement…':'↻ Relancer le rapprochement automatique')
     )
   );
+  const titreGroupe=(txt,n,aide)=>h('div',{style:'margin:18px 0 8px'},
+    h('div',{style:'font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text)'},txt+' · '+n),
+    aide?h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},aide):null);
 
-  const cards=items.map(it=>{
+  const carteDossier=it=>{
     const key='attach-'+it.planning_id;
     const pickerOpen=!!S[key];
     const results=S[key+'-results']||[];
     const isLoading=!!S[key+'-loading'];
     const searchVal=S[key+'-search']||'';
 
+    const etatD=it.statut==='en_cours'?'en cours':(it.a_placer?'en fin de file · à positionner':'en attente');
     const head=h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
       h('div',{style:'min-width:0'},
-        h('div',{style:'font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px'},'Planning #'+it.planning_id),
-        h('div',{style:'font-size:14px;font-weight:600;color:var(--text)'},'OF attendu : '+escHtml(it.numero_of||'—')),
+        h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700;color:var(--text)'},
+          it.reservation?h('span',null,'Réservation · numéro à venir ',h('span',{style:'font-weight:500;color:var(--muted)'},escHtml(it.reference||''))):escHtml(it.reference||it.numero_of||('#'+it.planning_id)),
+          it.ref_produit?h('span',{style:'padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:var(--muted);border:1px solid var(--border)'},escHtml(it.ref_produit)):null),
         h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-          'Réf produit : ',escHtml(it.ref_produit||'—'),
-          it.machine?' · Machine : '+escHtml(it.machine):'',
-          it.statut?' · '+escHtml(it.statut):''
-        )
+          escHtml([it.client,it.machine,etatD,it.livraison?'livraison '+it.livraison:''].filter(Boolean).join(' · ')))
       ),
       h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
+        h('a',{href:'/planning?'+(it.machine_id?'machine='+encodeURIComponent(it.machine_id)+'&':'')+'dossier='+encodeURIComponent(it.planning_id),target:'_blank',rel:'noopener',
+          style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none;margin-right:4px'},'Voir le dossier ↗'),
         h('button',{
-          style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap',
-          onClick:openOfImportModal,
-          title:'Importer un nouvel OF PDF (la liaison sera à faire ensuite)'
-        },iconEl('upload',12),' Importer OF PDF'),
+          style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap',
+          onClick:()=>toggleAttachOfPicker(it.planning_id)
+        },pickerOpen?'Fermer la recherche':'Chercher un OF'),
         h('button',{
           style:'padding:8px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap',
-          onClick:()=>toggleAttachOfPicker(it.planning_id)
-        },pickerOpen?'Fermer la recherche':'Chercher un OF')
+          title:'Nouvel OF prérempli depuis ce dossier (délai, commande, fiche)',
+          onClick:()=>openOfDepuisDossier(Number(it.planning_id))
+        },'Créer l\'OF')
       )
     );
 
@@ -1418,12 +1417,25 @@ function renderDossiersSansOfTab(){
         attachBtn
       )
     );
-  });
+  };
 
-  return h('div',null, intro, ...cards);
+  const ambigus=S.pendingOfMappings||[];
+  const ouvertRes=!!S.sansOfReservOuvert;
+  return h('div',null, intro,
+    ambigus.length?titreGroupe('OF trouvés, à confirmer',ambigus.length,'Plusieurs OF ressemblent au dossier : le produit les départage.'):null,
+    ambigus.length?renderPendingOfMappingsTab(true):null,
+    sansOf.length?titreGroupe('Aucun OF trouvé',sansOf.length,'Créez l\'OF depuis le dossier, ou cherchez-le s\'il existe sous un autre numéro.'):null,
+    ...sansOf.map(carteDossier),
+    reservations.length?h('div',{style:'margin:18px 0 8px;display:flex;align-items:center;gap:10px'},
+      h('button',{type:'button',onClick:()=>{ S.sansOfReservOuvert=!ouvertRes; render(); },
+        style:'border:none;background:none;padding:0;cursor:pointer;font:inherit;font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text)'},
+        (ouvertRes?'▾ ':'▸ ')+'Réservations, numéro à venir · '+reservations.length),
+      h('span',{style:'font-size:12px;color:var(--muted)'},'Leur OF viendra avec la commande.')):null,
+    ...(ouvertRes?reservations.map(carteDossier):[])
+  );
 }
 
-function renderPendingOfMappingsTab(){
+function renderPendingOfMappingsTab(integre){
   if(S.pendingOfLoading){
     return h('div',{className:'card',style:{padding:'24px',textAlign:'center',color:'var(--muted)'}},'Chargement…');
   }
@@ -1442,9 +1454,9 @@ function renderPendingOfMappingsTab(){
   const intro=h('div',{style:{marginBottom:'16px',padding:'12px 16px',background:'var(--accent-bg)',border:'1px solid var(--border)',borderRadius:'10px',fontSize:'13px',color:'var(--text2)',lineHeight:1.6}},
     h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
       h('div',{style:'min-width:0;flex:1 1 320px'},
-        h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
+        integre?null:h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
           items.length+' dossier'+(items.length>1?'s':'')+' à produire à associer'),
-        'Plusieurs OF ressemblent à chacun de ces dossiers. Le produit les départage (✓ même produit, × autre produit) ; un OF déjà produit ne se choisit pas. Le lien suit les mêmes règles qu\'ailleurs, et les écarts éventuels se signalent ensuite au planning.'),
+        '✓ même produit, × autre produit ; un OF déjà produit ne se choisit pas. Le lien suit les mêmes règles qu\'ailleurs, et les écarts éventuels se signalent ensuite au planning.'),
       surs.length?h('button',{
         style:'padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer',
         title:'Relie chaque dossier à son seul OF du même produit',
@@ -5807,6 +5819,8 @@ function renderFichesPage(){
 function renderOfPage(){
   // Sous-navigation OF harmonisée avec la barre d'onglets de /prod
   // (classe .nav-tabs partagée, badges centrés, icônes cohérentes).
+  // Ancienne adresse ?sous=pending : même écran, réécrite en sansof.
+  if(S.ofSubTab === 'pending') S.ofSubTab = 'sansof';
   const cur = (S.ofSubTab === 'fiche' ? 'of' : (S.ofSubTab || 'of'));
   const ambigusN = Number(S.pendingOfAmbigus || 0);
   const sansOfN  = Number(S.pendingOfSansOf  || 0);
@@ -5816,8 +5830,9 @@ function renderOfPage(){
   // deux finirait par diverger.
   const tabs = [
     {key:'of',      label:'Ordres de fabrication', icon:'clipboard',      load:null},
-    {key:'pending', label:'Mappings à valider',    icon:'alert-triangle', badge:mkBadge(ambigusN), load:async()=>{await loadPendingOfMappings();}},
-    {key:'sansof',  label:'Dossiers sans OF',      icon:'folder',         badge:mkBadge(sansOfN),  load:async()=>{await loadDossiersSansOf();}},
+    // « Mappings à valider » est devenu le premier groupe de « Dossiers sans
+    // OF » (29/11/2026) : les mêmes dossiers vus deux fois.
+    {key:'sansof',  label:'Dossiers sans OF',      icon:'folder',         badge:mkBadge(sansOfN),  load:async()=>{await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);}},
   ];
   // Widget d'accueil (app/services/blocs_registre.py) : même lecture dans
   // static/mysifa_blocs_sources.js (prod.of.a-traiter).
@@ -5840,8 +5855,7 @@ function renderOfPage(){
   );
   return h('div',{style:{paddingLeft:'12px',paddingRight:'4px'}},
     subNav,
-    cur==='pending' ? renderPendingOfMappingsTab()
-      : cur==='sansof'  ? renderDossiersSansOfTab()
+    cur==='sansof'  ? renderDossiersSansOfTab()
       : renderOfTab()
   );
 }
@@ -17755,8 +17769,7 @@ function renderProdKpis(){
           if(S._tracDossierUrl){ const r=S._tracDossierUrl; S._tracDossierUrl=null; await loadTracabiliteDossier(r); }
         }else if(S.page === 'of' && canAccessOfTab()){
           await loadOfImports();
-          if(S.ofSubTab === 'pending') await loadPendingOfMappings();
-          else if(S.ofSubTab === 'sansof') await loadDossiersSansOf();
+          if(S.ofSubTab === 'pending' || S.ofSubTab === 'sansof') await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
         }else if(S.page === 'fiches' && canAccessOfTab()){
           // Arrivee directe par /prod?page=fiches (lien de la barre laterale
           // du Planning) : sans ce chargement la page s'ouvre vide.
@@ -17870,8 +17883,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
           if(S._tracDossierUrl){ const r=S._tracDossierUrl; S._tracDossierUrl=null; await loadTracabiliteDossier(r); }
         }else if(S.page === 'of' && canAccessOfTab()){
           await loadOfImports();
-          if(S.ofSubTab === 'pending') await loadPendingOfMappings();
-          else if(S.ofSubTab === 'sansof') await loadDossiersSansOf();
+          if(S.ofSubTab === 'pending' || S.ofSubTab === 'sansof') await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
         }else if(S.page === 'fiches' && canAccessOfTab()){
           // Arrivee directe par /prod?page=fiches (lien de la barre laterale
           // du Planning) : sans ce chargement la page s'ouvre vide.
@@ -17959,8 +17971,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       }else if(S.page === 'of' && canAccessOfTab()){
         await loadOfImports();
         if(S.ofSubTab === 'fiche') await loadFiches();
-        else if(S.ofSubTab === 'sansof' || S.ofSubTab === 'sans_of') await loadDossiersSansOf();
-        else if(S.ofSubTab === 'pending' || S.ofSubTab === 'mappings') await loadPendingOfMappings();
+        else if(['sansof','sans_of','pending','mappings'].indexOf(S.ofSubTab)>=0) await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
       }
     }catch(e){
       console.warn('[mysifa_prod_core] nav() erreur:', e && e.message);
