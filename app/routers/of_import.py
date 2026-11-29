@@ -161,9 +161,10 @@ _SQL_DATE_CREATION_ISO = (
 
 # Le scan de l'OF terminé (papier atelier annoté, MyProd › Scans d'OF) : relié
 # par l'identifiant de l'OF, sinon par son numéro. Le dernier en date.
+# Un scan écarté n'est plus celui de l'OF (29/11/2026 : il restait « Scan reçu »).
 _SQL_SCAN_DE_OF = (
-    "d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
-    "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero)))"
+    "d.statut != 'ecarte' AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
+    "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))))"
 )
 # Les dossiers d'un OF : `of_import_id` (premier OF) OU un lien de
 # `planning_of_links` (OF en second sur un dossier). Une seule définition

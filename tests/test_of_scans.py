@@ -213,6 +213,33 @@ liste = [d["id"] for d in pmr.liste_documents_scannes(request=None)["documents"]
 ordre = [i for i in liste if i in (res["id"], res2["id"], res3["id"])]
 check("tri : 01/07 puis 30/06 puis 26/06", ordre, [res3["id"], res["id"], res2["id"]])
 
+print("--- scan depose par erreur : retire puis remplace (29/11/2026) ---")
+import asyncio
+
+
+class _Req:
+    client = None
+
+
+with dbmod.get_db() as conn:
+    conn.execute("INSERT INTO of_imports (id, of_numero, reference, date_import) VALUES (4, '9932700', '122/0023', '2026-11-01')")
+    conn.execute("INSERT INTO planning_entries (machine_id, position, reference, statut, of_import_id, planned_end) "
+                 "VALUES (992, 4, 'D-9932700', 'termine', 4, '2026-11-21T12:00:00')")
+    conn.commit()
+faux = pmr._enregistrer_scan(pdf_octets("mauvais fichier"), "9932700.pdf", "test", of_impose=4)
+with dbmod.get_db() as conn:
+    check("deposé : plus attendu", "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], False)
+asyncio.run(pmr.retirer_document(faux["id"], _Req()))
+with dbmod.get_db() as conn:
+    d = conn.execute("SELECT statut, of_import_id, of_numero, note FROM produit_documents WHERE id=?", (faux["id"],)).fetchone()
+    check("retire : en file, sans OF", (d["statut"], d["of_import_id"], d["of_numero"]), ("a_rattacher", None, None))
+    check("ancien OF garde en note", "9932700" in (d["note"] or ""), True)
+    check("retire : de nouveau attendu", "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], True)
+    conn.execute("UPDATE produit_documents SET statut='ecarte', of_import_id=4 WHERE id=?", (faux["id"],))
+    conn.commit()
+    check("un scan ecarte n'est pas celui de l'OF",
+          "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], True)
+
 print("--- depot par la zone : OF d'une ligne retrouve (28/11/2026) ---")
 with dbmod.get_db() as conn:
     for i, num, ref in ((10, "9932957 - L1", "9932957 - L1"), (11, "9932957 - L2", "9932957 - L2"),

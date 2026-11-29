@@ -1033,7 +1033,7 @@ async function loadOfImports(){
 
 /* Dépôt du scan d'un OF depuis sa ligne : le PDF est rattaché à cet OF quel
    que soit son nom (`of_import_id`, /api/produits/documents). */
-function ofDeposerScan(row){
+function ofDeposerScan(row, remplace){
   const num=String(row.of_numero||'').trim()||('#'+row.id);
   const input=document.createElement('input');
   input.type='file'; input.accept='application/pdf,.pdf'; input.style.display='none';
@@ -1051,7 +1051,14 @@ function ofDeposerScan(row){
       const r=await fetch('/api/produits/documents',{method:'POST',credentials:'include',body:fd});
       const j=await r.json().catch(()=>({}));
       if(!r.ok) throw new Error(j.detail||'Dépôt refusé.');
-      if(j.doublon&&!j.rattache_a_of) toast('Ce scan était déjà enregistré (contenu identique).','info');
+      const pose=!j.doublon||!!j.rattache_a_of;
+      if(remplace&&j.id===remplace) toast('C\'est déjà le scan de l\'OF '+num+'.','info');
+      else if(remplace&&!pose) toast('Ce fichier est déjà enregistré pour un autre OF. Ancien scan gardé.','error');
+      else if(remplace){
+        await api('/api/produits/documents/'+remplace+'/retirer',{method:'POST',body:'{}'});
+        toast('Scan de l\'OF '+num+' remplacé.','success');
+      }
+      else if(!pose) toast('Ce scan était déjà enregistré (contenu identique).','info');
       else toast('Scan rattaché à l\'OF '+num+'.','success');
       loadOfImports();
     }catch(e){ toast(e.message||'Dépôt impossible.','error'); }
@@ -1059,6 +1066,23 @@ function ofDeposerScan(row){
   input.click();
 }
 window.ofDeposerScan = ofDeposerScan;
+
+/* Retirer un scan déposé par erreur (29/11/2026). Il n'est pas supprimé : il
+   repart dans Scans d'OF › À rattacher, où il peut être relié au bon dossier
+   ou écarté. La ligne repasse en « Scan attendu · Déposer ». */
+async function ofRetirerScan(row){
+  const num=String(row.of_numero||'').trim()||('#'+row.id);
+  const ok=await prodConfirmer({title:'Retirer le scan',
+    message:'Retirer le scan de l\'OF '+num+' ?',
+    detail:'Le fichier n\'est pas supprimé : il repart dans Scans d\'OF › À rattacher, où il peut être relié au bon dossier ou écarté.',
+    confirmLabel:'Retirer',danger:true});
+  if(!ok) return;
+  try{
+    await api('/api/produits/documents/'+row.scan_id+'/retirer',{method:'POST',body:'{}'});
+    toast('Scan retiré de l\'OF '+num+'.','success');
+    loadOfImports();
+  }catch(e){ toast(e.message||'Retrait impossible.','error'); }
+}
 
 async function loadFiches(){
   set({fichesLoading:true});
@@ -5296,8 +5320,17 @@ function renderPaginationBar(page, total, pageSize, onPrev, onNext){
    terminé sans scan) : on le dépose sur l'OF. Sinon rien. */
 function ofLigneScan(row){
   const st={fontSize:'11px',fontWeight:'700',whiteSpace:'nowrap',display:'block',marginTop:'2px'};
-  if(row.scan_id) return h('a',{href:'/api/produits/documents/'+row.scan_id+'/pdf',target:'_blank',rel:'noopener',
-    title:'Voir le scan de l\'OF terminé',style:Object.assign({},st,{color:'var(--accent)',textDecoration:'none'})},'Scan reçu ↗');
+  // Reçu : on l'ouvre, et on corrige une erreur de fichier (29/11/2026).
+  const lienDiscret=function(txt,titre,fn){
+    return h('button',{type:'button',title:titre,
+      onClick:function(e){ e.preventDefault(); e.stopPropagation(); fn(); },
+      style:{background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'600',color:'var(--muted)',textDecoration:'underline'}},txt);
+  };
+  if(row.scan_id) return h('span',{style:Object.assign({},st,{color:'var(--muted)'})},
+    h('a',{href:'/api/produits/documents/'+row.scan_id+'/pdf',target:'_blank',rel:'noopener',
+      title:'Voir le scan de l\'OF terminé',style:{color:'var(--accent)',textDecoration:'none'}},'Scan reçu ↗'),
+    ' · ',lienDiscret('Remplacer','Déposer le bon PDF à la place de celui-ci',function(){ ofDeposerScan(row,row.scan_id); }),
+    ' · ',lienDiscret('Retirer','Retirer ce scan de l\'OF (il repart dans À rattacher)',function(){ ofRetirerScan(row); }));
   if(row.termine) return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
     onClick:function(e){ e.preventDefault(); e.stopPropagation(); ofDeposerScan(row); },
     style:Object.assign({},st,{color:'var(--muted)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
