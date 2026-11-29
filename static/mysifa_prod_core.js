@@ -1434,16 +1434,29 @@ function renderPendingOfMappingsTab(){
       h('div',null,'Tous les plannings avec un numero_of sont liés automatiquement à un OF, ou n\'ont aucun OF candidat.')
     );
   }
+  // Un seul candidat du même produit, choisissable : le produit a tranché
+  // (28/11/2026, trois dossiers « 9932957 » à relier un par un). Il est
+  // précoché, et « Relier tous les ✓ » les relie d'un clic.
+  const surDe=it=>{ const l=(it.candidates||[]).filter(c=>c.meme_produit===true&&c.selectionnable!==false); return l.length===1?l[0]:null; };
+  const surs=items.map(it=>[it,surDe(it)]).filter(x=>x[1]);
   const intro=h('div',{style:{marginBottom:'16px',padding:'12px 16px',background:'var(--accent-bg)',border:'1px solid var(--border)',borderRadius:'10px',fontSize:'13px',color:'var(--text2)',lineHeight:1.6}},
-    h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
-      items.length+' dossier'+(items.length>1?'s':'')+' à produire à associer'),
-    'Plusieurs OF ressemblent à chacun de ces dossiers. Le produit les départage (✓ même produit, × autre produit) ; un OF déjà produit ne se choisit pas. Le lien suit les mêmes règles qu\'ailleurs, et les écarts éventuels se signalent ensuite au planning.'
+    h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
+      h('div',{style:'min-width:0;flex:1 1 320px'},
+        h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
+          items.length+' dossier'+(items.length>1?'s':'')+' à produire à associer'),
+        'Plusieurs OF ressemblent à chacun de ces dossiers. Le produit les départage (✓ même produit, × autre produit) ; un OF déjà produit ne se choisit pas. Le lien suit les mêmes règles qu\'ailleurs, et les écarts éventuels se signalent ensuite au planning.'),
+      surs.length?h('button',{
+        style:'padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer',
+        title:'Relie chaque dossier à son seul OF du même produit',
+        onClick:function(e){ e.target.disabled=true; relierTousSurs(surs.map(x=>[x[0].planning_id,x[1].id])); }
+      },'Relier tous les ✓ ('+surs.length+')'):null)
   );
   const pastille=(ok,txt)=>h('span',{style:'white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;'+
     (ok===true?'color:var(--success);border:1px solid var(--success)':ok===false?'color:var(--danger);border:1px solid var(--danger)':'color:var(--muted);border:1px solid var(--border)')},
     (ok===true?'✓ ':ok===false?'× ':'')+txt);
 
   const cards=items.map(it=>{
+    const sur=surDe(it);
     const candRows=(it.candidates||[]).map(c=>{
       const dateImp=(c.date_import||'').slice(0,10)||'—';
       const choix=c.selectionnable!==false;
@@ -1451,7 +1464,7 @@ function renderPendingOfMappingsTab(){
         style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--bg);'+(choix?'cursor:pointer':'cursor:not-allowed;opacity:.6'),
         title:choix?'':(c.note||'Non choisissable'),
       },
-        h('input',{type:'checkbox','data-pending-plan':String(it.planning_id),value:String(c.id),disabled:!choix,style:'margin:0;flex-shrink:0;cursor:pointer'}),
+        h('input',{type:'checkbox','data-pending-plan':String(it.planning_id),value:String(c.id),disabled:!choix,checked:!!(sur&&sur.id===c.id),style:'margin:0;flex-shrink:0;cursor:pointer'}),
         h('div',{style:'flex:1;min-width:0'},
           h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;color:var(--text);font-size:13px'},
             escHtml(c.of_numero||'—'), c.produit?pastille(c.meme_produit,c.produit):null),
@@ -1525,6 +1538,22 @@ function renderPendingOfMappingsTab(){
 /* Relier depuis « Mappings à valider » (28/11/2026) : la même route que la
    fenêtre OF et la liste des OF (règle des anciens OF, historique de la
    machine) ; les écarts se signalent ensuite par la concordance. */
+async function relierTousSurs(paires){
+  let ok=0; const erreurs=[];
+  for(const [pid,oid] of paires){
+    try{
+      await api('/api/of/'+encodeURIComponent(oid)+'/planning',{method:'POST',
+        body:JSON.stringify({action:'relier',entry_id:pid,champs:[]})});
+      ok++;
+    }catch(e){ erreurs.push(e.message||('Dossier #'+pid)); }
+  }
+  if(ok) toast(ok>1?ok+' dossiers reliés à leur OF.':'Dossier relié à son OF.','success');
+  if(erreurs.length) toast(erreurs.length+' échec'+(erreurs.length>1?'s':'')+' : '+erreurs[0],'error');
+  await loadPendingOfMappings();
+  try{ await loadDossiersSansOf(); }catch(e){}
+  loadPendingOfCount();
+  render();
+}
 async function submitOfMappingRelier(planningId, ofIds){
   let ok=0; const erreurs=[];
   for(const id of ofIds){
