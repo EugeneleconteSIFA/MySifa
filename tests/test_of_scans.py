@@ -213,9 +213,7 @@ liste = [d["id"] for d in pmr.liste_documents_scannes(request=None)["documents"]
 ordre = [i for i in liste if i in (res["id"], res2["id"], res3["id"])]
 check("tri : 01/07 puis 30/06 puis 26/06", ordre, [res3["id"], res["id"], res2["id"]])
 
-print("--- scan depose par erreur : retire puis remplace (29/11/2026) ---")
-import asyncio
-
+print("--- scan depose par erreur : supprime (29/11/2026) ---")
 
 class _Req:
     client = None
@@ -229,13 +227,20 @@ with dbmod.get_db() as conn:
 faux = pmr._enregistrer_scan(pdf_octets("mauvais fichier"), "9932700.pdf", "test", of_impose=4)
 with dbmod.get_db() as conn:
     check("deposé : plus attendu", "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], False)
-asyncio.run(pmr.retirer_document(faux["id"], _Req()))
 with dbmod.get_db() as conn:
-    d = conn.execute("SELECT statut, of_import_id, of_numero, note FROM produit_documents WHERE id=?", (faux["id"],)).fetchone()
-    check("retire : en file, sans OF", (d["statut"], d["of_import_id"], d["of_numero"]), ("a_rattacher", None, None))
-    check("ancien OF garde en note", "9932700" in (d["note"] or ""), True)
-    check("retire : de nouveau attendu", "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], True)
-    conn.execute("UPDATE produit_documents SET statut='ecarte', of_import_id=4 WHERE id=?", (faux["id"],))
+    nom_faux = conn.execute("SELECT fichier FROM produit_documents WHERE id=?", (faux["id"],)).fetchone()[0]
+chemin_faux = os.path.join(pmr.SCAN_UPLOAD_DIR, nom_faux)
+check("fichier ecrit", os.path.isfile(chemin_faux), True)
+pmr.supprimer_document(faux["id"], _Req())
+with dbmod.get_db() as conn:
+    check("supprime : plus en base",
+          conn.execute("SELECT COUNT(*) FROM produit_documents WHERE id=?", (faux["id"],)).fetchone()[0], 0)
+    check("supprime : de nouveau attendu", "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], True)
+check("supprime : fichier efface", os.path.isfile(chemin_faux), False)
+autre = pmr._enregistrer_scan(pdf_octets("encore un"), "9932700.pdf", "test", of_impose=4)
+with dbmod.get_db() as conn:
+    check("redepose : plus attendu", "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], False)
+    conn.execute("UPDATE produit_documents SET statut='ecarte', of_import_id=4 WHERE id=?", (autre["id"],))
     conn.commit()
     check("un scan ecarte n'est pas celui de l'OF",
           "9932700" in [o["of_numero"] for o in pmr._of_attendus(conn)], True)

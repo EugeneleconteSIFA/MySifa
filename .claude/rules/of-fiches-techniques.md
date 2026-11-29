@@ -569,10 +569,11 @@ dossiers le sont) sans scan, le clic dépose un PDF rattaché à CET OF
 `_enregistrer_scan` : dossier terminé de l'OF, référence de l'OF, nom du fichier
 ignoré). Un scan déjà reçu mais orphelin (« À rattacher ») redéposé ainsi est
 rattaché au lieu d'être refusé comme doublon. Test : `tests/test_of_scans.py`.
-Mauvais fichier (29/11/2026) : « Retirer » (`POST /api/produits/documents/{id}/retirer`)
-renvoie le scan dans « À rattacher » sans OF, sans numéro ni dossier (sinon il
-retrouverait l'OF par son numéro), ancien OF gardé en note ; « Remplacer » dépose
-le nouveau PDF puis retire l'ancien. Un scan n'est jamais supprimé. Un scan
+Mauvais fichier (29/11/2026) : « Supprimer » (liste des OF, et Scans d'OF ›
+À rattacher) appelle `DELETE /api/produits/documents/{id}` : ligne et PDF local
+effacés, geste tracé au journal (OF, fichier). Le dossier de secours n'est jamais
+touché (sur v1, c'est celui de la prod). « Remplacer » dépose le nouveau PDF puis
+supprime l'ancien. Un scan légitime mais inexploitable s'écarte toujours ; un scan
 `ecarte` n'est plus celui de l'OF (`_SQL_SCAN_DE_OF`).
 
 **Scans d'OF : onglet « Attendus » et tri** (28/11/2026). L'onglet liste les OF

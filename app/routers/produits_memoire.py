@@ -13,7 +13,9 @@ Trois principes tenus par ce module :
    d'un reglage qui ne vaut plus — l'effacer laisserait quelqu'un le
    redecouvrir.
 3. **Un scan ne se supprime pas non plus.** `statut='ecarte'` pour un document
-   illisible ou hors sujet.
+   illisible ou hors sujet. Seule exception (29/11/2026) : un fichier depose
+   par erreur, supprime par `DELETE /api/produits/documents/{id}`, trace au
+   journal.
 """
 
 from __future__ import annotations
@@ -495,33 +497,33 @@ async def rattacher_document(doc_id: int, request: Request):
     return {"success": True, "statut": "rattache", "ref_produit_norm": ctx["ref_produit_norm"]}
 
 
-@router.post("/api/produits/documents/{doc_id}/retirer")
-async def retirer_document(doc_id: int, request: Request):
-    """Retire un scan de l'OF et du dossier ou il a ete rattache par erreur
-    (29/11/2026 : mauvais fichier depose depuis la ligne d'un OF).
-
-    Le scan ne se supprime pas (principe 3) : il repart dans « A rattacher »,
-    sans numero d'OF (sinon il retrouverait l'OF par son numero), ou il peut
-    etre relie au bon dossier ou ecarte. L'ancien rattachement est garde en
-    note."""
+@router.delete("/api/produits/documents/{doc_id}")
+def supprimer_document(doc_id: int, request: Request):
+    """Supprime un scan depose par erreur (29/11/2026, demande de Loic : le
+    « retirer » qui le renvoyait dans « A rattacher » ne faisait que deplacer
+    le probleme). La ligne et le PDF local sont effaces, le geste est trace au
+    journal (OF, dossier, nom du fichier). Le dossier de secours n'est jamais
+    touche : sur v1 c'est celui de la prod. Un scan illisible mais legitime
+    s'ecarte toujours (`rattacher` avec `ecarter`)."""
     user = get_current_user(request)
     with get_db() as conn:
         doc = conn.execute("SELECT * FROM produit_documents WHERE id=?", (doc_id,)).fetchone()
         if not doc:
             raise HTTPException(status_code=404, detail="Scan introuvable.")
-        if doc["statut"] == "ecarte":
-            raise HTTPException(status_code=400, detail="Scan deja ecarte.")
-        avant = doc["of_numero"] or doc["no_dossier"] or ""
-        note = "Retire de l'OF %s par %s le %s." % (avant or "?", _auteur(user), pm.now_iso()[:10])
-        conn.execute(
-            "UPDATE produit_documents SET statut='a_rattacher', of_import_id=NULL, of_numero=NULL, "
-            "no_dossier=NULL, ref_produit_norm=NULL, note=?, rattache_par=NULL, rattache_le=NULL "
-            "WHERE id=?", (note, doc_id))
+        conn.execute("DELETE FROM produit_documents WHERE id=?", (doc_id,))
         conn.commit()
-    log_action(user=user, action="UPDATE", module="produits",
-               objet=f"Scan OF #{doc_id} retire de {avant or '?'}", detail=None,
+    nom = os.path.basename(str(doc["fichier"] or ""))
+    if nom and nom not in (".", ".."):
+        try:
+            os.remove(os.path.join(SCAN_UPLOAD_DIR, nom))
+        except OSError:
+            pass
+    quoi = doc["of_numero"] or doc["no_dossier"] or "sans OF"
+    log_action(user=user, action="DELETE", module="produits",
+               objet=f"Scan OF #{doc_id} supprime ({quoi})",
+               detail=f"Fichier : {doc['fichier_origine'] or nom}",
                ip=request.client.host if request.client else None)
-    return {"success": True, "statut": "a_rattacher"}
+    return {"success": True}
 
 
 @router.post("/api/produits/documents")

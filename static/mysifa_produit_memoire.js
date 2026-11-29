@@ -2068,11 +2068,31 @@
       } catch (e) { toast(e.message || 'Erreur.', 'danger'); }
     });
 
+    // Fichier depose par erreur (29/11/2026) : il s'efface, au lieu de rester
+    // ecarte en base. Ecarter reste pour un scan legitime mais inexploitable.
+    var btnSuppr = el('button', { type: 'button', className: 'pmem-btn', text: 'Supprimer',
+                                  title: 'Fichier depose par erreur : il sera efface' });
+    btnSuppr.style.color = 'var(--danger)';
+    btnSuppr.addEventListener('click', async function () {
+      var opts = { title: 'Supprimer le scan', message: 'Supprimer ' + (sel.fichier_origine || 'ce scan') + ' ?',
+                   detail: 'Le fichier sera efface. A faire pour un fichier depose par erreur.',
+                   confirmLabel: 'Supprimer', danger: true };
+      var ok = typeof window.mysifaConfirm === 'function'
+        ? await window.mysifaConfirm(opts) : window.confirm(opts.message + '\n\n' + opts.detail);
+      if (!ok) return;
+      try {
+        await api('/api/produits/documents/' + sel.id, { method: 'DELETE' });
+        toast('Scan supprime.');
+        state.sel = null;
+        await chargerScans();
+      } catch (e) { toast(e.message || 'Erreur.', 'danger'); }
+    });
+
     var droite = el('div', {}, [
       el('label', { className: 'pmem-lbl', text: 'Rattacher a un dossier' }),
       el('div', { className: 'pmem-sugg-wrap' }, [champ, boite]),
       apercu,
-      el('div', { className: 'pmem-form-row' }, [btnOk, btnKo]),
+      el('div', { className: 'pmem-form-row' }, [btnOk, btnKo, btnSuppr]),
       el('iframe', { className: 'pmem-frame', src: '/api/produits/documents/' + sel.id + '/pdf',
                      style: 'margin-top:12px' }),
     ]);
