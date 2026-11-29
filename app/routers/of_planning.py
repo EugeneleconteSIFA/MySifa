@@ -859,6 +859,12 @@ def of_depuis_dossier(entry_id: int, request: Request):
             except Exception:
                 fiche = None
         suggestions = _ofs_suggeres(conn, d)
+        lignes_sugg = [dict(_ligne_of(o, o.get("_etat"), o["raison"]), dossiers=o.get("dossiers"))
+                       for o in suggestions]
+        try:
+            _avec_produit(conn, lignes_sugg, suggestions, d.get("ref_produit"))
+        except Exception:
+            pass
     return {
         # Réservation « ???? » : le numéro est à venir, il ne préremplit rien.
         "dossier": {"id": d["id"], "reference": d.get("reference"),
@@ -871,8 +877,7 @@ def of_depuis_dossier(entry_id: int, request: Request):
         "commandes": commandes,
         "commande_retrouvee": retrouvee,
         "fiche": ({"id": fiche["id"], "reference": fiche.get("reference")} if fiche else None),
-        "suggestions": [dict(_ligne_of(o, o.get("_etat"), o["raison"]), dossiers=o.get("dossiers"))
-                        for o in suggestions],
+        "suggestions": lignes_sugg,
     }
 
 
@@ -1109,14 +1114,29 @@ def of_recherche_pour_dossier(entry_id: int, request: Request):
         return {"items": []}
     like = "%" + q + "%"
     with get_db() as conn:
-        d = conn.execute("SELECT id, reference FROM planning_entries WHERE id=?", (entry_id,)).fetchone()
+        d = conn.execute("SELECT id, reference, ref_produit FROM planning_entries WHERE id=?", (entry_id,)).fetchone()
         rows = [dict(r) for r in conn.execute(
             "SELECT id, of_numero, reference, machine, delai_client, qte_etiquettes, date_import, imported_by "
             "FROM of_imports WHERE LOWER(COALESCE(of_numero,'')) LIKE LOWER(?) "
             "OR LOWER(COALESCE(reference,'')) LIKE LOWER(?) OR LOWER(COALESCE(machine,'')) LIKE LOWER(?) "
             "ORDER BY date_import DESC, id DESC LIMIT 20", (like, like, like))]
         etats = etat_des_of(conn, [r["id"] for r in rows], dict(d) if d else None)
-    return {"items": [_ligne_of(r, etats.get(r["id"]), None) for r in rows]}
+        lignes = [_ligne_of(r, etats.get(r["id"]), None) for r in rows]
+        _avec_produit(conn, lignes, rows, (d["ref_produit"] if d else None))
+    return {"items": lignes}
+
+
+def _avec_produit(conn, lignes: List[Dict[str, Any]], ofs: List[Dict[str, Any]], ref_dossier: Any) -> None:
+    """Ajoute à chaque ligne d'OF son produit (lu dans la ligne RVGI pour un
+    OF du pont Access) et le verdict même produit / autre produit face au
+    dossier (fenêtre « Chercher un OF », 29/11/2026)."""
+    cle_d = (_cle_produit(ref_dossier or "") or "").lower()
+    par_id = {int(o["id"]): o for o in ofs}
+    for l in lignes:
+        o = par_id.get(int(l["id"]))
+        p = produit_de_l_of(conn, o) if o else None
+        l["produit"] = p
+        l["meme_produit"] = (p.lower() == cle_d) if (p and cle_d) else None
 
 
 def _ligne_of(o: Dict[str, Any], etat: Optional[Dict[str, Any]], raison: Optional[str]) -> Dict[str, Any]:

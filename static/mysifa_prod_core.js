@@ -1330,12 +1330,6 @@ function renderDossiersSansOfTab(){
   );
 
   const carteDossier=it=>{
-    const key='attach-'+it.planning_id;
-    const pickerOpen=!!S[key];
-    const results=S[key+'-results']||[];
-    const isLoading=!!S[key+'-loading'];
-    const searchVal=S[key+'-search']||'';
-
     const etatD=it.statut==='en_cours'?'en cours':(it.a_placer?'en fin de file · à positionner':'en attente');
     const head=h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
       h('div',{style:'min-width:0'},
@@ -1350,8 +1344,8 @@ function renderDossiersSansOfTab(){
           style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none;margin-right:4px'},'Voir le dossier ↗'),
         h('button',{
           style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap',
-          onClick:()=>toggleAttachOfPicker(it.planning_id)
-        },pickerOpen?'Fermer la recherche':'Chercher un OF'),
+          onClick:()=>ofChercherOfPourDossier(it)
+        },'Chercher un OF'),
         h('button',{
           style:'padding:8px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap',
           title:'Nouvel OF prérempli depuis ce dossier (délai, commande, fiche)',
@@ -1360,63 +1354,7 @@ function renderDossiersSansOfTab(){
       )
     );
 
-    if(!pickerOpen){
-      return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}}, head);
-    }
-
-    const searchInput=h('input',{
-      id:'attach-search-'+it.planning_id,
-      type:'text',
-      placeholder:'Rechercher par OF n°, référence, machine…',
-      value:searchVal,
-      style:'width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:inherit;outline:none;margin-bottom:10px',
-      oninput:function(e){
-        const v=e.target.value;
-        S[key+'-search']=v;
-        clearTimeout(window['__attachDeb-'+it.planning_id]);
-        window['__attachDeb-'+it.planning_id]=setTimeout(()=>searchOfsForAttach(it.planning_id, v), 180);
-      },
-    });
-
-    const resultRows=isLoading
-      ? [h('div',{style:'padding:14px;color:var(--muted);font-size:13px;text-align:center'},'Recherche en cours…')]
-      : (results.length===0
-          ? [h('div',{style:'padding:14px;color:var(--muted);font-size:13px;text-align:center'},'Aucun résultat')]
-          : results.map(c=>{
-              const dateImp=(c.date_import||'').slice(0,10)||'—';
-              return h('label',{
-                style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:5px;cursor:pointer;background:var(--bg)',
-              },
-                h('input',{type:'checkbox','data-attach-plan':String(it.planning_id),value:String(c.id),style:'margin:0;flex-shrink:0;cursor:pointer'}),
-                h('div',{style:'flex:1;min-width:0'},
-                  h('div',{style:'font-weight:600;color:var(--text);font-size:13px'},escHtml(c.of_numero||'—')),
-                  h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-                    'Réf : ',escHtml(c.reference||'—'),
-                    c.machine?' · '+escHtml(c.machine):'',
-                    ' · importé ',dateImp
-                  )
-                )
-              );
-            })
-        );
-
-    const attachBtn=h('button',{
-      style:'margin-top:10px;padding:9px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:12px;font-weight:700',
-      onClick:()=>{
-        const boxes=document.querySelectorAll('[data-attach-plan="'+it.planning_id+'"]:checked');
-        const ofIds=Array.from(boxes).map(b=>parseInt(b.value,10)).filter(x=>!isNaN(x));
-        attachOfsToDossier(it.planning_id, ofIds);
-      }
-    },'Attacher les OF sélectionnés au dossier');
-
-    return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}},
-      head,
-      h('div',{style:'margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)'},
-        searchInput,
-        h('div',null, ...resultRows),
-        attachBtn
-      )
-    );
+    return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}}, head);
   };
 
   // Un groupe à la fois, choisi par une bascule (29/11/2026). Sans choix :
@@ -1570,6 +1508,89 @@ function renderPendingOfMappingsTab(integre){
 /* Relier depuis « Mappings à valider » (28/11/2026) : la même route que la
    fenêtre OF et la liste des OF (règle des anciens OF, historique de la
    machine) ; les écarts se signalent ensuite par la concordance. */
+/* « Chercher un OF » d'un dossier sans OF (29/11/2026) : une fenêtre de
+   recherche plutôt qu'une longue liste dépliée dans la page. Elle ouvre sur
+   les OF qui ressemblent au dossier, puis cherche à la frappe. Chaque OF
+   porte son produit (✓ / ×) et son état ; « Relier » passe par la route
+   commune, avec confirmation pour un autre produit. */
+function ofChercherOfPourDossier(it){
+  const fond=document.createElement('div');
+  fond.style.cssText='position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;box-sizing:border-box';
+  fond.innerHTML='<div role="dialog" aria-label="Chercher un OF" style="width:min(680px,100%);height:min(640px,86vh);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden">'+
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid var(--border)"><div style="min-width:0">'+
+      '<div style="font-size:15px;font-weight:700;color:var(--text)">Chercher l\'OF du dossier '+escHtml(it.reference||it.numero_of||('#'+it.planning_id))+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+escHtml([it.ref_produit,it.client,it.machine,it.livraison?'livraison '+it.livraison:''].filter(Boolean).join(' · '))+'</div></div>'+
+      '<button type="button" data-fermer aria-label="Fermer" style="border:none;background:none;color:var(--muted);font-size:20px;cursor:pointer">×</button></div>'+
+    '<div style="padding:12px 18px 0"><input type="search" data-q autocomplete="off" placeholder="N° d\'OF, référence produit, machine…" style="width:100%;height:38px;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:0 12px;color:var(--text);font:inherit;font-size:13px;outline:none"></div>'+
+    '<div data-titre style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);padding:12px 18px 6px"></div>'+
+    '<div data-liste style="flex:1;min-height:0;overflow-y:auto;padding:0 18px 16px"></div></div>';
+  document.body.appendChild(fond);
+  const q=fond.querySelector('[data-q]'), liste=fond.querySelector('[data-liste]'), titre=fond.querySelector('[data-titre]');
+  const msg=t=>'<div style="padding:24px;text-align:center;color:var(--muted);font-size:13px">'+t+'</div>';
+  let lignes=[], jeton=0, deb=null;
+  const pastille=o=>!o.produit?'':'<span style="white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;'+
+    (o.meme_produit===true?'color:var(--success);border:1px solid var(--success)">✓ ':o.meme_produit===false?'color:var(--danger);border:1px solid var(--danger)">× ':'color:var(--muted);border:1px solid var(--border)">')+escHtml(o.produit)+'</span>';
+  const peindre=function(){
+    liste.innerHTML=lignes.length?lignes.map(function(o,i){
+      const choix=o.selectionnable!==false;
+      const infos=[o.machine,o.delai?'délai '+o.delai:'',o.cree_le?'créé le '+o.cree_le+(o.par?' par '+o.par:''):''].filter(Boolean).join(' · ');
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--border);border-radius:10px;background:var(--bg);opacity:'+(choix?'1':'.6')+'">'+
+        '<div style="min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--text)">'+escHtml(o.of_numero||('#'+o.id))+pastille(o)+
+          (o.raison?'<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--text2);border:1px solid var(--border)">'+escHtml(o.raison)+'</span>':'')+'</div>'+
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+escHtml(infos||'—')+'</div>'+
+        (o.note?'<div style="font-size:12px;margin-top:2px;font-weight:600;color:'+(choix?'var(--text2)':'var(--danger)')+'">'+escHtml(o.note)+'</div>':'')+'</div>'+
+        '<span style="display:flex;gap:6px;flex-shrink:0"><a href="/prod?page=of&of='+encodeURIComponent(o.id)+'" target="_blank" rel="noopener" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:12px;font-weight:600;text-decoration:none">Voir ↗</a>'+
+        '<button type="button" data-relier="'+i+'" '+(choix?'':'disabled')+' style="padding:7px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:'+(choix?'pointer':'not-allowed')+';opacity:'+(choix?'1':'.5')+'">Relier</button></span></div>';
+    }).join(''):msg(q.value.trim()?'Aucun OF pour « '+escHtml(q.value.trim())+' »':'Aucun OF ne ressemble à ce dossier : cherchez par numéro.');
+  };
+  const charger=async function(){
+    const t=q.value.trim(), j=++jeton;
+    liste.innerHTML=msg('Recherche…');
+    try{
+      if(t){
+        const r=await api('/api/of/planning/dossier/'+encodeURIComponent(it.planning_id)+'/recherche?q='+encodeURIComponent(t));
+        if(j!==jeton) return;
+        lignes=(r&&r.items)||[]; titre.textContent='Résultats';
+      }else{
+        const r=await api('/api/of/planning/dossier/'+encodeURIComponent(it.planning_id));
+        if(j!==jeton) return;
+        lignes=(r&&r.suggestions)||[]; titre.textContent='OF qui ressemblent au dossier';
+      }
+      peindre();
+    }catch(e){ if(j===jeton) liste.innerHTML=msg(escHtml(e.message||'Recherche impossible.')); }
+  };
+  const fermer=function(){ fond.remove(); document.removeEventListener('keydown',clavier,true); };
+  const clavier=function(e){ if(e.key==='Escape'){ e.stopPropagation(); if(q.value){ q.value=''; charger(); } else fermer(); } };
+  document.addEventListener('keydown',clavier,true);
+  q.addEventListener('input',function(){ clearTimeout(deb); deb=setTimeout(charger,220); });
+  fond.addEventListener('click',async function(e){
+    if(e.target===fond||(e.target.closest&&e.target.closest('[data-fermer]'))){ fermer(); return; }
+    const b=e.target.closest&&e.target.closest('[data-relier]');
+    if(!b) return;
+    const o=lignes[Number(b.getAttribute('data-relier'))];
+    if(!o) return;
+    if(o.meme_produit===false){
+      fond.style.display='none';
+      const ok=await prodConfirmer({title:'Autre produit',
+        message:(o.of_numero||'')+' ('+o.produit+') n\'est pas le produit du dossier ('+(it.ref_produit||'')+').',
+        detail:'À ne faire que pour une production groupée de plusieurs modèles.',confirmLabel:'Relier quand même'});
+      fond.style.display='';
+      if(!ok) return;
+    }
+    b.disabled=true; b.textContent='…';
+    try{
+      const r=await api('/api/of/'+encodeURIComponent(o.id)+'/planning',{method:'POST',
+        body:JSON.stringify({action:'relier',entry_id:Number(it.planning_id),champs:[]})});
+      toast((r&&r.message)||'OF relié au dossier.','success');
+      fermer();
+      await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
+      loadPendingOfCount();
+      render();
+    }catch(err){ b.disabled=false; b.textContent='Relier'; toast(err.message||'Rattachement impossible.','error'); }
+  });
+  charger();
+  requestAnimationFrame(()=>q.focus());
+}
 async function relierTousSurs(paires){
   let ok=0; const erreurs=[];
   for(const [pid,oid] of paires){
