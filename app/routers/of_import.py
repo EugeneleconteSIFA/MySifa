@@ -1959,7 +1959,9 @@ def admin_of_link_pending_count(request: Request):
         for _ in _iter_pending_planning_rows(conn):
             ambigus += 1
         sans_of = conn.execute(_DOSSIERS_SANS_OF_COUNT_SQL).fetchone()[0]
-    data = {"count": ambigus + sans_of, "ambigus": ambigus, "sans_of": sans_of}
+    # Les ambigus sont des dossiers sans OF : un seul onglet depuis le
+    # 29/11/2026, le total ne les compte plus deux fois.
+    data = {"count": sans_of, "ambigus": ambigus, "sans_of": sans_of}
     _pending_count_cache["data"] = data
     _pending_count_cache["at"] = now
     return data
@@ -2088,6 +2090,19 @@ _DOSSIERS_SANS_OF_COUNT_SQL = (
 )
 
 
+def _jour_fr(iso) -> Optional[str]:
+    s = str(iso or "")[:10]
+    return "%s/%s/%s" % (s[8:10], s[5:7], s[0:4]) if len(s) == 10 and s[4] == "-" else (s or None)
+
+
+def _reservation(reference) -> bool:
+    try:
+        from app.routers.of_planning import reference_a_venir
+        return bool(reference_a_venir(reference))
+    except Exception:
+        return False
+
+
 @router.get("/api/admin/dossiers-sans-of/count")
 def admin_dossiers_sans_of_count(request: Request):
     _require_of_access(request)
@@ -2105,7 +2120,8 @@ def admin_dossiers_sans_of(request: Request):
             "SELECT pe.id, pe.numero_of, pe.ref_produit, pe.ref_produit_norm, "
             "       pe.machine_id, m.nom AS machine_nom, "
             "       pe.created_at AS planning_created_at, "
-            "       pe.statut, pe.duree_heures, pe.format_l, pe.format_h "
+            "       pe.statut, pe.duree_heures, pe.format_l, pe.format_h, "
+            "       pe.reference, pe.client, pe.date_livraison, pe.a_placer "
             "FROM planning_entries pe "
             "LEFT JOIN machines m ON m.id = pe.machine_id "
             + _DOSSIERS_SANS_OF_WHERE
@@ -2128,6 +2144,14 @@ def admin_dossiers_sans_of(request: Request):
             "duree_heures": r["duree_heures"],
             "created_at": r["planning_created_at"],
             "rapprochable": has_token or has_ref,
+            # Onglet unique « Dossiers sans OF » (29/11/2026) : de quoi
+            # reconnaître le dossier, et ranger les réservations « ???? » à part.
+            "reference": r["reference"],
+            "machine_id": r["machine_id"],
+            "client": r["client"],
+            "livraison": _jour_fr(r["date_livraison"]),
+            "a_placer": bool(int(r["a_placer"] or 0)),
+            "reservation": _reservation(r["reference"]),
         })
     return {
         "total": len(items),
