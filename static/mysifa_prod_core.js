@@ -1055,7 +1055,7 @@ function ofDeposerScan(row, remplace){
       if(remplace&&j.id===remplace) toast('C\'est déjà le scan de l\'OF '+num+'.','info');
       else if(remplace&&!pose) toast('Ce fichier est déjà enregistré pour un autre OF. Ancien scan gardé.','error');
       else if(remplace){
-        await api('/api/produits/documents/'+remplace+'/retirer',{method:'POST',body:'{}'});
+        await api('/api/produits/documents/'+remplace,{method:'DELETE'});
         toast('Scan de l\'OF '+num+' remplacé.','success');
       }
       else if(!pose) toast('Ce scan était déjà enregistré (contenu identique).','info');
@@ -1067,21 +1067,20 @@ function ofDeposerScan(row, remplace){
 }
 window.ofDeposerScan = ofDeposerScan;
 
-/* Retirer un scan déposé par erreur (29/11/2026). Il n'est pas supprimé : il
-   repart dans Scans d'OF › À rattacher, où il peut être relié au bon dossier
-   ou écarté. La ligne repasse en « Scan attendu · Déposer ». */
-async function ofRetirerScan(row){
+/* Supprimer un scan déposé par erreur (29/11/2026). Le PDF est effacé, le
+   geste tracé au journal ; la ligne repasse en « Scan attendu · Déposer ». */
+async function ofSupprimerScan(row){
   const num=String(row.of_numero||'').trim()||('#'+row.id);
-  const ok=await prodConfirmer({title:'Retirer le scan',
-    message:'Retirer le scan de l\'OF '+num+' ?',
-    detail:'Le fichier n\'est pas supprimé : il repart dans Scans d\'OF › À rattacher, où il peut être relié au bon dossier ou écarté.',
-    confirmLabel:'Retirer',danger:true});
+  const ok=await prodConfirmer({title:'Supprimer le scan',
+    message:'Supprimer le scan de l\'OF '+num+' ?',
+    detail:'Le fichier sera effacé. À faire pour un fichier déposé par erreur.',
+    confirmLabel:'Supprimer',danger:true});
   if(!ok) return;
   try{
-    await api('/api/produits/documents/'+row.scan_id+'/retirer',{method:'POST',body:'{}'});
-    toast('Scan retiré de l\'OF '+num+'.','success');
+    await api('/api/produits/documents/'+row.scan_id,{method:'DELETE'});
+    toast('Scan supprimé.','success');
     loadOfImports();
-  }catch(e){ toast(e.message||'Retrait impossible.','error'); }
+  }catch(e){ toast(e.message||'Suppression impossible.','error'); }
 }
 
 async function loadFiches(){
@@ -5330,7 +5329,7 @@ function ofLigneScan(row){
     h('a',{href:'/api/produits/documents/'+row.scan_id+'/pdf',target:'_blank',rel:'noopener',
       title:'Voir le scan de l\'OF terminé',style:{color:'var(--accent)',textDecoration:'none'}},'Scan reçu ↗'),
     ' · ',lienDiscret('Remplacer','Déposer le bon PDF à la place de celui-ci',function(){ ofDeposerScan(row,row.scan_id); }),
-    ' · ',lienDiscret('Retirer','Retirer ce scan de l\'OF (il repart dans À rattacher)',function(){ ofRetirerScan(row); }));
+    ' · ',lienDiscret('Supprimer','Supprimer ce scan (fichier déposé par erreur)',function(){ ofSupprimerScan(row); }));
   if(row.termine) return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
     onClick:function(e){ e.preventDefault(); e.stopPropagation(); ofDeposerScan(row); },
     style:Object.assign({},st,{color:'var(--muted)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
