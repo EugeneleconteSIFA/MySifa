@@ -1436,43 +1436,70 @@ function renderPendingOfMappingsTab(){
   }
   const intro=h('div',{style:{marginBottom:'16px',padding:'12px 16px',background:'var(--accent-bg)',border:'1px solid var(--border)',borderRadius:'10px',fontSize:'13px',color:'var(--text2)',lineHeight:1.6}},
     h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
-      items.length+' planning'+(items.length>1?'s':'')+' à associer manuellement'),
-    'Le moteur a trouvé plusieurs OF candidats sans pouvoir choisir. Sélectionne le bon OF pour chaque ligne.'
+      items.length+' dossier'+(items.length>1?'s':'')+' à produire à associer'),
+    'Plusieurs OF ressemblent à chacun de ces dossiers. Le produit les départage (✓ même produit, × autre produit) ; un OF déjà produit ne se choisit pas. Le lien suit les mêmes règles qu\'ailleurs, et les écarts éventuels se signalent ensuite au planning.'
   );
+  const pastille=(ok,txt)=>h('span',{style:'white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;'+
+    (ok===true?'color:var(--success);border:1px solid var(--success)':ok===false?'color:var(--danger);border:1px solid var(--danger)':'color:var(--muted);border:1px solid var(--border)')},
+    (ok===true?'✓ ':ok===false?'× ':'')+txt);
 
   const cards=items.map(it=>{
     const candRows=(it.candidates||[]).map(c=>{
       const dateImp=(c.date_import||'').slice(0,10)||'—';
+      const choix=c.selectionnable!==false;
       return h('label',{
-        style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer;background:var(--bg)',
+        style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--bg);'+(choix?'cursor:pointer':'cursor:not-allowed;opacity:.6'),
+        title:choix?'':(c.note||'Non choisissable'),
       },
-        h('input',{type:'checkbox','data-pending-plan':String(it.planning_id),value:String(c.id),style:'margin:0;flex-shrink:0;cursor:pointer'}),
+        h('input',{type:'checkbox','data-pending-plan':String(it.planning_id),value:String(c.id),disabled:!choix,style:'margin:0;flex-shrink:0;cursor:pointer'}),
         h('div',{style:'flex:1;min-width:0'},
-          h('div',{style:'font-weight:600;color:var(--text);font-size:13px'},escHtml(c.of_numero||'—')),
+          h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;color:var(--text);font-size:13px'},
+            escHtml(c.of_numero||'—'), c.produit?pastille(c.meme_produit,c.produit):null),
           h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-            'Réf : ',escHtml(c.reference||'—'),
-            c.machine?' · '+escHtml(c.machine):'',
-            ' · importé ',dateImp,
+            c.machine?escHtml(c.machine)+' · ':'',
+            'importé ',dateImp,
             c.imported_by?' par '+escHtml(c.imported_by):''
-          )
-        )
+          ),
+          c.note?h('div',{style:'font-size:12px;margin-top:2px;font-weight:600;color:'+(choix?'var(--text2)':'var(--danger)')},escHtml(c.note)):null
+        ),
+        h('a',{href:'/prod?page=of&of='+encodeURIComponent(c.id),target:'_blank',rel:'noopener',
+          onClick:e=>e.stopPropagation(),style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none'},'Voir l\'OF ↗')
       );
     });
+    const a=it.apercu||{};
+    const cellules=[['Client',a.client],['Prévu',a.debut?(a.debut+(a.fin?' → '+a.fin:'')):(it.a_placer?'en fin de file, à positionner':null)],
+      ['Durée',a.duree],['Livraison',it.livraison],['Laize',a.laize],['Format',a.format],['Créé',a.cree],['Commentaire',a.commentaire]].filter(x=>x[1]);
+    const apercu=h('div',{'data-apercu-dossier':String(it.planning_id),style:'display:none;margin:0 0 12px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg)'},
+      h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px'},
+        ...cellules.map(x=>h('div',{style:'min-width:0'},
+          h('div',{style:'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)'},x[0]),
+          h('div',{style:'font-size:12.5px;color:var(--text);overflow-wrap:anywhere'},escHtml(x[1]))))),
+      h('a',{href:'/planning?'+(it.machine_id?'machine='+encodeURIComponent(it.machine_id)+'&':'')+'dossier='+encodeURIComponent(it.planning_id),target:'_blank',rel:'noopener',
+        style:'display:inline-block;margin-top:6px;font-size:12px;color:var(--accent);font-weight:600'},'Ouvrir au planning ↗'));
+    const etatD=it.statut==='en_cours'?'en cours':(it.a_placer?'en fin de file · à positionner':'en attente');
 
     return h('div',{className:'card',style:{padding:'16px 18px',marginBottom:'14px'}},
       h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px;flex-wrap:wrap'},
         h('div',null,
-          h('div',{style:'font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px'},'Planning #'+it.planning_id),
-          h('div',{style:'font-size:14px;font-weight:600;color:var(--text)'},escHtml(it.numero_of||'—')),
+          h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700;color:var(--text)'},
+            escHtml(it.reference||it.numero_of||'—'), it.ref_produit?pastille(null,it.ref_produit):null),
           h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-            'Réf produit : ',escHtml(it.ref_produit||'—'),
-            it.machine?' · Machine : '+escHtml(it.machine):''
-          )
+            [it.machine,etatD,it.livraison?'livraison '+it.livraison:''].filter(Boolean).join(' · '))
         ),
         h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
           h('button',{
+            style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);cursor:pointer;font-size:12px;font-weight:600',
+            onClick:function(e){
+              const z=e.target.closest('.card').querySelector('[data-apercu-dossier]');
+              if(!z) return;
+              const ouvrir=z.style.display==='none';
+              z.style.display=ouvrir?'':'none';
+              e.target.textContent=ouvrir?'Masquer le dossier':'Voir le dossier';
+            }
+          },'Voir le dossier'),
+          h('button',{
             style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:12px;font-weight:600',
-            title:'Ignorer (laisse non lié, sera reproposé au prochain chargement)',
+            title:'Ne pas relier : le dossier quitte cette liste et ne sera plus relié automatiquement',
             onClick:()=>submitOfMapping(it.planning_id, null)
           },'Ignorer'),
           h('button',{
@@ -1480,19 +1507,39 @@ function renderPendingOfMappingsTab(){
             onClick:()=>{
               const boxes=document.querySelectorAll('[data-pending-plan="'+it.planning_id+'"]:checked');
               const ofIds=Array.from(boxes).map(b=>parseInt(b.value,10)).filter(x=>!isNaN(x));
-              if(!ofIds.length){ toast('Coche au moins un OF.','error'); return; }
-              submitOfMappingMulti(it.planning_id, ofIds);
+              if(!ofIds.length){ toast('Cochez au moins un OF.','error'); return; }
+              submitOfMappingRelier(it.planning_id, ofIds);
             }
-          },'Lier les OF sélectionnés')
+          },'Relier les OF cochés')
         )
       ),
+      apercu,
       h('div',{style:'font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px'},
-        (it.candidates||[]).length+' candidat'+((it.candidates||[]).length>1?'s':'')+' trouvé'+((it.candidates||[]).length>1?'s':'')),
+        (it.candidates||[]).length+' OF candidat'+((it.candidates||[]).length>1?'s':'')),
       ...candRows
     );
   });
 
   return h('div',null, intro, ...cards);
+}
+/* Relier depuis « Mappings à valider » (28/11/2026) : la même route que la
+   fenêtre OF et la liste des OF (règle des anciens OF, historique de la
+   machine) ; les écarts se signalent ensuite par la concordance. */
+async function submitOfMappingRelier(planningId, ofIds){
+  let ok=0; const erreurs=[];
+  for(const id of ofIds){
+    try{
+      await api('/api/of/'+encodeURIComponent(id)+'/planning',{method:'POST',
+        body:JSON.stringify({action:'relier',entry_id:planningId,champs:[]})});
+      ok++;
+    }catch(e){ erreurs.push(e.message||('OF #'+id)); }
+  }
+  if(ok) toast(ok>1?ok+' OF reliés au dossier.':'OF relié au dossier.','success');
+  if(erreurs.length) toast(erreurs[0],'error');
+  await loadPendingOfMappings();
+  try{ await loadDossiersSansOf(); }catch(e){}
+  loadPendingOfCount();
+  render();
 }
 function _csvEscape(v){
   if(v==null) return '';

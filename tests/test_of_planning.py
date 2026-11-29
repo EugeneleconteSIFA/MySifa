@@ -458,5 +458,48 @@ class TestProduitDeLOF(unittest.TestCase):
         self.assertIsNone(rp)
 
 
+class TestMappingsAValider(unittest.TestCase):
+    """Onglet « Mappings à valider » (28/11/2026) : dossiers à produire
+    seulement, candidats avec produit et état."""
+
+    def setUp(self):
+        from app.routers import of_import as oi
+        self.oi = oi
+        self._garde = oi._require_of_access
+        oi._require_of_access = lambda request: {"nom": "Essai"}
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("UPDATE planning_entries SET of_import_id=NULL")
+            # Deux OF de lignes pour un dossier « 9932144 » sans produit : ambigu.
+            for i, num, ref in ((80, "9932144 Ligne 1", "1013/0290"), (81, "9932144 Ligne 2", "1013/0291")):
+                conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut, date_import) "
+                             "VALUES (?, ?, ?, 'en_attente', '2026-11-20')", (i, num, ref))
+            conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit) "
+                         "VALUES (90, ?, 40, '9932144', '9932144', 'attente', NULL)", (m,))
+            conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit) "
+                         "VALUES (91, ?, 41, '9932144', '9932144', 'termine', NULL)", (m,))
+            conn.commit()
+            # Les triggers ont pu relier : on repart de dossiers sans OF.
+            conn.execute("DELETE FROM planning_of_links WHERE planning_entry_id IN (90, 91)")
+            conn.execute("UPDATE planning_entries SET of_import_id=NULL WHERE id IN (90, 91)")
+            conn.commit()
+
+    def tearDown(self):
+        self.oi._require_of_access = self._garde
+
+    def test_liste_et_candidats(self):
+        r = self.oi.admin_of_link_pending(None)
+        ids = [it["planning_id"] for it in r["items"]]
+        self.assertNotIn(91, ids)                   # terminé : plus à arbitrer
+        it = next((x for x in r["items"] if x["planning_id"] == 90), None)
+        self.assertIsNotNone(it)
+        cands = {c["id"]: c for c in it["candidates"]}
+        self.assertEqual(set(cands), {80, 81})
+        self.assertEqual(cands[81]["produit"], "1013/0291")   # produit de l'OF fourni
+        self.assertIsNone(cands[81]["meme_produit"])           # dossier sans produit : pas de verdict
+        self.assertTrue(cands[81]["selectionnable"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

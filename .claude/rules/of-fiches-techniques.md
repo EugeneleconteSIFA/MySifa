@@ -583,6 +583,13 @@ nom (« 9932957 » → « 9932957 - L1/L2/L3 ») et départage par la ligne lue 
 nom (`analyser_nom_scan` → `ligne`), sinon par le produit (référence de l'OF ou
 ligne RVGI). Un seul candidat, ou rien. Vaut pour la zone de dépôt et l'agent.
 
+**« Mappings à valider »** (28/11/2026). Dossiers À PRODUIRE sans OF dont le
+rapprochement automatique trouve plusieurs OF (`_iter_pending_planning_rows`,
+terminés exclus). Chaque candidat porte son produit (`produit_de_l_of`), le
+verdict même produit / autre produit, son état (`etat_des_of`, un OF produit
+n'est pas choisissable) ; le dossier a son aperçu. « Relier les OF cochés »
+passe par `/api/of/{id}/planning` (action `relier`), comme partout ailleurs.
+
 **« Créer directement un dossier de prod »** (liste des OF, 26/11/2026). Le
 préremplissage (`/api/of/{id}/dossier-prefill`) dit d'abord ce que l'OF a déjà :
 `dossier_existant` (dossier à produire relié) → le bouton l'ouvre au planning,

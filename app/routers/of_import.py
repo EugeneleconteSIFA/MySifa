@@ -1900,7 +1900,11 @@ def _iter_pending_planning_rows(conn):
         "FROM planning_entries pe "
         "LEFT JOIN machines m ON m.id = pe.machine_id "
         "WHERE pe.numero_of IS NOT NULL AND TRIM(pe.numero_of) != '' "
-        "AND pe.of_import_id IS NULL"
+        "AND pe.of_import_id IS NULL "
+        # Seuls les dossiers à produire (28/11/2026) : un dossier terminé
+        # restait à arbitrer pour toujours, sans que le lien serve à rien.
+        "AND COALESCE(pe.statut, 'attente') IN ('attente', 'en_cours') "
+        "AND NOT EXISTS (SELECT 1 FROM planning_of_links l WHERE l.planning_entry_id = pe.id)"
     )
     for row in conn.execute(sql).fetchall():
         ref_norm = None
@@ -1964,16 +1968,46 @@ def admin_of_link_pending_count(request: Request):
 @router.get("/api/admin/of-link-pending")
 def admin_of_link_pending(request: Request):
     _require_of_access(request)
+    # Candidats enrichis (28/11/2026) : produit de l'OF (lu dans la ligne RVGI
+    # pour un OF du pont Access) comparé à celui du dossier, état de
+    # réutilisation (un OF déjà produit ne se choisit pas), et aperçu du
+    # dossier. Le lien passe ensuite par /api/of/{id}/planning, comme partout.
+    from app.routers import of_planning as _op
     items: list = []
     with get_db() as conn:
         for row, ref_norm, candidates in _iter_pending_planning_rows(conn):
+            d = conn.execute("SELECT * FROM planning_entries WHERE id=?", (row["id"],)).fetchone()
+            d = dict(d) if d else {}
+            ids = [int(c["id"]) for c in candidates if c.get("id")]
+            etats = _op.etat_des_of(conn, ids, d) if ids else {}
+            cle_d = _op._cle_produit(row["ref_produit"] or "") or None
+            enrichis = []
+            for c in candidates:
+                c = dict(c)
+                full = conn.execute("SELECT * FROM of_imports WHERE id=?", (c["id"],)).fetchone()
+                p = _op.produit_de_l_of(conn, dict(full)) if full else None
+                c["produit"] = p
+                c["meme_produit"] = (p.lower() == cle_d.lower()) if (p and cle_d) else None
+                e = etats.get(int(c["id"])) or {}
+                c["etat"] = e.get("etat")
+                c["note"] = e.get("note")
+                c["selectionnable"] = e.get("selectionnable", True)
+                enrichis.append(c)
+            enrichis.sort(key=lambda c: ({True: 0, None: 1, False: 2}[c.get("meme_produit")],
+                                         0 if c.get("selectionnable") else 1))
             items.append({
                 "planning_id": row["id"],
                 "numero_of": row["numero_of"],
+                "reference": d.get("reference"),
                 "ref_produit": row["ref_produit"],
                 "ref_produit_norm": ref_norm,
                 "machine": row["machine_nom"],
-                "candidates": candidates,
+                "machine_id": d.get("machine_id"),
+                "statut": d.get("statut"),
+                "a_placer": bool(int(d.get("a_placer") or 0)),
+                "apercu": _op._apercu(d) if d else None,
+                "livraison": _op._jour(d.get("date_livraison")) or None,
+                "candidates": enrichis,
             })
     return {"total": len(items), "items": items}
 
