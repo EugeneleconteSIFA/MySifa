@@ -35,7 +35,8 @@ from app.services.audit_service import log_action
 from app.services import rvgi_rattachement as ratt
 from app.services.fiche_choix import cle_machine
 from app.routers.of_import import (
-    _date_iso, _format_lh, _promote_of_link, _require_of_access, of_dossier_prefill,
+    _date_iso, _format_lh, _invalidate_pending_count_cache, _promote_of_link, _require_of_access,
+    of_dossier_prefill,
 )
 
 router = APIRouter(tags=["of-planning"])
@@ -529,13 +530,18 @@ async def of_planning_appliquer(of_id: int, request: Request):
             raise HTTPException(404, "OF introuvable.")
         of = dict(of)
         if action == "relier":
-            return _relier(conn, request, user, qui, maintenant, of,
-                           int(body.get("entry_id") or 0), body.get("champs") or [])
-        if action == "creer":
+            res = _relier(conn, request, user, qui, maintenant, of,
+                          int(body.get("entry_id") or 0), body.get("champs") or [])
+        elif action == "creer":
             place = body.get("place") if body.get("place") in PLACES else "a_placer"
-            return _creer(conn, request, user, qui, maintenant, of,
-                                body.get("machine_id"), place)
-    raise HTTPException(400, "Action inconnue : relier ou creer.")
+            res = _creer(conn, request, user, qui, maintenant, of,
+                         body.get("machine_id"), place)
+        else:
+            raise HTTPException(400, "Action inconnue : relier ou creer.")
+    # Le compteur « dossiers sans OF » (cache de 60 s) suit le geste tout de
+    # suite (29/11/2026 : seules les anciennes routes le vidaient).
+    _invalidate_pending_count_cache()
+    return res
 
 
 def _relier(conn, request, user, qui, maintenant, of, entry_id, champs):

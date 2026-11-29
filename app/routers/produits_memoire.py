@@ -228,6 +228,11 @@ _SQL_DATE_TRI = (
 )
 
 
+# Dossiers d'un OF (`?` deux fois : l'id de l'OF) : premier OF ou OF en second.
+_SQL_PE_DE_OF = ("(of_import_id = ? OR id IN "
+                 "(SELECT planning_entry_id FROM planning_of_links WHERE of_import_id = ?))")
+
+
 def _of_attendus(conn, q: str = "", limite: int = 500) -> list:
     """OF terminés au planning (tous leurs dossiers) dont aucun scan n'est
     arrivé, le plus récemment terminé d'abord. Même définition que l'icône
@@ -241,17 +246,22 @@ def _of_attendus(conn, q: str = "", limite: int = 500) -> list:
                   "OR LOWER(COALESCE(t.client,'')) LIKE LOWER(?))")
         params += [like, like, like, like]
     rows = conn.execute(
-        f"""WITH t AS (
-              SELECT pe.of_import_id AS of_id, MAX(pe.planned_end) AS fin,
-                     (SELECT p2.reference FROM planning_entries p2 WHERE p2.of_import_id = pe.of_import_id
-                       ORDER BY p2.planned_end DESC, p2.id DESC LIMIT 1) AS dossier,
-                     (SELECT p2.client FROM planning_entries p2 WHERE p2.of_import_id = pe.of_import_id
-                       ORDER BY p2.planned_end DESC, p2.id DESC LIMIT 1) AS client,
-                     (SELECT m.nom FROM planning_entries p2 JOIN machines m ON m.id = p2.machine_id
-                       WHERE p2.of_import_id = pe.of_import_id ORDER BY p2.planned_end DESC, p2.id DESC LIMIT 1) AS machine
-                FROM planning_entries pe WHERE pe.of_import_id IS NOT NULL
-               GROUP BY pe.of_import_id
-              HAVING MIN(CASE WHEN pe.statut = 'termine' THEN 1 ELSE 0 END) = 1)
+        f"""WITH x AS (
+              -- Dossiers d'un OF : premier OF (of_import_id) ou OF en second
+              -- (planning_of_links), comme la liste des OF (29/11/2026).
+              SELECT of_import_id AS of_id, id AS pe_id FROM planning_entries WHERE of_import_id IS NOT NULL
+              UNION
+              SELECT of_import_id, planning_entry_id FROM planning_of_links),
+            y AS (SELECT x.of_id, pe.* FROM x JOIN planning_entries pe ON pe.id = x.pe_id),
+            t AS (
+              SELECT y.of_id, MAX(y.planned_end) AS fin,
+                     (SELECT y2.reference FROM y y2 WHERE y2.of_id = y.of_id ORDER BY y2.planned_end DESC, y2.id DESC LIMIT 1) AS dossier,
+                     (SELECT y2.client FROM y y2 WHERE y2.of_id = y.of_id ORDER BY y2.planned_end DESC, y2.id DESC LIMIT 1) AS client,
+                     (SELECT m.nom FROM y y2 JOIN machines m ON m.id = y2.machine_id
+                       WHERE y2.of_id = y.of_id ORDER BY y2.planned_end DESC, y2.id DESC LIMIT 1) AS machine
+                FROM y
+               GROUP BY y.of_id
+              HAVING MIN(CASE WHEN y.statut = 'termine' THEN 1 ELSE 0 END) = 1)
             SELECT o.id, o.of_numero, o.reference, o.qte_etiquettes, t.fin, t.dossier, t.client, t.machine
               FROM t JOIN of_imports o ON o.id = t.of_id
              WHERE NOT EXISTS (SELECT 1 FROM produit_documents d WHERE d.statut != 'ecarte' AND ({_SQL_SCAN_DE_OF}))
@@ -646,8 +656,8 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
                                  (of_impose,)).fetchone()
                 if o:
                     pe = conn.execute(
-                        "SELECT reference FROM planning_entries WHERE of_import_id=? "
-                        "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (o["id"],)).fetchone()
+                        "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                        "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (o["id"], o["id"])).fetchone()
                     ref = pm._norm(str(o["reference"] or "").split(" - ")[0])
                     if pe:
                         ref = pm.contexte_dossier(conn, pe["reference"]).get("ref_produit_norm") or ref
@@ -674,8 +684,8 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
                 raise HTTPException(status_code=404, detail="OF introuvable.")
             impose = dict(r)
             pe = conn.execute(
-                "SELECT reference FROM planning_entries WHERE of_import_id=? "
-                "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_impose,)).fetchone()
+                "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_impose, of_impose)).fetchone()
             impose["dossier"] = pe["reference"] if pe else None
         of_numero = impose["of_numero"] or of_numero
         no_dossier = no_dossier or impose["dossier"] or ""
@@ -735,8 +745,8 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
             if row:
                 of_import_id = row["id"]
                 pe = conn.execute(
-                    "SELECT reference FROM planning_entries WHERE of_import_id=? "
-                    "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_import_id,)
+                    "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                    "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_import_id, of_import_id)
                 ).fetchone()
                 if pe:
                     dossier = pe["reference"]

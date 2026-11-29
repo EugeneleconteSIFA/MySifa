@@ -165,6 +165,14 @@ _SQL_SCAN_DE_OF = (
     "d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
     "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero)))"
 )
+# Les dossiers d'un OF : `of_import_id` (premier OF) OU un lien de
+# `planning_of_links` (OF en second sur un dossier). Une seule définition
+# (29/11/2026) : « terminé », « scan attendu » et l'onglet Attendus ne
+# voyaient que le premier OF — 17 OF en prod n'étaient jamais terminés.
+_SQL_DOSSIER_DE_OF = (
+    "(pe.of_import_id = o.id OR pe.id IN "
+    "(SELECT l.planning_entry_id FROM planning_of_links l WHERE l.of_import_id = o.id))"
+)
 _SQL_DERNIER_SCAN = (
     "SELECT d.id FROM produit_documents d WHERE " + _SQL_SCAN_DE_OF +
     " ORDER BY d.id DESC LIMIT 1"
@@ -612,7 +620,6 @@ def list_of_imports(request: Request):
         total = conn.execute(
             f"""SELECT COUNT(DISTINCT o.id)
                 FROM of_imports o
-                LEFT JOIN planning_entries pe ON pe.of_import_id = o.id
                 WHERE 1=1 {search_filter}""",
             params_count,
         ).fetchone()[0]
@@ -624,7 +631,7 @@ def list_of_imports(request: Request):
                     o.metrage, o.matiere, o.conditionnement, o.outil_1_numero,
                     o.nb_mandrins, o.nb_cartons, o.nb_tubes,
                     o.date_import, o.statut, o.pdf_filename, o.imported_by,
-                    CASE WHEN pe.of_import_id IS NOT NULL THEN 1 ELSE 0 END AS lie,
+                    CASE WHEN COUNT(pe.id) > 0 THEN 1 ELSE 0 END AS lie,
                     -- Terminé = TOUS ses dossiers le sont. Un OF repris par un
                     -- nouveau dossier à produire n'attend pas encore de scan
                     -- (Stock 1153/0027, 26/11/2026 : ancien dossier terminé,
@@ -634,7 +641,7 @@ def list_of_imports(request: Request):
                          THEN 1 ELSE 0 END AS termine,
                     ({_SQL_DERNIER_SCAN}) AS scan_id
                 FROM of_imports o
-                LEFT JOIN planning_entries pe ON pe.of_import_id = o.id
+                LEFT JOIN planning_entries pe ON {_SQL_DOSSIER_DE_OF}
                 WHERE 1=1 {search_filter}
                 GROUP BY o.id
                 ORDER BY {_SQL_DATE_CREATION_ISO} DESC, o.id DESC
@@ -821,6 +828,7 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
                             (entry_id, row["id"], _now_paris_iso()),
                         )
                         c2.commit()
+                    _invalidate_pending_count_cache()
                 except Exception:
                     pass
 
