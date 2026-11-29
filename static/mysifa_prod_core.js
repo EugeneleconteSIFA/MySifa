@@ -1186,6 +1186,7 @@ async function loadDossiersSansOf(){
     const data=await api('/api/admin/dossiers-sans-of');
     set({
       dossiersSansOf:Array.isArray(data&&data.items)?data.items:[],
+      reservationUrgenceJours:Number(data&&data.urgence_jours)||7,
       dossiersSansOfRapprochables:Number(data&&data.rapprochables||0),
       dossiersSansOfLoading:false,
     });
@@ -1380,13 +1381,64 @@ function renderDossiersSansOfTab(){
     return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}}, head);
   };
 
+  // Réservation (29/11/2026) : sans référence produit ni numéro, on la
+  // reconnaît au client, au format et à la date de passage en machine. Tant
+  // que la commande n'est pas là, rien ne pousse à créer l'OF : le geste
+  // attendu est de relier l'OF quand la commande arrive.
+  const jourCourt=iso=>{
+    const d=new Date(String(iso)+'T12:00:00');
+    return isNaN(d)?String(iso):d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+  };
+  const delai=j=>j==null?'':(j<0?'date passée':(j===0?'aujourd\'hui':(j===1?'demain':'dans '+j+' j')));
+  const nomCourt=n=>{ const m=String(n||'').trim().split(/\s+/); return m.length>1?m[0].charAt(0)+'. '+m.slice(1).join(' '):m[0]||''; };
+  const fNum=n=>String(Number(Number(n).toFixed(1))).replace('.',',');
+  const carteReservation=it=>{
+    const urgent=!!it.urgent;
+    const fmt=(it.format_l&&it.format_h)?'format '+fNum(it.format_l)+' × '+fNum(it.format_h):'';
+    const passage=it.passage?'passe le '+jourCourt(it.passage)+' ('+delai(it.jours_avant_passage)+')'
+      :(it.a_placer?'en fin de file · à positionner':'');
+    const ligne1=[fmt,it.laize?'laize '+fNum(it.laize):'',it.machine,passage].filter(Boolean).join(' · ');
+    const ligne2=[it.livraison?'livraison '+it.livraison:'',
+      it.cree_par?'réservé par '+nomCourt(it.cree_par)+(it.created_at?' le '+String(it.created_at).slice(8,10)+'/'+String(it.created_at).slice(5,7):''):'']
+      .filter(Boolean).join(' · ');
+    const btn='padding:8px 14px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap;';
+    return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px',borderLeft:'3px solid '+(urgent?'var(--danger)':'var(--border)')}},
+      h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
+        h('div',{style:'min-width:0;flex:1 1 320px'},
+          h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap'},
+            h('span',{style:'font-size:14px;font-weight:700;color:var(--text)'},it.client||'Client non renseigné'),
+            h('span',{style:'padding:1px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border)'},'Réservation'),
+            urgent?h('span',{style:'font-size:12px;font-weight:700;color:var(--danger)'},
+              it.jours_avant_passage<0?'Passée sans commande':'Commande attendue avant le '+jourCourt(it.passage)):null),
+          ligne1?h('div',{style:'font-size:12px;color:var(--text2);margin-top:4px'},ligne1):null,
+          ligne2?h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},ligne2):null,
+          it.exigences?h('div',{style:'font-size:12px;font-weight:600;color:var(--text2);margin-top:4px'},'Exigence : '+it.exigences):null),
+        h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
+          h('a',{href:'/planning?'+(it.machine_id?'machine='+encodeURIComponent(it.machine_id)+'&':'')+'dossier='+encodeURIComponent(it.planning_id),target:'_blank',rel:'noopener',
+            style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none;margin-right:4px'},'Voir le dossier ↗'),
+          h('button',{type:'button',style:btn+'border:1px solid var(--border);background:var(--card);color:var(--text)',
+            title:'La commande est arrivée et son OF existe : le relier à cette réservation',
+            onClick:()=>ofChercherOfPourDossier(it)},'Relier son OF'),
+          h('button',{type:'button',style:btn+'border:none;background:none;color:var(--muted);text-decoration:underline',
+            title:'Créer l\'OF depuis cette réservation (une fois la commande reçue)',
+            onClick:()=>openOfDepuisDossier(Number(it.planning_id))},'Créer l\'OF'))));
+  };
+  const resTriees=reservations.slice().sort((a,b)=>{
+    const x=a.passage||'9999', y=b.passage||'9999';
+    return x<y?-1:(x>y?1:0);
+  });
+  const nUrgentes=reservations.filter(r=>r.urgent).length;
+  const jU=S.reservationUrgenceJours||7;
+
   // Un groupe à la fois, choisi par une bascule (29/11/2026). Sans choix :
   // le premier qui a des dossiers.
   const ambigus=S.pendingOfMappings||[];
   const groupes=[
     {cle:'trouves',      lib:'OF trouvés, à confirmer', n:ambigus.length,      aide:'Plusieurs OF ressemblent au dossier : le produit les départage.'},
     {cle:'aucun',        lib:'Aucun OF trouvé',         n:sansOf.length,       aide:'Créez l\'OF depuis le dossier, ou cherchez-le s\'il existe sous un autre numéro.'},
-    {cle:'reservations', lib:'Réservations',            n:reservations.length, aide:'Numéro à venir : leur OF viendra avec la commande.'},
+    {cle:'reservations', lib:'Réservations',            n:reservations.length, urgent:nUrgentes>0,
+      aide:'Réservées au planning avant la commande. Quand la commande arrive, créez son OF depuis la commande ou reliez-le.'
+        +(nUrgentes?' '+nUrgentes+(nUrgentes>1?' passent':' passe')+' en machine dans '+jU+' jours ou moins sans commande.':'')},
   ];
   const choisi=groupes.find(g=>g.cle===S.sansOfGroupe);
   const g=choisi||groupes.find(x=>x.n>0)||groupes[0];
@@ -1398,12 +1450,12 @@ function renderDossiersSansOfTab(){
         (x.cle===g.cle?'background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)':'background:none;color:var(--muted)')},
       x.lib,
       h('span',{style:'min-width:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:18px;text-align:center;'+
-        (x.n?'background:var(--accent-bg);color:var(--accent)':'background:var(--border);color:var(--muted)')},String(x.n)))));
+        (x.urgent?'background:var(--danger);color:var(--card)':(x.n?'background:var(--accent-bg);color:var(--accent)':'background:var(--border);color:var(--muted)'))},String(x.n)))));
   const vide=t=>h('div',{className:'card',style:{padding:'22px',textAlign:'center',color:'var(--muted)',fontSize:'13px'}},t);
   let corps;
   if(g.cle==='trouves') corps=ambigus.length?[renderPendingOfMappingsTab(true)]:[vide('Aucun dossier à confirmer : aucun OF ambigu.')];
   else if(g.cle==='aucun') corps=sansOf.length?sansOf.map(carteDossier):[vide('Tous les dossiers à produire ont un OF trouvé ou relié.')];
-  else corps=reservations.length?reservations.map(carteDossier):[vide('Aucune réservation en attente de numéro.')];
+  else corps=resTriees.length?resTriees.map(carteReservation):[vide('Aucune réservation en attente de commande.')];
   return h('div',null, intro, bascule,
     h('div',{style:'font-size:12px;color:var(--muted);margin:0 2px 10px'},g.aide),
     ...corps);

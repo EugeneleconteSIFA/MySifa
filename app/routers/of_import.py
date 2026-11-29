@@ -2104,6 +2104,24 @@ def _jour_fr(iso) -> Optional[str]:
     return "%s/%s/%s" % (s[8:10], s[5:7], s[0:4]) if len(s) == 10 and s[4] == "-" else (s or None)
 
 
+def _passage(planned_start, a_placer, aujourd_hui) -> dict:
+    """Date de passage en machine d'un dossier placé, jours restants et
+    urgence (réservation à moins de RESERVATION_URGENCE_JOURS sans commande)."""
+    s = str(planned_start or "")[:10]
+    if bool(int(a_placer or 0)) or len(s) != 10:
+        return {"passage": None, "jours_avant_passage": None, "urgent": False}
+    try:
+        j = (datetime.strptime(s, "%Y-%m-%d").date() - aujourd_hui).days
+    except ValueError:
+        return {"passage": None, "jours_avant_passage": None, "urgent": False}
+    return {"passage": s, "jours_avant_passage": j, "urgent": j <= _urgence_jours()}
+
+
+def _urgence_jours() -> int:
+    from config import RESERVATION_URGENCE_JOURS
+    return int(RESERVATION_URGENCE_JOURS)
+
+
 def _reservation(reference) -> bool:
     try:
         from app.routers.of_planning import reference_a_venir
@@ -2130,13 +2148,15 @@ def admin_dossiers_sans_of(request: Request):
             "       pe.machine_id, m.nom AS machine_nom, "
             "       pe.created_at AS planning_created_at, "
             "       pe.statut, pe.duree_heures, pe.format_l, pe.format_h, "
-            "       pe.reference, pe.client, pe.date_livraison, pe.a_placer "
+            "       pe.reference, pe.client, pe.date_livraison, pe.a_placer, "
+            "       pe.laize, pe.planned_start, pe.exigences_production, pe.created_by "
             "FROM planning_entries pe "
             "LEFT JOIN machines m ON m.id = pe.machine_id "
             + _DOSSIERS_SANS_OF_WHERE
             + " ORDER BY pe.created_at DESC, pe.id DESC"
         ).fetchall()
     items = []
+    aujourd_hui = datetime.now(_PARIS).date()
     for r in rows:
         # « rapprochable » = il y a de quoi tenter un mapping automatique.
         # "Marché 761" n'a ni token numérique ni référence produit : aucun
@@ -2161,10 +2181,19 @@ def admin_dossiers_sans_of(request: Request):
             "livraison": _jour_fr(r["date_livraison"]),
             "a_placer": bool(int(r["a_placer"] or 0)),
             "reservation": _reservation(r["reference"]),
+            # Réservations (29/11/2026) : sans référence produit, on les
+            # reconnaît au format et à la date de passage en machine.
+            "format_l": r["format_l"],
+            "format_h": r["format_h"],
+            "laize": r["laize"],
+            "exigences": (r["exigences_production"] or "").strip() or None,
+            "cree_par": r["created_by"],
+            **_passage(r["planned_start"], r["a_placer"], aujourd_hui),
         })
     return {
         "total": len(items),
         "rapprochables": sum(1 for i in items if i["rapprochable"]),
+        "urgence_jours": _urgence_jours(),
         "items": items,
     }
 

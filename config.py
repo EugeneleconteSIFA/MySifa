@@ -2371,3 +2371,6 @@ ACCORD_QAM_TOLERANCE = float(os.getenv("ACCORD_QAM_TOLERANCE", "0.01"))
 # Création d'OF : affichée « Réservation · numéro à venir », remplacée par le
 # numéro de l'OF quand on les relie.
 REFERENCE_A_VENIR_MOTIF = os.getenv("REFERENCE_A_VENIR_MOTIF", r"[\s?xX.*_#/\-]*")
+# Une réservation qui passe en machine dans ce nombre de jours sans commande
+# est signalée urgente (Dossiers sans OF › Réservations, 29/11/2026).
+RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))

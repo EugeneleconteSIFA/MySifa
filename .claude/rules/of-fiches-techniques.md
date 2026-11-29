@@ -603,6 +603,13 @@ les ✓ ») ; 2. Aucun OF trouvé (« Créer l'OF » = `openOfDepuisDossier`, «
 un OF ») ; 3. Réservations « ???? ». Un groupe à la fois, choisi par une bascule
 (adresse `groupe=trouves|aucun|reservations`, défaut : le premier non vide).
 `?sous=pending` mène à `sansof`.
+Carte d'une réservation (29/11/2026, `carteReservation`) : client + étiquette
+« Réservation » (jamais les « ???? »), format, laize, machine, date de passage
+(`passage`, `jours_avant_passage`), livraison, auteur, exigence. Triées par
+passage. `urgent` = passe en machine dans `RESERVATION_URGENCE_JOURS` (config,
+7) jours ou moins : filet et mention « Commande attendue avant le… », pastille
+du groupe rouge. Boutons : « Relier son OF » (sobre), « Créer l'OF » en lien
+discret — rien ne pousse à créer l'OF avant la commande.
 Le compteur `count` de `/api/admin/of-link-pending/count` = dossiers sans OF.
 
 **« Créer directement un dossier de prod »** (liste des OF, 26/11/2026). Le

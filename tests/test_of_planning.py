@@ -567,5 +567,19 @@ class TestOFEnSecond(unittest.TestCase):
             self.assertIn("9932066", [o["of_numero"] for o in pmr._of_attendus(conn)])
 
 
+class TestPassageReservation(unittest.TestCase):
+    """Date de passage d'une réservation et urgence (29/11/2026)."""
+
+    def test_passage(self):
+        from datetime import date
+        from app.routers.of_import import _passage
+        j = date(2026, 11, 29)
+        self.assertEqual(_passage("2026-12-01T18:23:00", 0, j),
+                         {"passage": "2026-12-01", "jours_avant_passage": 2, "urgent": True})
+        self.assertFalse(_passage("2026-12-14T05:38:00", 0, j)["urgent"])
+        self.assertIsNone(_passage("2026-12-01T18:23:00", 1, j)["passage"])
+        self.assertIsNone(_passage(None, 0, j)["passage"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
