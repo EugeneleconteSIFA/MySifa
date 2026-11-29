@@ -1546,7 +1546,14 @@ function renderPendingOfMappingsTab(integre){
               const boxes=document.querySelectorAll('[data-pending-plan="'+it.planning_id+'"]:checked');
               const ofIds=Array.from(boxes).map(b=>parseInt(b.value,10)).filter(x=>!isNaN(x));
               if(!ofIds.length){ toast('Cochez au moins un OF.','error'); return; }
-              submitOfMappingRelier(it.planning_id, ofIds);
+              // Un OF d'un autre produit reste reliable (production groupée de
+              // plusieurs modèles), mais jamais sans le dire (29/11/2026).
+              const autres=(it.candidates||[]).filter(c=>ofIds.indexOf(Number(c.id))>=0&&c.meme_produit===false);
+              (autres.length?prodConfirmer({title:'Autre produit',
+                message:autres.map(c=>c.of_numero+' ('+c.produit+')').join(', ')+(autres.length>1?' ne sont pas':' n\'est pas')+' le produit du dossier ('+(it.ref_produit||'')+').',
+                detail:'À ne faire que pour une production groupée de plusieurs modèles. Sinon, décochez '+(autres.length>1?'ces OF':'cet OF')+'.',
+                confirmLabel:'Relier quand même'}):Promise.resolve(true))
+                .then(ok=>{ if(ok) submitOfMappingRelier(it.planning_id, ofIds); });
             }
           },'Relier les OF cochés')
         )
@@ -2238,6 +2245,16 @@ function ofChoisirAvantCreer(num,corr,row,produitOf){
       }
       const b=e.target.closest&&e.target.closest('[data-relier]');
       if(!b) return;
+      const dRel=corr.find(d=>Number(d.id)===Number(b.getAttribute('data-relier')));
+      if(dRel&&dRel.meme_produit===false){
+        // La confirmation s'affiche sous ce voile : on le masque le temps de répondre.
+        fond.style.display='none';
+        const ok=await prodConfirmer({title:'Autre produit',
+          message:'Le dossier '+(dRel.reference||'')+' porte le produit '+(dRel.ref_produit||'?')+', pas celui de l\'OF'+(produitOf?' ('+produitOf+')':'')+'.',
+          detail:'À ne faire que pour une production groupée de plusieurs modèles.',confirmLabel:'Relier quand même'});
+        fond.style.display='';
+        if(!ok) return;
+      }
       b.disabled=true; b.textContent='…';
       try{
         const r=await api('/api/of/'+encodeURIComponent(row.id)+'/planning',{method:'POST',

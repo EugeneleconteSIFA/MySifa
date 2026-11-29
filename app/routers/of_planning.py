@@ -1009,7 +1009,7 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
         f"SELECT id, of_numero, date_creation, date_import FROM of_imports WHERE id IN ({ph})", ids)}
     liens: Dict[int, List[Dict[str, Any]]] = {}
     for r in conn.execute(
-            f"""SELECT x.of_id, pe.id, pe.reference, pe.statut, pe.planned_end, pe.updated_at,
+            f"""SELECT x.of_id, pe.id, pe.reference, pe.statut, pe.planned_end, pe.updated_at, pe.ref_produit,
                        (SELECT MAX(pd.date_operation) FROM production_data pd
                          WHERE pd.no_dossier = pe.reference AND pd.operation_code = '89'
                            AND COALESCE(pd.est_annule, 0) = 0) AS fin_reelle
@@ -1030,6 +1030,7 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
         pass
     cible_id = int(cible["id"]) if cible and cible.get("id") else None
     cible_ref = _norm_ref((cible or {}).get("reference"))
+    cible_prod = _cle_produit((cible or {}).get("ref_produit") or "").lower()
     out: Dict[int, Dict[str, Any]] = {}
     for of_id in ids:
         of = ofs.get(of_id)
@@ -1047,8 +1048,15 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
             etat, note = "deja", "déjà relié à ce dossier"
         elif of_id in scans:
             etat, note = "produit", "déjà produit (scan de l'OF terminé) : créez un nouvel OF"
-        elif autres and cible_ref and any(_norm_ref(d.get("reference")) == cible_ref for d in autres):
+        elif autres and cible_ref and any(_norm_ref(d.get("reference")) == cible_ref
+                                          and not _autre_produit(d, cible_prod) for d in autres):
             etat, note = "passe", "même dossier sur une autre passe : ce dossier sera une passe de plus"
+        elif autres and cible_ref and any(_norm_ref(d.get("reference")) == cible_ref for d in autres):
+            # Même numéro, autre produit (« 9932957 » × 3 lignes, 29/11/2026) :
+            # ce n'est pas une autre passe, c'est le dossier d'un autre produit.
+            d = next(d for d in autres if _norm_ref(d.get("reference")) == cible_ref)
+            etat, note = "autre_dossier", "déjà relié au dossier %s (%s)" % (
+                dossier_txt(d), _cle_produit(d.get("ref_produit") or "") or "autre produit")
         elif any(d.get("statut") in ("attente", "en_cours") for d in autres):
             d = next(d for d in autres if d.get("statut") in ("attente", "en_cours"))
             etat, note = "en_cours", "déjà sur le dossier %s : ce dossier sera une passe de plus" % dossier_txt(d)
@@ -1068,6 +1076,12 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
         out[of_id] = {"etat": etat, "selectionnable": etat not in ("produit", "deja"), "note": note,
                       "age_jours": age}
     return out
+
+
+def _autre_produit(d: Dict[str, Any], cible_prod: str) -> bool:
+    """Le dossier `d` porte un autre produit que la cible (les deux connus)."""
+    p = _cle_produit(d.get("ref_produit") or "").lower()
+    return bool(p and cible_prod and p != cible_prod)
 
 
 def verifier_reutilisable(conn, of_ids: List[int], entry_id: int) -> None:
