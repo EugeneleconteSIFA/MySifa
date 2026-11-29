@@ -594,7 +594,9 @@ passe par `/api/of/{id}/planning` (action `relier`), comme partout ailleurs.
 en est devenu le premier groupe (les mêmes dossiers étaient comptés et montrés
 deux fois) : 1. OF trouvés, à confirmer (précochage du seul ✓, « Relier tous
 les ✓ ») ; 2. Aucun OF trouvé (« Créer l'OF » = `openOfDepuisDossier`, « Chercher
-un OF ») ; 3. Réservations « ???? », repliées. `?sous=pending` mène à `sansof`.
+un OF ») ; 3. Réservations « ???? ». Un groupe à la fois, choisi par une bascule
+(adresse `groupe=trouves|aucun|reservations`, défaut : le premier non vide).
+`?sous=pending` mène à `sansof`.
 Le compteur `count` de `/api/admin/of-link-pending/count` = dossiers sans OF.
 
 **« Créer directement un dossier de prod »** (liste des OF, 26/11/2026). Le

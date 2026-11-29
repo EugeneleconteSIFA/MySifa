@@ -355,6 +355,8 @@
       if(re.resp) p.resp=re.resp;
     }
     if(S.page==='scans'&&S.scansSous==='rattacher'&&S.scansScan) p.scan=S.scansScan;
+    // Groupe affiché de « Dossiers sans OF » (29/11/2026), quand on l'a choisi.
+    if(S.page==='of'&&S.ofSubTab==='sansof'&&S.sansOfGroupe) p.groupe=S.sansOfGroupe;
     if(S.page==='traceabilite'&&(S.tracaSubTab||'dossiers')==='dossiers'){
       var tf=S.tracFilters||{};
       p.ref=tf.ref; p.client=tf.client; p.machine=tf.machine; p.statut=tf.statut;
@@ -538,6 +540,7 @@
       page=_HASH_HERITE[h][0]; sous=_HASH_HERITE[h][1];
     }
     S.page=page;
+    S.sansOfGroupe=u.get('groupe',null,['trouves','aucun','reservations']);
     Object.keys(_SOUS_CHAMP).forEach(function(pg){
       var liste=_SOUS_PAR_PAGE[pg];
       S[_SOUS_CHAMP[pg]]=(pg===page&&sous&&liste.indexOf(sous)!==-1)?sous:liste[0];
@@ -1325,9 +1328,6 @@ function renderDossiersSansOfTab(){
       }, busy?'Rapprochement…':'↻ Relancer le rapprochement automatique')
     )
   );
-  const titreGroupe=(txt,n,aide)=>h('div',{style:'margin:18px 0 8px'},
-    h('div',{style:'font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text)'},txt+' · '+n),
-    aide?h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},aide):null);
 
   const carteDossier=it=>{
     const key='attach-'+it.planning_id;
@@ -1419,20 +1419,33 @@ function renderDossiersSansOfTab(){
     );
   };
 
+  // Un groupe à la fois, choisi par une bascule (29/11/2026). Sans choix :
+  // le premier qui a des dossiers.
   const ambigus=S.pendingOfMappings||[];
-  const ouvertRes=!!S.sansOfReservOuvert;
-  return h('div',null, intro,
-    ambigus.length?titreGroupe('OF trouvés, à confirmer',ambigus.length,'Plusieurs OF ressemblent au dossier : le produit les départage.'):null,
-    ambigus.length?renderPendingOfMappingsTab(true):null,
-    sansOf.length?titreGroupe('Aucun OF trouvé',sansOf.length,'Créez l\'OF depuis le dossier, ou cherchez-le s\'il existe sous un autre numéro.'):null,
-    ...sansOf.map(carteDossier),
-    reservations.length?h('div',{style:'margin:18px 0 8px;display:flex;align-items:center;gap:10px'},
-      h('button',{type:'button',onClick:()=>{ S.sansOfReservOuvert=!ouvertRes; render(); },
-        style:'border:none;background:none;padding:0;cursor:pointer;font:inherit;font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text)'},
-        (ouvertRes?'▾ ':'▸ ')+'Réservations, numéro à venir · '+reservations.length),
-      h('span',{style:'font-size:12px;color:var(--muted)'},'Leur OF viendra avec la commande.')):null,
-    ...(ouvertRes?reservations.map(carteDossier):[])
-  );
+  const groupes=[
+    {cle:'trouves',      lib:'OF trouvés, à confirmer', n:ambigus.length,      aide:'Plusieurs OF ressemblent au dossier : le produit les départage.'},
+    {cle:'aucun',        lib:'Aucun OF trouvé',         n:sansOf.length,       aide:'Créez l\'OF depuis le dossier, ou cherchez-le s\'il existe sous un autre numéro.'},
+    {cle:'reservations', lib:'Réservations',            n:reservations.length, aide:'Numéro à venir : leur OF viendra avec la commande.'},
+  ];
+  const choisi=groupes.find(g=>g.cle===S.sansOfGroupe);
+  const g=choisi||groupes.find(x=>x.n>0)||groupes[0];
+  const bascule=h('div',{role:'tablist','aria-label':'Groupes de dossiers sans OF',
+      style:'display:flex;gap:4px;padding:4px;margin-bottom:10px;width:fit-content;max-width:100%;box-sizing:border-box;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:11px'},
+    ...groupes.map(x=>h('button',{type:'button',role:'tab','aria-selected':x.cle===g.cle?'true':'false',
+      onClick:()=>{ S.sansOfGroupe=x.cle; render(); },
+      style:'display:inline-flex;align-items:center;gap:8px;border:none;padding:8px 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;'+
+        (x.cle===g.cle?'background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)':'background:none;color:var(--muted)')},
+      x.lib,
+      h('span',{style:'min-width:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:18px;text-align:center;'+
+        (x.n?'background:var(--accent-bg);color:var(--accent)':'background:var(--border);color:var(--muted)')},String(x.n)))));
+  const vide=t=>h('div',{className:'card',style:{padding:'22px',textAlign:'center',color:'var(--muted)',fontSize:'13px'}},t);
+  let corps;
+  if(g.cle==='trouves') corps=ambigus.length?[renderPendingOfMappingsTab(true)]:[vide('Aucun dossier à confirmer : aucun OF ambigu.')];
+  else if(g.cle==='aucun') corps=sansOf.length?sansOf.map(carteDossier):[vide('Tous les dossiers à produire ont un OF trouvé ou relié.')];
+  else corps=reservations.length?reservations.map(carteDossier):[vide('Aucune réservation en attente de numéro.')];
+  return h('div',null, intro, bascule,
+    h('div',{style:'font-size:12px;color:var(--muted);margin:0 2px 10px'},g.aide),
+    ...corps);
 }
 
 function renderPendingOfMappingsTab(integre){
