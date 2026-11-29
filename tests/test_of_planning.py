@@ -530,5 +530,42 @@ class TestPasseOuAutreProduit(unittest.TestCase):
         self.assertEqual(e["etat"], "passe")
 
 
+class TestOFEnSecond(unittest.TestCase):
+    """Un OF relié en second à un dossier (planning_of_links seulement) est
+    terminé avec lui et attendu au scan (29/11/2026 : 17 OF en prod)."""
+
+    def setUp(self):
+        from app.routers import of_import as oi
+        self.oi = oi
+        self._garde = oi._require_of_access
+        oi._require_of_access = lambda request: {"nom": "Essai"}
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut, date_import) VALUES (120, '9931975', '1013/0001', 'en_attente', '2026-11-01')")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut, date_import) VALUES (121, '9932066', '1013/0002', 'en_attente', '2026-11-01')")
+            conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, planned_end) "
+                         "VALUES (130, ?, 70, '9931975 + 9932066', '9931975 + 9932066', 'termine', '2026-11-20T10:00:00')", (m,))
+            conn.commit()
+            conn.execute("UPDATE planning_entries SET of_import_id=120 WHERE id=130")
+            conn.execute("INSERT OR IGNORE INTO planning_of_links (planning_entry_id, of_import_id, position, created_by, created_at) "
+                         "VALUES (130, 121, 1, 'Essai', '2026-11-01')")
+            conn.commit()
+
+    def tearDown(self):
+        self.oi._require_of_access = self._garde
+
+    def test_termine_et_attendu(self):
+        class R:  # requête minimale : paramètres de /api/of/list
+            query_params = {"q": "9932066", "limit": "50"}
+        lignes = self.oi.list_of_imports(R())["rows"]
+        l = next(x for x in lignes if x["id"] == 121)
+        self.assertTrue(l["lie"])
+        self.assertTrue(l["termine"])
+        from app.routers import produits_memoire as pmr
+        with get_db() as conn:
+            self.assertIn("9932066", [o["of_numero"] for o in pmr._of_attendus(conn)])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
