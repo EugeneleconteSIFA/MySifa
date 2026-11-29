@@ -495,6 +495,35 @@ async def rattacher_document(doc_id: int, request: Request):
     return {"success": True, "statut": "rattache", "ref_produit_norm": ctx["ref_produit_norm"]}
 
 
+@router.post("/api/produits/documents/{doc_id}/retirer")
+async def retirer_document(doc_id: int, request: Request):
+    """Retire un scan de l'OF et du dossier ou il a ete rattache par erreur
+    (29/11/2026 : mauvais fichier depose depuis la ligne d'un OF).
+
+    Le scan ne se supprime pas (principe 3) : il repart dans « A rattacher »,
+    sans numero d'OF (sinon il retrouverait l'OF par son numero), ou il peut
+    etre relie au bon dossier ou ecarte. L'ancien rattachement est garde en
+    note."""
+    user = get_current_user(request)
+    with get_db() as conn:
+        doc = conn.execute("SELECT * FROM produit_documents WHERE id=?", (doc_id,)).fetchone()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Scan introuvable.")
+        if doc["statut"] == "ecarte":
+            raise HTTPException(status_code=400, detail="Scan deja ecarte.")
+        avant = doc["of_numero"] or doc["no_dossier"] or ""
+        note = "Retire de l'OF %s par %s le %s." % (avant or "?", _auteur(user), pm.now_iso()[:10])
+        conn.execute(
+            "UPDATE produit_documents SET statut='a_rattacher', of_import_id=NULL, of_numero=NULL, "
+            "no_dossier=NULL, ref_produit_norm=NULL, note=?, rattache_par=NULL, rattache_le=NULL "
+            "WHERE id=?", (note, doc_id))
+        conn.commit()
+    log_action(user=user, action="UPDATE", module="produits",
+               objet=f"Scan OF #{doc_id} retire de {avant or '?'}", detail=None,
+               ip=request.client.host if request.client else None)
+    return {"success": True, "statut": "a_rattacher"}
+
+
 @router.post("/api/produits/documents")
 async def deposer_document(request: Request, file: UploadFile = File(...),
                            no_dossier: str = Form(""), of_numero: str = Form(""),
