@@ -501,5 +501,34 @@ class TestMappingsAValider(unittest.TestCase):
         self.assertTrue(cands[81]["selectionnable"])
 
 
+class TestPasseOuAutreProduit(unittest.TestCase):
+    """Deux dossiers au même numéro : une autre passe si même produit, le
+    dossier d'un autre produit sinon (29/11/2026, « 9932957 » × 3 lignes)."""
+
+    def setUp(self):
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut) VALUES (95, '9932957 - L1', '9932957 - L1', 'en_attente')")
+            for i, rp in ((96, "1013/0292"), (97, "1013/0291"), (98, "1013/0292")):
+                conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit) "
+                             "VALUES (?, ?, ?, '9932957', '9932957', 'attente', ?)", (i, m, 50 + i, rp))
+            conn.execute("UPDATE planning_entries SET of_import_id=95 WHERE id=96")
+            conn.commit()
+
+    def test_autre_produit(self):
+        with get_db() as conn:
+            d = dict(conn.execute("SELECT * FROM planning_entries WHERE id=97").fetchone())
+            e = op.etat_des_of(conn, [95], d)[95]
+        self.assertEqual(e["etat"], "autre_dossier")
+        self.assertIn("1013/0292", e["note"])
+
+    def test_meme_produit_autre_passe(self):
+        with get_db() as conn:
+            d = dict(conn.execute("SELECT * FROM planning_entries WHERE id=98").fetchone())
+            e = op.etat_des_of(conn, [95], d)[95]
+        self.assertEqual(e["etat"], "passe")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
