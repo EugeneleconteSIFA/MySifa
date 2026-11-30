@@ -166,24 +166,30 @@ le bon chemin.
 
 ### Cellule d'actions des tableaux de départs
 
-La cellule (`.expe-dep-actions-cell`) est une rangée de blocs, lue en
-**colonnes** à gauche et en ligne à droite :
+Décision du 30/11/2026 (« simplement affreux » : 6 à 8 boutons encadrés sur
+deux rangées, ligne à 83 px). La cellule (`.expe-dep-actions-cell
+.expe-dep-rangee`, `expeDepartActionsRangee`) est **une seule rangée** :
 
 ```
-[signaler] [dupliquer]     [comparateur][devis][supprimer]
-[valoriser][modifier]                     [   Valider   ]
+[modifier] [documents] [⋯]  [ Valider ]      (Invalider à l'historique)
 ```
 
-Les gestes qui vont par deux sont empilés l'un sous l'autre — signaler /
-valoriser, dupliquer / modifier : la pile les désigne comme une paire sans
-avoir besoin d'un séparateur. Le bloc de droite garde les actions isolées sur
-sa première ligne, et le bouton de validation dessous.
+- **Documents** (trombone) déplie la ligne sur son bloc Documents ; un
+  compteur s'y pose dès qu'un fichier est joint.
+- **⋯** ouvre un menu qui NOMME chaque geste : Dupliquer, Comparer les
+  tarifs, Demander un devis (programmés seulement), Rouvrir la demande de
+  devis, Apprécier le transporteur, Signaler un incident, puis Supprimer, en
+  rouge et séparé — loin de Modifier, où on le cliquait par mégarde.
+- La liste vit dans `expeDepartMenuItems`, **la même** pour le menu du tableau
+  et pour la carte sur téléphone (bouton « Autres actions », Modifier en
+  tête). Une action ajoutée l'est là, et nulle part ailleurs.
+- Le menu est posé sur `<body>` en `position:fixed` (même raison que
+  l'infobulle ci-dessous), se ferme au clic dehors, à Échap, au défilement,
+  et se parcourt aux flèches.
 
 La cellule est en `width:max-content; margin-left:auto` : elle se cale sur son
-contenu et reste collée à droite au lieu de s'étaler sur toute la colonne. Les
-boutons font 32 × 32 avec une icône de 16 px ; la colonne « Actions » vaut
-15 % au suivi, 12 % à l'historique — vérifié sans débordement de 1280 à
-1920 px, ligne à 83 px.
+contenu et reste collée à droite. Les boutons font 32 × 32 avec une icône de
+16 px ; la colonne « Actions » vaut 15 % au suivi, 12 % à l'historique.
 
 **L'infobulle ne peut pas être un `::after`.** Le tableau vit dans
 `.expe-departs-tbl-wrap`, en `overflow-x:auto` : un pseudo-élément y est rogné
@@ -194,7 +200,7 @@ selon la place, et se recadre horizontalement dans la fenêtre. Le `title`
 natif est déplacé vers `data-tip` au premier survol pour ne pas faire doublon.
 Ne pas revenir à un `::after` : le conteneur le rognera de nouveau.
 
-Un bouton ajouté oblige à revérifier ces largeurs, et les boutons d'avis
+Un geste ajouté va dans le menu, pas dans la rangée. Les boutons de la rangée
 portent `expe-dep-ab` en plus de leur propre classe — c'est elle qui déclenche
 l'infobulle et donne la métrique commune.
 
