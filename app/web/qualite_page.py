@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 
 from config import APP_VERSION
 from app.web.qualite_ged_assets import GED_JS
+from app.web.qualite_ged_selection_assets import GED_SEL_JS
 from app.web.qualite_fsc_assets import FSC_JS
 from app.web.qualite_eudr_assets import EUDR_JS
 from app.web.qualite_nc_assets import NC_CSS, NC_JS, NC_CREATE_MODAL
@@ -52,7 +53,7 @@ def qualite_page(request: Request):
         .replace("__IS_QUALITE_ADMIN__", "true" if is_admin else "false")
         .replace("__IS_QUALITE_READONLY__", "true" if is_readonly else "false")
         .replace("__USER_ROLE__", user.get("role", ""))
-        .replace("__GED_ASSETS__", GED_JS)
+        .replace("__GED_ASSETS__", GED_JS + GED_SEL_JS)
         .replace("__FSC_ASSETS__", FSC_JS)
         .replace("__EUDR_ASSETS__", EUDR_JS)
         .replace("__FORMULAIRES_ASSETS__", "")

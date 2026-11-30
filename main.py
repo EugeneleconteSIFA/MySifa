@@ -113,6 +113,7 @@ from app.routers.bat import router as bat_api_router
 from app.web.bat_page import router as bat_page_router
 from app.routers.qualite import router as qualite_api_router
 from app.routers.qualite_ged import router as qualite_ged_router
+from app.routers.qualite_ged_lot import router as qualite_ged_lot_router
 from app.routers.qualite_fsc import router as qualite_fsc_router
 from app.routers.qualite_eudr import router as qualite_eudr_router
 from app.routers.qualite_formulaires import router as qualite_formulaires_router
@@ -1007,6 +1008,7 @@ app.include_router(bat_api_router)
 app.include_router(bat_page_router)
 app.include_router(qualite_api_router)
 app.include_router(qualite_ged_router)
+app.include_router(qualite_ged_lot_router)
 app.include_router(qualite_fsc_router)
 app.include_router(qualite_eudr_router)
 app.include_router(qualite_formulaires_router)
