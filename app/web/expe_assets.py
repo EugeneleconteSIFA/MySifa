@@ -4572,13 +4572,24 @@ span.expe-bl-etat{cursor:default}
 .expe-dep-menu-item.alerte .expe-dep-menu-ico{color:var(--danger)}
 .expe-dep-menu-item.danger,.expe-dep-menu-item.danger .expe-dep-menu-ico{color:var(--danger)}
 .expe-dep-menu-sep{height:1px;background:var(--border);margin:4px 6px}
-.expe-docs-box{width:min(600px,100%)}
-.expe-docs-box .expe-avis-head{align-items:center}
-.expe-docs-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;
-  background:var(--accent-bg);color:var(--accent);flex-shrink:0}
-.expe-docs-fermer{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;
-  border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text2);cursor:pointer}
-.expe-docs-fermer:hover{border-color:var(--accent);color:var(--accent)}
+/* Fenêtre au gabarit de Maintenance (maintenance_page.py, .modal-*), avec
+   des noms préfixés : le gabarit commun html.py porte déjà ses propres .modal-*. */
+.expe-mod-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:12400;display:flex;align-items:center;
+  justify-content:center;padding:20px;backdrop-filter:blur(2px)}
+.expe-mod-card{background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;max-width:640px;
+  max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden}
+.expe-mod-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 22px;
+  border-bottom:1px solid var(--border)}
+.expe-mod-titres{min-width:0}
+.expe-mod-title{font-size:14px;font-weight:700;color:var(--text);text-transform:uppercase;letter-spacing:.5px}
+.expe-mod-sub{font-size:12px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.expe-mod-close{background:var(--card);border:none;color:var(--muted);cursor:pointer;padding:6px;border-radius:8px;
+  display:inline-flex;align-items:center;transition:.15s;flex-shrink:0}
+.expe-mod-close:hover{color:var(--danger);background:var(--bg)}
+.expe-mod-body{padding:20px 22px;overflow-y:auto;flex:1;min-height:0}
+.expe-mod-body .expe-avis-field:last-child{margin-bottom:0}
+.expe-mod-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--border);
+  background:var(--bg)}
 .expe-docs-types{display:flex;flex-wrap:wrap;gap:8px}
 .expe-docs-type{padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text2);
   font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s}
@@ -7813,17 +7824,20 @@ function renderExpeDocumentsModal(){
   if(!m)return null;
   const r=_expeDepartParId(m.departId)||{id:m.departId};
   const ecrire=expeCanWrite();
-  const overlay=h('div',{className:'expe-avis-overlay'});
+  // Gabarit des fenêtres de Maintenance : en-tête (titre en capitales, fermer),
+  // corps défilant, pied grisé qui porte l'action.
+  const overlay=h('div',{className:'expe-mod-overlay'});
   overlay.addEventListener('click',e=>{if(e.target===overlay)expeFermerDocuments();});
-  const box=h('div',{className:'expe-avis-box expe-docs-box'});
-
-  box.appendChild(h('div',{className:'expe-avis-head'},
-    h('span',{className:'expe-docs-ico'},iconEl('paperclip',16)),
-    h('h3',{className:'expe-avis-title'},'Documents du départ'),
-    h('button',{type:'button',className:'expe-docs-fermer',title:'Fermer','aria-label':'Fermer',
-      onClick:expeFermerDocuments},iconEl('x',16))));
+  const card=h('div',{className:'expe-mod-card',role:'dialog','aria-modal':'true'});
   const ref=[r.client,r.no_bl?'BL '+r.no_bl:'',r.transporteur,(r.date_enlevement||'').slice(0,10)].filter(Boolean).join(' · ');
-  box.appendChild(h('p',{className:'expe-avis-sub'},ref||('Départ #'+m.departId)));
+  card.appendChild(h('div',{className:'expe-mod-head'},
+    h('div',{className:'expe-mod-titres'},
+      h('div',{className:'expe-mod-title'},'Documents du départ'),
+      h('div',{className:'expe-mod-sub'},ref||('Départ #'+m.departId))),
+    h('button',{type:'button',className:'expe-mod-close',title:'Fermer','aria-label':'Fermer',
+      onClick:expeFermerDocuments},iconEl('x',18))));
+  const box=h('div',{className:'expe-mod-body'});
+  card.appendChild(box);
 
   if(ecrire){
     box.appendChild(h('div',{className:'expe-avis-field'},
@@ -7870,10 +7884,10 @@ function renderExpeDocumentsModal(){
 
   // Chaque fichier part dès qu'il est choisi : « Valider » referme la fenêtre,
   // il n'y a rien d'autre à enregistrer. Désactivé le temps d'un envoi.
-  box.appendChild(h('div',{className:'expe-avis-actions'},
+  card.appendChild(h('div',{className:'expe-mod-foot'},
     h('button',{type:'button',className:'btn btn-accent expe-docs-valider',disabled:!!m.envoi,
       onClick:expeFermerDocuments},m.envoi?'Envoi en cours…':'Valider')));
-  overlay.appendChild(box);
+  overlay.appendChild(card);
   return overlay;
 }
 
