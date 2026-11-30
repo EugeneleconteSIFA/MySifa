@@ -438,9 +438,11 @@ sc.row_factory = sqlite3.Row
 sc.executescript("""
 CREATE TABLE of_imports (id INTEGER PRIMARY KEY, of_numero TEXT);
 CREATE TABLE produit_documents (id INTEGER PRIMARY KEY, of_import_id INTEGER, of_numero TEXT,
-  ref_produit_norm TEXT, nb_pages INTEGER, date_document TEXT, importe_le TEXT);
+  ref_produit_norm TEXT, nb_pages INTEGER, date_document TEXT, importe_le TEXT,
+  statut TEXT NOT NULL DEFAULT 'a_rattacher');
 INSERT INTO of_imports VALUES (1121, '9932140'), (2, '9932178'), (3, 'sans scan');
-INSERT INTO produit_documents VALUES
+INSERT INTO produit_documents (id, of_import_id, of_numero, ref_produit_norm, nb_pages,
+  date_document, importe_le) VALUES
   (1, 1121, '9932140', '420/0018', 1, '24/06/2026', '2026-08-26'),
   (2, NULL, '9932178', '706/0003', 1, '2026-07-30T08:00', '2026-08-26'),
   (3, NULL, 'X', '420/0018', 1, '01/07/2026', '2026-08-26');

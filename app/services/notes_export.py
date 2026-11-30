@@ -182,6 +182,131 @@ def blocs_visibles(blocs: list[dict]) -> list[dict]:
     return [b for b in blocs if isinstance(b, dict)]
 
 
+# ── Mise en page du PDF (« Convertir en PDF ») ─────────────────────────
+
+OPTIONS_PDF = {
+    "garde": False,          # page de garde (logo, organisation, titre, auteur, date)
+    "sommaire": False,       # sommaire automatique depuis les titres
+    "numeros": False,        # titres numérotés 1. / 1.1 / 1.1.1
+    "entete": True,          # en-tête (organisation, titre) et pied (date, page x / n)
+    "orientation": "portrait",
+    "taille": "normal",      # compact | normal | grand
+    "marges": "normales",    # etroites | normales | larges
+    "sous_pages": False,     # sous-pages à la suite, chacune en section
+    "annexes": False,        # PDF joints fusionnés en fin de document
+    "sous_titre": "",
+}
+TAILLES_TEXTE = {"compact": 9.5, "normal": 10.5, "grand": 12.0}
+MARGES_MM = {"etroites": 12, "normales": 18, "larges": 25}
+
+
+def options_pdf(brut: dict | None) -> dict:
+    """Options reçues (paramètres d'adresse) → options validées, défauts compris."""
+    brut = brut or {}
+    out = dict(OPTIONS_PDF)
+
+    def oui(v):
+        return str(v).strip().lower() in ("1", "true", "oui", "on")
+    for cle in ("garde", "sommaire", "numeros", "entete", "sous_pages", "annexes"):
+        if cle in brut:
+            out[cle] = oui(brut[cle])
+    if brut.get("orientation") in ("portrait", "paysage"):
+        out["orientation"] = brut["orientation"]
+    if brut.get("taille") in TAILLES_TEXTE:
+        out["taille"] = brut["taille"]
+    if brut.get("marges") in MARGES_MM:
+        out["marges"] = brut["marges"]
+    out["sous_titre"] = " ".join(str(brut.get("sous_titre") or "").split())[:160]
+    return out
+
+
+# ── Tableaux : ligne de total (miroir de l'éditeur) ───────────────────
+
+_NOMBRE_RE = re.compile(r"^[-+]?\d+(?:[.,]\d+)?$")
+
+
+def nombre(texte: str):
+    """« 1 234,50 € » → (1234.5, 2, True) ; None si la cellule n'est pas un nombre."""
+    t = (texte or "").strip()
+    euro = t.endswith("€")
+    t = t.rstrip("€").strip()
+    for blanc in (" ", " ", " "):
+        t = t.replace(blanc, "")
+    if not _NOMBRE_RE.match(t):
+        return None
+    deci = len(re.split(r"[.,]", t)[1]) if re.search(r"[.,]", t) else 0
+    return float(t.replace(",", ".")), deci, euro
+
+
+def format_nombre(v: float, deci: int, euro: bool = False) -> str:
+    s = f"{v:,.{min(deci, 3)}f}".replace(",", " ").replace(".", ",")
+    return s + (" €" if euro else "")
+
+
+def totaux_tableau(b: dict) -> list[str] | None:
+    """Ligne de total d'un tableau (b["total"]) : somme des colonnes dont toutes
+    les cellules remplies sont des nombres ; « Total » dans la première
+    colonne si elle n'est pas numérique."""
+    if not b.get("total"):
+        return None
+    from app.services.notes import texte_depuis_html
+    lignes = b.get("lignes") or []
+    if not lignes:
+        return None
+    nb = max(len(l) for l in lignes)
+    corps = lignes[1:] if b.get("entete") else lignes
+    out = []
+    for c in range(nb):
+        vals = [texte_depuis_html(l[c]).strip() if c < len(l) else "" for l in corps]
+        remplis = [v for v in vals if v]
+        lus = [nombre(v) for v in remplis]
+        if remplis and all(x is not None for x in lus):
+            out.append(format_nombre(sum(x[0] for x in lus), max(x[1] for x in lus), any(x[2] for x in lus)))
+        else:
+            out.append("")
+    if out and not out[0]:
+        out[0] = "Total"
+    return out
+
+
+def titres_de(blocs: list[dict]) -> list[tuple[int, str]]:
+    """(niveau 0-2, texte) des titres de la note, pour un sommaire."""
+    return [(int(b["type"][1]) - 1, (b.get("texte") or "").strip()) for b in blocs
+            if b.get("type") in ("h1", "h2", "h3") and (b.get("texte") or "").strip()]
+
+
+def numeroteur():
+    """Numéros de titres 1. / 1.1 / 1.1.1 au fil du document."""
+    compte = [0, 0, 0]
+
+    def suivant(niveau: int) -> str:
+        compte[niveau] += 1
+        for k in range(niveau + 1, 3):
+            compte[k] = 0
+        return ".".join(str(max(1, n)) for n in compte[:niveau + 1]) + ("." if niveau == 0 else "")
+    return suivant
+
+
+def taille_lisible(n: int) -> str:
+    n = int(n or 0)
+    if n >= 1024 * 1024:
+        return f"{n / 1024 / 1024:.1f} Mo".replace(".", ",")
+    if n >= 1024:
+        return f"{round(n / 1024)} Ko"
+    return f"{n} o"
+
+
+def chemin_fichier(conn, fichier_id) -> str | None:
+    try:
+        row = conn.execute("SELECT chemin FROM note_fichiers WHERE id=?", (int(fichier_id or 0),)).fetchone()
+    except Exception:  # table absente (base pas encore migrée)
+        return None
+    if not row:
+        return None
+    p = os.path.join(UPLOAD_DIR, row["chemin"])
+    return p if os.path.isfile(p) else None
+
+
 # ── Page imprimable (HTML) ────────────────────────────────────────────
 
 def _romain(n: int) -> str:
@@ -379,118 +504,350 @@ def _para_xml(segs, taille_base: float = 10.5) -> str:
     return "".join(morceaux)
 
 
-def pdf_note(conn, titre: str, blocs: list[dict], auteur: str = "", date: str = "") -> bytes:
+def pdf_note(conn, titre: str, blocs: list[dict], auteur: str = "", date: str = "",
+             options: dict | None = None, sections: list[tuple[str, list[dict]]] | None = None) -> bytes:
+    """PDF mis en page d'une note. `sections` : sous-pages (titre, blocs) placées
+    à la suite quand l'option « sous_pages » est cochée."""
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_LEFT
-    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
+    from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import (HRFlowable, Image, Paragraph, Preformatted, SimpleDocTemplate,
+    from reportlab.pdfgen import canvas as rl_canvas
+    from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Frame, HRFlowable, Image, KeepTogether,
+                                    NextPageTemplate, PageBreak, PageTemplate, Paragraph, Preformatted,
                                     Spacer, Table, TableStyle)
+    from reportlab.platypus.tableofcontents import TableOfContents
 
+    from config import APP_ORG_NAME, NOTES_PDF_LOGO
+
+    o = options_pdf(options) if not (options and options.get("_valide")) else options
     police, _ = _police()
     encre = colors.HexColor("#1f2937")  # hex-ok : encre du PDF
     discret = colors.HexColor("#6b7280")  # hex-ok : texte secondaire du PDF
     filet = colors.HexColor("#d1d5db")  # hex-ok : filets du PDF
     fond = colors.HexColor("#f3f4f6")  # hex-ok : fonds du PDF
-
-    from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_RIGHT
+    accent = colors.HexColor("#0e7490")  # hex-ok : accent du PDF (titres, filets de garde)
     alignements = {"centre": TA_CENTER, "droite": TA_RIGHT, "justifie": TA_JUSTIFY}
 
-    def st(nom, taille, gras=False, avant=2, apres=3, couleur=encre, retrait=0, aligne=None):
-        return ParagraphStyle(nom, fontName=police, fontSize=taille, leading=taille * 1.35,
+    page = landscape(A4) if o["orientation"] == "paysage" else A4
+    marge = MARGES_MM[o["marges"]] * mm
+    base = TAILLES_TEXTE[o["taille"]]
+    haut = marge + (8 * mm if o["entete"] else 0)
+    bas = marge + (4 * mm if o["entete"] else 0)
+    largeur_utile = page[0] - 2 * marge
+    hauteur_utile = page[1] - haut - bas
+    titre_doc = (titre or "Sans titre").strip() or "Sans titre"
+    logo = NOTES_PDF_LOGO if NOTES_PDF_LOGO and os.path.isfile(NOTES_PDF_LOGO) else None
+
+    def st(nom, taille, avant=2, apres=3, couleur=encre, retrait=0, aligne=None, interligne=1.35):
+        return ParagraphStyle(nom, fontName=police, fontSize=taille, leading=taille * interligne,
                               spaceBefore=avant, spaceAfter=apres, textColor=couleur,
                               leftIndent=retrait, alignment=alignements.get(aligne, TA_LEFT))
 
-    flux = [Paragraph(f"<b>{html_mod.escape(_glyphes(titre or 'Sans titre'))}</b>", st("t", 20, avant=0, apres=4))]
-    if auteur or date:
-        flux.append(Paragraph(html_mod.escape(" · ".join(x for x in (auteur, date) if x)), st("m", 9, couleur=discret, apres=10)))
-    largeur_utile = A4[0] - 36 * mm
-    vis = blocs_visibles(blocs)
-    marques = marques_num(vis)
-    for k, b in enumerate(vis):
-        t = b.get("type")
-        retrait = int(b.get("retrait") or 0) * 7 * mm
-        num = marques[k]
-        segs = segments(b)
-        if t in ("h1", "h2", "h3"):
-            taille = {"h1": 16, "h2": 13.5, "h3": 11.5}[t]
-            flux.append(Paragraph(f"<b>{_para_xml(segs, taille)}</b>", st(t, taille, avant=8, apres=3, retrait=retrait, aligne=b.get("aligne"))))
-        elif t in ("todo", "puce", "num", "bascule"):
-            prefixe = {"todo": ("☑ " if b.get("coche") else "☐ "), "puce": "• ", "num": f"{num} ", "bascule": "▾ "}[t]
-            corps = _para_xml(segs)
-            if t == "todo" and b.get("coche"):
-                corps = f'<font color="#9ca3af"><strike>{corps}</strike></font>'  # hex-ok : case cochée
-            flux.append(Paragraph(html_mod.escape(_glyphes(prefixe)) + corps, st("l", 10.5, retrait=retrait + 3 * mm, aligne=b.get("aligne"))))
-        elif t == "citation":
-            flux.append(Paragraph(f"<i>{_para_xml(segs)}</i>", st("c", 10.5, couleur=discret, retrait=retrait + 6 * mm, aligne=b.get("aligne"))))
-        elif t == "encadre":
-            tb = Table([[Paragraph(_para_xml(segs), st("e", 10.5))]], colWidths=[largeur_utile - retrait])
-            tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), fond), ("BOX", (0, 0), (-1, -1), 0.6, filet),
-                                    ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-                                    ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
-            flux += [Spacer(1, 3), tb, Spacer(1, 3)]
-        elif t == "code":
-            flux.append(Preformatted(_glyphes(b.get("texte") or ""), ParagraphStyle("pre", fontName="Courier", fontSize=9,
-                                                                                    leading=11.5, leftIndent=retrait + 4 * mm,
-                                                                                    backColor=fond, spaceBefore=3, spaceAfter=3)))
-        elif t == "sep":
-            flux.append(HRFlowable(width="100%", thickness=0.6, color=filet, spaceBefore=6, spaceAfter=6))
-        elif t == "page":
-            flux.append(Paragraph(html_mod.escape(_glyphes("Sous-page : " + (b.get("texte") or ""))), st("pg", 10.5, couleur=discret, retrait=retrait)))
-        elif t == "image":
-            fichier = chemin_image(conn, b.get("ref"))
-            if fichier:
+    # Sommaire : reportlab le remplit au second passage (multiBuild).
+    toc = TableOfContents()
+    toc.dotsMinLevel = 0
+    toc.levelStyles = [st("toc0", base, avant=3, apres=1), st("toc1", base - 0.5, retrait=6 * mm, avant=1, apres=1),
+                       st("toc2", base - 1, retrait=12 * mm, avant=0, apres=1, couleur=discret)]
+    toc_place = [False]
+    annexes: list[tuple[str, str]] = []   # (nom, chemin) des PDF joints
+    compteur = [0]
+
+    def titre_flowable(niveau: int, xml: str, texte: str, aligne=None, retrait=0):
+        taille = {0: base * 1.55, 1: base * 1.28, 2: base * 1.1}[niveau]
+        p = Paragraph(f"<b>{xml}</b>", st(f"h{niveau}", taille, avant=base * (1.1 if niveau else 1.4), apres=3,
+                                          couleur=accent if niveau == 0 else encre, retrait=retrait, aligne=aligne))
+        compteur[0] += 1
+        p._toc = (niveau, texte, f"h{compteur[0]}")
+        return [CondPageBreak(base * 5), p]
+
+    def sommaire_flux():
+        toc_place[0] = True
+        return [Paragraph("<b>Sommaire</b>", st("som", base * 1.28, avant=4, apres=6, couleur=accent)), toc,
+                Spacer(1, base)]
+
+    def rendre(liste: list[dict], decalage: int = 0, numero=None) -> list:
+        flux = []
+        vis = blocs_visibles(liste)
+        marques = marques_num(vis)
+        for k, b in enumerate(vis):
+            t = b.get("type")
+            retrait = int(b.get("retrait") or 0) * 7 * mm
+            segs = segments(b)
+            aligne = b.get("aligne")
+            if t in ("h1", "h2", "h3"):
+                niveau = min(2, int(t[1]) - 1 + decalage)
+                texte = (b.get("texte") or "").strip()
+                prefixe = (numero(niveau) + " ") if numero and texte else ""
+                flux += titre_flowable(niveau, html_mod.escape(_glyphes(prefixe)) + _para_xml(segs, base),
+                                       prefixe + texte, aligne, retrait)
+            elif t in ("todo", "puce", "num", "bascule"):
+                prefixe = {"todo": ("☑ " if b.get("coche") else "☐ "), "puce": "• ", "num": f"{marques[k]} ",
+                           "bascule": "▾ "}[t]
+                corps = _para_xml(segs, base)
+                if t == "todo" and b.get("coche"):
+                    corps = f'<font color="#9ca3af"><strike>{corps}</strike></font>'  # hex-ok : case cochée
+                if t == "bascule":
+                    corps = f"<b>{corps}</b>"
+                flux.append(Paragraph(html_mod.escape(_glyphes(prefixe)) + corps,
+                                      st("l", base, retrait=retrait + 3 * mm, aligne=aligne)))
+            elif t == "citation":
+                flux.append(Paragraph(f"<i>{_para_xml(segs, base)}</i>",
+                                      st("c", base, couleur=discret, retrait=retrait + 6 * mm, aligne=aligne)))
+            elif t == "encadre":
+                tb = Table([[Paragraph(_para_xml(segs, base), st("e", base, aligne=aligne))]],
+                           colWidths=[largeur_utile - retrait])
+                tb.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), fond), ("LINEBEFORE", (0, 0), (0, -1), 2.2, accent),
+                                        ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                                        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+                tb.hAlign = "RIGHT" if retrait else "LEFT"
+                flux += [Spacer(1, 3), tb, Spacer(1, 3)]
+            elif t == "code":
+                flux.append(Preformatted(_glyphes(b.get("texte") or ""), ParagraphStyle(
+                    "pre", fontName="Courier", fontSize=base - 1.5, leading=(base - 1.5) * 1.3, leftIndent=retrait + 4 * mm,
+                    backColor=fond, spaceBefore=3, spaceAfter=3)))
+            elif t == "sep":
+                flux.append(HRFlowable(width="100%", thickness=0.6, color=filet, spaceBefore=6, spaceAfter=6))
+            elif t == "sommaire":
+                if not toc_place[0]:
+                    flux += sommaire_flux()
+            elif t == "page":
+                if not o["sous_pages"]:
+                    flux.append(Paragraph(html_mod.escape(_glyphes("▤ Sous-page : " + (b.get("texte") or ""))),
+                                          st("pg", base, couleur=discret, retrait=retrait)))
+            elif t == "fichier":
+                nom = b.get("nom") or b.get("texte") or "document"
+                mention = ""
+                if o["annexes"] and b.get("ext") == "pdf":
+                    chemin = chemin_fichier(conn, b.get("ref"))
+                    if chemin:
+                        annexes.append((nom, chemin))
+                        mention = f" — annexe {len(annexes)}"
+                ligne = Paragraph(
+                    f'<font color="#0e7490"><b>{html_mod.escape(_glyphes("Pièce jointe"))}</b></font>  '  # hex-ok : accent
+                    f"{html_mod.escape(_glyphes(nom))}"
+                    f'<font color="#6b7280">  ·  {html_mod.escape(taille_lisible(b.get("taille")))}'  # hex-ok : secondaire
+                    f"{html_mod.escape(mention)}</font>", st("pj", base - 0.5, avant=0, apres=0))
+                tb = Table([[ligne]], colWidths=[largeur_utile - retrait])
+                tb.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, filet), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                                        ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+                tb.hAlign = "RIGHT" if retrait else "LEFT"
+                flux += [Spacer(1, 3), tb, Spacer(1, 3)]
+            elif t == "image":
+                fichier = chemin_image(conn, b.get("ref"))
+                if not fichier:
+                    continue
                 try:
                     from reportlab.lib.utils import ImageReader
                     lir = ImageReader(fichier[0])
                     iw, ih = lir.getSize()
                     w = (largeur_utile - retrait) * max(20, min(100, int(b.get("largeur") or 100))) / 100
                     h = w * ih / iw if iw else w
-                    if h > 200 * mm:
-                        w, h = w * 200 * mm / h, 200 * mm
+                    plafond = hauteur_utile * 0.8
+                    if h > plafond:
+                        w, h = w * plafond / h, plafond
                     im = Image(fichier[0], width=w, height=h)
-                    im.hAlign = "LEFT"
-                    flux += [Spacer(1, 4), im]
+                    im.hAlign = {"centre": "CENTER", "droite": "RIGHT"}.get(aligne, "LEFT")
+                    morceaux = [Spacer(1, 4), im]
                     if b.get("legende"):
-                        flux.append(Paragraph(html_mod.escape(_glyphes(b["legende"])), st("lg", 8.5, couleur=discret)))
+                        morceaux.append(Paragraph(html_mod.escape(_glyphes(b["legende"])),
+                                                  st("lg", base - 2, couleur=discret,
+                                                     aligne=aligne if aligne in ("centre", "droite") else None)))
+                    flux.append(KeepTogether(morceaux))
                 except Exception:
-                    flux.append(Paragraph("[image illisible]", st("ie", 9, couleur=discret)))
-        elif t == "tableau":
-            lignes = b.get("lignes") or []
-            if lignes:
+                    flux.append(Paragraph("[image illisible]", st("ie", base - 1.5, couleur=discret)))
+            elif t == "tableau":
+                lignes = b.get("lignes") or []
+                if not lignes:
+                    continue
                 nb = max(len(l) for l in lignes)
-                donnees = [[Paragraph(_para_xml(segments(c), 9.5) or "",
-                                      st("cel", 9.5, avant=0, apres=0, aligne=styles_cellule(b, r, k).get("aligne")))
-                             for k, c in enumerate((l + [""] * nb)[:nb])]
-                           for r, l in enumerate(lignes)]
-                tb = Table(donnees, colWidths=[(largeur_utile - retrait) / nb] * nb, repeatRows=1 if b.get("entete") else 0)
-                style = [("GRID", (0, 0), (-1, -1), 0.5, filet), ("VALIGN", (0, 0), (-1, -1), "TOP")]
+                taille_cel = base - 1
+                donnees = []
+                for r, l in enumerate(lignes):
+                    rang = []
+                    for c, cel in enumerate((l + [""] * nb)[:nb]):
+                        xml = _para_xml(segments(cel), taille_cel) or ""
+                        if r == 0 and b.get("entete"):
+                            xml = f"<b>{xml}</b>"
+                        rang.append(Paragraph(xml, st("cel", taille_cel, avant=0, apres=0,
+                                                      aligne=styles_cellule(b, r, c).get("aligne"))))
+                    donnees.append(rang)
+                total = totaux_tableau(b)
+                if total:
+                    donnees.append([Paragraph(f"<b>{html_mod.escape(v)}</b>", st(
+                        "tot", taille_cel, avant=0, apres=0, aligne=None if c == 0 else "droite"))
+                        for c, v in enumerate(total)])
+                largeur = largeur_utile - retrait
+                tb = Table(donnees, colWidths=[largeur / nb] * nb, repeatRows=1 if b.get("entete") else 0)
+                style = [("GRID", (0, 0), (-1, -1), 0.5, filet), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                         ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]
                 if b.get("entete"):
                     style.append(("BACKGROUND", (0, 0), (-1, 0), fond))
+                if total:
+                    style += [("BACKGROUND", (0, -1), (-1, -1), fond), ("LINEABOVE", (0, -1), (-1, -1), 1, encre)]
                 for r in range(len(lignes)):
-                    for k in range(nb):
-                        f = styles_cellule(b, r, k).get("fond")
+                    for c in range(nb):
+                        f = styles_cellule(b, r, c).get("fond")
                         if f:
-                            style.append(("BACKGROUND", (k, r), (k, r), colors.HexColor(SURLIGNAGES[f])))
+                            style.append(("BACKGROUND", (c, r), (c, r), colors.HexColor(SURLIGNAGES[f])))
                 tb.setStyle(TableStyle(style))
+                tb.hAlign = "RIGHT" if retrait else "LEFT"
                 flux += [Spacer(1, 4), tb, Spacer(1, 4)]
-        else:
-            flux.append(Paragraph(_para_xml(segs) or "&nbsp;", st("p", 10.5, retrait=retrait, aligne=b.get("aligne"))))
+            else:
+                flux.append(Paragraph(_para_xml(segs, base) or "&nbsp;", st("p", base, retrait=retrait, aligne=aligne)))
+        return flux
 
-    tampon = io.BytesIO()
+    numero = numeroteur() if o["numeros"] else None
+    flux: list = []
+    if o["garde"]:
+        flux.append(Spacer(1, hauteur_utile * 0.18))
+        if logo:
+            try:
+                from reportlab.lib.utils import ImageReader
+                iw, ih = ImageReader(logo).getSize()
+                lh = 18 * mm
+                im = Image(logo, width=lh * iw / ih if ih else lh, height=lh)
+                im.hAlign = "LEFT"
+                flux += [im, Spacer(1, 6 * mm)]
+            except Exception:
+                pass
+        flux.append(Paragraph(html_mod.escape(_glyphes(APP_ORG_NAME)).upper(),
+                              st("go", base, couleur=discret, apres=4 * mm)))
+        flux.append(HRFlowable(width="30%", thickness=2, color=accent, hAlign="LEFT", spaceAfter=6 * mm))
+        flux.append(Paragraph(f"<b>{html_mod.escape(_glyphes(titre_doc))}</b>", st("gt", base * 2.6, interligne=1.15, apres=4 * mm)))
+        if o["sous_titre"]:
+            flux.append(Paragraph(html_mod.escape(_glyphes(o["sous_titre"])), st("gs", base * 1.4, couleur=discret, apres=4 * mm)))
+        flux.append(Spacer(1, hauteur_utile * 0.12))
+        for libelle, valeur in (("Rédigé par", auteur), ("Date", date)):
+            if valeur:
+                flux.append(Paragraph(f'<font color="#6b7280">{libelle}</font>   {html_mod.escape(_glyphes(valeur))}',  # hex-ok
+                                      st("gm", base, apres=2)))
+        flux += [NextPageTemplate("corps"), PageBreak()]
+    else:
+        flux.append(Paragraph(f"<b>{html_mod.escape(_glyphes(titre_doc))}</b>", st("t", base * 1.9, avant=0, apres=4,
+                                                                                interligne=1.2)))
+        meta = " · ".join(x for x in (o["sous_titre"], auteur, date) if x)
+        if meta:
+            flux.append(Paragraph(html_mod.escape(_glyphes(meta)), st("m", base - 1.5, couleur=discret, apres=10)))
+    a_un_bloc_sommaire = any(b.get("type") == "sommaire" for b in blocs)
+    if o["sommaire"] and not a_un_bloc_sommaire:
+        flux += sommaire_flux()
+        if o["garde"]:
+            flux.append(PageBreak())
+    flux += rendre(blocs, 0, numero)
+    if o["sous_pages"]:
+        for s_titre, s_blocs in sections or []:
+            texte = (s_titre or "Sans titre").strip()
+            prefixe = (numero(0) + " ") if numero else ""
+            flux += [PageBreak()] + titre_flowable(0, html_mod.escape(_glyphes(prefixe + texte)), prefixe + texte)
+            flux += rendre(s_blocs, 1, numero)
+    if annexes:
+        flux += titre_flowable(0, "Annexes", "Annexes")
+        for k, (nom, _) in enumerate(annexes, 1):
+            flux.append(Paragraph(html_mod.escape(_glyphes(f"Annexe {k} — {nom}")), st("ax", base)))
 
-    def pied(canvas, doc):
+    # Pied « page x / n » : le total n'est connu qu'à la fin, d'où ce canevas
+    # qui garde chaque page et numérote à l'enregistrement.
+    garde = o["garde"]
+    entete = o["entete"]
+
+    class CanevasNumerote(rl_canvas.Canvas):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self._pages = []
+
+        def showPage(self):
+            self._pages.append(dict(self.__dict__))
+            self._startPage()
+
+        def save(self):
+            total = len(self._pages)
+            for etat in self._pages:
+                self.__dict__.update(etat)
+                n = self._pageNumber
+                if entete and not (garde and n == 1):
+                    self.saveState()
+                    self.setFont(police, 8)
+                    self.setFillColor(discret)
+                    self.drawRightString(page[0] - marge, marge * 0.55, f"Page {n} / {total}")
+                    self.restoreState()
+                super().showPage()
+            super().save()
+
+    def decor(canvas, doc):
+        if not entete:
+            return
         canvas.saveState()
         canvas.setFont(police, 8)
         canvas.setFillColor(discret)
-        canvas.drawRightString(A4[0] - 18 * mm, 10 * mm, f"{_glyphes(titre or '')} — page {doc.page}")
+        y = page[1] - marge * 0.75
+        x = marge
+        if logo:
+            try:
+                canvas.drawImage(logo, x, y - 1.2 * mm, height=4.5 * mm, width=14 * mm, preserveAspectRatio=True,
+                                 anchor="w", mask="auto")
+                x += 16 * mm
+            except Exception:
+                pass
+        canvas.drawString(x, y, _glyphes(APP_ORG_NAME))
+        canvas.drawRightString(page[0] - marge, y, _glyphes(titre_doc[:90]))
+        canvas.setStrokeColor(filet)
+        canvas.setLineWidth(0.5)
+        canvas.line(marge, y - 2.6 * mm, page[0] - marge, y - 2.6 * mm)
+        canvas.drawString(marge, marge * 0.55, _glyphes(" · ".join(x for x in (auteur, date) if x)))
         canvas.restoreState()
 
-    doc = SimpleDocTemplate(tampon, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm,
-                            bottomMargin=16 * mm, title=titre or "Note", author=auteur or "")
-    doc.build(flux, onFirstPage=pied, onLaterPages=pied)
-    return tampon.getvalue()
+    class Document(BaseDocTemplate):
+        def beforeDocument(self):
+            self._niveau_plan = -1
+
+        def afterFlowable(self, f):
+            info = getattr(f, "_toc", None)
+            if not info:
+                return
+            niveau, texte, cle = info
+            self.canv.bookmarkPage(cle)
+            # Le plan du PDF refuse un saut de niveau (0 → 2).
+            niveau_plan = min(niveau, self._niveau_plan + 1)
+            self._niveau_plan = niveau_plan
+            self.canv.addOutlineEntry(_glyphes(texte)[:120], cle, level=niveau_plan, closed=False)
+            self.notify("TOCEntry", (niveau, _glyphes(texte), self.page, cle))
+
+    tampon = io.BytesIO()
+    cadre = Frame(marge, bas, largeur_utile, hauteur_utile, id="corps", leftPadding=0, rightPadding=0,
+                  topPadding=0, bottomPadding=0)
+    cadre_garde = Frame(marge, marge, largeur_utile, page[1] - 2 * marge, id="garde", leftPadding=0,
+                        rightPadding=0, topPadding=0, bottomPadding=0)
+    modeles = [PageTemplate("corps", [cadre], onPage=decor)]
+    if garde:
+        modeles.insert(0, PageTemplate("garde", [cadre_garde]))
+    doc = Document(tampon, pagesize=page, pageTemplates=modeles, leftMargin=marge, rightMargin=marge,
+                   topMargin=haut, bottomMargin=bas, title=titre_doc, author=auteur or "", subject=o["sous_titre"],
+                   creator=APP_ORG_NAME)
+    if toc_place[0]:
+        doc.multiBuild(flux, canvasmaker=CanevasNumerote)
+    else:
+        doc.build(flux, canvasmaker=CanevasNumerote)
+    pdf = tampon.getvalue()
+    if annexes:
+        pdf = _fusionner(pdf, [c for _, c in annexes])
+    return pdf
+
+
+def _fusionner(pdf: bytes, chemins: list[str]) -> bytes:
+    """Ajoute à la fin les pages des PDF joints ; un PDF illisible est ignoré."""
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    w.append(PdfReader(io.BytesIO(pdf)))
+    for c in chemins:
+        try:
+            w.append(PdfReader(c))
+        except Exception:
+            continue
+    out = io.BytesIO()
+    w.write(out)
+    return out.getvalue()
 
 
 # ── Word (python-docx) ────────────────────────────────────────────────

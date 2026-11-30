@@ -40,8 +40,11 @@ from fastapi import HTTPException
 # afficher (static/mysifa_notes_editeur.js). Un type inconnu est refusé plutôt
 # que perdu en silence.
 BLOC_TYPES = ("p", "h1", "h2", "h3", "todo", "puce", "num", "citation", "encadre", "code", "sep", "page", "image",
-              "bascule", "tableau")
-SANS_TEXTE = ("sep", "image")
+              "bascule", "tableau", "fichier", "sommaire")
+# « sommaire » se calcule à l'affichage depuis les titres de la note.
+SANS_TEXTE = ("sep", "image", "sommaire")
+# Extension d'un document joint (bloc « fichier ») : lettres et chiffres, 5 au plus.
+_EXT_RE = re.compile(r"^[a-z0-9]{1,5}$")
 TAB_LIGNES_MAX = 60
 TAB_COLONNES_MAX = 12
 TAB_CELLULE_MAX = 3000
@@ -311,17 +314,33 @@ def _bloc_propre(b: dict) -> dict:
         retrait = 0
     if retrait:
         out["retrait"] = retrait
-    if t not in ("sep", "image", "page", "tableau") and b.get("aligne") in ALIGNEMENTS[1:]:
+    # Une image s'aligne à gauche, au centre ou à droite (pas de justifié).
+    if (t not in ("sep", "page", "tableau", "fichier", "sommaire") and b.get("aligne") in ALIGNEMENTS[1:]
+            and not (t == "image" and b.get("aligne") == "justifie")):
         out["aligne"] = b.get("aligne")
     if t == "todo":
         out["coche"] = bool(b.get("coche"))
-    if t in ("page", "image"):
+    if t in ("page", "image", "fichier"):
         try:
             out["ref"] = int(b.get("ref") or 0)
         except (TypeError, ValueError):
             out["ref"] = 0
     if t == "page":
         out["texte"] = str(b.get("texte") or "")[:TITRE_MAX]
+    if t == "fichier":
+        # Le nom sert de texte : la recherche dans les notes trouve le document.
+        out["texte"] = " ".join(str(b.get("nom") or b.get("texte") or "document").split())[:TITRE_MAX]
+        out["nom"] = out["texte"]
+        ext = str(b.get("ext") or "").lower()
+        out["ext"] = ext if _EXT_RE.match(ext) else ""
+        try:
+            out["taille"] = max(0, int(b.get("taille") or 0))
+        except (TypeError, ValueError):
+            out["taille"] = 0
+        if b.get("apercu") and out["ext"] == "pdf":
+            out["apercu"] = True
+    if t == "tableau" and b.get("total"):
+        out["total"] = True
     if t == "image":
         legende = " ".join(str(b.get("legende") or "").split())[:300]
         if legende:
