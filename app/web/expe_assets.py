@@ -4431,14 +4431,9 @@ EXPE_MAIN_CSS = r"""
   border:1px solid var(--accent);background:var(--card);color:var(--accent);font-family:inherit;font-size:13px;
   font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s}
 .expe-dep-docs-ajout:hover{background:var(--accent-bg)}
-.expe-dep-docs-ajout--modal{background:var(--bg)}
-.expe-dep-docs-ajout--modal:hover{background:var(--accent-bg)}
 .expe-dep-docs--modal{padding:0}
 .expe-sec--docs{padding-top:16px}
 .expe-dep-doc-attente{color:var(--text2);font-style:italic}
-.expe-bl-joindre{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 9px;border-radius:8px;
-  border:1px solid var(--accent);background:var(--card);color:var(--accent);font-family:'Segoe UI',system-ui,sans-serif;
-  font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;white-space:nowrap;transition:background .15s}
 /* Cellule N° BL : numéro, badge RVGI et état du fichier sur UNE ligne. Le
    numéro se coupe (« … », complet au survol de la cellule) plutôt que de
    pousser les badges à la ligne et de doubler la hauteur de la rangée. */
@@ -4452,12 +4447,6 @@ EXPE_MAIN_CSS = r"""
 .expe-bl-etat.a-bl{border:1px solid var(--success);background:var(--success);color:white}
 button.expe-bl-etat.a-bl:hover{filter:brightness(1.06);background:var(--success);color:white}
 span.expe-bl-etat{cursor:default}
-.expe-bl-joindre:hover{background:var(--accent-bg)}
-.expe-bl-joindre.a-bl{border-color:var(--border);color:var(--text2)}
-.expe-bl-joindre.a-bl:hover{border-color:var(--accent);color:var(--accent)}
-.expe-bl-joindre--modal{margin-left:0;background:var(--bg)}
-.expe-bl-label-ligne{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
-.expe-bl-label-ligne label{margin-bottom:0}
 .expe-dep-docs-vide{font-size:12px;color:var(--muted)}
 .expe-dep-doc{display:flex;align-items:center;gap:10px;font-size:13px;min-height:40px;padding:5px 6px 5px 10px;
   border:1px solid var(--border);border-radius:10px;background:var(--card)}
@@ -4590,6 +4579,19 @@ span.expe-bl-etat{cursor:default}
 .expe-mod-body .expe-avis-field:last-child{margin-bottom:0}
 .expe-mod-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--border);
   background:var(--bg)}
+.expe-mod-card--large{max-width:940px}
+.expe-mod-form{display:flex;flex-direction:column;flex:1;min-height:0;margin:0}
+.expe-mod-form .expe-mod-body{padding-top:6px}
+/* Champs sur fond blanc (règle du design system), hauteur commune input/select. */
+.expe-mod-card .expe-field input:not([type=checkbox]),.expe-mod-card .expe-field select,
+.expe-mod-card .expe-field textarea{background:var(--card);min-height:42px}
+.expe-mod-card .expe-sec{padding-top:20px}
+.expe-mod-card .expe-sec--docs{padding-top:22px}
+.expe-docs-ajout-ligne{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:4px}
+.expe-docs-ajout-lbl{font-size:12px;color:var(--muted);margin-right:2px}
+.expe-docs-mini{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;border:1px solid var(--border);
+  background:var(--bg);color:var(--text2);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s}
+.expe-docs-mini:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 .expe-docs-types{display:flex;flex-wrap:wrap;gap:8px}
 .expe-docs-type{padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text2);
   font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s}
@@ -5744,15 +5746,7 @@ function renderExpeDepartModal(){
                            value:(f.no_bl!=null?String(f.no_bl):'')});
   blInput.addEventListener('input',e=>{S.expeDepartForm.no_bl=e.target.value; expeScheduleSaveLocal();});
   const blResume=h('div',{className:'mrp-res'});
-  const blJoindre=expeCanWrite()?h('button',{type:'button',id:'expe-modal-bl-joindre',
-    className:'expe-bl-joindre expe-bl-joindre--modal'+(
-      (S.expeDepartDocs||[]).concat(S.expeDepartDocsEnAttente||[]).some(d=>d.type_doc==='bl')?' a-bl':''),
-    title:'Joindre le fichier du BL (PDF, JPG ou PNG)',
-    onClick:e=>{e.preventDefault();expeModalDocsDeposer('bl');}},
-    iconEl('paperclip',14),'Joindre le BL'):null;
-  const blField=h('div',{className:'expe-field'},
-    h('div',{className:'expe-bl-label-ligne'},h('label',null,'N° BL'),blJoindre),
-    blInput,blResume);
+  const blField=h('div',{className:'expe-field'},h('label',null,'N° BL'),blInput,blResume);
 
   if(window.MysRvgiPicker){
     MysRvgiPicker.attacher(blInput,{
@@ -6064,17 +6058,25 @@ function renderExpeDepartModal(){
   );
   majPalTotal();
 
-  const overlay=h('div',{className:'add-row-modal',style:{zIndex:12000}});
+  // Gabarit des fenêtres de Maintenance (comme « Documents du départ ») :
+  // en-tête fixe, corps qui défile, pied grisé qui porte les actions — le
+  // bouton d'enregistrement reste visible quelle que soit la hauteur.
+  const overlay=h('div',{className:'expe-mod-overlay',style:{zIndex:12000}});
   fermerSurFond(overlay,expeCloseDepartModal);
 
-  const box=h('div',{className:'add-row-form',style:{maxWidth:'920px'}});
-  const closeBtn=h('button',{type:'button',className:'add-row-close',onClick:expeCloseDepartModal},'×');
-  const header=h('div',{className:'add-row-header'},
-    h('h3',null,isEdit?'Modifier un départ':'Ajouter un départ'),
-    h('div',{className:'badge',style:{marginLeft:'auto'}},'Jour : ',dayVal)
-  );
+  const box=h('div',{className:'expe-mod-card expe-mod-card--large',role:'dialog','aria-modal':'true'});
+  const _jourFr=d=>{const j=String(d||'').slice(0,10).split('-');return j.length===3?j[2]+'/'+j[1]+'/'+j[0]:'';};
+  const sousTitre=isEdit
+    ? [f.client,f.no_bl?'BL '+f.no_bl:'',f.date_enlevement?'enlèvement du '+_jourFr(f.date_enlevement):''].filter(Boolean).join(' · ')
+    : 'Enlèvement prévu le '+_jourFr(f.date_enlevement||dayVal);
+  const header=h('div',{className:'expe-mod-head'},
+    h('div',{className:'expe-mod-titres'},
+      h('div',{className:'expe-mod-title'},isEdit?'Modifier un départ':'Ajouter un départ'),
+      h('div',{className:'expe-mod-sub'},sousTitre)),
+    h('button',{type:'button',className:'expe-mod-close',title:'Fermer','aria-label':'Fermer',
+      onClick:expeCloseDepartModal},iconEl('x',18)));
 
-  const form=h('form',{onSubmit:async(e)=>{
+  const form=h('form',{className:'expe-mod-form',onSubmit:async(e)=>{
     e.preventDefault();
     if(S.expeDepartSubmitting) return;
     const dateEnl = (S.expeDepartForm.date_enlevement||'').trim() || dayVal;
@@ -6409,18 +6411,20 @@ function renderExpeDepartModal(){
     );
   }
 
-  const actions=h('div',{className:'form-actions'},
-    h('button',{type:'button',className:'btn-ghost',onClick:expeCloseDepartModal},'Annuler'),
-    h('button',{type:'submit',className:'btn',disabled:!!S.expeDepartSubmitting},S.expeDepartSubmitting?'Enregistrement…':'Enregistrer le départ')
+  const actions=h('div',{className:'expe-mod-foot'},
+    h('button',{type:'button',className:'btn btn-ghost',onClick:expeCloseDepartModal},'Annuler'),
+    formTab!=='dossier'
+      ? h('button',{type:'submit',className:'btn btn-accent expe-docs-valider',disabled:!!S.expeDepartSubmitting},
+          S.expeDepartSubmitting?'Enregistrement…':'Enregistrer le départ')
+      : null
   );
 
-  if(tabsNav) form.appendChild(tabsNav);
-  if(pickerBody) form.appendChild(pickerBody);
-  if(formTab!=='dossier'){
-    form.appendChild(fields);
-    form.appendChild(actions);
-  }
-  box.appendChild(closeBtn);
+  const corps=h('div',{className:'expe-mod-body'});
+  if(tabsNav) corps.appendChild(tabsNav);
+  if(pickerBody) corps.appendChild(pickerBody);
+  if(formTab!=='dossier') corps.appendChild(fields);
+  form.appendChild(corps);
+  form.appendChild(actions);
   box.appendChild(header);
   box.appendChild(form);
   overlay.appendChild(box);
@@ -7700,16 +7704,6 @@ function expeDepartBoutonBl(r, statique){
     onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r,'bl');}},...contenu);
 }
 
-// Boutons d'ajout, un par type. `surClic(type)` décide quoi faire du fichier.
-function expeDocsBoutonsAjout(surClic, cls){
-  return h('div',{className:'expe-dep-docs-actions'},
-    ...Object.keys(EXPE_DEP_TYPES_DOC).map(t=>h('button',{
-      type:'button',className:'expe-dep-docs-ajout'+(cls?' '+cls:''),
-      title:'Joindre un fichier PDF, JPG ou PNG',
-      onClick:e=>{e.preventDefault();e.stopPropagation();surClic(t);}
-    },iconEl('paperclip',14),'Joindre : '+EXPE_DEP_TYPES_DOC[t])));
-}
-
 // Une ligne de document. `href` absent = fichier en attente d'envoi.
 function expeDocLigne(typeDoc, nom, href, meta, surRetrait){
   // Une ligne par fichier, quelle que soit la longueur du nom : il est coupé
@@ -7919,7 +7913,13 @@ function expeModalDocsDeposer(typeDoc){
 function expeModalDocsRemplir(zone){
   zone.textContent='';
   const ecrire=expeCanWrite();
-  if(ecrire) zone.appendChild(expeDocsBoutonsAjout(expeModalDocsDeposer,'expe-dep-docs-ajout--modal'));
+  if(ecrire){
+    zone.appendChild(h('div',{className:'expe-docs-ajout-ligne'},
+      h('span',{className:'expe-docs-ajout-lbl'},'Joindre un fichier :'),
+      ...Object.keys(EXPE_DEP_TYPES_DOC).map(t=>h('button',{type:'button',className:'expe-docs-mini',
+        title:'Joindre un fichier PDF, JPG ou PNG comme '+EXPE_DEP_TYPES_DOC[t],
+        onClick:e=>{e.preventDefault();expeModalDocsDeposer(t);}},iconEl('plus',12),EXPE_DEP_TYPES_DOC[t]))));
+  }
   const docs=S.expeDepartEditId?(S.expeDepartDocs||[]):[];
   const attente=S.expeDepartDocsEnAttente||[];
   docs.forEach(d=>zone.appendChild(expeDocLigne(d.type_doc,d.nom_origine,
@@ -7933,12 +7933,6 @@ function expeModalDocsRemplir(zone){
     ()=>{S.expeDepartDocsEnAttente=attente.filter((_,j)=>j!==i);expeModalDocsRafraichir();})));
   if(!docs.length&&!attente.length){
     zone.appendChild(h('div',{className:'expe-dep-docs-vide'},'Aucun document joint.'));
-  }
-  // Le bouton du N° BL dit s'il y a déjà un BL.
-  const btnBl=document.getElementById('expe-modal-bl-joindre');
-  if(btnBl){
-    const aBl=docs.some(d=>d.type_doc==='bl')||attente.some(a=>a.type_doc==='bl');
-    btnBl.classList.toggle('a-bl',aBl);
   }
 }
 
