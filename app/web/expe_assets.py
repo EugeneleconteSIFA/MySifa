@@ -4438,6 +4438,13 @@ EXPE_MAIN_CSS = r"""
 .expe-bl-joindre{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 9px;border-radius:8px;
   border:1px solid var(--accent);background:var(--card);color:var(--accent);font-family:'Segoe UI',system-ui,sans-serif;
   font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;white-space:nowrap;transition:background .15s}
+.expe-bl-etat{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;
+  border:1px dashed var(--border);background:var(--card);color:var(--muted);font-family:'Segoe UI',system-ui,sans-serif;
+  font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;white-space:nowrap;transition:background .15s}
+.expe-bl-etat:hover{border-style:solid;border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+.expe-bl-etat.a-bl{border:1px solid var(--success);background:var(--success);color:white}
+button.expe-bl-etat.a-bl:hover{filter:brightness(1.06);background:var(--success);color:white}
+span.expe-bl-etat{cursor:default}
 .expe-bl-joindre:hover{background:var(--accent-bg)}
 .expe-bl-joindre.a-bl{border-color:var(--border);color:var(--text2)}
 .expe-bl-joindre.a-bl:hover{border-color:var(--accent);color:var(--accent)}
@@ -4453,9 +4460,6 @@ EXPE_MAIN_CSS = r"""
 .expe-dep-doc-retirer{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
   border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--danger);cursor:pointer}
 .expe-dep-doc-retirer:hover{background:var(--bg)}
-.expe-dep-docs-badge{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;
-  background:var(--accent-bg);color:var(--accent);font-family:'Segoe UI',system-ui,sans-serif;font-size:11px;
-  font-weight:700;margin-left:6px;vertical-align:middle;cursor:default}
 .expe-help{font-size:10px;color:var(--muted);margin-top:4px}
 .expe-departs-table tbody tr:nth-child(even) td{background:rgba(148,163,184,.06)}
 .expe-departs-table tbody tr:hover td{background:color-mix(in srgb,var(--accent,#22d3ee) 6%,transparent)}
@@ -7318,7 +7322,7 @@ function renderExpeSuiviDeparts(){
       h('td',{title:r.client||''},h('span',{className:'expe-badge-devis-wrap'},r.client||'—',expeDevisBadge(r))),
       h('td',{style:{fontSize:'12px'},title:r.code_postal_destination||''},r.code_postal_destination||'—'),
       h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},
-        h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeBlArcBadge(r),expeDepartDocsBadge(r),expeDepartBoutonBl(r))),
+        h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeBlArcBadge(r),expeDepartBoutonBl(r))),
       h('td',{title:expePaletteTypeLabel(r)||''},
         (r.nb_palette!=null?String(r.nb_palette):'—'),
         h('span',{style:{color:'var(--muted)',fontSize:'11px'}},' '+(expePaletteTypeLabel(r)||''))),
@@ -7513,13 +7517,21 @@ function expeMenuOuvrir(btn, items){
   if(premier)premier.focus();
 }
 
+// « 1 BL · 2 Facture transporteur » — détail du trombone, dans l'ordre des types.
+function expeDocsResume(docs){
+  const n={};
+  (docs||[]).forEach(d=>{n[d.type_doc]=(n[d.type_doc]||0)+1;});
+  return Object.keys(EXPE_DEP_TYPES_DOC).filter(t=>n[t])
+    .map(t=>n[t]+' '+EXPE_DEP_TYPES_DOC[t]).join(' · ');
+}
+
 function expeDepartActionsRangee(r, ctx){
   const nDocs=(r.documents||[]).length;
   const b=expeDepartBoutons(r, ctx);
   const modifier=h('button',{className:'btn-ghost expe-dep-ab',type:'button',
     title:'Modifier ce départ',onClick:()=>expeOpenDepartModal(r,'edit')},iconEl('edit',16));
   const docs=h('button',{className:'btn-ghost expe-dep-ab expe-dep-docs-btn'+(nDocs?' a-docs':''),type:'button',
-    title:nDocs?('Documents du départ ('+nDocs+')'):'Joindre des documents',
+    title:nDocs?('Documents du départ : '+expeDocsResume(r.documents)):'Joindre des documents',
     onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r);}},
     iconEl('paperclip',16),nDocs?h('span',{className:'expe-dep-docs-n'},String(nDocs)):null);
   const plus=h('button',{className:'btn-ghost expe-dep-ab expe-dep-plus',type:'button',
@@ -7639,25 +7651,25 @@ async function expeDepartRetirerDocument(departId, d){
   }
 }
 
-// Pastille trombone + nombre, posée à côté du N° BL : on voit d'un coup d'œil
-// quels départs sont documentés sans les déplier.
-function expeDepartDocsBadge(r){
-  const n=(r&&r.documents||[]).length;
-  if(!n) return null;
-  const detail=(r.documents||[]).map(d=>(EXPE_DEP_TYPES_DOC[d.type_doc]||d.type_doc)+' : '+(d.nom_origine||'fichier')).join('\n');
-  return h('span',{className:'expe-dep-docs-badge',title:n+' document'+(n>1?'s':'')+' joint'+(n>1?'s':'')+'\n'+detail},
-    iconEl('paperclip',12),String(n));
-}
-
-// Bouton « joindre le BL » à côté du numéro : c'est là qu'on cherche le BL.
-function expeDepartBoutonBl(r){
-  if(!expeCanWrite()) return null;
-  const aBl=(r.documents||[]).some(d=>d.type_doc==='bl');
-  return h('button',{type:'button',className:'expe-bl-joindre'+(aBl?' a-bl':''),
-    title:aBl?'Joindre un autre BL':'Joindre le BL',
-    'aria-label':aBl?'Joindre un autre BL':'Joindre le BL',
-    onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r,'bl');}},
-    iconEl('paperclip',14),'BL');
+// Colonne N° BL : l'état du BL et lui seul. Les autres documents (facture,
+// autre) se comptent sur le trombone de la rangée d'actions, pas ici.
+//   pas de BL joint → « + BL » bordé (ouvre la fenêtre sur le type BL) ;
+//   BL joint        → « BL ✓ » plein, nom du fichier au survol.
+// `statique` : version sans bouton, pour la tête de carte (déjà un bouton).
+function expeDepartBoutonBl(r, statique){
+  const bls=(r.documents||[]).filter(d=>d.type_doc==='bl');
+  const aBl=bls.length>0;
+  const ecrire=expeCanWrite();
+  const titre=aBl
+    ?'BL joint : '+bls.map(d=>d.nom_origine||'fichier').join(', ')
+    :'Joindre le fichier du BL';
+  const contenu=aBl?['BL ✓']:[iconEl('plus',12),'BL'];
+  if(statique||!ecrire){
+    return aBl?h('span',{className:'expe-bl-etat a-bl',title:titre},...contenu):null;
+  }
+  return h('button',{type:'button',className:'expe-bl-etat'+(aBl?' a-bl':''),
+    title:titre,'aria-label':titre,
+    onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r,'bl');}},...contenu);
 }
 
 // Boutons d'ajout, un par type. `surClic(type)` décide quoi faire du fichier.
@@ -7965,7 +7977,7 @@ function expeCarteDepart(r, ctx){
       h('span',{className:'msf-card-sub expe-carte-refs'},
         h('span',{className:'expe-carte-bl'},'BL '+(r.no_bl||'—')),
         expeBlArcBadge(r),
-        expeDepartDocsBadge(r),
+        expeDepartBoutonBl(r,true),
         expeDossierCell(r)
       )
     ),
@@ -8261,7 +8273,7 @@ function renderExpeHistoriqueDeparts(){
     h('td',{title:(r.date_enlevement||'').slice(0,10)},(r.date_enlevement||'').slice(0,10)),
     h('td',{title:r.client||''},h('span',{className:'expe-badge-devis-wrap'},r.client||'—',expeDevisBadge(r))),
     h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},
-      h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeDepartDocsBadge(r),expeDepartBoutonBl(r))),
+      h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeDepartBoutonBl(r))),
     h('td',{title:r.transporteur||''},(c=>c?trpTag(r.transporteur||'—',c):(r.transporteur||'—'))(trpColorFromRow(r))),
     h('td',{title:expePaletteTypeLabel(r)||''},
       (r.nb_palette!=null?String(r.nb_palette):'—'),
