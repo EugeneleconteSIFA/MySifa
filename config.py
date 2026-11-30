@@ -44,6 +44,15 @@ UPLOAD_SECOURS_DIR = os.getenv("UPLOAD_SECOURS_DIR", "")
 # vide au lieu de planter.
 ERP_MIRROR_DB = os.getenv("ERP_MIRROR_DB", os.path.join(DATA_DIR, "erp_mirror.db"))
 
+# Mise à jour du miroir à la demande (bouton « Mettre à jour » de l'ERP et de
+# l'ADV) : le poste SIFA relève les demandes toutes les N minutes, comptées
+# depuis minuit (tâche planifiée « MySifa - Synchro RVGI a la demande » de
+# scripts/sync_rvgi.ps1). La durée d'une synchro sert d'estimation tant que
+# l'historique des demandes n'en donne pas une meilleure (médiane des
+# dernières). À aligner sur le poste si sa tâche change.
+RVGI_RELEVE_MINUTES = int(os.getenv("RVGI_RELEVE_MINUTES", "2"))
+RVGI_SYNCHRO_DUREE_S = int(os.getenv("RVGI_SYNCHRO_DUREE_S", "120"))
+
 os.makedirs(DATA_DIR,   exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOADS_ROOT, exist_ok=True)

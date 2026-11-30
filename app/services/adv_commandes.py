@@ -145,8 +145,10 @@ def destination(b: Dict[str, Any]) -> Dict[str, Any]:
 
 def _carnet_rvgi(conn, sch) -> List[Dict[str, Any]]:
     produit = tdb._ligne_produit("l")
-    ouvert = ("l.qtep > 0 AND COALESCE(l.lpos, 0) = %d AND %s AND %s"
-              % (tdb.POS_EN_COURS, produit, tdb._existe_piece(sch)))
+    # En cours, ou partielle déjà entamée par un BL : la position « En cours »
+    # du TDB Commandes de RVGI (voir erp_tdb._ligne_en_cours).
+    ouvert = ("l.qtep > 0 AND %s AND %s AND %s"
+              % (tdb._ligne_en_cours(sch), produit, tdb._existe_piece(sch)))
     vref = "COALESCE(NULLIF(TRIM(l.vref),''), e.vref)" if sch.a("cde_ligne", "vref") else (
         "e.vref" if sch.a("cde_entete", "vref") else "''")
     amjc = "e.amjc" if sch.a("cde_entete", "amjc") else "NULL"

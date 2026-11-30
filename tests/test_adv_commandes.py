@@ -628,6 +628,27 @@ check("sans OF au dossier : l'OF qui cite la commande et sa ligne",
 check("OF invalidé ou d'une autre ligne : non renseignée", tol["9930002-1"], None)
 check("OF d'un autre article, ou sans pourcentage : non renseignée", tol["9930003-1"], None)
 
+# ── Ligne partielle : « En cours » au sens du TDB Commandes de RVGI ──────────
+# Une ligne passe « partielle » (lpos 1) dès son premier BL. RVGI la garde
+# dans « En cours » ; le carnet l'écartait (relevé du 30/11/2026, 4 lignes).
+# Les vieux reliquats « partielle » sans BL restent dehors.
+print("\nLigne partielle")
+m = sqlite3.connect(miroir.ERP_MIRROR_DB)
+m.execute("INSERT INTO cde_entete(numero, rs, amjc) VALUES (9930007, 'CLIENT P', ?)", (jour(-15),))
+m.executemany("""INSERT INTO cde_ligne(numero, ligne, lpos, qte, qtep, amje, amjl, orig, code1, code2, des1)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""", [
+    (9930007, 1, 1, 1000, 1000, jour(-1), jour(1), 1, "700", "0007", "Entamée par un BL"),
+    (9930007, 2, 1, 50, 50, jour(-900), jour(-900), 255, "700", "0008", "Reliquat sans BL"),
+])
+m.execute("INSERT INTO liv_entete(numero) VALUES (507)")
+m.execute("INSERT INTO liv_ligne(numero, numcde, lignecde, qte) VALUES (507, 9930007, 1, 400)")
+m.commit()
+m.close()
+par = {l["cle"]: l for l in adv.construire()["lignes"]}
+check("partielle entamée par un BL : au carnet", "9930007-1" in par, True)
+check("son reste à livrer", par.get("9930007-1", {}).get("reste"), 600.0)
+check("reliquat partielle sans BL : écarté", "9930007-2" in par, False)
+
 print()
 if ko:
     print(f"test_adv_commandes : {ko} échec(s)")
