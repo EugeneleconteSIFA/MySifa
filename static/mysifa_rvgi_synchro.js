@@ -58,9 +58,17 @@
     return e;
   }
 
+  function horodatage(s) { return s ? String(s).replace('T', ' ').slice(0, 19) : ''; }
+
+  // Une demande court tant qu'elle est en attente ou prise ET que le miroir
+  // n'a pas été reconstruit depuis. Dès qu'un relevé voit des données plus
+  // récentes que la demande, le chargement s'arrête, même si la clôture de
+  // la demande n'est pas encore arrivée.
   function enCours() {
     var d = etat && etat.demande;
-    return !!(d && (d.statut === 'en_attente' || d.statut === 'prise'));
+    if (!(d && (d.statut === 'en_attente' || d.statut === 'prise'))) return false;
+    if (etat.importe_le && d.demande_le && horodatage(etat.importe_le) > horodatage(d.demande_le)) return false;
+    return true;
   }
 
   function dessiner(hote) {
@@ -79,9 +87,18 @@
     }
     var d = etat.demande;
     if (d && enCours()) {
-      var t = d.statut === 'prise'
-        ? 'Mise à jour en cours depuis ' + heure(d.prise_le)
-        : 'Demande envoyée à ' + heure(d.demande_le) + ' · en attente du poste SIFA';
+      // Heures estimées par le serveur (prochain passage du poste, durée
+      // médiane des dernières synchros) ; aucune quand le poste est muet.
+      var t;
+      if (d.statut === 'prise') {
+        t = 'Mise à jour en cours depuis ' + heure(d.prise_le)
+          + (d.fin_vers ? (d.fin_depassee ? ' · fin imminente' : ' · fin estimée vers ' + heure(d.fin_vers)) : '');
+      } else if (d.prise_avant && !d.alerte) {
+        t = 'Demande envoyée à ' + heure(d.demande_le) + ' · prise en charge vers ' + heure(d.prise_avant)
+          + (d.fin_vers ? ' · données à jour vers ' + heure(d.fin_vers) : '');
+      } else {
+        t = 'Demande envoyée à ' + heure(d.demande_le) + ' · en attente du poste SIFA';
+      }
       var e = el('span', 'rs-etat encours');
       e.appendChild(el('span', 'rs-tourne', '↻'));
       e.appendChild(document.createTextNode(' ' + t));
