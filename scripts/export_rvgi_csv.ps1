@@ -171,22 +171,65 @@ function Get-NomCite {
     return '"' + $Nom + '"'
 }
 
-function Format-Valeur {
-    param($V)
-    if ($null -eq $V)               { return '' }
-    if ($V -is [System.DBNull])     { return '' }
-    if ($V -is [datetime])          { return $V.ToString('yyyy-MM-dd HH:mm:ss', $CULTURE) }
-    if ($V -is [bool])              { return $(if ($V) { '1' } else { '0' }) }
-    if ($V -is [double] -or $V -is [single] -or $V -is [decimal]) {
-        return $V.ToString($CULTURE)
-    }
-    return [string]$V
-}
+# Mise en forme CSV en code compile. En PowerShell, deux appels de fonction par
+# cellule (formater, proteger) coutaient ~6 ms par ligne de 90 colonnes : 8 min
+# pour cde_entete, 88 min pour l'export complet, alors que HFSQL rend la table
+# entiere en moins d'une seconde. Meme sortie, octet pour octet, que les
+# anciennes fonctions Format-Valeur / Protege-Csv.
+if (-not ('MySifaCsv' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
 
-function Protege-Csv {
-    param([string]$S)
-    if ($S -match '[;"\r\n]') { return '"' + ($S -replace '"','""') + '"' }
-    return $S
+public static class MySifaCsv {
+    static readonly CultureInfo C = CultureInfo.InvariantCulture;
+    static readonly char[] Speciaux = new char[] { ';', '"', '\r', '\n' };
+
+    public static string Valeur(object v) {
+        if (v == null || v is DBNull) return "";
+        if (v is DateTime) return ((DateTime)v).ToString("yyyy-MM-dd HH:mm:ss", C);
+        if (v is bool) return ((bool)v) ? "1" : "0";
+        if (v is string) return (string)v;
+        // Un tableau sortait de [string] PowerShell en elements separes d'un espace.
+        Array a = v as Array;
+        if (a != null) {
+            StringBuilder sb = new StringBuilder();
+            foreach (object x in a) { if (sb.Length > 0) sb.Append(' '); sb.Append(Valeur(x)); }
+            return sb.ToString();
+        }
+        IFormattable f = v as IFormattable;
+        if (f != null) return f.ToString(null, C);
+        return v.ToString();
+    }
+
+    public static string Protege(string s) {
+        if (s == null) return "";
+        if (s.IndexOfAny(Speciaux) < 0) return s;
+        return "\"" + s.Replace("\"", "\"\"") + "\"";
+    }
+
+    // Ecrit un paquet rendu par Recordset.GetRows (indexe [colonne, ligne]).
+    // `reste` < 0 : tout le paquet ; sinon au plus `reste` lignes. Rend le
+    // nombre de lignes ecrites.
+    public static int Ecrire(TextWriter w, object[,] paquet, int reste) {
+        int nbCol = paquet.GetLength(0);
+        int nbLig = paquet.GetLength(1);
+        if (reste >= 0 && reste < nbLig) nbLig = reste;
+        StringBuilder sb = new StringBuilder(1024);
+        for (int r = 0; r < nbLig; r++) {
+            sb.Length = 0;
+            for (int c = 0; c < nbCol; c++) {
+                if (c > 0) sb.Append(';');
+                sb.Append(Protege(Valeur(paquet[c, r])));
+            }
+            w.WriteLine(sb.ToString());
+        }
+        return nbLig;
+    }
+}
+'@
 }
 
 # -- Connexion --------------------------------------------------------
@@ -287,21 +330,12 @@ function Exporter-Table {
         $enc = New-Object System.Text.UTF8Encoding($true)
         $sw  = New-Object System.IO.StreamWriter($chemin, $false, $enc)
         try {
-            $sw.WriteLine((($gardees | ForEach-Object { Protege-Csv $_ }) -join ';'))
+            $sw.WriteLine((($gardees | ForEach-Object { [MySifaCsv]::Protege($_) }) -join ';'))
 
             while (-not $rs.EOF) {
                 $paquet = $rs.GetRows($blocTable)
-                $nbCol = $paquet.GetLength(0)
-                $nbLig = $paquet.GetLength(1)
-                for ($r = 0; $r -lt $nbLig; $r++) {
-                    if ($Max -gt 0 -and $nb -ge $Max) { break }
-                    $cells = New-Object string[] $nbCol
-                    for ($c = 0; $c -lt $nbCol; $c++) {
-                        $cells[$c] = Protege-Csv (Format-Valeur $paquet[$c, $r])
-                    }
-                    $sw.WriteLine(($cells -join ';'))
-                    $nb++
-                }
+                $reste = if ($Max -gt 0) { $Max - $nb } else { -1 }
+                $nb += [MySifaCsv]::Ecrire($sw, $paquet, $reste)
                 if ($Max -gt 0 -and $nb -ge $Max) { break }
             }
         } finally {
@@ -349,7 +383,7 @@ function Assurer-Connexion {
         $script:conn = Ouvrir-Connexion
         return $true
     } catch {
-        Write-Host ("  reouverture impossible : {0}" -f (Get-MessageCourt $_.Exception.Message)) -ForegroundColor Red
+        Write-Host ("  reouverture impossible : {0}" -f $_.Exception.Message) -ForegroundColor Red
         return $false
     }
 }
