@@ -100,6 +100,7 @@ from app.routers.notes_fichiers import router as notes_fichiers_router
 from app.routers.postit import router as postit_router
 from app.routers.accueil_widgets import router as accueil_widgets_router
 from app.routers.ao import router as ao_router
+from app.routers.ao_prospects import router as ao_prospects_router
 from app.routers.ao_portail import router_api as ao_portail_api_router
 from app.routers.ao_portail import router_html as ao_portail_html_router
 from app.routers.expe_portail import router_api as expe_portail_api_router
@@ -996,6 +997,8 @@ app.include_router(notes_outils_router)
 app.include_router(notes_fichiers_router)
 app.include_router(postit_router)
 app.include_router(accueil_widgets_router)
+# Avant ao_router : /api/ao/prospects ne doit pas tomber sur une route /api/ao/{id}.
+app.include_router(ao_prospects_router)
 app.include_router(ao_router)
 app.include_router(ao_portail_html_router)
 app.include_router(ao_portail_api_router)

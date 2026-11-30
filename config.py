@@ -2447,3 +2447,45 @@ REFERENCE_A_VENIR_MOTIF = os.getenv("REFERENCE_A_VENIR_MOTIF", r"[\s?xX.*_#/\-]*
 # Une réservation qui passe en machine dans ce nombre de jours sans commande
 # est signalée urgente (Dossiers sans OF › Réservations, 29/11/2026).
 RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))
+
+# ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
+# Recherche IA d'une société : Claude cherche sur le web, lit son site et
+# propose une fiche brouillon, validée à la main avant enregistrement.
+PROSPECTS_IA_MODELE = os.getenv("PROSPECTS_IA_MODELE", "claude-opus-5-5")
+PROSPECTS_IA_RECHERCHES_MAX = int(os.getenv("PROSPECTS_IA_RECHERCHES_MAX", "6"))
+PROSPECTS_IA_LECTURES_MAX = int(os.getenv("PROSPECTS_IA_LECTURES_MAX", "6"))
+# Ce que fait l'entreprise, donné à l'IA pour juger la pertinence d'un
+# prospect et rédiger l'email de premier contact.
+PROSPECTS_ACTIVITE_SOCIETE = os.getenv(
+    "PROSPECTS_ACTIVITE_SOCIETE",
+    "fabricant français d'étiquettes adhésives en bobines (impression flexo et numérique) ; "
+    "achète des complexes adhésifs, papiers et films, colles, encres, mandrins et machines de transformation",
+)
+# Statuts d'un prospect : (code, libellé), dans l'ordre du suivi.
+PROSPECT_STATUTS = (
+    ("a_contacter", "À contacter"),
+    ("contacte", "Contacté"),
+    ("en_discussion", "En discussion"),
+    ("converti", "Fournisseur"),
+    ("ecarte", "Écarté"),
+)
+# Niveau de confiance d'une fiche (homonymies fréquentes).
+PROSPECT_CONFIANCES = (
+    ("haute", "Confiance haute"),
+    ("moyenne", "Confiance moyenne"),
+    ("basse", "Confiance basse"),
+)
+# Langues proposées pour l'email de premier contact : (code, libellé).
+PROSPECT_LANGUES = (
+    ("en", "Anglais"), ("fr", "Français"), ("es", "Espagnol"), ("it", "Italien"),
+    ("de", "Allemand"), ("pt", "Portugais"), ("tr", "Turc"), ("zh", "Chinois"),
+)
+
+
+def prospect_referentiels() -> dict:
+    """Statuts, confiances et langues des prospects, pour l'API et la page."""
+    return {
+        "statuts": [{"code": c, "libelle": l} for c, l in PROSPECT_STATUTS],
+        "confiances": [{"code": c, "libelle": l} for c, l in PROSPECT_CONFIANCES],
+        "langues": [{"code": c, "libelle": l} for c, l in PROSPECT_LANGUES],
+    }

@@ -1,0 +1,212 @@
+"""
+MyAO › Prospects fournisseurs : ce que la section doit garantir.
+
+- la migration crée tables et référentiel, seed les 32 fiches du salon, et se
+  rejoue sans doublon ni écrasement d'une fiche corrigée à la main ;
+- une fiche proposée par l'IA est nettoyée avant d'entrer en base : domaine
+  inconnu ramené au référentiel, coordonnées hors bornes vidées, sources non
+  web retirées, contacts regroupés ;
+- la recherche IA reprend après `pause_turn`, rend la fiche passée à
+  `proposer_fiche` et y ajoute les pages réellement lues ; sans clé, un
+  message lisible, jamais une exception brute ;
+- l'API : création, doublon (nom, pays) refusé, statut « contacté » daté,
+  brouillon validé, conversion en fournisseur avec lien conservé, domaine
+  utilisé non supprimable, email de repli sans clé.
+
+Lancer : python3 tests/test_ao_prospects.py
+"""
+import _base_temporaire  # noqa: F401  — base jetable, avant tout le reste
+
+import importlib.util
+import json
+import sqlite3
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+RACINE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RACINE))
+
+
+def _charger(nom, chemin):
+    spec = importlib.util.spec_from_file_location(nom, chemin)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+MIG = _charger("mig_prospects", RACINE / "app/core/migrations/2026_11_30_prospects_fournisseurs.py")
+
+
+def test_migration_seed_et_rejeu():
+    conn = sqlite3.connect(":memory:")
+    MIG.appliquer(conn)
+    assert conn.execute("SELECT COUNT(*) FROM prospects").fetchone()[0] == 32
+    assert conn.execute("SELECT COUNT(*) FROM prospect_domaines").fetchone()[0] == 6
+    # Homonymes distincts : même groupe, deux entités.
+    villes = {r[0] for r in conn.execute("SELECT ville FROM prospects WHERE nom LIKE 'Soontomax%'")}
+    assert villes == {"Taishan", "Shanghai"}
+    # Une fiche corrigée à la main n'est pas écrasée par le rejeu.
+    conn.execute("UPDATE prospects SET activite='corrigé' WHERE nom='Lecta'")
+    MIG.appliquer(conn)
+    assert conn.execute("SELECT COUNT(*) FROM prospects").fetchone()[0] == 32
+    assert conn.execute("SELECT activite FROM prospects WHERE nom='Lecta'").fetchone()[0] == "corrigé"
+    # Chaque fiche a un domaine du référentiel, des coordonnées et un pays codé.
+    codes = {r[0] for r in conn.execute("SELECT code FROM prospect_domaines")}
+    for dom, lat, lon, cp in conn.execute("SELECT domaine_code, lat, lon, code_pays FROM prospects"):
+        assert dom in codes and lat is not None and lon is not None and len(cp) == 2
+
+
+import database  # noqa: E402  — après la base jetable
+from app.services import prospects_ia as pia  # noqa: E402
+
+
+def test_normaliser_fiche():
+    f = pia.normaliser_fiche({
+        "nom": "  Acme  ", "domaine_code": "inconnu", "lat": 120, "lon": "4.5",
+        "site_web": "acme.example", "confiance": "certaine", "langue": "xx",
+        "emails": ["a@acme.example"], "personnes": [{"nom": "Li", "fonction": "Ventes"}, {"fonction": "sans nom"}],
+        "sources": ["https://acme.example/a", "ftp://x", {"url": "javascript:alert(1)"}],
+        "catalogue": "Papier, Film",
+    }, ["complexe_adhesif", "papier"])
+    assert f["nom"] == "Acme"
+    assert f["domaine_code"] == "complexe_adhesif"
+    assert f["lat"] is None and f["lon"] == 4.5
+    assert f["site_web"] == "https://acme.example"
+    assert f["confiance"] == "moyenne" and f["langue"] == "en"
+    assert f["contacts"]["emails"] == ["a@acme.example"]
+    assert [p["nom"] for p in f["contacts"]["personnes"]] == ["Li"]
+    assert [s["url"] for s in f["sources"]] == ["https://acme.example/a"]
+    assert f["catalogue"] == ["Papier", "Film"]
+
+
+def _bloc(**kw):
+    return SimpleNamespace(**kw)
+
+
+class _FauxClient:
+    """Rend `pause_turn` (recherche serveur interrompue), puis la fiche."""
+
+    def __init__(self):
+        self.appels = []
+        self.messages = self
+
+    def create(self, **kw):
+        self.appels.append(kw)
+        usage = SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+        if len(self.appels) == 1:
+            return SimpleNamespace(stop_reason="pause_turn", model="m", usage=usage, content=[
+                _bloc(type="web_search_tool_result", content=[_bloc(url="https://acme.example/", title="Acme")]),
+            ])
+        return SimpleNamespace(stop_reason="tool_use", model="m", usage=usage, content=[
+            _bloc(type="web_fetch_tool_result", content=_bloc(url="https://acme.example/contact")),
+            _bloc(type="tool_use", name="proposer_fiche", id="t1", input={
+                "nom": "Acme Labels", "pays": "Chine", "code_pays": "cn", "ville": "Ningbo",
+                "domaine_code": "papier", "activite": "Papiers couchés.", "confiance": "haute",
+                "incertitudes": "", "sources": [{"url": "https://acme.example/", "titre": "Site"}]}),
+        ])
+
+
+def test_recherche_reprend_apres_pause():
+    faux = _FauxClient()
+    with patch.object(pia, "_client", return_value=faux):
+        f = pia.rechercher_societe("Acme", [{"code": "papier", "libelle": "Papier"}], "Ningbo")
+    assert len(faux.appels) == 2
+    # Le second appel renvoie le tour interrompu tel quel.
+    assert faux.appels[1]["messages"][-1]["role"] == "assistant"
+    assert f["nom"] == "Acme Labels" and f["code_pays"] == "CN"
+    urls = [s["url"] for s in f["sources"]]
+    assert urls[0] == "https://acme.example/" and "https://acme.example/contact" in urls
+    assert len(urls) == len(set(urls))
+    outils = {o.get("name") for o in faux.appels[0]["tools"]}
+    assert {"web_search", "web_fetch", "proposer_fiche"} <= outils
+
+
+def test_recherche_sans_cle():
+    with patch.object(pia, "_client", return_value=None):
+        try:
+            pia.rechercher_societe("Acme", [{"code": "papier", "libelle": "Papier"}])
+        except pia.ErreurProspectIA as e:
+            assert "ANTHROPIC_API_KEY" in str(e)
+        else:
+            raise AssertionError("erreur attendue")
+
+
+# ── API ────────────────────────────────────────────────────────────────
+
+USER = {"id": 1, "nom": "Essai Direction", "email": "essai@exemple.test", "role": "direction"}
+
+
+def _client():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.routers import ao_prospects
+    app = FastAPI()
+    app.include_router(ao_prospects.router)
+    return TestClient(app, raise_server_exceptions=True)
+
+
+def test_api_parcours():
+    cli = _client()
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)), \
+            patch.object(pia, "_client", return_value=None):
+        d = cli.get("/api/ao/prospects").json()
+        assert len(d["prospects"]) == 32 and len(d["domaines"]) == 6 and d["statuts"]
+
+        r = cli.post("/api/ao/prospects", json={"nom": "Essai Papier", "pays": "Italie", "ville": "Vérone",
+                                               "lat": 45.4, "lon": 11.0, "domaine_code": "papier",
+                                               "emails": ["ventes@essai.example"]})
+        assert r.status_code == 200, r.text
+        p = r.json()
+        assert p["contacts"]["emails"] == ["ventes@essai.example"] and p["origine"] == "manuel"
+        assert cli.post("/api/ao/prospects", json={"nom": "Essai Papier", "pays": "Italie"}).status_code == 409
+
+        r = cli.patch(f"/api/ao/prospects/{p['id']}/statut", json={"statut": "contacte"}).json()
+        assert r["statut"] == "contacte" and r["contacte_le"]
+        assert cli.patch(f"/api/ao/prospects/{p['id']}/statut", json={"statut": "inconnu"}).status_code == 400
+
+        # Email sans clé : modèle de repli, adressé au contact connu.
+        m = cli.post(f"/api/ao/prospects/{p['id']}/email", json={"langue": "fr"}).json()
+        assert m["ia"] is False and m["a"] == ["ventes@essai.example"] and "Essai Direction" in m["corps"]
+
+        # Conversion : entrée du carnet créée et liée.
+        c = cli.post(f"/api/ao/prospects/{p['id']}/convertir", json={}).json()
+        assert c["statut"] == "converti" and c["fournisseur_id"] and c["fournisseur_nom"] == "Essai Papier"
+        assert cli.post(f"/api/ao/prospects/{p['id']}/convertir", json={}).status_code == 409
+
+        # Brouillon validé : la fiche entre en base, le brouillon est clos.
+        with database.get_db() as conn:
+            cur = conn.execute("INSERT INTO prospect_brouillons (requete, statut, fiche) VALUES ('X', 'pret', ?)",
+                               (json.dumps({"nom": "Brouillon SA", "pays": "Inde"}),))
+            conn.commit()
+            bid = cur.lastrowid
+        b = cli.get(f"/api/ao/prospects/brouillons/{bid}").json()
+        assert b["fiche"]["nom"] == "Brouillon SA"
+        n = cli.post("/api/ao/prospects", json={**b["fiche"], "brouillon_id": bid}).json()
+        assert n["origine"] == "ia"
+        assert cli.get(f"/api/ao/prospects/brouillons/{bid}").json()["statut"] == "valide"
+
+        # Domaine : couleur contrôlée, domaine utilisé non supprimable.
+        assert cli.post("/api/ao/prospects/domaines", json={"libelle": "Encres", "couleur": "rouge"}).status_code == 400
+        doms = cli.post("/api/ao/prospects/domaines", json={"libelle": "Encres", "couleur": "#112233"}).json()
+        enc = next(x for x in doms if x["libelle"] == "Encres")
+        papier = next(x for x in doms if x["code"] == "papier")
+        assert cli.delete(f"/api/ao/prospects/domaines/{papier['id']}").status_code == 409
+        assert cli.delete(f"/api/ao/prospects/domaines/{enc['id']}").status_code == 200
+
+        assert cli.delete(f"/api/ao/prospects/{n['id']}").status_code == 200
+        assert cli.get(f"/api/ao/prospects/{n['id']}").status_code == 404
+
+
+def test_roles():
+    cli = _client()
+    with patch("app.routers.ao_prospects.get_current_user", return_value={**USER, "role": "fabrication"}):
+        assert cli.get("/api/ao/prospects").status_code == 403
+
+
+if __name__ == "__main__":
+    for nom, fn in list(globals().items()):
+        if nom.startswith("test_") and callable(fn):
+            fn()
+            print(f"ok  {nom}")

@@ -14,6 +14,10 @@
  * clients, fiche et contact d'un fournisseur du référentiel, aperçus BAT et
  * étiquette d'un produit ; nouveau produit (source : fiche technique ou
  * vierge) et rattachement d'une fiche technique à un produit (10/11/2026).
+ * Section Prospects (30/11/2026) : module autonome, static/mysifa_ao_prospects.js,
+ * qui expose MyAOProspects.adresse.etat() / aller() — filtres (domaine,
+ * pays, confiance, statut), fiche ouverte (prospect) et ses fenêtres
+ * (brouillon, email, modifier_prospect, nouveau_prospect, domaines).
  * Hors adresse : les confirmations (envoi, suppression), le choix et la
  * création d'un client (sous-étapes d'un autre formulaire, rappel perdu au
  * rechargement), la création rapide d'un produit depuis l'assistant, les
@@ -105,6 +109,9 @@ function aoParams() {
     const ref = S.produitForm.ref || '';
     p.produit = S.produitForm.id ? ref || String(S.produitForm.id) : 'nouveau';
     nav += '/produit:' + p.produit;
+  } else if (sec === 'prospects' && window.MyAOProspects) {
+    const e = MyAOProspects.adresse.etat();
+    Object.assign(p, e.params); nav += e.nav;
   }
   const mo = _aoModale();
   if (mo && mo.id != null && mo.id !== '') { p[mo.cle] = String(mo.id); nav += '/' + mo.cle; }
@@ -182,8 +189,10 @@ function _aoFermer(mo) {
 // Applique l'adresse : section, AO ouvert, onglet, produit, puis fenêtre.
 async function aoAllerUrl(complet) {
   const u = MySifaUrl.lire();
-  const sec = u.get('section', 'ao', ['ao', 'produits', 'fournisseurs']);
+  const sec = u.get('section', 'ao', ['ao', 'produits', 'fournisseurs', 'prospects']);
+  if (sec !== 'prospects' && window.MyAOProspects) MyAOProspects.adresse.quitter();
   if (sec !== (S.section || 'ao')) goToAoSection(sec);
+  if (sec === 'prospects' && window.MyAOProspects) await MyAOProspects.adresse.aller(u, complet);
   if (sec === 'ao') {
     const id = u.get('ao', null);
     if (id && /^[0-9]+$/.test(id)) {

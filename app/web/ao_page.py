@@ -461,7 +461,11 @@ margin-left:6px;cursor:help;vertical-align:middle}
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <!-- Adresse de la page : section, AO ouvert, onglet, produit, fenêtre (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/ao_url.js?v=2"></script>
+<script src="/static/ao_url.js?v=3"></script>
+<!-- Section Prospects : carte du monde maison + module (état propre). -->
+<link rel="stylesheet" href="/static/mysifa_ao_prospects.css?v=1">
+<script src="/static/mysifa_carte_monde.js?v=1"></script>
+<script src="/static/mysifa_ao_prospects.js?v=1"></script>
 <script>
 const BASE_URL = __BASE_URL__;
 const S = {
@@ -536,6 +540,7 @@ function icon(name, size) {
     'alert-triangle': '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     activity: '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
     'message-square': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
     tag: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>'
   };
   return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0">'+(p[name]||'')+'</svg>';
@@ -601,6 +606,7 @@ function buildAoSidebarNavStructure() {
     {kind:'btn', section:'ao', icon:'clipboard', label:'Appel d\'offre'},
     {kind:'btn', section:'produits', icon:'package', label:'Produits'},
     {kind:'btn', section:'fournisseurs', icon:'users', label:'Fournisseurs'},
+    {kind:'btn', section:'prospects', icon:'globe', label:'Prospects'},
   ].map(n => (n.kind === 'btn' ? {...n, active: sec === n.section} : n));
 }
 
@@ -609,6 +615,7 @@ function aoMobileTitle() {
     ao: S.view === 'detail' && S.ao ? [S.ao.reference, 'Appel d\'offre'] : ['Appels d\'offres', 'Appel d\'offre'],
     produits: ['Produits', 'Référentiel'],
     fournisseurs: ['Fournisseurs', 'Référentiel'],
+    prospects: ['Prospects', 'Fournisseurs à démarcher'],
   };
   const x = m[S.section] || ['MyAO', 'Appels d\'offres'];
   return {title: x[0], sub: x[1]};
@@ -4574,6 +4581,10 @@ function render() {
   } else if (S.section === 'fournisseurs') {
     area.innerHTML = renderFournisseursSection();
     bindFournisseursEvents();
+  } else if (S.section === 'prospects') {
+    // Section autonome : static/mysifa_ao_prospects.js (son état, sa carte).
+    if (window.MyAOProspects) MyAOProspects.monter(area);
+    else area.innerHTML = '<div class="card empty-state"><strong>Prospects indisponibles</strong>Recharger la page.</div>';
   } else if (S.view === 'list') {
     area.innerHTML = renderList();
     bindListEvents();

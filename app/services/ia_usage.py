@@ -42,6 +42,7 @@ FONCTIONS = {
     "pdf": "Éditeur PDF",
     "reunion": "Brief de réunion",
     "aide_machine": "Aide machine",
+    "prospects": "Fiche prospect fournisseur",
 }
 
 _suivi_courant: ContextVar[Optional["Suivi"]] = ContextVar("ia_suivi_courant", default=None)
