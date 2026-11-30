@@ -4569,7 +4569,7 @@ EXPE_MAIN_CSS = r"""
 .expe-docs-zone.glisse{border-color:var(--accent);background:var(--accent-bg)}
 .expe-docs-zone-ico{color:var(--accent);display:inline-flex}
 .expe-docs-zone-txt{font-size:13px;color:var(--text2)}
-.expe-docs-choisir{color:white}
+.expe-docs-choisir,.expe-docs-valider{color:white}
 .expe-docs-zone-aide{font-size:11.5px;color:var(--muted)}
 .expe-docs-liste-titre{margin:20px 0 8px}
 .expe-docs-liste{display:flex;flex-direction:column;gap:8px}
@@ -7827,8 +7827,11 @@ function renderExpeDocumentsModal(){
     }:null)));
   box.appendChild(liste);
 
+  // Chaque fichier part dès qu'il est choisi : « Valider » referme la fenêtre,
+  // il n'y a rien d'autre à enregistrer. Désactivé le temps d'un envoi.
   box.appendChild(h('div',{className:'expe-avis-actions'},
-    h('button',{type:'button',className:'btn btn-ghost',onClick:expeFermerDocuments},'Fermer')));
+    h('button',{type:'button',className:'btn btn-accent expe-docs-valider',disabled:!!m.envoi,
+      onClick:expeFermerDocuments},m.envoi?'Envoi en cours…':'Valider')));
   overlay.appendChild(box);
   return overlay;
 }
