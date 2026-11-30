@@ -703,6 +703,12 @@ RECEPTION_DOCUMENT_EXTENSIONS = (".pdf", ".jpg", ".jpeg", ".png")
 RECEPTION_DOCUMENT_TAILLE_MAX = int(os.getenv("RECEPTION_DOCUMENT_TAILLE_MAX", str(15 * 1024 * 1024)))
 RECEPTION_DOCUMENTS_DIR = os.path.join(UPLOADS_ROOT, "receptions")
 os.makedirs(RECEPTION_DOCUMENTS_DIR, exist_ok=True)
+# Pièces jointes à un départ MyExpé (programmé ou validé), pour archivage.
+DEPART_TYPES_DOCUMENT = {"bl": "BL", "facture": "Facture transporteur", "autre": "Autre"}
+DEPART_DOCUMENT_EXTENSIONS = (".pdf", ".jpg", ".jpeg", ".png")
+DEPART_DOCUMENT_TAILLE_MAX = int(os.getenv("DEPART_DOCUMENT_TAILLE_MAX", str(15 * 1024 * 1024)))
+DEPART_DOCUMENTS_DIR = os.path.join(UPLOADS_ROOT, "departs")
+os.makedirs(DEPART_DOCUMENTS_DIR, exist_ok=True)
 # Étiquette posée sur la bobine à la réception (règle d'identification SIFA).
 FSC_ETIQUETTES = {"verte": "Verte — matière FSC", "orange": "Orange — matière non FSC"}
 # Conservation réglementaire des enregistrements de chaîne de contrôle.
