@@ -1,6 +1,7 @@
 """MyExpé — assets CSS/JS (injectés dans app/web/html.py). Pas de route FastAPI ici."""
 import json
 
+from config import DEPART_TYPES_DOCUMENT
 from app.web.expe_france_delais_data import DELAIS_FRANCE_JSON
 from app.web.expe_france_map_svg import (
     EXPE_FRANCE_SVG_MARKUP,
@@ -4422,6 +4423,25 @@ EXPE_MAIN_CSS = r"""
 .expe-row-detail dt{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;
   letter-spacing:.5px;margin-bottom:3px}
 .expe-row-detail dd{margin:0;font-size:13px;color:var(--text)}
+.expe-dep-docs{padding:4px 16px 14px 30px;display:flex;flex-direction:column;gap:6px}
+.expe-dep-docs-titre{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.expe-dep-docs-actions{display:flex;flex-wrap:wrap;gap:6px}
+.expe-dep-docs-ajout{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:8px;
+  border:1px solid var(--border);background:var(--card);color:var(--text2);font-family:inherit;font-size:12px;
+  font-weight:600;cursor:pointer;white-space:nowrap}
+.expe-dep-docs-ajout:hover{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.expe-dep-docs-vide{font-size:12px;color:var(--muted)}
+.expe-dep-doc{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.expe-dep-doc-type{font-weight:700;min-width:150px;color:var(--text)}
+.expe-dep-doc a{color:var(--accent);text-decoration:none;word-break:break-all}
+.expe-dep-doc a:hover{text-decoration:underline}
+.expe-dep-doc-meta{color:var(--muted);font-size:12px}
+.expe-dep-doc-retirer{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
+  border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--danger);cursor:pointer}
+.expe-dep-doc-retirer:hover{background:var(--bg)}
+.expe-dep-docs-badge{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border-radius:999px;
+  background:var(--accent-bg);color:var(--accent);font-family:'Segoe UI',system-ui,sans-serif;font-size:11px;
+  font-weight:700;margin-left:6px;vertical-align:middle;cursor:default}
 .expe-help{font-size:10px;color:var(--muted);margin-top:4px}
 .expe-departs-table tbody tr:nth-child(even) td{background:rgba(148,163,184,.06)}
 .expe-departs-table tbody tr:hover td{background:color-mix(in srgb,var(--accent,#22d3ee) 6%,transparent)}
@@ -4683,6 +4703,8 @@ EXPE_MAIN_CSS = r"""
 .expe-carte .expe-badge-devis{cursor:default}
 .expe-carte-refs .expe-carte-bl{font-family:ui-monospace,'Cascadia Code',monospace}
 .expe-carte-detail{padding:0 13px 12px}
+.expe-carte-detail .expe-dep-docs{padding:12px 0 0}
+.expe-carte-detail .expe-dep-doc-type{min-width:0}
 .expe-carte-pied{display:flex;gap:8px;padding:0 13px 12px}
 .expe-carte-pied .btn{flex:1;height:44px;border-radius:10px;font-size:14px;font-weight:800}
 .expe-carte-plus{
@@ -7243,7 +7265,7 @@ function renderExpeSuiviDeparts(){
       h('td',{title:r.client||''},h('span',{className:'expe-badge-devis-wrap'},r.client||'—',expeDevisBadge(r))),
       h('td',{style:{fontSize:'12px'},title:r.code_postal_destination||''},r.code_postal_destination||'—'),
       h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},
-        h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeBlArcBadge(r))),
+        h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeBlArcBadge(r),expeDepartDocsBadge(r))),
       h('td',{title:expePaletteTypeLabel(r)||''},
         (r.nb_palette!=null?String(r.nb_palette):'—'),
         h('span',{style:{color:'var(--muted)',fontSize:'11px'}},' '+(expePaletteTypeLabel(r)||''))),
@@ -7424,8 +7446,97 @@ function expeDetailDl(r, cls){
 
 function expeRowDetail(r, colspan){
   return h('tr',{className:'expe-row-detail-row'},
-    h('td',{colSpan:colspan,className:'expe-row-detail-cell'}, expeDetailDl(r))
+    h('td',{colSpan:colspan,className:'expe-row-detail-cell'}, expeDetailDl(r), expeDepartDocuments(r))
   );
+}
+
+// ── Documents d'un départ (BL, facture transporteur, autre) ─────────
+// Même geste que les pièces fournisseur d'une réception MyStock. Un départ
+// programmé ou validé porte ses documents ; invalidé, il les garde.
+const EXPE_DEP_TYPES_DOC = __DEPART_TYPES_DOC__;
+
+function expeDepartDocsRecharger(){
+  if((S.expeDepartSubTab||'jour')==='historique') return loadExpeDepartHistorique(false);
+  return loadExpeDepartJour();
+}
+
+// Pastille trombone + nombre, posée à côté du N° BL : on voit d'un coup d'œil
+// quels départs sont documentés sans les déplier.
+function expeDepartDocsBadge(r){
+  const n=(r&&r.documents||[]).length;
+  if(!n) return null;
+  const detail=(r.documents||[]).map(d=>(EXPE_DEP_TYPES_DOC[d.type_doc]||d.type_doc)+' : '+(d.nom_origine||'fichier')).join('\n');
+  return h('span',{className:'expe-dep-docs-badge',title:n+' document'+(n>1?'s':'')+' joint'+(n>1?'s':'')+'\n'+detail},
+    iconEl('paperclip',12),String(n));
+}
+
+function expeDepartDeposerDocument(r, typeDoc){
+  const inp=document.createElement('input');
+  inp.type='file';
+  inp.accept='.pdf,.jpg,.jpeg,.png';
+  inp.style.display='none';
+  inp.addEventListener('change',async()=>{
+    const f=inp.files&&inp.files[0];
+    inp.remove();
+    if(!f) return;
+    const fd=new FormData();
+    fd.append('type_doc',typeDoc);
+    fd.append('fichier',f);
+    try{
+      const res=await api('/api/expe/departs/'+r.id+'/documents',{method:'POST',body:fd});
+      if(!res) return;
+      showToast((EXPE_DEP_TYPES_DOC[typeDoc]||'Document')+' joint.','success');
+      await expeDepartDocsRecharger();
+    }catch(e){
+      showToast(e.message||'Dépôt impossible.','danger');
+    }
+  });
+  document.body.appendChild(inp);
+  inp.click();
+}
+
+async function expeDepartRetirerDocument(r, d){
+  if(!confirm('Retirer « '+(d.nom_origine||'ce fichier')+' » du départ ?')) return;
+  try{
+    const res=await api('/api/expe/departs/'+r.id+'/documents/'+d.id,{method:'DELETE'});
+    if(!res) return;
+    showToast('Document retiré.','success');
+    await expeDepartDocsRecharger();
+  }catch(e){
+    showToast(e.message||'Retrait impossible.','danger');
+  }
+}
+
+function expeDepartDocuments(r){
+  const docs=(r&&r.documents)||[];
+  const ecrire=expeCanWrite();
+  const bloc=h('div',{className:'expe-dep-docs',onClick:e=>e.stopPropagation()},
+    h('div',{className:'expe-dep-docs-titre'},'Documents'));
+  if(ecrire){
+    bloc.appendChild(h('div',{className:'expe-dep-docs-actions'},
+      ...Object.keys(EXPE_DEP_TYPES_DOC).map(t=>h('button',{
+        type:'button',className:'expe-dep-docs-ajout',
+        title:'Joindre un fichier PDF, JPG ou PNG',
+        onClick:()=>expeDepartDeposerDocument(r,t)
+      },iconEl('upload',13),' '+EXPE_DEP_TYPES_DOC[t]))));
+  }
+  if(!docs.length){
+    bloc.appendChild(h('div',{className:'expe-dep-docs-vide'},'Aucun document joint.'));
+  }
+  docs.forEach(d=>{
+    const ligne=h('div',{className:'expe-dep-doc'},
+      h('span',{className:'expe-dep-doc-type'},EXPE_DEP_TYPES_DOC[d.type_doc]||d.type_doc),
+      h('a',{href:API+'/api/expe/departs/'+r.id+'/documents/'+d.id,title:d.nom_origine||''},d.nom_origine||'fichier'),
+      h('span',{className:'expe-dep-doc-meta'},
+        (d.depose_le?String(d.depose_le).slice(0,10):'')+(d.depose_par?' · '+d.depose_par:'')));
+    if(ecrire){
+      ligne.appendChild(h('button',{type:'button',className:'expe-dep-doc-retirer',
+        title:'Retirer le document','aria-label':'Retirer le document',
+        onClick:()=>expeDepartRetirerDocument(r,d)},iconEl('trash',13)));
+    }
+    bloc.appendChild(ligne);
+  });
+  return bloc;
 }
 
 /* ── Carte de départ (mobile) ─────────────────────────────────────────
@@ -7472,10 +7583,11 @@ function expeCarteDepart(r, ctx){
       h('span',{className:'msf-card-sub expe-carte-refs'},
         h('span',{className:'expe-carte-bl'},'BL '+(r.no_bl||'—')),
         expeBlArcBadge(r),
+        expeDepartDocsBadge(r),
         expeDossierCell(r)
       )
     ),
-    ouvert?h('div',{className:'expe-carte-detail'},expeDetailDl(r,'msf-dl')):null,
+    ouvert?h('div',{className:'expe-carte-detail'},expeDetailDl(r,'msf-dl'),expeDepartDocuments(r)):null,
     b?h('div',{className:'expe-carte-pied'},
       b.principal,
       h('button',{type:'button',
@@ -7766,7 +7878,8 @@ function renderExpeHistoriqueDeparts(){
     h('td',{style:{fontSize:'12px',whiteSpace:'nowrap'},title:(r.validated_at||'')},(r.validated_at||'').replace('T',' ').slice(0,16)||'—'),
     h('td',{title:(r.date_enlevement||'').slice(0,10)},(r.date_enlevement||'').slice(0,10)),
     h('td',{title:r.client||''},h('span',{className:'expe-badge-devis-wrap'},r.client||'—',expeDevisBadge(r))),
-    h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},r.no_bl||'—'),
+    h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},
+      h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeDepartDocsBadge(r))),
     h('td',{title:r.transporteur||''},(c=>c?trpTag(r.transporteur||'—',c):(r.transporteur||'—'))(trpColorFromRow(r))),
     h('td',{title:expePaletteTypeLabel(r)||''},
       (r.nb_palette!=null?String(r.nb_palette):'—'),
@@ -8112,3 +8225,6 @@ function renderExpe(){
   );
 }
 """
+
+# Types de documents d'un départ : référentiel de config.py, jamais recopié dans le JS.
+EXPE_MAIN_JS = EXPE_MAIN_JS.replace("__DEPART_TYPES_DOC__", json.dumps(DEPART_TYPES_DOCUMENT))

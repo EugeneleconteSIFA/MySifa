@@ -26,6 +26,10 @@ from app.services.email_service import (
     send_email,
 )
 from config import (
+    DEPART_DOCUMENT_EXTENSIONS,
+    DEPART_DOCUMENT_TAILLE_MAX,
+    DEPART_DOCUMENTS_DIR,
+    DEPART_TYPES_DOCUMENT,
     EXPE_DEVIS_CC as EXPE_DEVIS_CC_SUPPL,
     EXPE_DEVIS_FROM,
     EXPE_MOTIF_SANS_DOSSIER_NOTE_REQUISE,
@@ -139,8 +143,12 @@ def _historique_search_clause(q: str) -> tuple[str, list[Any]]:
         likes = " OR ".join(
             f"LOWER(COALESCE(CAST({c} AS TEXT), '')) LIKE ?" for c in _HIST_SEARCH_COLS
         )
+        # Un départ se retrouve aussi par le nom d'un document joint.
+        likes += (" OR EXISTS (SELECT 1 FROM expe_depart_documents edd"
+                  " WHERE edd.depart_id = d.id AND edd.supprime_le IS NULL"
+                  " AND LOWER(COALESCE(edd.nom_origine, '')) LIKE ?)")
         parts.append(f"({likes})")
-        params.extend([f"%{tok}%"] * ncols)
+        params.extend([f"%{tok}%"] * (ncols + 1))
     return " AND ".join(parts), params
 
 
@@ -1097,8 +1105,11 @@ def list_departs_jour(
                         LOWER(COALESCE(d.transporteur, '')) ASC,
                         d.id ASC""",
         ).fetchall()
+    out = [_depart_dict(r) for r in rows]
+    with get_db() as conn:
+        _joindre_documents_departs(conn, out)
     # Badge BL × ARC du suivi : une seule lecture du miroir pour tous les départs.
-    return expe_bl_arc.annoter([_depart_dict(r) for r in rows])
+    return expe_bl_arc.annoter(out)
 
 
 @router.post("/departs")
@@ -2189,6 +2200,14 @@ def delete_depart(request: Request, depart_id: int):
 
         client_nom = (ex["client"] or "").strip() or "—"
         conn.execute("DELETE FROM expe_depart_palettes WHERE depart_id=?", (depart_id,))
+        try:
+            conn.execute(
+                """UPDATE expe_depart_documents SET supprime_le=?, supprime_par=?
+                   WHERE depart_id=? AND supprime_le IS NULL""",
+                (datetime.now(_PARIS).strftime("%Y-%m-%dT%H:%M:%S"),
+                 user.get("nom") or user.get("email"), depart_id))
+        except sqlite3.OperationalError:
+            pass
         conn.execute("DELETE FROM expe_departs WHERE id=?", (depart_id,))
         conn.commit()
     log_action(
@@ -2229,16 +2248,149 @@ def historique_departs(
                 LIMIT ? OFFSET ?""",
             (*search_params, limit, offset),
         ).fetchall()
+        out = [_depart_dict(r) for r in rows]
+        _joindre_documents_departs(conn, out)
     pages = max(1, (int(total) + limit - 1) // limit) if total else 1
     if page > pages:
         page = pages
     return {
-        "rows": [_depart_dict(r) for r in rows],
+        "rows": out,
         "total": int(total),
         "page": page,
         "limit": limit,
         "pages": pages,
     }
+
+
+# ─── Documents d'un départ (BL, facture transporteur, autre) ─────────
+#
+# Même modèle que les pièces fournisseur d'une réception MyStock : fichier sur
+# disque sous UPLOADS_ROOT/departs, une ligne par fichier, retrait tracé.
+# Programmé ou validé, un départ porte ses documents ; invalidé, il les garde.
+
+
+def _chemin_document_depart(nom_stockage: str) -> str:
+    # Le nom de stockage est généré par le serveur ; basename par sûreté.
+    return os.path.join(DEPART_DOCUMENTS_DIR, os.path.basename(nom_stockage))
+
+
+def _joindre_documents_departs(conn, departs: list) -> None:
+    """Pose `documents` (pièces actives) sur chaque départ, en une requête."""
+    ids = [d.get("id") for d in departs if d.get("id") is not None]
+    par_depart: dict = {}
+    if ids:
+        try:
+            rows = conn.execute(
+                f"""SELECT id, depart_id, type_doc, nom_origine, taille, depose_le, depose_par
+                      FROM expe_depart_documents
+                     WHERE depart_id IN ({",".join("?" for _ in ids)})
+                       AND supprime_le IS NULL
+                     ORDER BY id""", ids).fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        for r in rows:
+            par_depart.setdefault(r["depart_id"], []).append(dict(r))
+    for d in departs:
+        d["documents"] = par_depart.get(d.get("id"), [])
+
+
+def _libelle_depart(row) -> str:
+    client = (row["client"] or "").strip() or "—"
+    bl = (row["no_bl"] or "").strip()
+    return f"Départ #{row['id']} · {client}" + (f" · BL {bl}" if bl else "")
+
+
+@router.post("/departs/{depart_id}/documents")
+async def deposer_document_depart(
+    request: Request,
+    depart_id: int,
+    type_doc: str = Form(...),
+    fichier: UploadFile = File(...),
+):
+    user = _require_expe_write(request)
+    if type_doc not in DEPART_TYPES_DOCUMENT:
+        raise HTTPException(400, "Type de document invalide — BL, facture transporteur ou autre.")
+    with get_db() as conn:
+        dep = conn.execute(
+            "SELECT id, client, no_bl FROM expe_departs WHERE id=?", (depart_id,)
+        ).fetchone()
+    if not dep:
+        raise HTTPException(404, "Départ introuvable.")
+    nom = os.path.basename(fichier.filename or "").strip()
+    ext = os.path.splitext(nom)[1].lower()
+    if ext not in DEPART_DOCUMENT_EXTENSIONS:
+        raise HTTPException(400, "Format refusé — PDF, JPG ou PNG.")
+    contenu = await fichier.read()
+    if not contenu:
+        raise HTTPException(400, "Fichier vide.")
+    if len(contenu) > DEPART_DOCUMENT_TAILLE_MAX:
+        raise HTTPException(400, "Fichier trop lourd — %d Mo maximum."
+                            % (DEPART_DOCUMENT_TAILLE_MAX // (1024 * 1024)))
+    maintenant = datetime.now(_PARIS).strftime("%Y-%m-%dT%H:%M:%S")
+    nom_stockage = "dep_%d_%s_%s%s" % (
+        depart_id, type_doc, datetime.now().strftime("%Y%m%d%H%M%S%f"), ext)
+    with open(_chemin_document_depart(nom_stockage), "wb") as f:
+        f.write(contenu)
+    with get_db() as conn:
+        cur = conn.execute(
+            """INSERT INTO expe_depart_documents
+               (depart_id, type_doc, nom_stockage, nom_origine, taille, depose_le, depose_par)
+               VALUES (?,?,?,?,?,?,?)""",
+            (depart_id, type_doc, nom_stockage, nom[:200], len(contenu), maintenant,
+             user.get("nom") or user.get("email")))
+        conn.commit()
+        doc_id = cur.lastrowid
+    log_action(
+        user=user, action="CREATE", module="expe",
+        objet=f"{_libelle_depart(dep)} — {DEPART_TYPES_DOCUMENT[type_doc]} joint",
+        detail={"depart_id": depart_id, "document_id": doc_id, "fichier": nom[:200]},
+        ip=request.client.host if request.client else None,
+    )
+    return {"success": True, "id": doc_id}
+
+
+@router.get("/departs/{depart_id}/documents/{doc_id}")
+def telecharger_document_depart(request: Request, depart_id: int, doc_id: int):
+    _require_expe(request)
+    with get_db() as conn:
+        doc = conn.execute(
+            """SELECT nom_stockage, nom_origine FROM expe_depart_documents
+                WHERE id=? AND depart_id=? AND supprime_le IS NULL""",
+            (doc_id, depart_id)).fetchone()
+    if not doc:
+        raise HTTPException(404, "Document introuvable.")
+    chemin = _chemin_document_depart(doc["nom_stockage"])
+    if not os.path.isfile(chemin):
+        raise HTTPException(404, "Fichier absent du serveur.")
+    return FileResponse(path=chemin, filename=doc["nom_origine"] or doc["nom_stockage"],
+                        content_disposition_type="attachment")
+
+
+@router.delete("/departs/{depart_id}/documents/{doc_id}")
+def retirer_document_depart(request: Request, depart_id: int, doc_id: int):
+    user = _require_expe_write(request)
+    maintenant = datetime.now(_PARIS).strftime("%Y-%m-%dT%H:%M:%S")
+    with get_db() as conn:
+        doc = conn.execute(
+            """SELECT dd.type_doc, dd.nom_origine, d.id, d.client, d.no_bl
+                 FROM expe_depart_documents dd
+                 JOIN expe_departs d ON d.id = dd.depart_id
+                WHERE dd.id=? AND dd.depart_id=? AND dd.supprime_le IS NULL""",
+            (doc_id, depart_id)).fetchone()
+        if not doc:
+            raise HTTPException(404, "Document introuvable.")
+        conn.execute(
+            """UPDATE expe_depart_documents SET supprime_le=?, supprime_par=?
+                WHERE id=? AND depart_id=?""",
+            (maintenant, user.get("nom") or user.get("email"), doc_id, depart_id))
+        conn.commit()
+    log_action(
+        user=user, action="DELETE", module="expe",
+        objet=f"{_libelle_depart(doc)} — {DEPART_TYPES_DOCUMENT.get(doc['type_doc'], doc['type_doc'])} retiré",
+        detail={"depart_id": depart_id, "document_id": doc_id, "fichier": doc["nom_origine"]},
+        ip=request.client.host if request.client else None,
+    )
+    return {"success": True}
 
 
 # ─── Transporteurs ───────────────────────────────────────────────────
