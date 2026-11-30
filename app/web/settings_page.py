@@ -1539,6 +1539,13 @@ __SETTINGS_FAMILLES__
           <p id="mac-cfp-hint" class="sub" style="margin-top:0;margin-bottom:14px;font-size:11px;color:var(--muted)">
             Pour un poste sans saisie de production : aucun code de fin ne vient clore ses dossiers. Coch&eacute;, chaque dossier est cl&ocirc;tur&eacute; d&egrave;s que sa fin pr&eacute;vue au planning est pass&eacute;e, puis d&eacute;stock&eacute; depuis le th&eacute;orique de l&rsquo;OF. Tenir le planning de ce poste &agrave; jour : un dossier d&eacute;cal&eacute; sans mise &agrave; jour serait d&eacute;stock&eacute; &agrave; sa date pr&eacute;vue.
           </p>
+          <label id="mac-sm-row" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);cursor:pointer;margin-bottom:6px;font-size:13px">
+            <input type="checkbox" id="mac-sm">
+            <span style="font-weight:600;color:var(--text)">Statut manuel</span>
+          </label>
+          <p id="mac-sm-hint" class="sub" style="margin-top:0;margin-bottom:14px;font-size:11px;color:var(--muted)">
+            Le statut d&rsquo;un dossier ne change qu&rsquo;&agrave; la main : rien n&rsquo;est d&eacute;duit des dates pr&eacute;vues, un dossier en attente reste d&eacute;pla&ccedil;able tant qu&rsquo;on ne l&rsquo;a pas pass&eacute; en cours. Remplace la cl&ocirc;ture &agrave; la fin pr&eacute;vue : le dossier est d&eacute;stock&eacute; quand on le passe &laquo; Termin&eacute; &raquo;.
+          </p>
           <div id="mac-horaires-weekly"></div>
           <div id="mac-horaires-parity" class="hidden" style="margin-top:16px"></div>
           <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap">
@@ -4097,6 +4104,8 @@ function renderMacHorairesForm() {
   if (hpBox) hpBox.checked = !!(m && +m.hors_production === 1);
   const cfpBox = document.getElementById('mac-cfp');
   if (cfpBox) cfpBox.checked = !!(m && +m.cloture_fin_prevue === 1);
+  const smBox = document.getElementById('mac-sm');
+  if (smBox) smBox.checked = !!(m && +m.statut_manuel === 1);
   if (!weekly || !m) return;
   // Bloc paire / impaire : affiché pour toute machine qui en a en base
   // (plus de cas particulier codé en dur).
@@ -4304,6 +4313,13 @@ async function saveMacHoraires() {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cloture_fin_prevue: cfpBox && cfpBox.checked ? 1 : 0 }),
+    });
+    // Statut manuel : lu par le planning (aucune deduction par les dates).
+    const smBox = document.getElementById('mac-sm');
+    await api('/api/planning/machines/' + id + '/statut-manuel', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statut_manuel: smBox && smBox.checked ? 1 : 0 }),
     });
     toast('Horaires enregistrés.');
     await loadMacMachineDetail();

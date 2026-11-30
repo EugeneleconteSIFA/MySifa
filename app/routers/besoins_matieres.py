@@ -4484,12 +4484,16 @@ def cloturer_fins_prevues(conn, depuis: str) -> list:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(machines)")}
     if "cloture_fin_prevue" not in cols:
         return []
+    # Poste au statut manuel : la cloture se fait a la main, jamais a la date.
+    hors_manuel = ("AND COALESCE(m.statut_manuel, 0) = 0"
+                   if "statut_manuel" in cols else "")
     maintenant = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
     rows = conn.execute(
-        """SELECT pe.id, pe.reference
+        f"""SELECT pe.id, pe.reference
              FROM planning_entries pe
              JOIN machines m ON m.id = pe.machine_id
             WHERE COALESCE(m.cloture_fin_prevue, 0) = 1
+              {hors_manuel}
               AND pe.statut IN ('attente', 'en_cours')
               AND pe.planned_end IS NOT NULL
               AND pe.planned_end >= ?
