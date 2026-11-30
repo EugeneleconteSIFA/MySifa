@@ -3964,6 +3964,35 @@ def _net_sorti(conn, planning_id: int) -> tuple:
     return net, derniere_sortie
 
 
+def _net_retire_du_stock(conn, planning_id: int) -> dict:
+    """Ce que les mouvements d'un dossier ont RÉELLEMENT retiré du stock.
+
+    Différent du net déclaré (`_net_sorti`) : une sortie de production au-delà
+    du stock s'arrête à zéro, elle ne retire que ce qui était en rayon. C'est
+    cette quantité-là, et elle seule, qu'un retour peut rendre. Lu sur
+    `quantite_avant` / `quantite_apres` ; une ligne ancienne qui ne les porte
+    pas compte pour sa quantité.
+    """
+    eff: dict = {}
+    for m in conn.execute(
+        """SELECT matiere_id, laize_id, type_mouvement, quantite,
+                  quantite_avant, quantite_apres
+             FROM mp_mouvements
+            WHERE planning_entry_id = ?
+            ORDER BY id""",
+        (planning_id,),
+    ).fetchall():
+        lid = int(m["laize_id"]) if m["laize_id"] is not None else None
+        cle = (int(m["matiere_id"]), lid)
+        if m["quantite_avant"] is not None and m["quantite_apres"] is not None:
+            bouge = float(m["quantite_avant"]) - float(m["quantite_apres"])
+        else:
+            q = float(m["quantite"] or 0)
+            bouge = q if m["type_mouvement"] == "sortie" else -q
+        eff[cle] = eff.get(cle, 0.0) + bouge
+    return eff
+
+
 def _apparier_remplacements(lignes: list, ajouts: list) -> list:
     """Rattache une matière ajoutée à la main à la ligne de fiche qu'elle remplace.
 
@@ -4180,6 +4209,7 @@ async def destockage_ajuster(planning_id: int, request: Request):
         perte_pct = stock_config_float(conn, "mandrin_perte_coupe_pct")
         cibles = _cibles_stock(conn, lignes, mod_laize, perte_pct)
         net, _ = _net_sorti(conn, planning_id)
+        retire = _net_retire_du_stock(conn, planning_id)
 
         no_dossier = (pe["numero_of"] or pe["reference"] or "").strip()
         # Premier déstockage d'un dossier encore « à destocker » : c'est la
@@ -4232,6 +4262,9 @@ async def destockage_ajuster(planning_id: int, request: Request):
                 note="%s (%s → %s)" % (base_note, _n(round(deja, 4)), _n(round(cible, 4))),
                 planning_entry_id=planning_id, no_dossier=no_dossier,
                 autoriser_negatif=True,
+                # Ne rendre que ce qui a quitté le rayon au-delà de la
+                # nouvelle cible, jamais la part déclarée sur un stock vide.
+                rendre_au_plus=max(0.0, retire.get((mid, lid), 0.0) - cible),
             )
             faits.append({"matiere_id": mid, "laize_id": lid, "avant": deja,
                           "apres": cible, "sens": sens, **res})
@@ -4368,6 +4401,7 @@ async def destockage_annuler(planning_id: int, request: Request):
 
         no_dossier = (pe["numero_of"] or pe["reference"] or "").strip()
         net, derniere_sortie = _net_sorti(conn, planning_id)
+        retire = _net_retire_du_stock(conn, planning_id)
 
         rendus = []
         for (mid, lid), q in net.items():
@@ -4381,6 +4415,7 @@ async def destockage_annuler(planning_id: int, request: Request):
                 planning_entry_id=planning_id, no_dossier=no_dossier,
                 annule_mouvement_id=derniere_sortie.get((mid, lid)) if sens == "entree" else None,
                 autoriser_negatif=True,
+                rendre_au_plus=max(0.0, retire.get((mid, lid), 0.0)),
             )
             rendus.append({"matiere_id": mid, **res})
 
