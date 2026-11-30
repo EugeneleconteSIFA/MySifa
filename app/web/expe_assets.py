@@ -4439,6 +4439,12 @@ EXPE_MAIN_CSS = r"""
 .expe-bl-joindre{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 9px;border-radius:8px;
   border:1px solid var(--accent);background:var(--card);color:var(--accent);font-family:'Segoe UI',system-ui,sans-serif;
   font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;white-space:nowrap;transition:background .15s}
+/* Cellule N° BL : numéro, badge RVGI et état du fichier sur UNE ligne. Le
+   numéro se coupe (« … », complet au survol de la cellule) plutôt que de
+   pousser les badges à la ligne et de doubler la hauteur de la rangée. */
+.expe-bl-cell{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;white-space:nowrap}
+.expe-bl-num{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.expe-bl-cell>.expe-bl-arc,.expe-bl-cell>.expe-bl-etat{flex-shrink:0;margin-left:0}
 .expe-bl-etat{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;
   border:1px dashed var(--border);background:var(--card);color:var(--muted);font-family:'Segoe UI',system-ui,sans-serif;
   font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;white-space:nowrap;transition:background .15s}
@@ -7333,7 +7339,7 @@ function renderExpeSuiviDeparts(){
       h('td',{title:r.client||''},h('span',{className:'expe-badge-devis-wrap'},r.client||'—',expeDevisBadge(r))),
       h('td',{style:{fontSize:'12px'},title:r.code_postal_destination||''},r.code_postal_destination||'—'),
       h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},
-        h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeBlArcBadge(r),expeDepartBoutonBl(r))),
+        h('span',{className:'expe-bl-cell'},h('span',{className:'expe-bl-num'},r.no_bl||'—'),expeBlArcBadge(r),expeDepartBoutonBl(r))),
       h('td',{title:expePaletteTypeLabel(r)||''},
         (r.nb_palette!=null?String(r.nb_palette):'—'),
         h('span',{style:{color:'var(--muted)',fontSize:'11px'}},' '+(expePaletteTypeLabel(r)||''))),
@@ -7348,8 +7354,8 @@ function renderExpeSuiviDeparts(){
   // Colgroup : force la répartition des largeurs (table-layout:fixed). Toutes en % pour
   // s'adapter à la largeur du conteneur sans jamais dépasser.
   const departsCols=[
-    ['chev','3%'],['date','9%'],['transp','12%'],['client','19%'],['dest','8%'],
-    ['bl','12%'],['pal','9%'],['dossier','13%'],['acts','15%']
+    ['chev','3%'],['date','9%'],['transp','8%'],['client','18%'],['dest','8%'],
+    ['bl','17%'],['pal','9%'],['dossier','13%'],['acts','15%']
   ];
   const colgroup=h('colgroup',null,...departsCols.map(([c,w])=>h('col',{className:'expe-col-'+c,style:{width:w}})));
   const listCard=h('div',{className:'card'},
@@ -8296,7 +8302,7 @@ function renderExpeHistoriqueDeparts(){
     h('td',{title:(r.date_enlevement||'').slice(0,10)},(r.date_enlevement||'').slice(0,10)),
     h('td',{title:r.client||''},h('span',{className:'expe-badge-devis-wrap'},r.client||'—',expeDevisBadge(r))),
     h('td',{style:{fontFamily:'monospace',fontSize:'12px'},title:r.no_bl||''},
-      h('span',{className:'expe-badge-devis-wrap'},r.no_bl||'—',expeDepartBoutonBl(r))),
+      h('span',{className:'expe-bl-cell'},h('span',{className:'expe-bl-num'},r.no_bl||'—'),expeDepartBoutonBl(r))),
     h('td',{title:r.transporteur||''},(c=>c?trpTag(r.transporteur||'—',c):(r.transporteur||'—'))(trpColorFromRow(r))),
     h('td',{title:expePaletteTypeLabel(r)||''},
       (r.nb_palette!=null?String(r.nb_palette):'—'),
@@ -8340,8 +8346,8 @@ function renderExpeHistoriqueDeparts(){
           h('col',{style:{width:'12%'}}),  // Validé le
           h('col',{style:{width:'9%'}}),   // Date enl.
           h('col',{style:{width:'19%'}}),  // Client
-          h('col',{style:{width:'12%'}}),  // N° BL
-          h('col',{style:{width:'12%'}}),  // Transporteur
+          h('col',{style:{width:'14%'}}),  // N° BL
+          h('col',{style:{width:'10%'}}),  // Transporteur
           h('col',{style:{width:'9%'}}),   // Pal.
           h('col',{style:{width:'10%'}}),  // Dossier
           h('col',{style:{width:'12%'}})   // Actions
