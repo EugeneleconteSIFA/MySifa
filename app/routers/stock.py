@@ -6275,6 +6275,7 @@ def appliquer_mouvement_mp(
     of_import_id: Optional[int] = None,
     fiche_id: Optional[int] = None,
     autoriser_negatif: bool = False,
+    rendre_au_plus: Optional[float] = None,
 ) -> dict:
     """Applique une entrée ou une sortie sur une matière et journalise.
 
@@ -6290,6 +6291,15 @@ def appliquer_mouvement_mp(
     d'OF et une fiche est modifiable : sans ces deux clés, un stock faux ne
     remonte à rien. Avec elles, le journal des valeurs
     (`documents_valeurs_historique`) raconte le reste.
+
+    `rendre_au_plus` borne ce qu'une ENTRÉE de retour remet en stock. Une
+    sortie de production écrite au-delà du stock s'arrête à zéro : elle n'a
+    retiré du rayon que ce qui s'y trouvait. La corriger ou l'annuler ne doit
+    rendre que cette part-là — rendre la quantité déclarée faisait apparaître
+    du stock qui n'a jamais existé (fiche 262, +2,92 bobines, 30/11/2026). Le
+    mouvement garde la quantité déclarée, pour que le net du dossier tombe
+    juste ; `quantite_avant` / `quantite_apres` disent ce que le stock a
+    réellement fait.
     """
     if type_mvt not in ("entree", "sortie"):
         raise HTTPException(400, "Type de mouvement non géré ici.")
@@ -6318,9 +6328,12 @@ def appliquer_mouvement_mp(
             "SELECT quantite FROM mp_stock WHERE matiere_id=?", (matiere_id,)
         ).fetchone()
     avant = float(ligne["quantite"]) if ligne else 0.0
+    effet = quantite
+    if type_mvt == "entree" and rendre_au_plus is not None:
+        effet = min(quantite, max(0.0, float(rendre_au_plus)))
     # Arrondi à 6 décimales : sans lui, sortir puis rendre 0,672 laisse un
     # reliquat de 1e-16 qui fait passer un stock nul pour négatif.
-    apres = round(avant + quantite if type_mvt == "entree" else avant - quantite, 6)
+    apres = round(avant + effet if type_mvt == "entree" else avant - quantite, 6)
     # Seule une SORTIE peut être refusée pour stock insuffisant. Une entrée
     # rapproche toujours le stock de zéro : la refuser parce que le stock reste
     # négatif après elle bloquait l'annulation d'un déstockage de production

@@ -184,6 +184,17 @@ body.light .portal-corner-stack{box-shadow:0 8px 32px rgba(15,23,42,.10)}
 .portal-corner-stack .portal-prof-ring.prof-ring{top:-2px;left:-2px;width:24px;height:24px}
 .portal-corner-stack .portal-prof-ring.prof-ring svg{width:24px;height:24px}
 .portal-corner-stack .portal-humeur-badge{bottom:-2px;left:-2px}
+/* Chevron masquer / afficher la barre. Replié, seul le chevron reste. Bureau
+   uniquement : sous 900 px la barre change de disposition et ne se replie pas. */
+.portal-corner-stack .portal-corner-toggle{height:28px}
+.portal-corner-stack .portal-corner-toggle svg{transition:transform .2s}
+.portal-corner-stack--replie > :not(.portal-corner-toggle){display:none!important}
+.portal-corner-stack--replie .portal-corner-toggle{height:44px}
+.portal-corner-stack--replie .portal-corner-toggle svg{transform:rotate(180deg)}
+@media (max-width:900px){
+  .portal-corner-stack .portal-corner-toggle{display:none!important}
+  .portal-corner-stack--replie > :not(.portal-corner-toggle){display:revert!important}
+}
 
 /* ── Volets du portail : un panneau flottant, jamais coupé ──────────────
    Première version : le volet était un enfant de son déclencheur, en position
@@ -1814,6 +1825,9 @@ function portalNotifsCharger(force){
     .catch(()=>{});
 }
 
+function portalRailReplie(){
+  try{return localStorage.getItem('mysifa_portal_rail_replie')==='1';}catch(e){return false;}
+}
 function renderPortal(){
   const aa = S.user && S.user.app_access ? S.user.app_access : null;
   const urole = S.user && S.user.role ? S.user.role : '';
@@ -2541,7 +2555,28 @@ function renderPortal(){
   const portalEl=h('div',{className:'portal-page'},
     _mobileHeader,
     _mobCol,
-    h('div',{className:'portal-corner-stack'},
+    h('div',{className:'portal-corner-stack'+(portalRailReplie()?' portal-corner-stack--replie':'')},
+      (function(){
+        const btn=document.createElement('button');
+        btn.type='button';
+        btn.className='portal-settings-corner portal-corner-toggle';
+        const maj=()=>{
+          const r=btn.parentNode&&btn.parentNode.classList.contains('portal-corner-stack--replie');
+          btn.title=r?'Afficher les options':'Masquer les options';
+          btn.setAttribute('aria-label',btn.title);
+          btn.setAttribute('aria-expanded',r?'false':'true');
+        };
+        btn.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>';
+        btn.onclick=()=>{
+          const st=btn.parentNode;if(!st)return;
+          const r=st.classList.toggle('portal-corner-stack--replie');
+          try{localStorage.setItem('mysifa_portal_rail_replie',r?'1':'0');}catch(e){}
+          maj();
+        };
+        // Le parent n'existe qu'une fois inséré : titre posé au tour suivant.
+        setTimeout(maj,0);
+        return btn;
+      })(),
       h('button',{
         type:'button',
         className:'portal-settings-corner',
@@ -2602,6 +2637,17 @@ function renderPortal(){
         (S.calInvitCount>0)?h('span',{className:'portal-corner-badge'},S.calInvitCount>9?'9+':String(S.calInvitCount)):null,
         iconEl('calendar',24)
       ),
+      // Explorateur de documents : la GED de MyQualité (Certifications ›
+      // Explorateur), ouverte directement depuis la barre. Mêmes rôles que la
+      // tuile MyQualité.
+      isQualite?h('button',{
+        type:'button',
+        className:'portal-settings-corner',
+        'aria-label':'Explorateur de documents',
+        title:'Explorateur de documents',
+        'data-volet':'explorateur',
+        onClick:()=>{window.location.href='/qualite?vue=certifications&section=explorateur';}
+      },iconEl('folder',24)):null,
       (isSuper||urole==='direction')?h('button',{
         type:'button',
         className:'portal-settings-corner',
