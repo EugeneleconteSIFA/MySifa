@@ -145,7 +145,7 @@ def require_planning_edit(request: Request, conn, machine_id: int) -> dict:
     return user
 
 
-def compute_statut(entry: dict) -> str:
+def compute_statut(entry: dict, manuel: bool = False) -> str:
     """
     Calcule le statut automatique basé sur l'heure actuelle.
     Si statut_force=1 (posé par la saisie opérateur ou manuellement),
@@ -153,8 +153,10 @@ def compute_statut(entry: dict) -> str:
     Un dossier déjà « terminé » en colonne statut reste terminé même si le créneau
     planning a été invalidé (planned_* nuls) : sinon il disparaît des filtres UI / export.
     Sinon, si planned_start/planned_end existent, le statut est dérivé de ces dates.
+    `manuel` : poste au statut manuel (machines.statut_manuel, le DSI) — le statut
+    enregistré fait toujours autorité, aucune déduction par les dates.
     """
-    if int(entry.get("statut_force") or 0) == 1:
+    if manuel or int(entry.get("statut_force") or 0) == 1:
         return entry.get("statut") or "attente"
 
     if (entry.get("statut") or "") == "termine":
@@ -175,6 +177,17 @@ def compute_statut(entry: dict) -> str:
     return "attente"
 
 
+def _statut_manuel(conn, machine_id: int) -> bool:
+    """Poste dont le statut des dossiers ne change qu'à la main (Paramètres › Machines)."""
+    try:
+        r = conn.execute(
+            "SELECT COALESCE(statut_manuel, 0) AS v FROM machines WHERE id=?", (machine_id,)
+        ).fetchone()
+    except Exception:
+        return False  # colonne absente (base de test non migrée)
+    return bool(r and int(r["v"] or 0) == 1)
+
+
 def _assert_not_locked(conn, machine_id: int, entry_id: int) -> None:
     """Empêche réordonnancement / déplacement d'un dossier en_cours ou terminé."""
     row = conn.execute(
@@ -183,7 +196,7 @@ def _assert_not_locked(conn, machine_id: int, entry_id: int) -> None:
     ).fetchone()
     if not row:
         return
-    statut_actuel = compute_statut(dict(row))
+    statut_actuel = compute_statut(dict(row), _statut_manuel(conn, machine_id))
     if statut_actuel in ("en_cours", "termine"):
         raise HTTPException(400, "Ce dossier est verrouillé — statut en cours ou terminé")
 
@@ -371,7 +384,10 @@ def _parse_planned_dt(val: Any) -> Optional[datetime]:
 def _auto_complete_en_cours(conn, machine_id: int) -> None:
     """Passe en 'termine' les dossiers en_cours dont planned_end est dépassé.
     Les dossiers avec statut_force=1 (posé par la saisie opérateur) sont ignorés :
-    seul le code 89 (fin de production) peut les terminer."""
+    seul le code 89 (fin de production) peut les terminer.
+    Poste au statut manuel : rien ne bouge."""
+    if _statut_manuel(conn, machine_id):
+        return
     now = datetime.now()
     now_s = _fmt_ts(now)
     rows = conn.execute(
@@ -461,7 +477,10 @@ def _prod_run_start_for_machine(conn, machine_id: int, m: dict, no_dossier: str)
 
 
 def _enforce_single_en_cours(conn, machine_id: int) -> None:
-    """Au plus une entrée avec statut DB 'en_cours' par machine (la plus haute dans la pile)."""
+    """Au plus une entrée avec statut DB 'en_cours' par machine (la plus haute dans la pile).
+    Poste au statut manuel : rien ne bouge."""
+    if _statut_manuel(conn, machine_id):
+        return
     rows = conn.execute(
         """SELECT id FROM planning_entries
            WHERE machine_id=? AND statut='en_cours' ORDER BY position ASC""",
@@ -1137,7 +1156,8 @@ def _enrichir_repiquage(conn, slots: list) -> None:
 
 def _slot_payload(e: dict, start_iso: str, end_iso: str,
                   contrainte: Optional[dict] = None,
-                  gel: Optional[dict] = None) -> dict:
+                  gel: Optional[dict] = None,
+                  manuel: bool = False) -> dict:
     has_of, qte_etiquettes = _of_timeline_fields(e)
     return {
         "entry_id": e["id"],
@@ -1176,7 +1196,7 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "statut": (
             "termine"
             if (e.get("statut") == "termine")
-            else compute_statut({**e, "planned_start": start_iso, "planned_end": end_iso})
+            else compute_statut({**e, "planned_start": start_iso, "planned_end": end_iso}, manuel)
         ),
         "notes": e["notes"],
         "start": start_iso,
@@ -1627,6 +1647,7 @@ def _compute_timeline_slots(
     if contraintes is None:
         contraintes = _contraintes_transport(conn, entries)
     gels = _dossiers_geles(conn, entries)
+    _manuel = _statut_manuel(conn, machine_id)
 
     def _c(e: dict) -> Optional[dict]:
         eid = e.get("id")
@@ -1685,7 +1706,7 @@ def _compute_timeline_slots(
                 cand = advance_to_work(pend)
                 if cand and cand > cursor:
                     cursor = cand
-            slots.append(_slot_payload(e, ps, pe, _c(e), _g(e)))
+            slots.append(_slot_payload(e, ps, pe, _c(e), _g(e), _manuel))
             continue
         if st == "termine":
             continue
@@ -1729,7 +1750,7 @@ def _compute_timeline_slots(
                 cand = advance_to_work(pend)
                 if cand and cand > cursor:
                     cursor = cand
-            slots.append(_slot_payload(e, ps, pe, _c(e), _g(e)))
+            slots.append(_slot_payload(e, ps, pe, _c(e), _g(e), _manuel))
             continue
 
         # ── Attente et en_cours sans dates : calcul dynamique depuis cursor
@@ -1744,7 +1765,7 @@ def _compute_timeline_slots(
                 (ps, pe, now_u, e["id"], machine_id),
             )
         ee = {**e, "planned_start": ps, "planned_end": pe}
-        slots.append(_slot_payload(ee, ps, pe, _c(e), _g(e)))
+        slots.append(_slot_payload(ee, ps, pe, _c(e), _g(e), _manuel))
 
     return slots
 
@@ -2265,6 +2286,7 @@ def list_entries(machine_id: int, request: Request):
         # Nom de la machine pour désambiguïser la fiche technique (multi-variantes par ref_produit_norm)
         m_row = conn.execute("SELECT nom FROM machines WHERE id=?", (machine_id,)).fetchone()
         machine_nom = (m_row["nom"] if m_row else "") or ""
+        _manuel = _statut_manuel(conn, machine_id)
         rows = conn.execute("""
             SELECT pe.*,
                    (SELECT ft.support FROM fiches_techniques ft
@@ -2296,7 +2318,7 @@ def list_entries(machine_id: int, request: Request):
     entries = []
     for r in rows:
         e = dict(r)
-        e["statut"] = compute_statut(e)
+        e["statut"] = compute_statut(e, _manuel)
         entries.append(e)
     return entries
 
@@ -2598,7 +2620,7 @@ async def update_entry(machine_id: int, entry_id: int, request: Request):
         ) and fsc_type_new != (exd.get("fsc_type_requis") or "").strip():
             audit_avant["fsc_type_requis"] = (exd.get("fsc_type_requis") or "").strip()
             audit_apres["fsc_type_requis"] = fsc_type_new
-        statut_auto = compute_statut(exd)
+        statut_auto = compute_statut(exd, _statut_manuel(conn, machine_id))
         set_manual_end = _body_flag_true(body.get("planned_end_manual"))
         clear_manual_end = body.get("planned_end_manual") is not None and not set_manual_end
         if (
@@ -2957,7 +2979,7 @@ def split_entry(machine_id: int, entry_id: int, request: Request):
             raise HTTPException(404, "Entrée non trouvée")
         exd = dict(ex)
         ref_audit = (exd.get("reference") or "").strip()
-        statut_auto = compute_statut(exd)
+        statut_auto = compute_statut(exd, _statut_manuel(conn, machine_id))
         if statut_auto in ("en_cours", "termine"):
             raise HTTPException(400, "Ce dossier est verrouillé — statut en cours ou terminé")
 
@@ -3076,7 +3098,7 @@ def delete_entry(machine_id: int, entry_id: int, request: Request):
             raise HTTPException(404, "Entrée non trouvée")
         ref_audit = (ex["reference"] or "").strip()
 
-        was_en_cours = (compute_statut(dict(ex)) == "en_cours")
+        was_en_cours = (compute_statut(dict(ex), _statut_manuel(conn, machine_id)) == "en_cours")
 
         conn.execute("DELETE FROM planning_entries WHERE id=?", (entry_id,))
         conn.execute(
@@ -3249,9 +3271,10 @@ async def import_orphan_dossier(machine_id: int, request: Request):
         ).fetchall()
 
         insert_pos = 0
+        _manuel = _statut_manuel(conn, machine_id)
         for rp in rows_pos:
             rpd = dict(rp)
-            st = compute_statut(rpd)
+            st = compute_statut(rpd, _manuel)
             if st == "termine":
                 insert_pos = rpd["position"] + 1
             else:
@@ -3352,7 +3375,8 @@ def _ordre_machine(conn, machine_id: int) -> Tuple[List[int], Dict[int, str]]:
         (machine_id,),
     ).fetchall()
     ids = [int(r["id"]) for r in rows]
-    return ids, {int(r["id"]): compute_statut(dict(r)) for r in rows}
+    manuel = _statut_manuel(conn, machine_id)
+    return ids, {int(r["id"]): compute_statut(dict(r), manuel) for r in rows}
 
 
 def _index_placement(ids: List[int], statuts: Dict[int, str], apres_id: Optional[int], en_tete: bool) -> int:
@@ -3446,7 +3470,8 @@ async def reorder_entries(machine_id: int, request: Request):
         if set(wanted_ids) != set(cur_ids) or len(wanted_ids) != len(cur_ids):
             raise HTTPException(400, "entry_ids doit contenir toutes les entrées de la machine")
 
-        statuts = {int(r["id"]): compute_statut(dict(r)) for r in rows}
+        manuel = _statut_manuel(conn, machine_id)
+        statuts = {int(r["id"]): compute_statut(dict(r), manuel) for r in rows}
         if not _ordre_verrouille_respecte(cur_ids, wanted_ids, statuts):
             raise HTTPException(400, "Impossible de déplacer un dossier en cours/terminé")
 
@@ -3599,7 +3624,7 @@ def _entree_deplacable(conn, machine_id: int, entry_id: int) -> dict:
     if not row:
         raise HTTPException(404, "Entrée non trouvée")
     e = dict(row)
-    if compute_statut(e) in ("en_cours", "termine"):
+    if compute_statut(e, _statut_manuel(conn, machine_id)) in ("en_cours", "termine"):
         raise HTTPException(400, "Dossier en cours ou terminé — il garde sa place.")
     return e
 
@@ -4333,6 +4358,41 @@ async def set_machine_cloture_fin_prevue(machine_id: int, request: Request):
     except Exception:
         pass
     return {"success": True, "cloture_fin_prevue": cfp}
+
+
+@router.put("/machines/{machine_id}/statut-manuel")
+async def set_machine_statut_manuel(machine_id: int, request: Request):
+    """Le statut des dossiers de ce poste ne change qu'a la main.
+
+    Body: {"statut_manuel": 0|1}
+    Coche : plus de statut deduit des dates prevues, plus de passage
+    automatique en termine, plus de cloture a la fin prevue. Pour un poste sans
+    saisie de production (le DSI), dont les dossiers se verrouillaient seuls.
+    """
+    user = require_admin(request)
+    body = await request.json()
+    try:
+        sm = 1 if int(body.get("statut_manuel", 0) or 0) == 1 else 0
+    except (TypeError, ValueError):
+        sm = 0
+    with get_db() as conn:
+        ex = conn.execute("SELECT id, nom FROM machines WHERE id=?", (machine_id,)).fetchone()
+        if not ex:
+            raise HTTPException(404, "Machine non trouvée")
+        conn.execute("UPDATE machines SET statut_manuel=? WHERE id=?", (sm, machine_id))
+        conn.commit()
+    try:
+        log_action(
+            user=user,
+            action="UPDATE",
+            module="planning",
+            objet=f"Statut manuel poste {ex['nom']}",
+            detail={"statut_manuel": sm},
+            ip=request.client.host if request.client else None,
+        )
+    except Exception:
+        pass
+    return {"success": True, "statut_manuel": sm}
 
 
 @router.put("/machines/{machine_id}/journee-entiere")

@@ -87,6 +87,8 @@ APP_NAME_SUFFIX = APP_NAME[APP_SPLIT:]
 # Nom de l'organisation propriétaire de l'instance (utilisé dans le footer,
 # les emails, la meta description).
 APP_ORG_NAME = os.getenv("APP_ORG_NAME", "SIFA")
+# Logo des documents PDF de Mes notes (page de garde, en-tête). Vide = sans logo.
+NOTES_PDF_LOGO = os.getenv("NOTES_PDF_LOGO", BAT_LOGO_PATH)
 # Adresse postale de l'organisation (en-tête des documents créés dans l'Éditeur
 # PDF), une ligne par « \n » dans le .env. Vide : l'en-tête ne montre que le nom et le logo.
 APP_ORG_ADRESSE = os.getenv("APP_ORG_ADRESSE", "").replace("\\n", "\n")

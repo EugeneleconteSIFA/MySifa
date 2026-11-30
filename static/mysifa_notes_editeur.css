@@ -367,11 +367,11 @@
 /* ── Mise en forme façon Word (classes nt-c-*, nt-f-*, nt-t-*, nt-p-*) ──
    Palette choisie par l'utilisateur pour son texte : deux jeux de teintes,
    lisibles sur le thème sombre comme sur le clair (et le papier des post-its). */
-.nted,#nted-barre,.nt-panneau,.pb-tableau-menu{
+.nted,#nted-barre,.nt-panneau,.pb-tableau-menu,.nb-menu{
   --ntc-rouge:#f87171;--ntc-orange:#fb923c;--ntc-vert:#4ade80;--ntc-bleu:#60a5fa;--ntc-violet:#c084fc;--ntc-rose:#f472b6;--ntc-gris:#9ca3af; /* hex-ok : palette de texte */
   --ntf-jaune:rgba(250,204,21,.38);--ntf-vert:rgba(74,222,128,.3);--ntf-bleu:rgba(96,165,250,.32);--ntf-rose:rgba(244,114,182,.3);--ntf-orange:rgba(251,146,60,.34);--ntf-gris:rgba(156,163,175,.3);
 }
-body.light .nted,body.light #nted-barre,body.light .nt-panneau,body.light .pb-tableau-menu,.postit .nted{
+body.light .nted,body.light #nted-barre,body.light .nt-panneau,body.light .pb-tableau-menu,.postit .nted,body.light .nb-menu{
   --ntc-rouge:#dc2626;--ntc-orange:#c2410c;--ntc-vert:#15803d;--ntc-bleu:#1d4ed8;--ntc-violet:#7e22ce;--ntc-rose:#be185d;--ntc-gris:#6b7280; /* hex-ok : palette de texte, thème clair */
   --ntf-jaune:rgba(250,204,21,.45);--ntf-vert:rgba(34,197,94,.25);--ntf-bleu:rgba(59,130,246,.22);--ntf-rose:rgba(236,72,153,.22);--ntf-orange:rgba(249,115,22,.25);--ntf-gris:rgba(107,114,128,.2);
 }
@@ -462,3 +462,78 @@ span.nt-f-jaune,span.nt-f-vert,span.nt-f-bleu,span.nt-f-rose,span.nt-f-orange,sp
 .nted-multi .pb-txt{caret-color:transparent}
 .nted-multi .pb-txt::selection,.nted-multi .pb-txt *::selection{background:transparent}
 #nted-barre.nted-barre-blocs [data-cmd="lien"],#nted-barre.nted-barre-blocs [data-cmd="code"]{display:none}
+
+/* ── Blocs avancés (static/mysifa_notes_blocs.js) ── */
+/* Image : alignement et poignée de redimensionnement */
+.pb-img-cadre{position:relative;display:inline-block;max-width:100%;vertical-align:top}
+.pb-img-cadre img{width:100%}
+.pb-img-centre{text-align:center}
+.pb-img-droite{text-align:right}
+.pb-img-centre .pb-legende,.pb-img-droite .pb-legende{text-align:inherit}
+.pb-img-poignee{position:absolute;right:-5px;bottom:-5px;width:14px;height:14px;border-radius:4px;background:var(--card);border:2px solid var(--nted-accent-d);cursor:nwse-resize;opacity:0;transition:opacity .12s;touch-action:none}
+.pb-figure:hover .pb-img-poignee,.pb-figure:focus-within .pb-img-poignee,.pb-figure.nb-redim .pb-img-poignee{opacity:1}
+.pb-figure.nb-redim img{box-shadow:0 0 0 2px var(--nted-accent-d)}
+.pb-taille button svg{display:block}
+@media (hover:none){.pb-img-poignee{opacity:1}}
+
+/* Document joint */
+.nb-fichier{flex:1;min-width:0;margin:.3em 0;border:1px solid var(--nted-sep-d);border-radius:10px;background:var(--card);outline:none;overflow:hidden}
+.nb-fichier:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--nted-accent-d) 35%,transparent)}
+.nb-fichier-ligne{display:flex;align-items:center;gap:12px;padding:10px 12px}
+.nb-fichier-ext{flex:none;min-width:42px;height:42px;padding:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;font:700 11px/1 inherit;font-family:inherit;letter-spacing:.03em;color:var(--muted);background:var(--bg);border:1px solid var(--border)}
+.nb-fichier-ext.nb-fam-pdf{color:var(--ntc-rouge);background:color-mix(in srgb,var(--ntc-rouge) 10%,transparent);border-color:color-mix(in srgb,var(--ntc-rouge) 30%,transparent)}
+.nb-fichier-ext.nb-fam-texte{color:var(--ntc-bleu);background:color-mix(in srgb,var(--ntc-bleu) 10%,transparent);border-color:color-mix(in srgb,var(--ntc-bleu) 30%,transparent)}
+.nb-fichier-ext.nb-fam-tableur{color:var(--ntc-vert);background:color-mix(in srgb,var(--ntc-vert) 10%,transparent);border-color:color-mix(in srgb,var(--ntc-vert) 30%,transparent)}
+.nb-fichier-ext.nb-fam-diapo{color:var(--ntc-orange);background:color-mix(in srgb,var(--ntc-orange) 10%,transparent);border-color:color-mix(in srgb,var(--ntc-orange) 30%,transparent)}
+.nb-fichier-nom{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nb-fichier-nom b{font-weight:600;color:var(--nted-ink-d);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nb-fichier-nom small{font-size:.8em;color:var(--nted-ink-muted-d)}
+.nb-fichier-actions{flex:none;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.nb-fichier-actions button,.nb-fichier-actions a{padding:5px 9px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--muted);font:600 12px/1.2 inherit;font-family:inherit;cursor:pointer;text-decoration:none}
+.nb-fichier-actions button:hover,.nb-fichier-actions a:hover{color:var(--accent);border-color:var(--accent)}
+.nb-fichier-apercu{display:block;width:100%;height:min(75vh,720px);border:0;border-top:1px solid var(--nted-sep-d);background:var(--bg)}
+@media (max-width:640px){.nb-fichier-ligne{flex-wrap:wrap}.nb-fichier-actions{width:100%;justify-content:flex-start}}
+
+/* Sommaire */
+.nb-sommaire{flex:1;min-width:0;margin:.3em 0;padding:10px 14px;border-left:3px solid var(--nted-accent-d);border-radius:4px 8px 8px 4px;background:color-mix(in srgb,var(--nted-ink-d) 4%,transparent);outline:none}
+.nb-sommaire:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--nted-accent-d) 35%,transparent)}
+.nb-sommaire-tete{font-size:.78em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--nted-ink-muted-d);margin-bottom:6px}
+.nb-sommaire-liste{list-style:none;margin:0;padding:0}
+.nb-sommaire-liste li{margin:2px 0}
+.nb-sommaire-liste li.nb-som-h2{padding-left:1.2em}
+.nb-sommaire-liste li.nb-som-h3{padding-left:2.4em;font-size:.94em}
+.nb-sommaire-liste a{color:var(--nted-ink-d);text-decoration:none;border-bottom:1px solid transparent}
+.nb-sommaire-liste a:hover{color:var(--nted-accent-d);border-bottom-color:currentColor}
+.nb-sommaire-vide{margin:0;font-size:.9em;color:var(--nted-ink-muted-d)}
+.pb.nb-repere{animation:nb-repere 1.4s ease-out}
+@keyframes nb-repere{0%{background:color-mix(in srgb,var(--nted-accent-d) 18%,transparent)}100%{background:transparent}}
+
+/* Tableau : ligne de total */
+.pb-grille tr.pb-total td{border-top:2px solid var(--nted-ink-d);background:color-mix(in srgb,var(--nted-ink-d) 6%,transparent)}
+.pb-total-cel{padding:6px 8px;font-weight:700;min-height:1.4em}
+.pb-total-cel.nb-droite{text-align:right}
+
+/* Menu du clic droit (mysifa_notes_blocs.js) */
+.nb-menu{position:fixed;z-index:9400;min-width:230px;max-width:300px;padding:5px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.28);font-size:13px;color:var(--text);user-select:none}
+.nb-menu button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border:none;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.nb-menu button:hover:not([disabled]),.nb-menu button.nb-m-actif,.nb-m-groupe.ouvert>button,.nb-m-groupe:hover>button{background:var(--accent-bg)}
+.nb-menu button[disabled]{opacity:.4;cursor:default}
+.nb-m-ic{flex:none;width:18px;display:flex;justify-content:center;color:var(--muted);font-size:12px}
+.nb-m-ic svg{display:block}
+.nb-m-lib{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb-m-kbd{flex:none;font:11px/1 inherit;font-family:inherit;color:var(--muted);background:none;border:none}
+.nb-m-fl{flex:none;color:var(--muted);font-size:10px}
+.nb-m-danger{color:var(--danger)!important}
+.nb-m-sep{height:1px;margin:4px 6px;background:var(--border)}
+.nb-m-titre{padding:5px 8px 4px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb-m-aide{margin-top:4px;padding:5px 8px 2px;border-top:1px solid var(--border);font-size:10.5px;color:var(--muted)}
+.nb-m-groupe{position:relative}
+.nb-sous{display:none;position:absolute;left:calc(100% + 2px);top:-5px;min-width:200px;padding:5px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.28);flex-direction:column}
+.nb-sous.nb-gauche{left:auto;right:calc(100% + 2px)}
+.nb-sous.nb-haut{top:auto;bottom:-5px}
+.nb-m-groupe:hover>.nb-sous,.nb-m-groupe.ouvert>.nb-sous{display:flex}
+.nb-sous-html{min-width:220px}
+.nb-sous-html .nted-pals{padding:2px}
+.nb-menu .nted-pastille{width:14px;height:14px;padding:0;border-radius:4px;flex:none}
+@media (hover:none){.nb-m-groupe:hover>.nb-sous{display:none}.nb-m-groupe.ouvert>.nb-sous{display:flex}}
+body.nb-menu-ouvert #nted-barre{visibility:hidden}

@@ -108,6 +108,7 @@
       '<button type="button" class="btn btn-petit nt-icone" data-act="historique" title="Historique des versions" aria-label="Historique">' + I.horloge + '</button>' +
       '<button type="button" class="btn btn-petit nt-icone' + (ouverts ? ' actif' : '') + '" data-act="commentaires" title="Commentaires" aria-label="Commentaires">' + I.bulle +
       (ouverts ? '<span class="nt-icone-nb">' + ouverts + '</span>' : '') + '</button>' +
+      '<button type="button" class="btn btn-petit nt-pdf-btn" data-act="convertirPdf" title="Convertir en PDF mis en page, prêt à imprimer">PDF</button>' +
       '<button type="button" class="btn btn-petit nt-icone" data-act="exporter" title="Exporter ou imprimer" aria-label="Exporter">' + I.export + '</button>';
   }
 
@@ -153,7 +154,7 @@
     m.className = 'nt-menu';
     m.setAttribute('role', 'menu');
     m.innerHTML =
-      '<a role="menuitem" href="/api/postits/' + n.id + '/export.pdf"><b>PDF</b><small>Télécharger la note</small></a>' +
+      '<button type="button" role="menuitem" data-ex="pdf"><b>Convertir en PDF…</b><small>Mise en page prête à imprimer, avec aperçu</small></button>' +
       '<a role="menuitem" href="/api/postits/' + n.id + '/export.docx"><b>Word</b><small>Fichier .docx modifiable</small></a>' +
       '<button type="button" role="menuitem" data-ex="imprimer"><b>Imprimer…</b><small>Toute imprimante de ce poste</small></button>' +
       '<button type="button" role="menuitem" data-ex="reseau"><b>Imprimante MySifa…</b><small>Imprimantes de l\'atelier et des bureaux</small></button>' +
@@ -167,6 +168,7 @@
       if (!b) return;
       fermerExport();
       if (b.tagName === 'A') { toast('Export en cours…', 'info'); return; }
+      if (b.dataset.ex === 'pdf' && PAGE.actions.convertirPdf) PAGE.actions.convertirPdf();
       if (b.dataset.ex === 'imprimer') window.open('/note/' + n.id + '/imprimer', '_blank', 'noopener');
       if (b.dataset.ex === 'reseau') imprimerReseau(n);
       if (b.dataset.ex === 'modele') enregistrerModele(n);

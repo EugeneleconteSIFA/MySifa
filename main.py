@@ -96,6 +96,7 @@ from app.routers.alerts import router as alerts_router
 from app.routers.perf import router as perf_router
 from app.routers.portail import router as portail_router
 from app.routers.notes_outils import router as notes_outils_router
+from app.routers.notes_fichiers import router as notes_fichiers_router
 from app.routers.postit import router as postit_router
 from app.routers.accueil_widgets import router as accueil_widgets_router
 from app.routers.ao import router as ao_router
@@ -772,7 +773,7 @@ _VERSION_ASSET = {
     b"/static/mysifa_dock_fenetres.js": b"?v=2",
     b"/static/mysifa_outils_mobile.js": b"?v=4",
     b"/static/mysifa_postit.css": b"?v=12",
-    b"/static/mysifa_postit.js": b"?v=12",
+    b"/static/mysifa_postit.js": b"?v=16",
 }
 
 
@@ -989,6 +990,7 @@ app.include_router(perf_router)
 app.include_router(portail_router)
 # Avant postit_router : /api/postits/modeles serait lu comme /api/postits/{postit_id}.
 app.include_router(notes_outils_router)
+app.include_router(notes_fichiers_router)
 app.include_router(postit_router)
 app.include_router(accueil_widgets_router)
 app.include_router(ao_router)

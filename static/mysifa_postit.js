@@ -884,8 +884,10 @@
   /* ── Éditeur de blocs : static/mysifa_notes_editeur.js, commun avec /note ──
      Chargé à la demande : aucune page n'a à l'inclure. Changer l'éditeur
      impose d'incrémenter ces deux ?v= ET celui de mysifa_postit.js. */
-  var NTED_JS = '/static/mysifa_notes_editeur.js?v=11';
-  var NTED_CSS = '/static/mysifa_notes_editeur.css?v=7';
+  var NTED_JS = '/static/mysifa_notes_editeur.js?v=12';
+  var NTED_CSS = '/static/mysifa_notes_editeur.css?v=8';
+  /* Documents joints, sommaire, tableaux avancés : chargé avant l'éditeur. */
+  var NTED_BLOCS = '/static/mysifa_notes_blocs.js?v=1';
   var _edPret = null;
   var _editeurs = {};
 
@@ -900,16 +902,25 @@
       document.head.appendChild(l);
     }
     _edPret = new Promise(function (ok, ko) {
-      var sc = document.createElement('script');
-      sc.src = NTED_JS;
-      sc.onload = function () {
-        ok();
-      };
-      sc.onerror = function () {
-        _edPret = null;
-        ko(new Error('Éditeur de notes indisponible.'));
-      };
-      document.head.appendChild(sc);
+      function editeur() {
+        var sc = document.createElement('script');
+        sc.src = NTED_JS;
+        sc.onload = function () {
+          ok();
+        };
+        sc.onerror = function () {
+          _edPret = null;
+          ko(new Error('Éditeur de notes indisponible.'));
+        };
+        document.head.appendChild(sc);
+      }
+      /* Sans le module des blocs, l'éditeur marche quand même (blocs simplifiés). */
+      if (window.MySifaNotesBlocs) return editeur();
+      var blocs = document.createElement('script');
+      blocs.src = NTED_BLOCS;
+      blocs.onload = editeur;
+      blocs.onerror = editeur;
+      document.head.appendChild(blocs);
     });
     return _edPret;
   }
