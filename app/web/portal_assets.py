@@ -2566,7 +2566,7 @@ function renderPortal(){
           btn.setAttribute('aria-label',btn.title);
           btn.setAttribute('aria-expanded',r?'false':'true');
         };
-        btn.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>';
+        btn.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>';
         btn.onclick=()=>{
           const st=btn.parentNode;if(!st)return;
           const r=st.classList.toggle('portal-corner-stack--replie');
