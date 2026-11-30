@@ -4424,6 +4424,7 @@ EXPE_MAIN_CSS = r"""
   letter-spacing:.5px;margin-bottom:3px}
 .expe-row-detail dd{margin:0;font-size:13px;color:var(--text)}
 .expe-dep-docs{padding:4px 16px 14px 30px;display:flex;flex-direction:column;gap:6px}
+.expe-row-detail-cell .expe-dep-doc{max-width:720px}
 .expe-dep-docs-titre{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
 .expe-dep-docs-actions{display:flex;flex-wrap:wrap;gap:6px}
 .expe-dep-docs-ajout{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:10px;
@@ -4434,7 +4435,7 @@ EXPE_MAIN_CSS = r"""
 .expe-dep-docs-ajout--modal:hover{background:var(--accent-bg)}
 .expe-dep-docs--modal{padding:0}
 .expe-sec--docs{padding-top:16px}
-.expe-dep-doc-attente{color:var(--text2);font-style:italic;word-break:break-all}
+.expe-dep-doc-attente{color:var(--text2);font-style:italic}
 .expe-bl-joindre{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 9px;border-radius:8px;
   border:1px solid var(--accent);background:var(--card);color:var(--accent);font-family:'Segoe UI',system-ui,sans-serif;
   font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle;white-space:nowrap;transition:background .15s}
@@ -4452,11 +4453,16 @@ span.expe-bl-etat{cursor:default}
 .expe-bl-label-ligne{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .expe-bl-label-ligne label{margin-bottom:0}
 .expe-dep-docs-vide{font-size:12px;color:var(--muted)}
-.expe-dep-doc{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
-.expe-dep-doc-type{font-weight:700;min-width:150px;color:var(--text)}
-.expe-dep-doc a{color:var(--accent);text-decoration:none;word-break:break-all}
+.expe-dep-doc{display:flex;align-items:center;gap:10px;font-size:13px;min-height:40px;padding:5px 6px 5px 10px;
+  border:1px solid var(--border);border-radius:10px;background:var(--card)}
+.expe-dep-doc-type{flex-shrink:0;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;
+  background:var(--accent-bg);color:var(--accent);white-space:nowrap}
+.expe-dep-doc-type--bl{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}
+.expe-dep-doc-nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.expe-dep-doc a{color:var(--accent);text-decoration:none}
 .expe-dep-doc a:hover{text-decoration:underline}
-.expe-dep-doc-meta{color:var(--muted);font-size:12px}
+.expe-dep-doc-meta{flex-shrink:0;color:var(--muted);font-size:12px;white-space:nowrap;max-width:40%;
+  overflow:hidden;text-overflow:ellipsis}
 .expe-dep-doc-retirer{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
   border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--danger);cursor:pointer}
 .expe-dep-doc-retirer:hover{background:var(--bg)}
@@ -4576,7 +4582,8 @@ span.expe-bl-etat{cursor:default}
 .expe-docs-choisir,.expe-docs-valider{color:white}
 .expe-docs-zone-aide{font-size:11.5px;color:var(--muted)}
 .expe-docs-liste-titre{margin:20px 0 8px}
-.expe-docs-liste{display:flex;flex-direction:column;gap:8px}
+.expe-docs-liste{display:flex;flex-direction:column;gap:6px}
+.expe-docs-liste .expe-dep-doc,.expe-dep-docs--modal .expe-dep-doc{background:var(--bg)}
 .expe-hist-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;
   padding:12px 18px;border-top:1px solid var(--border)}
 .expe-hist-pager .page-btn{padding:6px 12px;border-radius:7px;border:1px solid var(--border);
@@ -4748,7 +4755,7 @@ span.expe-bl-etat{cursor:default}
 .expe-carte-refs .expe-carte-bl{font-family:ui-monospace,'Cascadia Code',monospace}
 .expe-carte-detail{padding:0 13px 12px}
 .expe-carte-detail .expe-dep-docs{padding:12px 0 0}
-.expe-carte-detail .expe-dep-doc-type{min-width:0}
+.expe-carte-detail .expe-dep-doc-meta{display:none}
 .expe-carte-pied{display:flex;gap:8px;padding:0 13px 12px}
 .expe-carte-pied .btn{flex:1;height:44px;border-radius:10px;font-size:14px;font-weight:800}
 .expe-carte-plus{
@@ -7684,10 +7691,13 @@ function expeDocsBoutonsAjout(surClic, cls){
 
 // Une ligne de document. `href` absent = fichier en attente d'envoi.
 function expeDocLigne(typeDoc, nom, href, meta, surRetrait){
+  // Une ligne par fichier, quelle que soit la longueur du nom : il est coupé
+  // et se lit en entier au survol. Type en pastille, date et auteur à droite.
   const ligne=h('div',{className:'expe-dep-doc'},
-    h('span',{className:'expe-dep-doc-type'},EXPE_DEP_TYPES_DOC[typeDoc]||typeDoc),
-    href?h('a',{href:href,title:nom||''},nom||'fichier'):h('span',{className:'expe-dep-doc-attente'},nom||'fichier'),
-    h('span',{className:'expe-dep-doc-meta'},meta||''));
+    h('span',{className:'expe-dep-doc-type expe-dep-doc-type--'+typeDoc},EXPE_DEP_TYPES_DOC[typeDoc]||typeDoc),
+    href?h('a',{className:'expe-dep-doc-nom',href:href,title:nom||''},nom||'fichier')
+        :h('span',{className:'expe-dep-doc-nom expe-dep-doc-attente',title:nom||''},nom||'fichier'),
+    h('span',{className:'expe-dep-doc-meta',title:meta||''},meta||''));
   if(surRetrait){
     ligne.appendChild(h('button',{type:'button',className:'expe-dep-doc-retirer',
       title:'Retirer le document','aria-label':'Retirer le document',
@@ -7697,7 +7707,9 @@ function expeDocLigne(typeDoc, nom, href, meta, surRetrait){
 }
 
 function expeDocMeta(d){
-  return (d.depose_le?String(d.depose_le).slice(0,10):'')+(d.depose_par?' · '+d.depose_par:'');
+  const j=String(d.depose_le||'').slice(0,10).split('-');
+  const date=j.length===3?j[2]+'/'+j[1]+'/'+j[0]:'';
+  return date+(d.depose_par?' · '+d.depose_par:'');
 }
 
 function expeDepartDocuments(r){
