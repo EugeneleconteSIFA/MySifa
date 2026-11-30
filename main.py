@@ -118,6 +118,8 @@ from app.routers.qualite_fsc import router as qualite_fsc_router
 from app.routers.qualite_eudr import router as qualite_eudr_router
 from app.routers.qualite_formulaires import router as qualite_formulaires_router
 from app.routers.maintenance_alertes_ia import router as maintenance_alertes_ia_router
+# Aide machine : onglet de la Saisie Production (documentation, diagnostic IA, fiches).
+from app.routers.aide_machine import router as aide_machine_router
 from app.routers.maintenance_alertes_stats import router as maintenance_alertes_stats_router
 from app.routers.poids_colle import router as poids_colle_router
 from app.routers.portail_espace import router_api as portail_espace_api_router
@@ -1013,6 +1015,7 @@ app.include_router(qualite_fsc_router)
 app.include_router(qualite_eudr_router)
 app.include_router(qualite_formulaires_router)
 app.include_router(maintenance_alertes_ia_router)
+app.include_router(aide_machine_router)
 app.include_router(maintenance_alertes_stats_router)
 app.include_router(poids_colle_router)
 app.include_router(portail_espace_api_router)

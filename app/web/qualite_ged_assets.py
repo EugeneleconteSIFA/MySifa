@@ -97,7 +97,8 @@ const GED_CHEVRON_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="n
 
 function gedLinkBadge(t){
   if(!t) return '';
-  const lbl = {client:'Client', fournisseur:'Fournisseur', norme:'Norme'}[t] || t;
+  // machine / aide_machine : dossiers « Documentation machines » (onglet Aide machine).
+  const lbl = {client:'Client', fournisseur:'Fournisseur', norme:'Norme', machine:'Machine', aide_machine:'Aide machine'}[t] || t;
   return `<span class="ged-link-badge">${escHtml(lbl)}</span>`;
 }
 

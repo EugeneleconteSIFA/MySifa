@@ -33,6 +33,7 @@ from typing import Optional
 # les renommer rendrait l'historique illisible.
 MODULE_LABELS: dict[str, str] = {
     "ai": "Assistant IA",
+    "aide_machine": "Aide machine",
     "alerts": "Alertes",
     "ao": "MyAO",
     "arret_seuils": "Seuils d'arrêt",
@@ -187,6 +188,7 @@ DEFAULT_ACTION_COLOR = "var(--text2)"
 PATH_MODULES: dict[str, str] = {
     "/api/adv": "adv",
     "/api/ai": "ai",
+    "/api/aide-machine": "aide_machine",
     "/api/alerts": "alerts",
     "/api/ao": "ao",
     "/api/arret-seuils": "arret_seuils",
