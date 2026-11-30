@@ -7,8 +7,8 @@ Page standalone (architecture identique à stock_page.py).
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from config import APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, STOCK_UNITE_VENTE_DEFAUT
-from app.services.auth_service import get_current_user, is_fabrication, is_admin
+from config import APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, ROLES_AIDE_MACHINE, STOCK_UNITE_VENTE_DEFAUT
+from app.services.auth_service import get_current_user, is_fabrication, is_admin, effective_role
 from app.web.access_denied import access_denied_response
 from app.web.traca_guide_js import TRACA_GUIDE_SCRIPT_BLOCK
 # Étiquette d'avertissement FSC : gabarit + logique d'impression partagés
@@ -50,6 +50,10 @@ def fabrication_page(request: Request):
     # dans le template. C'est une exigence de chaîne de contrôle FSC — elle ne
     # doit pas pouvoir être réécrite au fil des retouches d'interface.
     html = html.replace("__FSC_WARNING_PROD__", _js_escape(FSC_WARNING_PROD))
+    # Onglet « Aide machine » : affiché selon ROLES_AIDE_MACHINE (config.py),
+    # la même liste que celle qui garde l'API /api/aide-machine.
+    html = html.replace("__AIDE_MACHINE_OUVERT__",
+                        "true" if effective_role(user) in ROLES_AIDE_MACHINE else "false")
     return HTMLResponse(
         content=html,
         headers={
@@ -1395,6 +1399,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script>window.__MYSIFA_APP__='fabrication';</script>
 <link rel="stylesheet" href="/static/mysifa_dock.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
+<link rel="stylesheet" href="/static/mysifa_aide_machine.css?v=1">
 <link rel="stylesheet" href="/static/mysifa_maint_saisie.css?v=5">
 <link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=2">
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
@@ -1419,11 +1424,13 @@ body.has-topbar .fab-main{padding-top:74px}
 <script>if(window.MySifaProduitMemoire)window.MySifaProduitMemoire.regler({ongletParDefaut:'documents',ofUnParUn:true});</script>
 <!-- Adresse de la page : onglet, vue admin, repiquage, fenêtres de consultation (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/fabrication_url.js?v=5"></script>
+<script src="/static/fabrication_url.js?v=6"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
 <script src="/static/fabrication_outils_demarrage.js?v=1"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
+<!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
+<script src="/static/mysifa_aide_machine.js?v=1"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=7"></script>
 <script>
@@ -1604,7 +1611,7 @@ let S = {
   searchQuery: '',
 
   // Footer tabs
-  fabTab: 'saisie',   // 'saisie' | 'print' | 'traca' | 'qualite' | 'stats' (Stock) | 'of'
+  fabTab: 'saisie',   // 'saisie' | 'print' | 'traca' | 'qualite' | 'stats' (Stock) | 'of' | 'aide'
   stockProdZ1: {refs:[],total_unites:0,nb_refs:0}, // Z1 en attente sortie de prod
   stockProdLoading: false,
 
@@ -2007,6 +2014,7 @@ function icon(name,size=16){
     // colle (static/mysifa_poids_colle.js) : balance à afficheur, pastille « 5 ».
     balance:'<path d="M11.5 20H5.5a3 3 0 0 1-3-3V5.5a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5"/><rect x="6" y="5.5" width="9" height="4" rx="1"/><path d="M6.5 16.5H9.5"/><circle cx="17.5" cy="17.5" r="5"/><path d="M19.2 14.6h-3l-.4 2.7c.4-.3.9-.4 1.4-.4a1.65 1.65 0 0 1 0 3.3c-.6 0-1.1-.2-1.5-.6" stroke-width="1.6"/>',
     // Onglet Qualité : un check au-dessus d'une main ouverte.
+    book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v4M12 14h.01"/>',
     qualite:'<circle cx="12" cy="6" r="4.5"/><path d="m10 6 1.4 1.4 2.8-2.8"/><g transform="translate(0 2.5)"><path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 15 6 6"/></g>',
   };
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -3239,12 +3247,12 @@ async function switchFabTab(tab){
     await loadStockProduction();
   }
   // Machines proposées pour une opération de maintenance (onglet Qualité).
-  if(tab==='qualite' && !(S.machines || []).length) await loadMachines();
+  if((tab==='qualite' || tab==='aide') && !(S.machines || []).length) await loadMachines();
   // Tests qualité à la demande : relus à chaque entrée dans l'onglet.
   if(tab==='qualite') S.testsQualite = null;
 }
 
-var FAB_VALID_TABS=['saisie','print','traca','qualite','of','stats'];
+var FAB_VALID_TABS=['saisie','print','traca','qualite','of','stats','aide'];
 function _readFabTab(){
   try{var h=(location.hash||'').replace(/^#/,'').trim();
     if(FAB_VALID_TABS.indexOf(h)!==-1)return h;}catch(e){}
@@ -4149,6 +4157,7 @@ function renderPrintPanel(){
    donné un bandeau « conforme » sur un dossier dont rien n'a été scanné.
    ────────────────────────────────────────────────────────────────── */
 const FSC_WARNING_PROD = '__FSC_WARNING_PROD__';
+const AIDE_MACHINE_OUVERT = __AIDE_MACHINE_OUVERT__;
 let _fscStatutRef = null;
 
 function fscDossierRef(dos){
@@ -5785,6 +5794,15 @@ function _fabTestsQualiteBarre(machine){
           title:'Ouvrir le questionnaire « '+a.nom+' »', onClick:()=>_fabLancerTestQualite(a)},
         svgIcon('plus-circle',16), seul ? 'Faire le test maintenant' : a.nom))));
 }
+/* Onglet Aide machine : vue durable de static/mysifa_aide_machine.js. */
+function renderAidePanel(){
+  const A = window.MySifaAideMachine;
+  if(!A) return h('div',{className:'fab-main fab-prod-head-sub'},'Module indisponible — recharger la page.');
+  const d = S.dossier;
+  return A.vue({machine:(S.machine && S.machine.nom) || '',
+    machines:(S.machines || []).map(m => m.nom).filter(Boolean),
+    noDossier:(d && (d.reference || d.no_dossier)) || ''});
+}
 function renderQualitePanel(){
   const P = window.MySifaPesees, MM = window.MySifaMaintSaisie;
   const machine = (S.machine && S.machine.nom) || '';
@@ -5841,6 +5859,7 @@ function renderMain(){
   if(S.fabTab==='traca') return renderTracaPanel();
   if(S.fabTab==='qualite') return renderQualitePanel();
   if(S.fabTab==='stats') return renderStatsPanel();
+  if(S.fabTab==='aide') return renderAidePanel();
 
   // Vue Repiquage : machine effective = Repiquage → vue simplifiée (saisies code 92)
   if(isRepiquageMode()) return renderRepiquageMain();
@@ -6271,6 +6290,9 @@ function _fabTabDefs(){
     // de MyProd. Ici l'onglet couvre bien les deux (sous-onglets OF et
     // Fiches techniques), il n'y a donc rien a scinder.
     {key:'of',     icon:'file',    label:'Fiches et OF', ofOnly:true},
+    // Documentation machine, diagnostic assisté par l'IA, fiches atelier.
+    // Ouvert selon ROLES_AIDE_MACHINE (config.py), superadmin pour l'instant.
+    {key:'aide',   icon:'book',    label:'Aide machine', aideOnly:true},
   ];
 }
 function _isFabricationOperator(){
@@ -6284,6 +6306,7 @@ function _visibleFabTabs(){
   return _fabTabDefs().filter(t => {
     if(t.adminOnly && opView) return false;
     if(t.ofOnly && (!canAccessOfTab() || opView)) return false;
+    if(t.aideOnly && !AIDE_MACHINE_OUVERT) return false;
     return true;
   });
 }

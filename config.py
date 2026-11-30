@@ -1740,6 +1740,41 @@ ALERTES_IA_MODELE = os.getenv("ALERTES_IA_MODELE", FORMULAIRES_IA_MODELE)
 
 def alertes_ia_modeles() -> list[dict]:
     return formulaires_ia_modeles()
+
+
+# ─── Aide machine (Saisie Production, onglet « Aide machine ») ─────
+# Diagnostic assisté par l'IA à partir de la documentation machine, et fiches
+# de formation (routines, réglages, dépannage). Réservé au superadmin le temps
+# de la mise au point : élargir ce jeu de rôles suffit à l'ouvrir aux
+# conducteurs, la page et l'API le lisent toutes les deux.
+ROLES_AIDE_MACHINE = {ROLE_SUPERADMIN}
+# Qui ajoute, modifie ou retire des fiches et des documents.
+ROLES_AIDE_MACHINE_EDITION = {ROLE_SUPERADMIN}
+AIDE_MACHINE_IA_MODELE = os.getenv("AIDE_MACHINE_IA_MODELE", "claude-sonnet-5-5")
+# Dossier racine de la GED (explorateur de documents) qui reçoit les notices
+# et documents machine, un sous-dossier par machine.
+AIDE_MACHINE_GED_DOSSIER = os.getenv("AIDE_MACHINE_GED_DOSSIER", "Documentation machines")
+AIDE_MACHINE_GED_TOUTES = os.getenv("AIDE_MACHINE_GED_TOUTES", "Toutes machines")
+# Texte de documentation envoyé à l'IA par question (caractères). Au-delà, les
+# documents les plus proches de la question passent en premier.
+AIDE_MACHINE_CORPUS_MAX_CAR = int(os.getenv("AIDE_MACHINE_CORPUS_MAX_CAR", "350000"))
+AIDE_MACHINE_DOC_MAX_CAR = int(os.getenv("AIDE_MACHINE_DOC_MAX_CAR", "120000"))
+# Thèmes des fiches : petit référentiel figé, lu via aide_machine_themes().
+AIDE_MACHINE_THEMES = (
+    ("securite", "Règles et sécurité"),
+    ("routine_matin", "Démarrage du matin"),
+    ("preparation", "Préparer un dossier"),
+    ("reglage", "Réglages et paramètres"),
+    ("controle", "Contrôles et traçabilité"),
+    ("depannage", "Dépannage"),
+    ("entretien", "Entretien et nettoyage"),
+    ("fin_journee", "Fin de journée"),
+    ("formation", "Formation"),
+)
+
+
+def aide_machine_themes() -> list[dict]:
+    return [{"cle": k, "libelle": l} for k, l in AIDE_MACHINE_THEMES]
 ETIQ_UPLOAD_DIR = os.path.join(UPLOADS_ROOT, "etiquettes_specifiques")
 
 # ─── Agent IA (widget présent sur tout le site) ───────────────────

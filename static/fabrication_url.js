@@ -21,6 +21,8 @@
  *   MP, entrée / sortie Z1 — formulaires indépendants de la saisie),
  *   onglet Qualité : sous=maintenance (pesées par défaut), filtres des pesées
  *   par front (pesees, pesees_dossier, pesees_periode, pesees_champs).
+ *   onglet Aide machine (static/mysifa_aide_machine.js) : sous=fiches|documents
+ *   (problème par défaut), fiche ouverte (aide_fiche), thème (aide_theme).
  * Hors adresse, volontairement : les étapes d'une saisie en cours (choix du
  * dossier à démarrer, début, fin, compteur, commentaire imposé par un seuil,
  * changement d'outil, annulation, dossier fictif, tête de sortie), les
@@ -29,7 +31,7 @@
  * rafraîchissement d'une tablette ferait saisir sur un état périmé.
  */
 let _fabUrlPrete = false;          // posé à la fin d'init()
-const _FAB_ONGLETS = ['saisie', 'print', 'traca', 'qualite', 'of', 'stats'];
+const _FAB_ONGLETS = ['saisie', 'print', 'traca', 'qualite', 'of', 'stats', 'aide'];
 const _FAB_ID = /^[0-9]+$/;
 
 // Fenêtre de traçabilité (DOM, hors de S) : retenue avec son élément, fermée
@@ -114,6 +116,14 @@ function _fabPeseesBrancher() {
   P.surAdresse(() => fabSyncUrl());
 }
 
+// Onglet Aide machine (vue hors de S) : même principe que les pesées.
+function _fabAideBrancher() {
+  const A = window.MySifaAideMachine;
+  if (!A || !A.surAdresse || A.__fabBranche) return;
+  A.__fabBranche = true;
+  A.surAdresse(() => fabSyncUrl());
+}
+
 function _fabModale() {
   if (S.ficheEditModal && S.ficheEditModal.id) return { cle: 'fiche', id: S.ficheEditModal.id };
   if (S.ofEditModal && S.ofEditModal.id) return { cle: 'of', id: S.ofEditModal.id };
@@ -150,6 +160,12 @@ function fabParams() {
     if (a.pesees === ((S.machine && S.machine.nom) || 'toutes')) delete a.pesees;
     Object.assign(p, a);
   }
+  if (onglet === 'aide' && window.MySifaAideMachine) {
+    const a = MySifaAideMachine.adresse();
+    Object.assign(p, a);
+    if (a.sous) nav += '/' + a.sous;
+    if (a.aide_fiche) nav += '/fiche';
+  }
   if (onglet === 'saisie' && S.repiquageView === 'dossier' && S.repiquageDossierActif) {
     p.repiquage = String(S.repiquageDossierActif);
     nav += '/rep:' + S.repiquageDossierActif;
@@ -163,6 +179,7 @@ function fabParams() {
 function fabSyncUrl() {
   _fabPmemBrancher();
   _fabPeseesBrancher();
+  _fabAideBrancher();
   if (!_fabUrlPrete || !window.MySifaUrl || !S.user) return;
   try { const r = fabParams(); MySifaUrl.ecrire(r.params, { navigation: r.nav }); } catch (e) {}
 }
@@ -186,9 +203,14 @@ function fabLireNavigation(u) {
   const onglet = u.get('onglet', null, _FAB_ONGLETS) || (_FAB_ONGLETS.indexOf(h) !== -1 ? h : (u.get('pesees', null) ? 'qualite' : 'saisie'));
   const sous = u.get('sous', 'of', ['of', 'fiche']);
   const qsous = u.get('sous', 'pesees', ['pesees', 'maintenance']);
+  const asous = u.get('sous', 'probleme', ['probleme', 'fiches', 'documents']);
+  const afiche = u.get('aide_fiche', null);
+  const atheme = u.get('aide_theme', null);
   const admin = u.get('vue', null) === 'admin';
   const m = u.get('machine', null);
-  return { onglet, sous, qsous, admin, machine: (m && _FAB_ID.test(m)) ? Number(m) : null,
+  return { onglet, sous, qsous, admin,
+           aide: { vue: asous, fiche: (afiche && _FAB_ID.test(afiche)) ? Number(afiche) : null,
+                   theme: (atheme && /^[a-z_]{1,30}$/.test(atheme)) ? atheme : '' }, machine: (m && _FAB_ID.test(m)) ? Number(m) : null,
            repiquage: u.get('repiquage', null),
            repOnglet: u.get('repiquage_onglet', 'saisie', ['saisie', 'historique', 'discussion']) };
 }
@@ -292,6 +314,7 @@ async function fabAllerUrl(complet) {
       : { get: (k, ...r) => (k === 'pesees' ? m : u.get(k, ...r)) });
     if (e) P.allerVue(e);
   }
+  if (n.onglet === 'aide' && window.MySifaAideMachine) MySifaAideMachine.aller(n.aide);
   if (n.onglet !== (S.fabTab || 'saisie')) await switchFabTab(n.onglet);
   if (n.onglet === 'of' && n.sous !== (S.ofSubTab || 'of')) {
     set({ ofSubTab: n.sous });
