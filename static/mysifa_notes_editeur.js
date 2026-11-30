@@ -43,13 +43,17 @@
     image: { libelle: 'Image', aide: 'Depuis votre ordinateur', icone: '▣', ph: '', mots: 'image photo capture illustration' },
     bascule: { libelle: 'Bloc repliable', aide: 'Titre qui cache son contenu', icone: '▸', ph: 'Titre repliable', mots: 'repliable bascule toggle replier deplier details' },
     tableau: { libelle: 'Tableau', aide: 'Lignes et colonnes', icone: '▦', ph: '', mots: 'tableau table grille colonnes lignes excel' },
+    /* Blocs dessinés par static/mysifa_notes_blocs.js (window.MySifaNotesBlocs). */
+    fichier: { libelle: 'Document', aide: 'PDF, Word, Excel… depuis votre ordinateur', icone: '⎘', ph: '', mots: 'document fichier piece jointe joindre pdf word excel powerpoint csv zip' },
+    sommaire: { libelle: 'Sommaire', aide: 'Liste des titres, à jour toute seule', icone: '≡', ph: '', mots: 'sommaire table des matieres plan titres toc' },
   };
   var LISTES = { todo: 1, puce: 1, num: 1 };
   /* Styles de paragraphe (ce qu'on peut appliquer à un paragraphe existant). */
   var TYPES_TEXTE = { p: 1, h1: 1, h2: 1, h3: 1, todo: 1, puce: 1, num: 1, citation: 1, encadre: 1, code: 1, bascule: 1 };
-  var OBJETS = { sep: 1, page: 1, image: 1 };
+  var OBJETS = { sep: 1, page: 1, image: 1, fichier: 1, sommaire: 1 };
   /* Blocs sans texte propre : on ne fusionne pas de texte avec eux. */
-  var NON_TEXTE = { sep: 1, page: 1, image: 1, tableau: 1 };
+  var NON_TEXTE = { sep: 1, page: 1, image: 1, tableau: 1, fichier: 1, sommaire: 1 };
+  function blocsExt() { return window.MySifaNotesBlocs || null; }
   var TAB_LIGNES_MAX = 60;
   var TAB_COLONNES_MAX = 12;
 
@@ -70,6 +74,7 @@
     .concat([
       { cle: 'lien', action: 'lien', libelle: 'Lien', aide: 'Adresse web (Cmd/Ctrl + K)', icone: '↗', mots: 'lien url adresse web' },
       { cle: 'mysifa', action: 'mysifa', libelle: 'Lien MySifa', aide: 'Dossier, machine, client, note (ou tapez @)', icone: '@', mots: 'mysifa dossier machine client note arobase reference' },
+      { cle: 'import_tableau', action: 'import_tableau', libelle: 'Tableau depuis Excel', aide: 'Importer un CSV ou un classeur .xlsx', icone: '▦', mots: 'excel csv import importer tableur xlsx classeur tableau' },
       { cle: 'modele', action: 'modele', libelle: 'Modèle', aide: 'Insérer un modèle de note', icone: '❏', mots: 'modele gabarit template trame' },
       { cle: 'date', action: 'date', libelle: 'Date du jour', aide: 'Insère la date', icone: 'J', mots: 'date jour aujourdhui' },
       { cle: 'heure', action: 'heure', libelle: 'Heure', aide: 'Insère l\'heure', icone: 'h', mots: 'heure maintenant' },
@@ -561,13 +566,23 @@
     }
     if (t === 'image') {
       var l = Math.max(20, Math.min(100, b.largeur || 100));
-      return h + '<figure class="pb-figure pb-focusable" tabindex="0">' +
-        '<img src="/api/postits/images/' + Number(b.ref || 0) + '" alt="' + esc(b.legende || 'Image') + '" style="width:' + l + '%" loading="lazy" draggable="false">' +
+      var al = b.aligne === 'centre' || b.aligne === 'droite' ? b.aligne : 'gauche';
+      return h + '<figure class="pb-figure pb-focusable pb-img-' + al + '" tabindex="0">' +
+        '<span class="pb-img-cadre" style="width:' + l + '%">' +
+        '<img src="/api/postits/images/' + Number(b.ref || 0) + '" alt="' + esc(b.legende || 'Image') + '" loading="lazy" draggable="false">' +
+        (this.lecture ? '' : '<span class="pb-img-poignee" data-redim title="Glisser pour redimensionner" aria-hidden="true"></span>') + '</span>' +
         (this.lecture ? '' : '<span class="pb-taille" role="group" aria-label="Largeur">' +
-          [25, 50, 75, 100].map(function (x) { return '<button type="button" data-largeur="' + x + '"' + (x === l ? ' class="sel"' : '') + '>' + x + ' %</button>'; }).join('') + '</span>') +
+          [25, 50, 75, 100].map(function (x) { return '<button type="button" data-largeur="' + x + '"' + (x === l ? ' class="sel"' : '') + '>' + x + ' %</button>'; }).join('') +
+          ['gauche', 'centre', 'droite'].map(function (x) {
+            return '<button type="button" data-nb="img-al:' + x + '"' + (x === al ? ' class="sel"' : '') + ' title="' + esc(LIBELLES[x]) + '" aria-label="' + esc(LIBELLES[x]) + '">' + ICONES_ALIGNE[x] + '</button>';
+          }).join('') + '</span>') +
         '<figcaption class="pb-legende" contenteditable="' + edit + '" data-ph="Légende">' + esc(b.legende || '') + '</figcaption></figure></div>';
     }
     if (t === 'tableau') return h + this.tableauHtml(b) + '</div>';
+    if (t === 'fichier' || t === 'sommaire') {
+      var X = blocsExt();
+      return h + (X ? X.html(this, blocs, i) : '<div class="pb-focusable" tabindex="0">' + esc(t === 'fichier' ? (b.nom || b.texte || 'Document') : 'Sommaire') + '</div>') + '</div>';
+    }
     if (t === 'bascule') {
       var ouvert = !_plies[b.uid];
       h += '<button type="button" class="pb-chevron" data-basculer tabindex="-1" aria-expanded="' + ouvert + '" title="' + (ouvert ? 'Replier' : 'Déplier') + '">' +
@@ -591,6 +606,7 @@
       });
       h += '</tr>';
     });
+    if (b.total && blocsExt()) h += blocsExt().ligneTotal(b);
     h += '</tbody></table></div>';
     if (!this.lecture) {
       h += '<div class="pb-tableau-outils" role="group" aria-label="Tableau">' +
@@ -600,6 +616,9 @@
         '<button type="button" data-tab="colonne" title="Insérer une colonne à droite de la cellule active">+ Colonne à droite</button>' +
         '<button type="button" data-tab="moins-ligne">− Ligne</button><button type="button" data-tab="moins-colonne">− Colonne</button>' +
         '<button type="button" data-tab="entete"' + (b.entete ? ' class="sel"' : '') + '>En-tête</button>' +
+        (blocsExt() ? '<button type="button" data-nb="total"' + (b.total ? ' class="sel"' : '') + ' title="Somme des colonnes de nombres">Total</button>' +
+          '<button type="button" data-nb="tri:asc" title="Trier selon la colonne active">Trier A → Z</button>' +
+          '<button type="button" data-nb="tri:desc" title="Trier selon la colonne active">Z → A</button>' : '') +
         '<button type="button" data-tab="menu-cellule" title="Fond et alignement de la cellule active">Cellule ▾</button>' +
         '<div class="pb-tableau-menu" hidden>' +
         '<div class="nted-sous-titre">Fond de la cellule</div><div class="nted-pastilles">' +
@@ -1201,6 +1220,10 @@
     var el0 = this.cible();
     var c0 = el0 && this.ctx(el0);
     if (cle === 'photo' || cle === 'galerie') return this.choisirImage(c0 ? c0.i : null, cle === 'photo');
+    if ((cle === 'fichier' || cle === 'import_tableau') && blocsExt()) {
+      return cle === 'fichier' ? blocsExt().choisirFichiers(this, c0 ? c0.i : null) : blocsExt().importerTableau(this, c0 ? c0.i : null);
+    }
+    if (cle === 'sommaire' && !el0 && blocsExt()) return blocsExt().insererSommaire(this, null);
     if (cle === 'annuler' || cle === 'retablir') return this.annuler(cle === 'retablir');
     if ((cle === 'decaler' || cle === 'recaler') && c0 && !el0.classList.contains('pb-cellule')) {
       var pos = curseur(el0).debut;
@@ -1416,6 +1439,12 @@
     var cd = e.clipboardData;
     var fichiers = cd && cd.files && cd.files.length ? cd.files : null;
     var cible = e.target.closest && e.target.closest('.pb');
+    if (fichiers && blocsExt()) {
+      e.preventDefault();
+      var cx = ed.ctx(e.target);
+      blocsExt().insererFichiers(ed, fichiers, cx ? cx.i : null);
+      return;
+    }
     if (fichiers && Array.prototype.some.call(fichiers, function (f) { return /^image\//.test(f.type); })) {
       e.preventDefault();
       var c0 = ed.ctx(e.target);
@@ -1436,6 +1465,8 @@
     var html = (cd && cd.getData('text/html')) || '';
     e.preventDefault();
     if (collerBlocs(ed, el, c, cd)) return;
+    /* Grille copiée d'Excel, de Word ou d'une page web : elle devient un tableau. */
+    if (blocsExt() && c.b.type !== 'code' && blocsExt().collerTableau(ed, c, html, txt)) return;
     /* Une adresse collée sur du texte sélectionné en fait un lien. */
     var sel = window.getSelection();
     var url = normaliserLien(txt);
@@ -2256,7 +2287,7 @@
 
     if (e.key === 'Delete' && s === v.length && f === s && c.i < c.blocs.length - 1) {
       var suiv = c.blocs[c.i + 1];
-      if (suiv.type === 'page' || suiv.type === 'image' || suiv.type === 'tableau') return;
+      if (NON_TEXTE[suiv.type] && suiv.type !== 'sep') return;
       e.preventDefault();
       if (suiv.type !== 'sep') {
         var dd = document.createElement('div');
@@ -2333,7 +2364,8 @@
         e.preventDefault();
         var at = row ? Number(row.dataset.i) - (row.classList.contains('pb-drop-apres') ? 0 : 1) : null;
         nettoyer();
-        ed.insererImages(fichiers, at);
+        if (blocsExt()) blocsExt().insererFichiers(ed, fichiers, at);
+        else ed.insererImages(fichiers, at);
         return;
       }
       if (!_drag || _drag.ed !== ed) return;
@@ -2464,6 +2496,7 @@
       ed.vider();
     });
     if (!ed.lecture) brancherGlisser(ed);
+    if (blocsExt()) blocsExt().brancher(ed);
   }
 
   /* ── Sélection de plusieurs blocs (comme Notion) ──
@@ -3275,6 +3308,8 @@
     return COMMANDES.filter(function (cmd) {
       if (cmd.type === 'page') return !!ed.opts.creerSousPage;
       if (cmd.type === 'image') return !!ed.opts.noteId;
+      if (cmd.type === 'fichier' || cmd.action === 'import_tableau') return !!ed.opts.noteId && !!blocsExt();
+      if (cmd.type === 'sommaire') return !!blocsExt();
       if (cmd.action === 'mysifa') return !!ed.opts.noteId;
       if (cmd.action === 'modele') return !!ed.opts.choisirModele;
       return true;
@@ -3438,6 +3473,11 @@
       c.blocs.splice(c.i, 1);
       if (!c.blocs.length) c.blocs.push({ uid: uid(), type: 'p', texte: '' });
       ed.restructure(Math.max(0, c.i - 1), -1);
+    } else if ((cmd.type === 'fichier' || cmd.type === 'sommaire' || cmd.action === 'import_tableau') && blocsExt()) {
+      ed.modifie();
+      if (cmd.type === 'fichier') blocsExt().choisirFichiers(ed, c.i);
+      else if (cmd.type === 'sommaire') blocsExt().insererSommaire(ed, c.i);
+      else blocsExt().importerTableau(ed, c.i);
     } else if (cmd.type === 'image') {
       ed.modifie();
       ed.choisirImage(vide ? c.i : c.i);
@@ -3629,5 +3669,10 @@
     couleur: couleurDe,
     _fusion3: fusion3,
     _assainir: assainir,
+    /* Outils partagés avec static/mysifa_notes_blocs.js. */
+    _outils: { uid: uid, esc: esc, assainir: assainir, texteTableau: texteTableau, caleStyles: caleStyles, texteDe: texteDe, ICONES_ALIGNE: ICONES_ALIGNE,
+      /* Menu du clic droit (mysifa_notes_blocs.js). */
+      copierBlocs: copierBlocs, supprimerBlocs: supprimerBlocs, changerTableau: changerTableau, commandes: commandesDe,
+      TYPES_TEXTE: TYPES_TEXTE, copie: copie },
   };
 })();

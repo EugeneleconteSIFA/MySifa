@@ -392,6 +392,13 @@ def html_note(titre: str, blocs: list[dict], auteur: str = "", date: str = "") -
             out.append(f'<p class="bascule"{style}>▾ {contenu}</p>')
         elif t == "page":
             out.append(f'<p class="page"{style}>▤ {esc(b.get("texte") or "Sous-page")}</p>')
+        elif t == "fichier":
+            out.append(f'<p class="fichier"{style}><b>Pièce jointe</b> {esc(b.get("nom") or b.get("texte") or "document")}'
+                       f' <span class="meta">· {esc(taille_lisible(b.get("taille")))}</span></p>')
+        elif t == "sommaire":
+            items = "".join(f'<li style="margin-left:{n * 1.4}em">{esc(x)}</li>' for n, x in titres_de(vis))
+            if items:
+                out.append(f'<div class="sommaire"><b>Sommaire</b><ul>{items}</ul></div>')
         elif t == "image":
             largeur = int(b.get("largeur") or 100)
             leg = esc(b.get("legende") or "")
@@ -413,6 +420,9 @@ def html_note(titre: str, blocs: list[dict], auteur: str = "", date: str = "") -
                     attr = f' style="{";".join(css)}"' if css else ""
                     cellules.append(f"<{tag}{attr}>{cel}</{tag}>")
                 corps.append("<tr>" + "".join(cellules) + "</tr>")
+            total = totaux_tableau(b)
+            if total:
+                corps.append('<tr class="total">' + "".join(f"<td><b>{esc(v)}</b></td>" for v in total) + "</tr>")
             out.append(f'<table{style}>{"".join(corps)}</table>')
         else:
             out.append(f"<p{style}>{contenu}</p>")
@@ -961,12 +971,23 @@ def docx_note(conn, titre: str, blocs: list[dict], auteur: str = "", date: str =
             par = doc.add_paragraph("―" * 30)
         elif t == "page":
             par = doc.add_paragraph("Sous-page : " + (b.get("texte") or ""))
+        elif t == "fichier":
+            par = doc.add_paragraph()
+            par.add_run("Pièce jointe ").bold = True
+            par.add_run(f'{b.get("nom") or b.get("texte") or "document"} · {taille_lisible(b.get("taille"))}')
+        elif t == "sommaire":
+            par = None
+            doc.add_paragraph().add_run("Sommaire").bold = True
+            for n, x in titres_de(vis):
+                doc.add_paragraph(x).paragraph_format.left_indent = Cm(0.7 * n)
         elif t == "image":
             par = None
             fichier = chemin_image(conn, b.get("ref"))
             if fichier and fichier[1] != "image/webp":
                 try:
                     doc.add_picture(fichier[0], width=Cm(16 * max(20, min(100, int(b.get("largeur") or 100))) / 100))
+                    if b.get("aligne") in aligne_docx:
+                        doc.paragraphs[-1].alignment = aligne_docx[b["aligne"]]
                     if b.get("legende"):
                         doc.add_paragraph(b["legende"]).runs[0].italic = True
                 except Exception:
@@ -978,8 +999,11 @@ def docx_note(conn, titre: str, blocs: list[dict], auteur: str = "", date: str =
             lignes = b.get("lignes") or []
             if lignes:
                 nb = max(len(l) for l in lignes)
-                tb = doc.add_table(rows=len(lignes), cols=nb)
+                total = totaux_tableau(b)
+                tb = doc.add_table(rows=len(lignes) + (1 if total else 0), cols=nb)
                 tb.style = "Table Grid"
+                for c, v in enumerate(total or []):
+                    tb.cell(len(lignes), c).paragraphs[0].add_run(v).bold = True
                 for r, l in enumerate(lignes):
                     for c, cel in enumerate((l + [""] * nb)[:nb]):
                         sg = segments(cel)
