@@ -2427,7 +2427,11 @@ __SETTINGS_FAMILLES__
           <button type="button" id="pr-go-btn" class="btn btn-accent" onclick="runPromote()" disabled style="font-size:14px;padding:11px 22px;font-weight:700">
             Promouvoir maintenant
           </button>
+          <span id="pr-ci" style="font-size:12px"></span>
           <span id="pr-blocked-reason" style="font-size:12px;color:var(--warn)"></span>
+          <button type="button" id="pr-undo-btn" class="btn btn-sec" onclick="runRestaurer()" style="font-size:12px;margin-left:auto;display:none">
+            Revenir à la version précédente
+          </button>
         </div>
       </div>
 
@@ -8982,7 +8986,7 @@ async function unlinkBridge(mp_id) {
 <script src="/static/mysifa_impersonate.js?v=3"></script>
 <!-- Panneau Déploiement (Promouvoir v1→v2 + Sync DB) — fonctions en fichier externe
      autonome pour éviter qu'un refacto du script inline ne les supprime à nouveau. -->
-<script src="/static/mysifa_promote.js?v=6"></script>
+<script src="/static/mysifa_promote.js?v=7"></script>
 <!-- Parametres > Fabrication > Impression : couleurs d'encre des BAT. -->
 <script src="/static/mysifa_encres.js?v=__V_LABEL__"></script>
 <!-- Fonctions imprimantes/templates/agents restaurees : bloc inline autonome.
