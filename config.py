@@ -187,6 +187,12 @@ PORT        = int(os.getenv("PORT", 8000))
 # Toute valeur autre que "v1" est traitée comme prod (sécurité par défaut).
 ENV_NAME = os.getenv("ENV_NAME", "v2").strip().lower()
 
+# Dépôt GitHub lu par Paramètres › Déploiement pour afficher l'état de la CI
+# de staging avant de promouvoir. GITHUB_TOKEN (lecture seule, facultatif)
+# évite la limite de 60 appels/heure de l'API anonyme.
+GITHUB_REPO = os.getenv("GITHUB_REPO", "EugeneleconteSIFA/MySifa").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+
 # SENTRY_DSN : remontee des erreurs de production. Vide = desactive, et le code
 # ne tente meme pas l'import de sentry_sdk. Voir app/core/monitoring.py.
 SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()

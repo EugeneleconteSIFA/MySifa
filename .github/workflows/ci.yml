@@ -2,11 +2,22 @@ name: CI
 
 # Garde-fou minimal sur staging : la syntaxe et la suite de tests.
 # Rien de plus pour l'instant — un CI lent est un CI qu'on contourne.
+#
+# Pas de run sur un push vers `main` : la promotion y pousse en fast-forward le
+# sommet de staging, deja valide. Le check obligatoire est lu sur le commit,
+# pas sur la branche — rejouer la suite sur le meme SHA coutait ~7 min pour rien.
 on:
   push:
-    branches: [staging, main]
+    branches: [staging]
   pull_request:
     branches: [staging, main]
+
+# Un nouveau push sur staging rend le run precedent inutile : seul le sommet est
+# promu. Sans cette annulation, trois pushes rapproches mettaient trois runs en
+# file et le bouton Promouvoir attendait le dernier, derriere les deux autres.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verifier:
@@ -62,6 +73,22 @@ jobs:
             echo "$quarantaine" | sed 's/^/  - /'
           fi
 
+          # En parallele, comme scripts/ci_local.sh. En serie, l'etape prenait
+          # 384 s (30/11/2026) : chaque test rejoue ~200 migrations, et la
+          # promotion attendait ce vert. Les tests sont independants (base
+          # :memory: ou fichier temporaire propre a chacun).
+          # `</dev/null` : un test qui lit stdin bloquerait le job jusqu'au
+          # timeout. `timeout 300` : un test bloque ne fige pas les autres.
+          dossier=$(mktemp -d)
+          for t in tests/test_*.py; do
+            nom=$(basename "$t")
+            echo "$quarantaine" | grep -qx "$nom" || echo "$t"
+          done > "$dossier/liste"
+          debut=$(date +%s)
+          xargs -P "$(nproc)" -I{} sh -c \
+            'n=$(basename "$1"); timeout -k 5 300 python "$1" </dev/null >"$2/$n.log" 2>&1; echo $? >"$2/$n.code"' \
+            _ {} "$dossier" < "$dossier/liste"
+
           echec=0
           rates=""
           for t in tests/test_*.py; do
@@ -70,12 +97,13 @@ jobs:
               echo "--- $nom : EN QUARANTAINE, non execute"
               continue
             fi
-            echo "--- $nom"
-            # `</dev/null` : un test qui lit stdin bloquerait le job jusqu'au
-            # timeout de 10 minutes.
-            if python "$t" </dev/null; then
-              echo "    ok"
+            code=$(cat "$dossier/$nom.code" 2>/dev/null || echo 127)
+            if [ "$code" -eq 0 ]; then
+              echo "--- $nom : ok"
             else
+              echo "::group::--- $nom : ECHEC (code $code)"
+              cat "$dossier/$nom.log"
+              echo "::endgroup::"
               echo "::error file=$t::Test en echec"
               rates="$rates $nom"
               echec=1
@@ -84,6 +112,7 @@ jobs:
 
           echo ""
           echo "==========================================="
+          echo "$(( $(date +%s) - debut )) s, $(nproc) en parallele"
           if [ "$echec" -eq 0 ]; then
             echo "Tous les tests executes passent."
           else
