@@ -2363,8 +2363,15 @@ def lister_documents_depart(request: Request, depart_id: int):
         return {"documents": _documents_depart(conn, depart_id)}
 
 
+# Types servis en aperçu dans le navigateur. Seuls ces formats sont acceptés au
+# dépôt ; le type est fixé par l'extension, jamais deviné à partir du contenu.
+_DEPART_DOC_TYPES_APERCU = {".pdf": "application/pdf", ".jpg": "image/jpeg",
+                            ".jpeg": "image/jpeg", ".png": "image/png"}
+
+
 @router.get("/departs/{depart_id}/documents/{doc_id}")
-def telecharger_document_depart(request: Request, depart_id: int, doc_id: int):
+def telecharger_document_depart(request: Request, depart_id: int, doc_id: int, apercu: int = 0):
+    """Télécharge le fichier, ou l'affiche dans le navigateur avec `?apercu=1`."""
     _require_expe(request)
     with get_db() as conn:
         doc = conn.execute(
@@ -2376,8 +2383,13 @@ def telecharger_document_depart(request: Request, depart_id: int, doc_id: int):
     chemin = _chemin_document_depart(doc["nom_stockage"])
     if not os.path.isfile(chemin):
         raise HTTPException(404, "Fichier absent du serveur.")
-    return FileResponse(path=chemin, filename=doc["nom_origine"] or doc["nom_stockage"],
-                        content_disposition_type="attachment")
+    nom = doc["nom_origine"] or doc["nom_stockage"]
+    type_apercu = _DEPART_DOC_TYPES_APERCU.get(os.path.splitext(doc["nom_stockage"])[1].lower())
+    if apercu and type_apercu:
+        return FileResponse(path=chemin, filename=nom, media_type=type_apercu,
+                            content_disposition_type="inline",
+                            headers={"X-Content-Type-Options": "nosniff"})
+    return FileResponse(path=chemin, filename=nom, content_disposition_type="attachment")
 
 
 @router.delete("/departs/{depart_id}/documents/{doc_id}")

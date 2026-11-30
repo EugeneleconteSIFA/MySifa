@@ -4466,6 +4466,10 @@ span.expe-bl-etat{cursor:default}
 .expe-dep-doc-retirer{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
   border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--danger);cursor:pointer}
 .expe-dep-doc-retirer:hover{background:var(--bg)}
+.expe-dep-doc-btn{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;
+  border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--text2)}
+.expe-dep-doc-btn:hover{border-color:var(--accent);color:var(--accent)}
+.expe-dep-doc-retirer{flex-shrink:0}
 .expe-help{font-size:10px;color:var(--muted);margin-top:4px}
 .expe-departs-table tbody tr:nth-child(even) td{background:rgba(148,163,184,.06)}
 .expe-departs-table tbody tr:hover td{background:color-mix(in srgb,var(--accent,#22d3ee) 6%,transparent)}
@@ -7693,11 +7697,18 @@ function expeDocsBoutonsAjout(surClic, cls){
 function expeDocLigne(typeDoc, nom, href, meta, surRetrait){
   // Une ligne par fichier, quelle que soit la longueur du nom : il est coupé
   // et se lit en entier au survol. Type en pastille, date et auteur à droite.
+  // Le nom ouvre l'aperçu dans un nouvel onglet (lecteur PDF ou image du
+  // navigateur) ; l'icône à côté télécharge le fichier.
   const ligne=h('div',{className:'expe-dep-doc'},
     h('span',{className:'expe-dep-doc-type expe-dep-doc-type--'+typeDoc},EXPE_DEP_TYPES_DOC[typeDoc]||typeDoc),
-    href?h('a',{className:'expe-dep-doc-nom',href:href,title:nom||''},nom||'fichier')
+    href?h('a',{className:'expe-dep-doc-nom',href:href+'?apercu=1',target:'_blank',rel:'noopener',
+             title:'Voir '+(nom||'le fichier')},nom||'fichier')
         :h('span',{className:'expe-dep-doc-nom expe-dep-doc-attente',title:nom||''},nom||'fichier'),
     h('span',{className:'expe-dep-doc-meta',title:meta||''},meta||''));
+  if(href){
+    ligne.appendChild(h('a',{className:'expe-dep-doc-btn',href:href,download:'',
+      title:'Télécharger','aria-label':'Télécharger '+(nom||'le fichier')},iconEl('download',14)));
+  }
   if(surRetrait){
     ligne.appendChild(h('button',{type:'button',className:'expe-dep-doc-retirer',
       title:'Retirer le document','aria-label':'Retirer le document',
