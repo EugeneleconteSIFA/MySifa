@@ -2294,6 +2294,12 @@ def _joindre_documents_departs(conn, departs: list) -> None:
         d["documents"] = par_depart.get(d.get("id"), [])
 
 
+def _documents_depart(conn, depart_id: int) -> list:
+    d = {"id": depart_id}
+    _joindre_documents_departs(conn, [d])
+    return d["documents"]
+
+
 def _libelle_depart(row) -> str:
     client = (row["client"] or "").strip() or "—"
     bl = (row["no_bl"] or "").strip()
@@ -2340,13 +2346,21 @@ async def deposer_document_depart(
              user.get("nom") or user.get("email")))
         conn.commit()
         doc_id = cur.lastrowid
+        documents = _documents_depart(conn, depart_id)
     log_action(
         user=user, action="CREATE", module="expe",
         objet=f"{_libelle_depart(dep)} — {DEPART_TYPES_DOCUMENT[type_doc]} joint",
         detail={"depart_id": depart_id, "document_id": doc_id, "fichier": nom[:200]},
         ip=request.client.host if request.client else None,
     )
-    return {"success": True, "id": doc_id}
+    return {"success": True, "id": doc_id, "documents": documents}
+
+
+@router.get("/departs/{depart_id}/documents")
+def lister_documents_depart(request: Request, depart_id: int):
+    _require_expe(request)
+    with get_db() as conn:
+        return {"documents": _documents_depart(conn, depart_id)}
 
 
 @router.get("/departs/{depart_id}/documents/{doc_id}")
@@ -2384,13 +2398,14 @@ def retirer_document_depart(request: Request, depart_id: int, doc_id: int):
                 WHERE id=? AND depart_id=?""",
             (maintenant, user.get("nom") or user.get("email"), doc_id, depart_id))
         conn.commit()
+        documents = _documents_depart(conn, depart_id)
     log_action(
         user=user, action="DELETE", module="expe",
         objet=f"{_libelle_depart(doc)} — {DEPART_TYPES_DOCUMENT.get(doc['type_doc'], doc['type_doc'])} retiré",
         detail={"depart_id": depart_id, "document_id": doc_id, "fichier": doc["nom_origine"]},
         ip=request.client.host if request.client else None,
     )
-    return {"success": True}
+    return {"success": True, "documents": documents}
 
 
 # ─── Transporteurs ───────────────────────────────────────────────────
