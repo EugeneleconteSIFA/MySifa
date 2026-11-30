@@ -1,7 +1,7 @@
 """MyExpé — assets CSS/JS (injectés dans app/web/html.py). Pas de route FastAPI ici."""
 import json
 
-from config import DEPART_TYPES_DOCUMENT
+from config import DEPART_DOCUMENT_TAILLE_MAX, DEPART_TYPES_DOCUMENT
 from app.web.expe_france_delais_data import DELAIS_FRANCE_JSON
 from app.web.expe_france_map_svg import (
     EXPE_FRANCE_SVG_MARKUP,
@@ -4552,6 +4552,27 @@ EXPE_MAIN_CSS = r"""
 .expe-dep-menu-item.alerte .expe-dep-menu-ico{color:var(--danger)}
 .expe-dep-menu-item.danger,.expe-dep-menu-item.danger .expe-dep-menu-ico{color:var(--danger)}
 .expe-dep-menu-sep{height:1px;background:var(--border);margin:4px 6px}
+.expe-docs-box{width:min(600px,100%)}
+.expe-docs-box .expe-avis-head{align-items:center}
+.expe-docs-ico{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;
+  background:var(--accent-bg);color:var(--accent);flex-shrink:0}
+.expe-docs-fermer{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;
+  border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text2);cursor:pointer}
+.expe-docs-fermer:hover{border-color:var(--accent);color:var(--accent)}
+.expe-docs-types{display:flex;flex-wrap:wrap;gap:8px}
+.expe-docs-type{padding:9px 16px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text2);
+  font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s}
+.expe-docs-type:hover{border-color:var(--accent);color:var(--accent)}
+.expe-docs-type.actif{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.expe-docs-zone{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 16px;border-radius:12px;
+  border:2px dashed var(--border);background:var(--bg);text-align:center;transition:border-color .15s,background .15s}
+.expe-docs-zone.glisse{border-color:var(--accent);background:var(--accent-bg)}
+.expe-docs-zone-ico{color:var(--accent);display:inline-flex}
+.expe-docs-zone-txt{font-size:13px;color:var(--text2)}
+.expe-docs-choisir{color:white}
+.expe-docs-zone-aide{font-size:11.5px;color:var(--muted)}
+.expe-docs-liste-titre{margin:20px 0 8px}
+.expe-docs-liste{display:flex;flex-direction:column;gap:8px}
 .expe-hist-pager{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;
   padding:12px 18px;border-top:1px solid var(--border)}
 .expe-hist-pager .page-btn{padding:6px 12px;border-radius:7px;border:1px solid var(--border);
@@ -7493,22 +7514,13 @@ function expeMenuOuvrir(btn, items){
 }
 
 function expeDepartActionsRangee(r, ctx){
-  const hist = ctx==='historique';
-  const cle = (hist?'h':'')+r.id;
   const nDocs=(r.documents||[]).length;
   const b=expeDepartBoutons(r, ctx);
   const modifier=h('button',{className:'btn-ghost expe-dep-ab',type:'button',
     title:'Modifier ce départ',onClick:()=>expeOpenDepartModal(r,'edit')},iconEl('edit',16));
   const docs=h('button',{className:'btn-ghost expe-dep-ab expe-dep-docs-btn'+(nDocs?' a-docs':''),type:'button',
-    title:nDocs?('Documents ('+nDocs+')'):'Joindre des documents',
-    onClick:()=>{
-      const etaitOuvert=expeRowIsOpen(cle);
-      expeToggleRow(cle);
-      if(!etaitOuvert)requestAnimationFrame(()=>{
-        const bloc=document.querySelector('[data-depart-docs="'+r.id+'"]');
-        if(bloc)bloc.scrollIntoView({block:'nearest',behavior:'smooth'});
-      });
-    }},
+    title:nDocs?('Documents du départ ('+nDocs+')'):'Joindre des documents',
+    onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r);}},
     iconEl('paperclip',16),nDocs?h('span',{className:'expe-dep-docs-n'},String(nDocs)):null);
   const plus=h('button',{className:'btn-ghost expe-dep-ab expe-dep-plus',type:'button',
     title:'Autres actions','aria-haspopup':'menu','aria-expanded':'false',
@@ -7614,20 +7626,6 @@ async function expeEnvoyerDocDepart(departId, typeDoc, f){
   return await api('/api/expe/departs/'+departId+'/documents',{method:'POST',body:fd});
 }
 
-// Dépôt depuis la liste : le départ existe, on envoie tout de suite.
-function expeDepartDeposerDocument(r, typeDoc){
-  expeChoisirFichierDoc(async f=>{
-    try{
-      const res=await expeEnvoyerDocDepart(r.id,typeDoc,f);
-      if(!res) return;
-      showToast((EXPE_DEP_TYPES_DOC[typeDoc]||'Document')+' joint.','success');
-      await expeDepartDocsRecharger();
-    }catch(e){
-      showToast(e.message||'Dépôt impossible.','danger');
-    }
-  });
-}
-
 async function expeDepartRetirerDocument(departId, d){
   if(!confirm('Retirer « '+(d.nom_origine||'ce fichier')+' » du départ ?')) return null;
   try{
@@ -7658,7 +7656,7 @@ function expeDepartBoutonBl(r){
   return h('button',{type:'button',className:'expe-bl-joindre'+(aBl?' a-bl':''),
     title:aBl?'Joindre un autre BL':'Joindre le BL',
     'aria-label':aBl?'Joindre un autre BL':'Joindre le BL',
-    onClick:e=>{e.stopPropagation();expeDepartDeposerDocument(r,'bl');}},
+    onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r,'bl');}},
     iconEl('paperclip',14),'BL');
 }
 
@@ -7695,14 +7693,144 @@ function expeDepartDocuments(r){
   const ecrire=expeCanWrite();
   const bloc=h('div',{className:'expe-dep-docs','data-depart-docs':String(r.id),onClick:e=>e.stopPropagation()},
     h('div',{className:'expe-dep-docs-titre'},'Documents'+(docs.length?' ('+docs.length+')':'')));
-  if(ecrire) bloc.appendChild(expeDocsBoutonsAjout(t=>expeDepartDeposerDocument(r,t)));
   if(!docs.length){
     bloc.appendChild(h('div',{className:'expe-dep-docs-vide'},'Aucun document joint.'));
   }
   docs.forEach(d=>bloc.appendChild(expeDocLigne(d.type_doc,d.nom_origine,
-    API+'/api/expe/departs/'+r.id+'/documents/'+d.id,expeDocMeta(d),
-    ecrire?async()=>{ if(await expeDepartRetirerDocument(r.id,d)) await expeDepartDocsRecharger(); }:null)));
+    API+'/api/expe/departs/'+r.id+'/documents/'+d.id,expeDocMeta(d),null)));
+  if(ecrire){
+    bloc.appendChild(h('div',{className:'expe-dep-docs-actions'},
+      h('button',{type:'button',className:'expe-dep-docs-ajout',
+        onClick:e=>{e.stopPropagation();expeOuvrirDocuments(r);}},
+        iconEl('paperclip',14),docs.length?'Gérer les documents':'Joindre des documents')));
+  }
   return bloc;
+}
+
+// ── Fenêtre « Documents du départ » ───────────────────────────────────
+// Ouverte par le trombone de la ligne, le bouton BL à côté du numéro et le
+// bouton du dépliant. On choisit le type, puis le fichier (bouton ou glisser-
+// déposer, plusieurs à la fois) ; la liste des pièces jointes est dessous.
+// Adresse : `documents=<id du départ>` (static/expe_url.js).
+const EXPE_DEP_DOC_MAX_MO = __DEPART_DOC_MAX_MO__;
+
+function _expeDepartParId(id){
+  return [].concat(S.expeDepartList||[],S.expeDepartHist||[]).find(x=>String(x.id)===String(id))||null;
+}
+
+function expeOuvrirDocuments(r, typeDoc){
+  if(!r||r.id==null)return;
+  expeMenuFermer();
+  S.expeDocsModal={departId:r.id,type:(typeDoc&&EXPE_DEP_TYPES_DOC[typeDoc])?typeDoc:'bl',
+    docs:(r.documents||[]).slice(),envoi:0,glisse:false};
+  render();
+  void (async()=>{
+    try{
+      const res=await api('/api/expe/departs/'+r.id+'/documents');
+      const m=S.expeDocsModal;
+      if(res&&m&&String(m.departId)===String(r.id)){m.docs=res.documents||[];_expeDocsPropager();render();}
+    }catch(e){}
+  })();
+}
+
+function expeFermerDocuments(){
+  if(!S.expeDocsModal)return;
+  S.expeDocsModal=null;
+  render();
+}
+
+// La ligne du tableau suit tout de suite : compteur du trombone, dépliant.
+function _expeDocsPropager(){
+  const m=S.expeDocsModal; if(!m)return;
+  [].concat(S.expeDepartList||[],S.expeDepartHist||[]).forEach(x=>{
+    if(String(x.id)===String(m.departId))x.documents=m.docs.slice();
+  });
+}
+
+async function expeDocsEnvoyer(fichiers){
+  const m=S.expeDocsModal;
+  if(!m||!fichiers||!fichiers.length)return;
+  const type=m.type;
+  let ok=0;
+  for(const f of fichiers){
+    m.envoi++;render();
+    try{
+      const res=await expeEnvoyerDocDepart(m.departId,type,f);
+      if(res){m.docs=res.documents||m.docs;ok++;}
+    }catch(e){
+      showToast((f.name||'Fichier')+' : '+(e.message||'dépôt impossible.'),'danger');
+    }
+    m.envoi--;
+  }
+  _expeDocsPropager();
+  if(ok)showToast(ok>1?ok+' documents joints.':(EXPE_DEP_TYPES_DOC[type]||'Document')+' joint.','success');
+  render();
+}
+
+function renderExpeDocumentsModal(){
+  const m=S.expeDocsModal;
+  if(!m)return null;
+  const r=_expeDepartParId(m.departId)||{id:m.departId};
+  const ecrire=expeCanWrite();
+  const overlay=h('div',{className:'expe-avis-overlay'});
+  overlay.addEventListener('click',e=>{if(e.target===overlay)expeFermerDocuments();});
+  const box=h('div',{className:'expe-avis-box expe-docs-box'});
+
+  box.appendChild(h('div',{className:'expe-avis-head'},
+    h('span',{className:'expe-docs-ico'},iconEl('paperclip',16)),
+    h('h3',{className:'expe-avis-title'},'Documents du départ'),
+    h('button',{type:'button',className:'expe-docs-fermer',title:'Fermer','aria-label':'Fermer',
+      onClick:expeFermerDocuments},iconEl('x',16))));
+  const ref=[r.client,r.no_bl?'BL '+r.no_bl:'',r.transporteur,(r.date_enlevement||'').slice(0,10)].filter(Boolean).join(' · ');
+  box.appendChild(h('p',{className:'expe-avis-sub'},ref||('Départ #'+m.departId)));
+
+  if(ecrire){
+    box.appendChild(h('div',{className:'expe-avis-field'},
+      h('label',null,'Type de document'),
+      h('div',{className:'expe-docs-types'},
+        ...Object.keys(EXPE_DEP_TYPES_DOC).map(t=>h('button',{type:'button',
+          className:'expe-docs-type'+(m.type===t?' actif':''),
+          'aria-pressed':m.type===t?'true':'false',
+          onClick:()=>{m.type=t;render();}},EXPE_DEP_TYPES_DOC[t])))));
+
+    const inp=h('input',{type:'file',accept:'.pdf,.jpg,.jpeg,.png',multiple:'multiple',style:{display:'none'}});
+    inp.addEventListener('change',()=>{const fs=[...(inp.files||[])];inp.value='';void expeDocsEnvoyer(fs);});
+    const zone=h('div',{className:'expe-docs-zone'+(m.glisse?' glisse':'')},
+      h('span',{className:'expe-docs-zone-ico'},iconEl('upload',22)),
+      h('div',{className:'expe-docs-zone-txt'},
+        m.envoi?'Envoi en cours…':'Glisser le fichier ici, ou'),
+      h('button',{type:'button',className:'btn btn-accent expe-docs-choisir',disabled:!!m.envoi,
+        onClick:()=>inp.click()},'Choisir un fichier'),
+      h('div',{className:'expe-docs-zone-aide'},
+        'Joint comme : '+(EXPE_DEP_TYPES_DOC[m.type]||m.type)+' · PDF, JPG ou PNG · '+EXPE_DEP_DOC_MAX_MO+' Mo maximum'),
+      inp);
+    zone.addEventListener('dragover',e=>{e.preventDefault();if(!m.glisse){m.glisse=true;zone.classList.add('glisse');}});
+    zone.addEventListener('dragleave',e=>{if(!zone.contains(e.relatedTarget)){m.glisse=false;zone.classList.remove('glisse');}});
+    zone.addEventListener('drop',e=>{
+      e.preventDefault();m.glisse=false;zone.classList.remove('glisse');
+      const fs=[...((e.dataTransfer&&e.dataTransfer.files)||[])];
+      if(fs.length)void expeDocsEnvoyer(fs);
+    });
+    box.appendChild(zone);
+  }
+
+  const docs=m.docs||[];
+  box.appendChild(h('div',{className:'expe-dep-docs-titre expe-docs-liste-titre'},
+    'Joints à ce départ'+(docs.length?' ('+docs.length+')':'')));
+  const liste=h('div',{className:'expe-docs-liste'});
+  if(!docs.length)liste.appendChild(h('div',{className:'expe-dep-docs-vide'},'Aucun document joint.'));
+  docs.forEach(d=>liste.appendChild(expeDocLigne(d.type_doc,d.nom_origine,
+    API+'/api/expe/departs/'+m.departId+'/documents/'+d.id,expeDocMeta(d),
+    ecrire?async()=>{
+      const res=await expeDepartRetirerDocument(m.departId,d);
+      if(res&&S.expeDocsModal===m){m.docs=res.documents||[];_expeDocsPropager();render();}
+    }:null)));
+  box.appendChild(liste);
+
+  box.appendChild(h('div',{className:'expe-avis-actions'},
+    h('button',{type:'button',className:'btn btn-ghost',onClick:expeFermerDocuments},'Fermer')));
+  overlay.appendChild(box);
+  return overlay;
 }
 
 // ── Documents dans la fenêtre de création / modification ──────────────
@@ -8469,6 +8597,7 @@ function renderExpe(){
     renderExpeTransporteurModal(),
     renderExpeDevisModal(),
     renderExpeAvisModal(),
+    renderExpeDocumentsModal(),
     renderExpeCarburantModal(),
     S.expeShowContacts?renderExpeContactModal():null
   );
@@ -8476,4 +8605,6 @@ function renderExpe(){
 """
 
 # Types de documents d'un départ : référentiel de config.py, jamais recopié dans le JS.
-EXPE_MAIN_JS = EXPE_MAIN_JS.replace("__DEPART_TYPES_DOC__", json.dumps(DEPART_TYPES_DOCUMENT))
+EXPE_MAIN_JS = (EXPE_MAIN_JS
+                .replace("__DEPART_TYPES_DOC__", json.dumps(DEPART_TYPES_DOCUMENT))
+                .replace("__DEPART_DOC_MAX_MO__", str(DEPART_DOCUMENT_TAILLE_MAX // (1024 * 1024))))

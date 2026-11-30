@@ -523,7 +523,6 @@ function renderExpeAvisModal(){
   return overlay;
 }
 
-// Paire de boutons posée sur une ligne de départ.
 // ── Onglet « Suivi qualité » de la fiche transporteur ─────────────
 async function expeChargerHistoriqueNote(transporteurId){
   N.histTrpId=Number(transporteurId);
