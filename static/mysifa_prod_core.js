@@ -4284,8 +4284,23 @@ function ofeRecapHtml(m,info){
     '<div style="padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">'+plan+'</div>'+
     '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:18px">'+lienPlanning+
       bouton('Voir l\'OF','onclick="window.open(\'/api/of/'+encodeURIComponent(info.ofId)+'/pdf-preview\',\'_blank\')"',false)+
+      (info.ofId?bouton('Imprimer','id="ofe-recap-imprimer"',false):'')+
       bouton('Fermer','id="ofe-recap-fermer"',true)+'</div></div>';
 }
+/* Impression d'un OF : popup partagé (mysifa_print_modal.js), le même depuis
+   la liste et depuis le récapitulatif de fin de création (01/12/2026). Le
+   popup s'affiche au-dessus de la fenêtre de l'OF ; la fermer y ramène. */
+function ofImprimer(id,numero,reference,machine){
+  if(!id) return;
+  if(typeof openPrintModal!=='function'){toast('Modal impression indisponible.','error');return;}
+  openPrintModal({
+    entityType:'of',
+    entityId:id,
+    title:'Imprimer OF '+(numero||('#'+id)),
+    subtitle:(reference?('Ref '+reference+' — '):'')+(machine||''),
+  });
+}
+window.ofImprimer = ofImprimer;
 function ofeAfficherRecap(m,info){
   const overlay=document.getElementById('of-edit-overlay');
   const carte=overlay&&overlay.firstElementChild;
@@ -4295,6 +4310,11 @@ function ofeAfficherRecap(m,info){
   carte.scrollTop=0;
   const f=document.getElementById('ofe-recap-fermer');
   if(f){ f.onclick=function(){ closeOfEditModal(); render(); }; requestAnimationFrame(()=>f.focus()); }
+  const imp=document.getElementById('ofe-recap-imprimer');
+  if(imp) imp.onclick=function(){
+    const val=id=>{ const v=(m._dom&&m._dom[id]!==undefined)?m._dom[id]:''; return String(v||'').trim(); };
+    ofImprimer(info.ofId,info.numero,val('ofe-reference')||m.reference||((m._fiche&&m._fiche.reference)||''),val('ofe-machine')||m.machine||'');
+  };
 }
 async function saveOfEdit(){
   const m=S.ofEditModal;
@@ -5551,15 +5571,7 @@ function renderOfTab(){
       // mis en cache lors du premier aperçu même après un ré-import.
       bouton('Aperçu OF','eye',()=>{window.open('/api/of/'+row.id+'/pdf-preview?v='+encodeURIComponent(row.date_import||Date.now()),'_blank');}),
       // Popup partagé (mysifa_print_modal.js) : imprimante, paramètres, envoi.
-      bouton('Imprimer','printer',()=>{
-        if(typeof openPrintModal!=='function'){toast('Modal impression indisponible.','error');return;}
-        openPrintModal({
-          entityType:'of',
-          entityId:row.id,
-          title:'Imprimer OF '+(row.of_numero||('#'+row.id)),
-          subtitle:(row.reference?('Ref '+row.reference+' — '):'')+(row.machine||''),
-        });
-      }),
+      bouton('Imprimer','printer',()=>ofImprimer(row.id,row.of_numero,row.reference,row.machine)),
       bouton('Télécharger PDF','download',()=>{window.open('/api/of/'+row.id+'/pdf','_blank');}),
       // Le scan de l'OF terminé vit dans la colonne Dossier (ofLigneScan,
       // 28/11/2026) : ici, une case d'icône restait vide sur presque toutes
