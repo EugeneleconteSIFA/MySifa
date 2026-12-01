@@ -22,10 +22,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 
 from database import get_db
 from app.services import ia_usage
 from app.services import prospects_ia as pia
+from app.services import prospects_icones as picones
 from app.services.audit_service import log_action
 from app.services.auth_service import get_current_user
 from config import ROLE_DIRECTION, ROLE_SUPERADMIN, prospect_referentiels
@@ -320,6 +322,20 @@ async def creer(request: Request):
         out = _lire(conn, cur.lastrowid)
     log_action(user=user, action="CREATE", module="ao", objet=f"Prospect · {fiche['nom']}", ip=_ip(request))
     return out
+
+
+@router.get("/{pid}/icone")
+def icone(pid: int, request: Request):
+    """Icône du site du prospect, téléchargée et gardée par le serveur."""
+    _require(request)
+    with get_db() as conn:
+        row = conn.execute("SELECT site_web FROM prospects WHERE id=?", (pid,)).fetchone()
+    trouve = picones.icone(row["site_web"]) if row and row["site_web"] else None
+    if not trouve:
+        raise HTTPException(404, "Pas d'icône.")
+    data, mime = trouve
+    return Response(content=data, media_type=mime, headers={
+        "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/{pid}")

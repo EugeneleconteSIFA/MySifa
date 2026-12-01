@@ -199,6 +199,32 @@ def test_api_parcours():
         assert cli.get(f"/api/ao/prospects/{n['id']}").status_code == 404
 
 
+def test_icone_garde_fous():
+    from app.services import prospects_icones as ic
+    assert ic.hote_du_site("https://www.Exemple.com/a") == "www.exemple.com"
+    assert ic.hote_du_site("exemple.com") == "exemple.com"
+    assert ic.hote_du_site("ftp://exemple.com") is None
+    assert ic.hote_du_site("http://exemple.com:8000") is None
+    assert ic.hote_du_site("http://localhost") is None
+    # Une adresse interne n'est jamais appelée par le serveur.
+    assert ic.hote_public("127.0.0.1") is False
+    assert ic.hote_public("10.0.0.8") is False
+    assert ic.type_image(b"\x89PNG\r\n\x1a\nxxxx") == "image/png"
+    assert ic.type_image(b"<svg onload=alert(1)>") is None
+
+
+def test_icone_route():
+    cli = _client()
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)), \
+            patch("app.services.prospects_icones.icone", return_value=(b"\x89PNG\r\n\x1a\n", "image/png")):
+        r = cli.get("/api/ao/prospects/1/icone")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+        assert r.headers["x-content-type-options"] == "nosniff"
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)), \
+            patch("app.services.prospects_icones.icone", return_value=None):
+        assert cli.get("/api/ao/prospects/1/icone").status_code == 404
+
+
 def test_roles():
     cli = _client()
     with patch("app.routers.ao_prospects.get_current_user", return_value={**USER, "role": "fabrication"}):
