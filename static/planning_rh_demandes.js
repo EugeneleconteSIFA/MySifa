@@ -221,6 +221,8 @@ function prhOuvrirDemande(nature) {
 
 function prhJoursOuvres(deb, fin) {
   if (!deb || !fin || fin < deb) return null;
+  // Année en cours de frappe (0002, 0020…) : pas de comptage sur deux millénaires.
+  if (+deb.slice(0, 4) < 1900 || +fin.slice(0, 4) < 1900) return null;
   let n = 0; const d = new Date(deb + 'T00:00:00'); const f = new Date(fin + 'T00:00:00');
   // Fériés retirés (window.PRH_FERIES, posé par la page) : même calcul que le serveur.
   const feries = window.PRH_FERIES || {};
@@ -237,7 +239,22 @@ function prhDmChamp(cle, valeur) {
   S.dm.form[cle] = valeur;
   if (cle === 'nature' && valeur === 'echange' && !S.dm.form.semaine) { prhDmChampSemaine(weekStr(new Date())); return; }
   if (cle === 'date_debut' && (!S.dm.form.date_fin || S.dm.form.date_fin < valeur)) S.dm.form.date_fin = valeur;
-  if (cle === 'nature' || cle === 'date_debut' || cle === 'date_fin') render();
+  if (cle === 'date_debut' || cle === 'date_fin') { prhDmDatesMaj(); return; }
+  if (cle === 'nature') render();
+}
+
+// Une date se met à jour sur place, sans redessiner la fenêtre : le champ date
+// émet « change » à chaque chiffre de l'année, et un rendu complet lui ôtait le
+// focus au premier chiffre (année 0002, 0020…).
+function prhDmDatesMaj() {
+  const f = S.dm.form; if (!f) return;
+  const fin = document.getElementById('prh-dm-fin');
+  if (fin) { fin.min = f.date_debut || ''; if (document.activeElement !== fin) fin.value = f.date_fin || ''; }
+  const nb = document.getElementById('prh-dm-nb');
+  if (nb) {
+    const ouvres = prhJoursOuvres(f.date_debut, f.date_fin);
+    nb.placeholder = ouvres != null ? ouvres + ' jour(s) ouvré(s)' : 'Calculé sur les jours ouvrés';
+  }
 }
 
 function buildDemandeModal() {
@@ -265,11 +282,11 @@ function buildDemandeModal() {
       <div class="rh-field"><label>${f.nature === 'horaire' ? 'Du *' : 'Date début *'}</label>
         <input type="date" value="${escHtml(f.date_debut)}" onchange="prhDmChamp('date_debut',this.value)"></div>
       <div class="rh-field"><label>${f.nature === 'horaire' ? 'Au *' : 'Date fin *'}</label>
-        <input type="date" value="${escHtml(f.date_fin)}" min="${escHtml(f.date_debut)}" onchange="prhDmChamp('date_fin',this.value)"></div>
+        <input type="date" id="prh-dm-fin" value="${escHtml(f.date_fin)}" min="${escHtml(f.date_debut)}" onchange="prhDmChamp('date_fin',this.value)"></div>
     </div>
     ${f.nature === 'absence' ? `
       <div class="rh-field"><label>Nombre de jours</label>
-        <input type="number" min="0.5" step="0.5" value="${escHtml(f.nb_jours)}" placeholder="${ouvres != null ? ouvres + ' jour(s) ouvré(s)' : 'Calculé sur les jours ouvrés'}"
+        <input type="number" id="prh-dm-nb" min="0.5" step="0.5" value="${escHtml(f.nb_jours)}" placeholder="${ouvres != null ? ouvres + ' jour(s) ouvré(s)' : 'Calculé sur les jours ouvrés'}"
           onchange="prhDmChamp('nb_jours',this.value)">
         <small class="rh-dm-aide">Laisser vide pour compter les jours ouvrés de la période. Demi-journée : 0,5.</small></div>` : ''}
     ${f.nature === 'horaire' ? `
