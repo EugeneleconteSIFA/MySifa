@@ -1712,7 +1712,7 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
      Parametres > Fabrication > Impression). Autonome : aucun appel a faire. -->
 <link rel="stylesheet" href="/static/mysifa_encre_picker.css?v=__V_LABEL__">
 <script src="/static/mysifa_encre_picker.js?v=__V_LABEL__"></script>
-<script src="/static/mysifa_bobine_edit.js?v=1.1"></script>
+<script src="/static/mysifa_bobine_edit.js?v=1.2"></script>
 <script src="/static/mysifa_expe_carte.js"></script>
 <script src="/static/mysifa_rvgi_picker.js?v=18"></script>
 <script src="/static/chat_mentions.js"></script>
@@ -5328,7 +5328,7 @@ function openFscRapportModal(data, ref){
             )),
             h('tbody',null,
               ...(bobines.length ? bobines.map(b=>{
-                const claim = b.fsc_type_claim || 'Non FSC';
+                const claim = b.fsc_claim_label || b.fsc_type_claim || 'Non FSC';
                 const conf = b.fsc_conforme;
                 const confCell = conf === true
                   ? h('span',{style:{color:'var(--success)',fontWeight:'800'}},'\u2713')
@@ -5966,7 +5966,7 @@ function renderTracabiliteDossierDetail(){
   const matiereRows = matieres.map(m=>{
     const dt = m.scanned_at ? new Date(m.scanned_at) : null;
     const dateStr = dt&&!isNaN(dt) ? dt.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
-    const claim = m.fsc_type_claim || 'Non FSC';
+    const claim = m.fsc_claim_label || m.fsc_type_claim || 'Non FSC';
     const conf = m.fsc_conforme;
     const confCell = conf === true
       ? h('span',{style:{color:'var(--success)',fontWeight:'800'}},'\u2713')
