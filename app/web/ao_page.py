@@ -463,12 +463,12 @@ margin-left:6px;cursor:help;vertical-align:middle}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/ao_url.js?v=3"></script>
 <!-- Section Prospects : carte du monde maison + module (état propre). -->
-<link rel="stylesheet" href="/static/mysifa_ao_prospects.css?v=5">
+<link rel="stylesheet" href="/static/mysifa_ao_prospects.css?v=6">
 <script src="/static/mysifa_carte_monde.js?v=2"></script>
-<script src="/static/mysifa_ao_prospects.js?v=5"></script>
-<script src="/static/mysifa_ao_prospects_fenetres.js?v=4"></script>
+<script src="/static/mysifa_ao_prospects.js?v=6"></script>
+<script src="/static/mysifa_ao_prospects_fenetres.js?v=5"></script>
 <script src="/static/mysifa_ao_prospects_fiche.js?v=2"></script>
-<script src="/static/mysifa_ao_prospects_vues.js?v=1"></script>
+<script src="/static/mysifa_ao_prospects_vues.js?v=2"></script>
 <script>
 const BASE_URL = __BASE_URL__;
 const S = {

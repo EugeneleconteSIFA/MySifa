@@ -425,6 +425,18 @@ def test_api_decision():
             assert isinstance(pd2.profil_achats(conn), str)
 
 
+def test_api_groupe():
+    cli = _client()
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)):
+        ids = [p["id"] for p in cli.get("/api/ao/prospects").json()["prospects"][:4]]
+        l = cli.post("/api/ao/prospects/groupe/statut", json={"ids": ids, "statut": "devis"}).json()
+        assert len(l) == 4 and {p["statut"] for p in l} == {"devis"}
+        # « Fournisseur » ne se pose pas en groupe : il crée l'entrée du carnet.
+        assert cli.post("/api/ao/prospects/groupe/statut", json={"ids": ids, "statut": "converti"}).status_code == 400
+        assert cli.post("/api/ao/prospects/groupe/statut", json={"ids": [], "statut": "devis"}).status_code == 400
+        assert cli.post("/api/ao/prospects/groupe/statut", json={"ids": ids, "statut": "inconnu"}).status_code == 400
+
+
 def test_icone_garde_fous():
     from app.services import prospects_icones as ic
     assert ic.hote_du_site("https://www.Exemple.com/a") == "www.exemple.com"

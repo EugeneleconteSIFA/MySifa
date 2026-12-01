@@ -366,3 +366,45 @@ body.has-staging-bandeau .pr-panneau{top:24px}
 .pr-comparer thead th{font-size:13.5px}
 .pr-comparer td small{display:block;color:var(--text2);margin-top:3px}
 .pr-synthese{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--accent-bg);white-space:pre-wrap;line-height:1.55;color:var(--text)}
+
+/* ── Lot 5 : tableau, emails groupés, téléphone ────────────────────── */
+.pr-tableau{background:var(--card);border:1px solid var(--border);border-radius:12px}
+.pr-tableau .data-table th,.pr-tableau .data-table td{padding:8px 9px;vertical-align:middle}
+.pr-tableau td small{display:block;font-size:11px;color:var(--muted)}
+.pr-tab-tri{border:0;background:none;padding:0;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;white-space:nowrap}
+.pr-tab-tri:hover,.pr-tab-tri.actif{color:var(--accent)}
+.pr-tab-c{width:34px}
+.pr-tab-c input{width:auto;min-height:0;accent-color:var(--accent)}
+.pr-tab-ligne{cursor:pointer}
+.pr-tab-ligne:hover{background:var(--bg)}
+.pr-tab-ligne.sel{background:var(--accent-bg)}
+.pr-tab-ligne:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pr-tableau .pr-score{margin:0}
+.pm-liste{display:flex;flex-direction:column;margin-top:12px}
+.pm-ligne{padding:10px 0;border-top:1px solid var(--border)}
+.pm-ligne.envoye .pm-tete b::after{content:" · consigné";color:var(--success);font-weight:600;font-size:12px}
+.pm-tete small{display:block;font-size:11.5px;color:var(--text2)}
+.pm-corps{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-top:6px;font-size:12.5px;color:var(--text2)}
+.pm-corps details{flex:1;min-width:0}
+.pm-corps summary{cursor:pointer;color:var(--text);font-weight:600}
+.pm-texte{white-space:pre-wrap;margin-top:6px;line-height:1.5}
+.pr-mobile{display:none}
+
+@media(max-width:700px){
+  .pr-mobile{display:inline-flex}
+  .pr-hdr-actions{width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .pr-hdr-actions .pr-btn{flex-shrink:0}
+  .pr-ia{flex-wrap:wrap}
+  .pr-ia input{flex-basis:100%}
+  .pr-corps .pr-facettes,.pr-corps .pr-carte-col{display:none}
+  .pr-corps.filtres-ouverts .pr-facettes{display:block}
+  .pr-corps.carte-ouverte .pr-carte-col{display:block}
+  .pr-corps-autre.carte-ouverte .pr-carte-col{display:none}
+  .pr-barre-d{width:100%}
+  .pr-vues{order:3}
+  .pr-panneau{top:0;width:100%;border-left:0}
+  .pr-pan-actions{overflow-x:auto;flex-wrap:nowrap}
+  .pr-pan-actions .pr-btn{flex-shrink:0}
+  .pr-selbar{bottom:10px;border-radius:12px}
+  .pr-coche{opacity:1}
+}

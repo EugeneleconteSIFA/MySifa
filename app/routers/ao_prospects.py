@@ -623,6 +623,34 @@ async def comparer(request: Request):
     return {"synthese": synthese}
 
 
+@router.post("/groupe/statut")
+async def statut_groupe(request: Request):
+    """Change l'étape de plusieurs prospects (sélection). L'étape « fournisseur »
+    n'est pas posée ainsi : elle passe par la création de l'entrée du carnet."""
+    user = _require(request)
+    body = await request.json()
+    ids = [int(x) for x in (body.get("ids") or []) if str(x).isdigit()][:200]
+    statut = str(body.get("statut") or "")
+    with get_db() as conn:
+        st = conn.execute("SELECT code, libelle, role FROM prospect_statuts WHERE code=?", (statut,)).fetchone()
+        if not st:
+            raise HTTPException(400, "Statut inconnu.")
+        if st["role"] == "converti":
+            raise HTTPException(400, "« Passer en fournisseur » se fait fiche par fiche.")
+        if not ids:
+            raise HTTPException(400, "Aucun prospect sélectionné.")
+        t = _maintenant()
+        ph = ",".join("?" * len(ids))
+        n = conn.execute(
+            f"UPDATE prospects SET statut=?, updated_at=?, "
+            f"contacte_le=CASE WHEN ?='contacte' THEN COALESCE(contacte_le, ?) ELSE contacte_le END WHERE id IN ({ph})",
+            (statut, t, st["role"] or "", t, *ids)).rowcount
+        conn.commit()
+        rows = conn.execute(_SELECT + f" WHERE p.id IN ({ph})", (user.get("id") or 0, *ids)).fetchall()
+    log_action(user=user, action="UPDATE", module="ao", objet=f"Prospects · {n} fiche(s) → {st['libelle']}", ip=_ip(request))
+    return [_prospect_api(r) for r in rows]
+
+
 @router.get("/brouillons/{bid}")
 def lire_brouillon(bid: int, request: Request):
     _require(request)

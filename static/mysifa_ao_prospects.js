@@ -24,13 +24,12 @@
   'use strict';
   if (window.MyAOProspects) return;
 
-  const TRIS = ['nom', 'pays', 'date'];
-
   const P = {
     charge: false, pret: null,
     liste: [], domaines: [], statuts: [], confiances: [], langues: [], brouillons: [],
     f: { masques: new Set(), pays: new Set(), confiance: new Set(), statut: new Set(), q: '', zone: null, favoris: false, relance: false },
     tri: 'nom',
+    sens: 'asc',         // le tableau trie aussi à rebours (clic sur l'en-tête)
     vue: 'carte',        // carte, kanban (lot 2), tableau (lot 5) — modules de vues
     typesEchange: [],
     sel: null,
@@ -104,9 +103,18 @@
     nom: (a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }),
     pays: (a, b) => (a.pays || '').localeCompare(b.pays || '', 'fr') || COMPARER.nom(a, b),
     date: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')) || COMPARER.nom(a, b),
+    // Colonnes du tableau.
+    ville: (a, b) => (a.ville || '').localeCompare(b.ville || '', 'fr') || COMPARER.nom(a, b),
+    domaine: (a, b) => domaine(a.domaine_code).libelle.localeCompare(domaine(b.domaine_code).libelle, 'fr') || COMPARER.nom(a, b),
+    confiance: (a, b) => rang(P.confiances, a.confiance) - rang(P.confiances, b.confiance) || COMPARER.nom(a, b),
+    etape: (a, b) => rang(P.statuts, a.statut) - rang(P.statuts, b.statut) || COMPARER.nom(a, b),
+    relance: (a, b) => String(a.relance_le || '9999').localeCompare(String(b.relance_le || '9999')) || COMPARER.nom(a, b),
+    echanges: (a, b) => (b.nb_echanges || 0) - (a.nb_echanges || 0) || COMPARER.nom(a, b),
   };
+  function rang(liste, code) { const i = liste.findIndex(x => x.code === code); return i < 0 ? 999 : i; }
   function visibles() {
-    return P.liste.filter(p => passe(p)).sort(COMPARER[P.tri] || COMPARER.nom);
+    const l = P.liste.filter(p => passe(p)).sort(COMPARER[P.tri] || COMPARER.nom);
+    return P.sens === 'desc' ? l.reverse() : l;
   }
   function compter(sauf, cle) {
     const n = {};
@@ -143,7 +151,9 @@
       '<div id="pr-reponse" class="pr-reponse" hidden></div>' +
       '<div id="pr-brouillons" class="pr-brouillons"></div>' +
       '<div class="pr-barre"><div class="pr-barre-g"><span class="pr-nb" id="pr-nb"></span><div id="pr-pastilles" class="pr-pastilles"></div></div>' +
-      '<div class="pr-barre-d" id="pr-barre-d"><div class="pr-vues" id="pr-vues" role="group" aria-label="Affichage"></div>' +
+      '<div class="pr-barre-d" id="pr-barre-d"><button type="button" class="pr-btn pr-mobile" id="pr-mob-filtres">Filtres</button>' +
+      '<button type="button" class="pr-btn pr-mobile" id="pr-mob-carte">' + icon('globe', 14) + 'Carte</button>' +
+      '<div class="pr-vues" id="pr-vues" role="group" aria-label="Affichage"></div>' +
       '<label class="pr-tri-lab" for="pr-tri">Trier</label><select id="pr-tri" class="pr-tri"></select></div></div>' +
       '<div class="pr-corps" id="pr-corps">' +
       '<aside class="pr-facettes" id="pr-facettes" aria-label="Filtres">' +
@@ -185,7 +195,10 @@
     q.value = P.f.q;
     q.addEventListener('input', () => { P.f.q = q.value; rendreResultats(); rendreFacettes(); });
     q.addEventListener('keydown', e => { if (e.key === 'Escape') { q.value = ''; P.f.q = ''; rendreResultats(); rendreFacettes(); } });
-    $('pr-tri').onchange = e => { P.tri = TRIS.concat((PR.trisEnPlus || []).map(x => x[0])).includes(e.target.value) ? e.target.value : 'nom'; rendreResultats(false); };
+    $('pr-tri').onchange = e => { P.tri = COMPARER[e.target.value] ? e.target.value : 'nom'; P.sens = 'asc'; rendreResultats(false); };
+    // Téléphone : filtres et carte se replient pour laisser la liste en haut.
+    $('pr-mob-filtres').onclick = () => { $('pr-corps').classList.toggle('filtres-ouverts'); $('pr-mob-filtres').classList.toggle('actif'); };
+    $('pr-mob-carte').onclick = () => { $('pr-corps').classList.toggle('carte-ouverte'); $('pr-mob-carte').classList.toggle('actif'); };
 
     if (!P.charge) {
       $('pr-liste').innerHTML = squelettes(8);
@@ -249,8 +262,9 @@
     $('pr-facettes-corps').querySelectorAll('input[data-pays]').forEach(i => {
       i.onchange = () => { basculer(P.f.pays, i.dataset.pays); rendreResultats(); rendreFacettes(); };
     });
-    $('pr-tri').innerHTML = [['nom', 'Nom'], ['pays', 'Pays'], ['date', 'Ajout récent'], ...(PR.trisEnPlus || [])]
-      .map(([v, l]) => '<option value="' + v + '"' + (v === P.tri ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+    const tris = [['nom', 'Nom'], ['pays', 'Pays'], ['date', 'Ajout récent'], ...(PR.trisEnPlus || [])];
+    if (!tris.some(t => t[0] === P.tri)) tris.push([P.tri, 'Colonne du tableau']);
+    $('pr-tri').innerHTML = tris.map(([v, l]) => '<option value="' + v + '"' + (v === P.tri ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
     rendreVues();
     const nbPays = pays.length;
     $('pr-sous').textContent = P.liste.length + ' fiche' + (P.liste.length > 1 ? 's' : '') + ' · ' + nbPays + ' pays';
@@ -401,6 +415,7 @@
   }
   const incomplete = p => { const c = p.contacts || {}; return !(p.catalogue || []).length || !((c.emails || []).length || (c.telephones || []).length || (c.personnes || []).length) || !(p.certifications || []).length || !(p.sources || []).length; };
   PR.incomplete = incomplete;
+  PR.rechargerBrouillons = () => { rendreBrouillons(); suivreLot(); };
   let minuteurLot = 0;
   function suivreLot() {
     clearTimeout(minuteurLot);
@@ -498,6 +513,28 @@
     rendreVues(); rendreResultats();
   }
 
+  // ── Raccourcis clavier ─────────────────────────────────────────────
+  //   /        : barre de recherche
+  //   ↑ ↓      : vignette ou ligne précédente / suivante ; Entrée ouvre
+  //   Échap    : vide la sélection (la fiche et les fenêtres se ferment d'elles-mêmes)
+  document.addEventListener('keydown', e => {
+    if (!monte() || $('pr-fen') || e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    const saisie = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if (e.key === '/' && !saisie) { e.preventDefault(); const b = $('pr-ia-nom'); b.focus(); b.select(); return; }
+    if (saisie) return;
+    if (e.key === 'Escape' && P.selection.size && (P.sel == null || $('pr-fiche').hidden)) { viderSelection(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = [...document.querySelectorAll(P.vue === 'tableau' ? '.pr-tab-ligne' : P.vue === 'kanban' ? '.pr-kb-carte' : '.pr-vg[data-id]')];
+    if (!items.length) return;
+    e.preventDefault();
+    const i = items.indexOf(document.activeElement);
+    const j = i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    items[j].focus();
+    items[j].scrollIntoView({ block: 'nearest' });
+    if (P.carte) P.carte.survol(items[j].dataset.id);
+  });
+
   // ── Sélection (comparateur, actions groupées) ──────────────────────
   function cocher(id) {
     const n = Number(id);
@@ -530,6 +567,7 @@
     z.innerHTML = '<span class="pr-selbar-n">' + n + ' sélectionné' + (n > 1 ? 's' : '') + '</span>' +
       actions.map(([k, l, ok, aide]) => '<button type="button" class="pr-btn' + (k === 'comparer' ? ' pr-btn-accent' : '') + '" data-action="' + k + '"' +
         (ok ? '' : ' disabled') + (aide ? ' title="' + escAttr(aide) + '"' : '') + '>' + esc(l) + '</button>').join('') +
+      (n < visibles().length ? '<button type="button" class="pr-lien" id="pr-selbar-tout">Tout cocher (' + visibles().length + ')</button>' : '') +
       '<button type="button" class="pr-lien" id="pr-selbar-x">Vider</button>';
     z.querySelectorAll('[data-action]').forEach(b => {
       b.onclick = () => {
@@ -539,6 +577,7 @@
       };
     });
     $('pr-selbar-x').onclick = viderSelection;
+    if ($('pr-selbar-tout')) $('pr-selbar-tout').onclick = () => { visibles().forEach(p => P.selection.add(p.id)); rendreResultats(); };
   }
 
   function surligner(id) {
@@ -600,6 +639,7 @@
     if (P.f.statut.size) params.statut = [...P.f.statut];
     if (P.f.zone) params.zone = P.f.zone.join(',');
     if (P.tri !== 'nom') params.tri = P.tri;
+    if (P.sens === 'desc') params.sens = 'desc';
     if (P.f.favoris) params.favoris = '1';
     if (P.f.relance) params.relance = '1';
     if (P.vue !== 'carte') { params.vue = P.vue; nav += '/' + P.vue; }
@@ -626,8 +666,10 @@
       multi('statut', P.statuts.map(c => c.code));
       const z = (u.get('zone', '') || '').split(',').map(Number);
       if (z.length === 4 && z.every(isFinite)) P.f.zone = z; else if (complet) P.f.zone = null;
-      const t = u.get('tri', null, TRIS.concat((PR.trisEnPlus || []).map(x => x[0])));
+      const t = u.get('tri', null, Object.keys(COMPARER));
       if (t) P.tri = t; else if (complet) P.tri = 'nom';
+      const sens = u.get('sens', null, ['asc', 'desc']);
+      if (sens) P.sens = sens; else if (complet) P.sens = 'asc';
       ['favoris', 'relance'].forEach(k => { const v = u.get(k, null); if (v) P.f[k] = v === '1'; else if (complet) P.f[k] = false; });
       const vue = u.get('vue', null, ['carte'].concat(Object.keys(PR.vues)));
       if (vue) P.vue = vue; else if (complet) P.vue = 'carte';

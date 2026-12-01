@@ -57,7 +57,7 @@
   }
 
   // ── Fenêtres ───────────────────────────────────────────────────────
-  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes', importer: 'importer', comparer: 'comparer' };
+  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes', importer: 'importer', comparer: 'comparer', emails: 'emails' };
 
   function cadre(titre, corps, large) {
     const m = $('mroot');
@@ -95,6 +95,7 @@
     if (type === 'statuts') return fenStatuts();
     if (type === 'importer') return fenImport();
     if (type === 'comparer') return fenComparer(id);
+    if (type === 'emails') return fenEmails(id);
   }
 
   // Brouillon IA : attente, échec, puis fiche à valider.
@@ -513,18 +514,92 @@
     };
   }
 
+  // ── Actions groupées sur la sélection ──────────────────────────────
+  // Changer l'étape : étape interne d'un geste, hors adresse.
+  function fenEtapeGroupe(ids) {
+    P.fen = { type: 'etape_groupe', id: '' };
+    const etapes = P.statuts.filter(x => x.actif && x.role !== 'converti');
+    cadre('Changer l\'étape de ' + ids.length + ' prospect' + (ids.length > 1 ? 's' : ''),
+      choix('pg-etape', 'Nouvelle étape', etapes, etapes[0] && etapes[0].code) +
+      '<div class="pr-muted">« Fournisseur » se pose fiche par fiche : il crée l\'entrée du carnet.</div>' +
+      '<div class="modal-actions"><button type="button" class="pr-btn" id="pg-annuler">Annuler</button>' +
+      '<button type="button" class="btn btn-accent btn-sm" id="pg-ok">Appliquer</button></div>');
+    $('pg-annuler').onclick = () => fermerFenetre();
+    $('pg-ok').onclick = async () => {
+      try {
+        const l = await api('/api/ao/prospects/groupe/statut', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, statut: $('pg-etape').value }) });
+        l.forEach(PR.remplacer);
+        fermerFenetre(); PR.rafraichir();
+        showToast(l.length + ' prospect' + (l.length > 1 ? 's' : '') + ' mis à jour.', 'success');
+      } catch (e) { showToast(e.message, 'danger'); }
+    };
+  }
+  async function completerGroupe(ids) {
+    if (!confirm('Compléter ' + ids.length + ' fiche(s) par l\'IA ? Chaque résultat arrivera en brouillon à valider.')) return;
+    try {
+      P.lot = await api('/api/ao/prospects/enrichir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+      PR.rechargerBrouillons();
+      showToast('Complément lancé.', 'success');
+    } catch (e) { showToast(e.message, 'danger'); }
+  }
+  // Emails : un email par prospect, dans sa langue ; chacun s'ouvre dans la
+  // messagerie de l'utilisateur et se consigne au journal.
+  function fenEmails(id) {
+    const ps = String(id).split('_').map(x => parId(x)).filter(Boolean).slice(0, 20);
+    if (!ps.length) { P.fen = null; return; }
+    cadre(ps.length + ' email' + (ps.length > 1 ? 's' : '') + ' de contact',
+      '<div class="pr-info">Un email par prospect, dans sa langue. Chacun s\'ouvre dans votre messagerie : rien n\'est envoyé d\'ici.</div>' +
+      '<div class="form-row">' + choix('pm-objectif', 'Objectif', P.objectifsEmail, 'presentation') +
+      '<div class="field"><label for="pm-consigne">Précision (facultatif)</label><input id="pm-consigne" maxlength="400" placeholder="ex. rencontré au salon de Bruxelles"></div></div>' +
+      '<div class="modal-actions pr-actions-g"><button type="button" class="btn btn-accent btn-sm" id="pm-rediger">Rédiger les emails</button></div>' +
+      '<div class="pm-liste">' + ps.map(p => '<div class="pm-ligne" data-pm="' + escAttr(p.id) + '"><div class="pm-tete"><b>' + esc(p.nom) + '</b><small>' +
+        esc(lib(P.langues, p.langue)) + ' · ' + esc((p.contacts.emails || [])[0] || 'pas d\'email connu') + '</small></div><div class="pm-corps"></div></div>').join('') + '</div>', true);
+    $('pm-rediger').onclick = async () => {
+      const b = $('pm-rediger'); b.disabled = true;
+      for (const p of ps) {
+        const z = document.querySelector('[data-pm="' + p.id + '"] .pm-corps');
+        if (!z) return;
+        z.textContent = 'Rédaction…';
+        try {
+          const m = await api('/api/ao/prospects/' + p.id + '/email', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ langue: p.langue, objectif: $('pm-objectif').value, consigne: $('pm-consigne').value }) });
+          const a = (m.a || [])[0] || '';
+          z.innerHTML = '<details><summary>' + esc(m.objet) + '</summary><div class="pm-texte"></div></details>' +
+            '<a class="pr-btn pr-btn-accent" href="mailto:' + escAttr(a) + '?subject=' + encodeURIComponent(m.objet) + '&body=' + encodeURIComponent(m.corps) + '">' +
+            icon('mail', 14) + 'Ouvrir</a>';
+          z.querySelector('.pm-texte').textContent = m.corps;
+          z.querySelector('a').addEventListener('click', async () => {
+            try {
+              PR.remplacer(await api('/api/ao/prospects/' + p.id + '/email/envoye', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ objet: m.objet, objectif: $('pm-objectif') ? $('pm-objectif').value : '' }) }));
+              delete P.echanges[p.id]; PR.rafraichir();
+              z.closest('.pm-ligne').classList.add('envoye');
+            } catch (e) { showToast(e.message, 'danger'); }
+          });
+        } catch (e) { z.textContent = e.message; }
+      }
+      if ($('pm-rediger')) { b.disabled = false; b.textContent = 'Rédiger à nouveau'; }
+    };
+  }
+  PR.actionsGroupees = [
+    { cle: 'etape', libelle: 'Changer l\'étape', faire: fenEtapeGroupe },
+    { cle: 'completer', libelle: 'Compléter par l\'IA', faire: completerGroupe },
+    { cle: 'emails', libelle: 'Emails', faire: ids => ouvrirFenetre('emails', ids.slice(0, 20).join('_')) },
+  ];
+
   // ── Adresse des fenêtres ───────────────────────────────────────────
   function etatFenetre(params) {
     // Fenêtre fermée par un autre chemin (closeModal de la page) : oubliée.
     if (P.fen && !fenetreVivante() && !P.ouvrant) P.fen = null;
-    if (!P.fen) return '';
+    if (!P.fen || !FENETRES[P.fen.type]) return '';
     const cle = FENETRES[P.fen.type];
     params[cle] = P.fen.id;
     return '/' + cle;
   }
   async function allerFenetre(u) {
     let voulue = null;
-    Object.keys(FENETRES).forEach(t => { const v = u.get(FENETRES[t], null); if (v && v.length <= 40 && /^[0-9a-z_]+$/i.test(v)) voulue = { type: t, id: v }; });
+    Object.keys(FENETRES).forEach(t => { const v = u.get(FENETRES[t], null); if (v && v.length <= 400 && /^[0-9a-z_]+$/i.test(v)) voulue = { type: t, id: v }; });
     const cour = fenetreVivante() ? P.fen : null;
     if (cour && (!voulue || cour.type !== voulue.type || cour.id !== voulue.id)) fermerFenetre();
     if (voulue && !(fenetreVivante() && P.fen.type === voulue.type && P.fen.id === voulue.id)) await ouvrirFenetre(voulue.type, voulue.id);
