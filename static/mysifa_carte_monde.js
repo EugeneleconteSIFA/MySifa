@@ -27,6 +27,7 @@
   const ANTARCTIQUE = '010';
   const K_MAX = 40;
   const RAYON_GROUPE = 18;
+  const ZOOM_LOGO = 3.5;     // zoom à partir duquel un point montre le logo de l'entreprise
   const NS = 'http://www.w3.org/2000/svg';
 
   // ── Fond : TopoJSON → anneaux [lon, lat] ───────────────────────────
@@ -77,6 +78,20 @@
     ];
   }
 
+  // Inverse (plan → degrés) : Newton sur la latitude, puis la longitude.
+  function naturalEarthInverse(x, y) {
+    let p = y, i = 25, d;
+    do {
+      const p2 = p * p, p4 = p2 * p2;
+      d = (p * (1.007226 + p2 * (0.015085 + p4 * (-0.044475 + 0.028874 * p2 - 0.005916 * p4))) - y) /
+        (1.007226 + p2 * (0.015085 * 3 + p4 * (-0.044475 * 7 + 0.028874 * 9 * p2 - 0.005916 * 11 * p4)));
+      p -= d;
+    } while (Math.abs(d) > 1e-9 && --i > 0);
+    const p2 = p * p, p4 = p2 * p2;
+    const l = x / (0.8707 - 0.131979 * p2 + p4 * (-0.013791 + p4 * (0.003971 * p2 - 0.001529 * p4)));
+    return [l / RAD, p / RAD];
+  }
+
   function el(nom, attrs) {
     const e = document.createElementNS(NS, nom);
     if (attrs) Object.keys(attrs).forEach(k => e.setAttribute(k, attrs[k]));
@@ -104,14 +119,18 @@
       .forEach(([t, aide, fn]) => {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'cm-btn'; b.textContent = t; b.title = aide;
-        b.addEventListener('click', e => { e.stopPropagation(); fn(); });
+        b.addEventListener('click', e => { e.stopPropagation(); fn(); if (t !== 'Monde') signalerGeste(); });
         outils.appendChild(b);
       });
     conteneur.appendChild(outils);
 
     let W = 0, H = 0, s = 1, ox = 0, oy = 0;       // ajustement de base
     const T = { k: 1, x: 0, y: 0 };                 // zoom courant
-    let liste = [], sel = null, pays = null, anim = 0;
+    let liste = [], sel = null, survole = null, pays = null, anim = 0;
+    const plan = (sx, sy) => [((sx - T.x) / T.k - ox) / s, -(((sy - T.y) / T.k) - oy) / s];
+    // Geste de l'utilisateur (pas un zoom commandé par la page) : la page peut
+    // proposer « Rechercher dans cette zone ».
+    const signalerGeste = () => { if (opts.surDeplacement) opts.surDeplacement(); };
 
     const base = (lon, lat) => { const q = naturalEarth(lon, lat); return [q[0] * s + ox, -q[1] * s + oy]; };
     const ecran = (lon, lat) => { const b = base(lon, lat); return [b[0] * T.k + T.x, b[1] * T.k + T.y]; };
@@ -171,17 +190,31 @@
         const seul = o.m.length === 1, p = o.m[0];
         const g = el('g', { class: 'cm-pt' + (seul ? '' : ' cm-groupe'), transform: 'translate(' + o.x.toFixed(1) + ',' + o.y.toFixed(1) + ')', 'data-g': i });
         const choisi = o.m.some(m => String(m.id) === String(sel));
+        const vise = survole != null && o.m.some(m => String(m.id) === String(survole));
+        if (vise) g.setAttribute('class', g.getAttribute('class') + ' cm-vise');
         if (choisi) {
           const anneau = el('circle', { r: seul ? 11 : 16, class: 'cm-sel' });
           if (seul) anneau.setAttribute('stroke', couleur(p));
           g.appendChild(anneau);
         }
-        const c = el('circle', { r: seul ? 6 : 11, class: 'cm-rond' });
-        if (seul) c.setAttribute('fill', couleur(p));
+        // Au zoom, un point isolé qui a un logo devient une pastille à son image.
+        const img = seul && T.k >= ZOOM_LOGO && opts.image ? opts.image(p) : '';
+        const c = el('circle', { r: seul ? (img ? 13 : 6) : 11, class: 'cm-rond' + (img ? ' cm-logo' : '') });
+        if (seul) c.setAttribute(img ? 'stroke' : 'fill', couleur(p));
         g.appendChild(c);
+        if (img) {
+          const im = el('image', { x: -9, y: -9, width: 18, height: 18, preserveAspectRatio: 'xMidYMid meet' });
+          im.setAttribute('href', img);
+          g.appendChild(im);
+        }
         if (!seul) {
           const t = el('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'cm-nb' });
           t.textContent = String(o.m.length);
+          g.appendChild(t);
+        }
+        if (vise && seul) {
+          const t = el('text', { x: img ? 17 : 10, dy: '0.35em', class: 'cm-etiquette' });
+          t.textContent = titre(p);
           g.appendChild(t);
         }
         g.__groupe = o;
@@ -223,6 +256,7 @@
       ev.preventDefault();
       const q = local(ev);
       zoomAutour(Math.exp(-ev.deltaY * 0.0025), q[0], q[1], 0);
+      signalerGeste();
     }, { passive: false });
     svg.addEventListener('pointerdown', ev => {
       doigts.set(ev.pointerId, local(ev));
@@ -239,7 +273,7 @@
         const [a, b] = [...doigts.values()];
         const k = Math.max(1, Math.min(K_MAX, pince.k * Math.hypot(a[0] - b[0], a[1] - b[1]) / pince.d)), r = k / pince.k;
         T.k = k; T.x = pince.m[0] - (pince.m[0] - pince.x) * r; T.y = pince.m[1] - (pince.m[1] - pince.y) * r;
-        appliquer();
+        appliquer(); signalerGeste();
         return;
       }
       if (glisse && glisse.id === ev.pointerId) {
@@ -250,7 +284,7 @@
           try { svg.setPointerCapture(ev.pointerId); } catch (e) {}
           masquerBulle();
         }
-        if (glisse.bouge) { cancelAnimationFrame(anim); T.x = glisse.x + dx; T.y = glisse.y + dy; appliquer(); }
+        if (glisse.bouge) { cancelAnimationFrame(anim); T.x = glisse.x + dx; T.y = glisse.y + dy; appliquer(); signalerGeste(); }
         return;
       }
       survol(ev);
@@ -267,8 +301,8 @@
     };
     svg.addEventListener('pointerup', fin);
     svg.addEventListener('pointercancel', fin);
-    svg.addEventListener('pointerleave', () => { if (!glisse) masquerBulle(); });
-    svg.addEventListener('dblclick', ev => { const q = local(ev); zoomAutour(2, q[0], q[1]); });
+    svg.addEventListener('pointerleave', () => { if (!glisse) { masquerBulle(); annoncerSurvol(null); } });
+    svg.addEventListener('dblclick', ev => { const q = local(ev); zoomAutour(2, q[0], q[1]); signalerGeste(); });
 
     function cliquerGroupe(o) {
       if (o.m.length === 1) { if (opts.surPoint) opts.surPoint(o.m[0]); return; }
@@ -280,8 +314,11 @@
     }
     function survol(ev) {
       const cible = ev.target && ev.target.closest ? ev.target.closest('.cm-pt') : null;
-      if (!cible || !cible.__groupe) { masquerBulle(); return; }
+      if (!cible || !cible.__groupe) { masquerBulle(); annoncerSurvol(null); return; }
       const o = cible.__groupe;
+      annoncerSurvol(o.m.length === 1 ? o.m[0].id : null);
+      // Un point isolé porte déjà son étiquette : pas de bulle en plus.
+      if (o.m.length === 1) { masquerBulle(); return; }
       bulle.textContent = '';
       o.m.slice(0, 12).forEach((m, i) => {
         if (i) bulle.appendChild(document.createElement('br'));
@@ -294,6 +331,13 @@
       bulle.classList.add('cm-visible');
     }
     function masquerBulle() { bulle.classList.remove('cm-visible'); }
+    let dernierSurvol = null;
+    function annoncerSurvol(id) {
+      if (String(id) === String(dernierSurvol)) return;
+      dernierSurvol = id;
+      survole = id; dessinerPoints();
+      if (opts.surSurvol) opts.surSurvol(id);
+    }
 
     // ── Taille ───────────────────────────────────────────────────────
     function redimensionner() {
@@ -316,6 +360,27 @@
       pret: null,
       points(l) { liste = (l || []).slice(); dessinerPoints(); },
       selection(id) { sel = id == null ? null : id; dessinerPoints(); },
+      // Survol venu de la liste : le point s'allume, sans rappeler surSurvol.
+      survol(id) { survole = id == null ? null : id; dernierSurvol = survole; dessinerPoints(); },
+      // Cadre la vue sur un ensemble de points (zoom borné, animé).
+      cadrer(l, duree) {
+        const pts = (l || []).filter(p => p.lat != null && p.lon != null && !isNaN(p.lat) && !isNaN(p.lon)).map(p => base(+p.lon, +p.lat));
+        if (!pts.length) { api.monde(); return; }
+        const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+        const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+        const k = Math.min(8, Math.max(1, Math.min(W / ((x1 - x0) + 80), H / ((y1 - y0) + 80))));
+        centrerBase((x0 + x1) / 2, (y0 + y1) / 2, k, duree);
+      },
+      // Emprise visible en degrés [ouest, sud, est, nord].
+      emprise() {
+        const coins = [];
+        for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) coins.push(plan(W * i / 4, H * j / 4));
+        const deg = coins.map(q => naturalEarthInverse(q[0], q[1]));
+        const lat = deg.map(d => d[1]).filter(isFinite), lon = deg.map(d => d[0]).filter(isFinite);
+        const b = v => Math.round(v * 100) / 100;
+        return [b(Math.max(-180, Math.min(...lon))), b(Math.max(-90, Math.min(...lat))),
+          b(Math.min(180, Math.max(...lon))), b(Math.min(90, Math.max(...lat)))];
+      },
       centrer(lat, lon, kMin) {
         if (lat == null || lon == null) return;
         const b = base(+lon, +lat);
@@ -332,5 +397,5 @@
     return api;
   }
 
-  window.MySifaCarteMonde = { creer, chargerFond, projeter: naturalEarth };
+  window.MySifaCarteMonde = { creer, chargerFond, projeter: naturalEarth, inverser: naturalEarthInverse };
 })();

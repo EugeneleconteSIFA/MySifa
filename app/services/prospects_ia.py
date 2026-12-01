@@ -27,6 +27,7 @@ from config import (
     PROSPECTS_IA_MODELE,
     PROSPECTS_IA_RECHERCHES_MAX,
     PROSPECT_LANGUES,
+    PROSPECT_OBJECTIFS_EMAIL,
 )
 from app.services import ia_usage
 
@@ -227,42 +228,36 @@ def normaliser_fiche(brute: dict, domaines: list[str]) -> dict:
     }
 
 
-def rechercher_societe(requete: str, domaines: list[dict], indice: str = "") -> dict:
-    """Recherche web + lecture du site, rend une fiche normalisée.
+def _outils_fiche(codes: list[str], recherches: int, lectures: int) -> list[dict]:
+    outils: list[dict] = []
+    if recherches:
+        outils.append({"type": "web_search_20260209", "name": "web_search", "max_uses": recherches})
+    if lectures:
+        outils.append({"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": lectures})
+    outils.append({
+        "name": "proposer_fiche",
+        "description": "Rend la fiche prospect complète. À appeler une seule fois, en dernier.",
+        "strict": True,
+        "input_schema": _schema_fiche(codes),
+    })
+    return outils
 
-    Lève ErreurProspectIA avec un message lisible en cas d'échec.
-    """
-    client = _client()
-    if client is None:
-        raise ErreurProspectIA("Recherche IA indisponible — clé ANTHROPIC_API_KEY absente du serveur.")
-    codes = [d["code"] for d in domaines] or ["autre"]
-    outils = [
-        {"type": "web_search_20260209", "name": "web_search", "max_uses": PROSPECTS_IA_RECHERCHES_MAX},
-        {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": PROSPECTS_IA_LECTURES_MAX},
-        {
-            "name": "proposer_fiche",
-            "description": "Rend la fiche prospect complète. À appeler une seule fois, en dernier.",
-            "strict": True,
-            "input_schema": _schema_fiche(codes),
-        },
-    ]
-    demande = f"Société à rechercher : {requete.strip()[:200]}"
-    if indice.strip():
-        demande += f"\nIndice (plaquette, salon, ville…) : {indice.strip()[:500]}"
-    messages: list[dict] = [{"role": "user", "content": demande}]
+
+def _obtenir_fiche(client, systeme: str, messages: list[dict], outils: list[dict], codes: list[str]) -> dict:
+    """Boucle commune : reprend après `pause_turn`, rend la fiche passée à proposer_fiche."""
     vues: list[dict] = []
     ia_usage.preciser(modele_demande=PROSPECTS_IA_MODELE)
     for _ in range(MAX_TOURS):
         try:
             rep = client.messages.create(
                 model=PROSPECTS_IA_MODELE, max_tokens=MAX_TOKENS,
-                system=_consigne(domaines), tools=outils, messages=messages, **_options())
+                system=systeme, tools=outils, messages=messages, **_options())
         except Exception as e:
             raise ErreurProspectIA(f"Appel au modèle en échec : {type(e).__name__}.")
         ia_usage.noter(rep, "prospects")
         vues += _sources_citees(rep.content)
         if rep.stop_reason == "refusal":
-            raise ErreurProspectIA("Le modèle a refusé la recherche.")
+            raise ErreurProspectIA("Le modèle a refusé la demande.")
         fiche = next((b.input for b in rep.content
                       if getattr(b, "type", "") == "tool_use" and b.name == "proposer_fiche"), None)
         if isinstance(fiche, dict):
@@ -273,13 +268,71 @@ def rechercher_societe(requete: str, domaines: list[dict], indice: str = "") -> 
                     propre["sources"].append(s)
                     deja.add(s["url"])
             return propre
-        if rep.stop_reason == "pause_turn":
-            messages.append({"role": "assistant", "content": rep.content})
-            continue
-        # Fin sans fiche : on relance une fois en le demandant explicitement.
         messages.append({"role": "assistant", "content": rep.content})
+        if rep.stop_reason == "pause_turn":
+            continue
+        # Fin sans fiche : on relance en le demandant explicitement.
         messages.append({"role": "user", "content": "Appelle maintenant proposer_fiche avec la fiche complète."})
     raise ErreurProspectIA("Aucune fiche proposée par le modèle. Préciser la société (ville, pays) et relancer.")
+
+
+def rechercher_societe(requete: str, domaines: list[dict], indice: str = "", completer: Optional[list[str]] = None) -> dict:
+    """Recherche web + lecture du site, rend une fiche normalisée.
+
+    `completer` : champs à chercher en priorité (complément d'une fiche
+    existante : catalogue, contacts, certifications, sources).
+    Lève ErreurProspectIA avec un message lisible en cas d'échec.
+    """
+    client = _client()
+    if client is None:
+        raise ErreurProspectIA("Recherche IA indisponible — clé ANTHROPIC_API_KEY absente du serveur.")
+    codes = [d["code"] for d in domaines] or ["autre"]
+    demande = f"Société à rechercher : {requete.strip()[:200]}"
+    if indice.strip():
+        demande += f"\nIndice (plaquette, salon, ville…) : {indice.strip()[:500]}"
+    if completer:
+        demande += ("\nLa fiche existe déjà : concentre-toi sur ce qui lui manque — " + ", ".join(completer[:6]) +
+                    ". Catalogue = gammes et produits précis ; contacts = emails et téléphones commerciaux publiés.")
+    return _obtenir_fiche(client, _consigne(domaines), [{"role": "user", "content": demande}],
+                          _outils_fiche(codes, PROSPECTS_IA_RECHERCHES_MAX, PROSPECTS_IA_LECTURES_MAX), codes)
+
+
+# Types de fichiers acceptés à l'import (plaquette, carte de visite, catalogue).
+TYPES_IMPORT = {
+    "image/jpeg": "image", "image/png": "image", "image/webp": "image", "image/gif": "image",
+    "application/pdf": "document",
+}
+
+
+def lire_document(octets: bytes, mime: str, domaines: list[dict], nom_fichier: str = "") -> dict:
+    """Plaquette, carte de visite ou catalogue (photo ou PDF) → fiche brouillon.
+
+    Claude lit le document (vision), puis vérifie l'entité sur le web : une
+    plaquette de salon cite souvent un groupe et plusieurs usines, le site
+    officiel dit laquelle est la bonne.
+    """
+    client = _client()
+    if client is None:
+        raise ErreurProspectIA("Lecture IA indisponible — clé ANTHROPIC_API_KEY absente du serveur.")
+    genre = TYPES_IMPORT.get(mime)
+    if not genre:
+        raise ErreurProspectIA("Format non lu : photo (JPEG, PNG, WebP) ou PDF.")
+    import base64
+    donnees = base64.standard_b64encode(octets).decode("ascii")
+    bloc = ({"type": "image", "source": {"type": "base64", "media_type": mime, "data": donnees}} if genre == "image"
+            else {"type": "document", "source": {"type": "base64", "media_type": mime, "data": donnees}})
+    codes = [d["code"] for d in domaines] or ["autre"]
+    consigne = (
+        "Ce document est une plaquette, une carte de visite ou un catalogue de fournisseur, rapporté d'un salon"
+        + (f" (fichier « {nom_fichier[:80]} »)" if nom_fichier else "") + ". "
+        "Relève tout ce qu'il dit : raison sociale, groupe, adresse, site, emails, téléphones, personnes et "
+        "fonctions, produits, certifications, salons. Si plusieurs sites ou usines sont cités, retiens le siège "
+        "ou l'usine principale et cite les autres dans entites_liees. Vérifie ensuite l'entité sur le web "
+        "(site officiel) et complète la fiche. Ce qui vient du document seul, non confirmé, va dans incertitudes."
+    )
+    messages = [{"role": "user", "content": [bloc, {"type": "text", "text": consigne}]}]
+    ia_usage.preciser(fichiers=1)
+    return _obtenir_fiche(client, _consigne(domaines), messages, _outils_fiche(codes, 3, 3), codes)
 
 
 # ── Email de premier contact ────────────────────────────────────────────
@@ -288,22 +341,28 @@ def _libelle_langue(code: str) -> str:
     return dict(PROSPECT_LANGUES).get(code, "Anglais")
 
 
-def rediger_email(prospect: dict, expediteur: dict, langue: str, consigne: str = "") -> dict:
-    """Rend {objet, corps} dans la langue demandée. Repli sur un modèle fixe sans clé."""
+def rediger_email(prospect: dict, expediteur: dict, langue: str, consigne: str = "", objectif: str = "") -> dict:
+    """Rend {objet, corps} dans la langue demandée. Repli sur un modèle fixe sans clé.
+
+    `objectif` : code de PROSPECT_OBJECTIFS_EMAIL (présentation, échantillon,
+    tarif, fiche technique) ; le texte cite le catalogue du prospect.
+    """
     client = _client()
     nom_exp = (expediteur.get("nom") or "").strip()
     if client is None:
         return modele_email_fixe(prospect, nom_exp, langue)
-    fiche = {k: prospect.get(k) for k in ("nom", "pays", "ville", "activite", "catalogue", "pertinence_sifa")}
+    fiche = {k: prospect.get(k) for k in ("nom", "pays", "ville", "activite", "catalogue", "certifications", "pertinence_sifa")}
+    but = next((c for code, _, c in PROSPECT_OBJECTIFS_EMAIL if code == objectif), PROSPECT_OBJECTIFS_EMAIL[0][2])
+    personne = next((x for x in (prospect.get("contacts") or {}).get("personnes") or [] if x.get("nom")), None)
     texte = (
         f"Rédige un email de premier contact, en {_libelle_langue(langue)}, de la part de "
         f"{nom_exp or 'un acheteur'} ({APP_ORG_NAME}, {PROSPECTS_ACTIVITE_SOCIETE}) à la société "
-        f"ci-dessous, rencontrée en salon ou repérée en prospection. But : se présenter, dire ce "
-        "qui nous intéresse dans leur offre, demander catalogue, fiches techniques, minimums de "
-        "commande et conditions de livraison en France. Ton professionnel et direct, 120 à 180 "
-        "mots, sans formule commerciale creuse, sans emoji. Signe avec le nom de l'expéditeur et "
-        f"{APP_ORG_NAME}.\n\n"
-        f"Société : {json.dumps(fiche, ensure_ascii=False)}"
+        f"ci-dessous, rencontrée en salon ou repérée en prospection. But : {but}. Cite nommément un "
+        "ou deux produits de son catalogue qui nous intéressent (s'il est connu). Ton professionnel et "
+        "direct, 100 à 160 mots, sans formule commerciale creuse, sans emoji. Signe avec le nom de "
+        f"l'expéditeur et {APP_ORG_NAME}.\n\n"
+        + (f"Destinataire connu : {personne.get('nom')}" + (f", {personne.get('fonction')}" if personne.get('fonction') else "") + ".\n" if personne else "")
+        + f"Société : {json.dumps(fiche, ensure_ascii=False)}"
     )
     if consigne.strip():
         texte += f"\n\nPrécision de l'acheteur : {consigne.strip()[:500]}"
