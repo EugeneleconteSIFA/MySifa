@@ -4579,14 +4579,23 @@ span.expe-bl-etat{cursor:default}
 .expe-mod-body .expe-avis-field:last-child{margin-bottom:0}
 .expe-mod-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--border);
   background:var(--bg)}
-.expe-mod-card--large{max-width:940px}
+/* Fenêtre du départ : tout doit tenir sans défiler sur un écran de portable
+   (retour du 01/12/2026). Hauteur quasi pleine, espacements resserrés. */
+.expe-mod-card--large{max-width:940px;max-height:calc(100vh - 24px)}
+.expe-mod-card--large .expe-mod-head{padding:12px 22px}
+.expe-mod-card--large .expe-mod-foot{padding:10px 22px}
 .expe-mod-form{display:flex;flex-direction:column;flex:1;min-height:0;margin:0}
-.expe-mod-form .expe-mod-body{padding-top:6px}
+.expe-mod-form .expe-mod-body{padding:2px 22px 14px}
+.expe-mod-card--large .expe-sec-title{margin-bottom:8px}
+.expe-mod-card--large .expe-sec .expe-fields{gap:8px 12px}
+.expe-mod-card--large .expe-field label{margin-bottom:4px}
+.expe-mod-card--large .expe-field input:not([type=checkbox]),.expe-mod-card--large .expe-field select{
+  min-height:38px;padding:7px 12px}
 /* Champs sur fond blanc (règle du design system), hauteur commune input/select. */
 .expe-mod-card .expe-field input:not([type=checkbox]),.expe-mod-card .expe-field select,
 .expe-mod-card .expe-field textarea{background:var(--card);min-height:42px}
-.expe-mod-card .expe-sec{padding-top:20px}
-.expe-mod-card .expe-sec--docs{padding-top:22px}
+.expe-mod-card .expe-sec{padding-top:14px}
+.expe-mod-card .expe-sec--docs{padding-top:14px}
 .expe-docs-ajout-ligne{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .expe-docs-ajout-lbl{font-size:12px;color:var(--muted);margin-right:2px}
 .expe-docs-mini{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;border:1px solid var(--border);
@@ -7931,7 +7940,9 @@ function expeModalDocsRemplir(zone){
   attente.forEach((a,i)=>zone.appendChild(expeDocLigne(a.type_doc,a.fichier.name,null,
     'joint à l\'enregistrement du départ',
     ()=>{S.expeDepartDocsEnAttente=attente.filter((_,j)=>j!==i);expeModalDocsRafraichir();})));
-  if(!docs.length&&!attente.length){
+  // La ligne « Joindre un fichier » dit déjà qu'il n'y a rien : pas de
+  // phrase de plus, qui coûterait une ligne de hauteur.
+  if(!docs.length&&!attente.length&&!ecrire){
     zone.appendChild(h('div',{className:'expe-dep-docs-vide'},'Aucun document joint.'));
   }
 }
