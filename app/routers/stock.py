@@ -33,6 +33,7 @@ from app.services import fsc_registre as _registre
 from app.services.fsc_certificat import evaluer_certificat
 from config import (
     FSC_CLAIM_LABELS,
+    FSC_DECLARATION_MANUELLE_ROLES,
     RECEPTION_DOCUMENT_EXTENSIONS,
     RECEPTION_DOCUMENT_TAILLE_MAX,
     RECEPTION_DOCUMENTS_DIR,
@@ -4061,8 +4062,12 @@ def receptions_registre(request: Request, fournisseur_id: int = 0, limite: int =
     Les lignes déjà rattachées à une réception ne sont pas proposées : elles
     sont entrées. `verrou` à False dit à l'écran de garder son sélecteur
     d'avant, tant que la date d'entrée n'est pas renseignée.
+
+    `declaration_manuelle` dit si l'utilisateur peut déclarer l'allégation
+    d'après les documents quand aucune ligne ne la porte (voir
+    `_declaration_manuelle_fsc`). Le serveur refait le contrôle à l'envoi.
     """
-    require_stock(request)
+    user = require_stock(request)
     with get_db() as conn:
         depuis = _registre.date_entree(conn)
         verrou = bool(depuis) and _now_paris().date().isoformat() >= depuis
@@ -4099,7 +4104,8 @@ def receptions_registre(request: Request, fournisseur_id: int = 0, limite: int =
         d["motif_court"] = (None if claim != "non_fsc"
                             else _registre.MOTIFS_ELIGIBLE.get(d.get("eligible") or "", None))
         lignes.append(d)
-    return {"verrou": True, "depuis": depuis, "lignes": lignes}
+    return {"verrou": True, "depuis": depuis, "lignes": lignes,
+            "declaration_manuelle": (user or {}).get("role") in FSC_DECLARATION_MANUELLE_ROLES}
 
 
 @router.get("/api/stock/receptions")
@@ -4575,6 +4581,62 @@ def _verdict_certificat_reception(fournisseur: Optional[dict], date_reception) -
     return evaluer_certificat(fournisseur, date_reception)
 
 
+def _declaration_manuelle_fsc(fsc: dict, body: dict, user: dict, *,
+                              claim_demande: str, certificat_demande) -> dict:
+    """Allégation DÉCLARÉE à la main quand le registre ne la porte pas.
+
+    Cas d'usage : une livraison antérieure à la chaîne de contrôle (le registre
+    n'importe RVGI qu'à partir de sa date d'entrée), saisie après coup. Les
+    documents du fournisseur (BL, facture) établissent l'allégation ; le
+    registre ne peut pas la constater.
+
+    Conditions, toutes vérifiées ici et non à l'écran :
+    - la demande est explicite (`fsc_declaration_manuelle`) ;
+    - le rôle est dans `FSC_DECLARATION_MANUELLE_ROLES` ;
+    - un justificatif écrit est fourni (références du BL, de la facture) ;
+    - une allégation FSC et un certificat sont donnés.
+
+    La réception garde `fsc_source = 'declaration_manuelle'` et le justificatif
+    dans `fsc_motif`, avec l'auteur : elle reste distinguable d'une allégation
+    constatée. Si le registre établit déjà l'allégation demandée, il fait foi
+    et la déclaration est ignorée.
+    """
+    if not body.get("fsc_declaration_manuelle"):
+        return fsc
+    if fsc.get("source") == "registre" and fsc.get("claim") == claim_demande:
+        return fsc
+    role = (user or {}).get("role")
+    if role not in FSC_DECLARATION_MANUELLE_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="Déclaration manuelle de l'allégation FSC réservée à la "
+                   "direction et à l'administration.",
+        )
+    if (claim_demande or "non_fsc") == "non_fsc":
+        raise HTTPException(
+            status_code=400,
+            detail="Déclaration manuelle : choisir l'allégation FSC du document.",
+        )
+    if not certificat_demande:
+        raise HTTPException(
+            status_code=400,
+            detail="Déclaration manuelle : certificat FSC du fournisseur requis.",
+        )
+    justificatif = str(body.get("fsc_justificatif") or "").strip()
+    if len(justificatif) < 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Déclaration manuelle : indiquer les documents qui la "
+                   "justifient (n° de BL, n° de facture).",
+        )
+    auteur = ((user or {}).get("nom") or (user or {}).get("email") or "").strip()
+    motif = "Déclaration manuelle — %s" % justificatif[:300]
+    if auteur:
+        motif += " (%s)" % auteur
+    return {"claim": claim_demande, "certificat": certificat_demande,
+            "source": "declaration_manuelle", "motif": motif, "lignes": []}
+
+
 def _claim_reception(conn, *, date_reception, fournisseur_id, num_bl, lif_id,
                      claim_demande: str, certificat_demande):
     """Ce que la réception porte réellement comme allégation FSC.
@@ -4765,6 +4827,9 @@ async def create_reception(request: Request):
             conn, date_reception=now_dt.date().isoformat(),
             fournisseur_id=fournisseur_id, num_bl=rvgi_bl, lif_id=rvgi_lif_id,
             claim_demande=fsc_type_claim, certificat_demande=certificat_fsc)
+        fsc = _declaration_manuelle_fsc(
+            fsc, body, user, claim_demande=fsc_type_claim,
+            certificat_demande=certificat_fsc)
         fsc_type_claim = fsc["claim"]
         certificat_fsc = fsc["certificat"] or (
             certificat_fsc if fsc["source"] != "registre" else None)
@@ -5036,7 +5101,9 @@ async def create_reception(request: Request):
         # tel quel, parce qu'un « Non FSC » sans raison n'appelle aucun geste.
         "fsc_type_claim": fsc_type_claim,
         "fsc_source": fsc["source"],
-        "fsc_motif": fsc["motif"],
+        # Une déclaration manuelle n'est pas un écart : son motif est le
+        # justificatif, gardé en base, pas un avertissement à afficher.
+        "fsc_motif": None if fsc["source"] == "declaration_manuelle" else fsc["motif"],
         "fsc_lignes_registre": fsc["lignes"],
     }
 

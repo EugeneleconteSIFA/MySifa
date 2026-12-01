@@ -440,6 +440,17 @@ FSC_CLAIMS_REQUERABLES = ("fsc_100", "fsc_mix", "fsc_mix_credit", "fsc_recycled"
 # sur sa première option (FSC 100%) et un dossier Mix partait mal étiqueté.
 FSC_CLAIM_DEFAUT = os.getenv("FSC_CLAIM_DEFAUT", "fsc_mix")
 
+# Rôles autorisés à DÉCLARER l'allégation FSC d'une réception quand le registre
+# des approvisionnements ne la porte pas (livraison antérieure à la chaîne de
+# contrôle, ligne RVGI absente). La déclaration exige un justificatif écrit
+# (BL, facture) et reste marquée `fsc_source = declaration_manuelle` : elle se
+# distingue toujours d'une allégation constatée sur le registre.
+FSC_DECLARATION_MANUELLE_ROLES = frozenset(
+    r.strip() for r in os.getenv(
+        "FSC_DECLARATION_MANUELLE_ROLES", "superadmin,direction,administration"
+    ).split(",") if r.strip()
+)
+
 # Consigne atelier affichée en permanence sur la saisie de production dès que
 # le dossier courant est FSC. Volontairement figée dans le code (pas de CRUD
 # Paramètres) : c'est une exigence de chaîne de contrôle, pas une préférence
