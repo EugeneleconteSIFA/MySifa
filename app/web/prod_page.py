@@ -139,7 +139,7 @@ __ARRIVEE_PLANNING__
      Parametres > Fabrication > Impression). Autonome : aucun appel a faire. -->
 <link rel="stylesheet" href="/static/mysifa_encre_picker.css?v=__V_LABEL__">
 <script src="/static/mysifa_encre_picker.js?v=__V_LABEL__"></script>
-<script src="/static/mysifa_bobine_edit.js?v=1.2"></script>
+<script src="/static/mysifa_bobine_edit.js?v=1.3"></script>
 <!-- Export PDF des saisies par operateur et par session (appele par le core) -->
 <script src="/static/mysifa_saisies_pdf.js?v=1"></script>
 <!-- Export PDF du Traceur de tracabilite (appele par le core) -->
