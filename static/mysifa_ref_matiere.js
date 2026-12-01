@@ -28,6 +28,8 @@
      valeur,      texte actuel — sert de recherche initiale
      refId,       id actuellement retenu, pour le marquer
      onChoisir,   (ref) => void   ref : {id, reference, designation, …}
+     onLibre,     (texte) => void  facultatif : affiche « Saisie libre », qui
+                  rend un texte sans référence ni création dans MyStock
      onFermer,    () => void
    })
    ============================================================ */
@@ -117,7 +119,7 @@
     var famille = o.famille;
     if (!LIBELLES[famille]) { console.warn('MysRefMatiere : famille inconnue', famille); return; }
 
-    var refs = [], vise = -1, minuteur = null, creation = false;
+    var refs = [], vise = -1, minuteur = null, creation = false, libre = false;
 
     var fond = document.createElement('div');
     fond.className = 'mrm-fond';
@@ -139,6 +141,7 @@
       '  <div data-neuf></div>' +
       '  <div class="mrm-pied">' +
       '    <button class="mrm-b" data-creer>+ Créer la référence</button>' +
+      (o.onLibre ? '    <button class="mrm-b" data-libre>Saisie libre</button>' : '') +
       '    <span style="flex:1"></span>' +
       '    <button class="mrm-b" data-annuler>Annuler</button>' +
       '  </div>' +
@@ -199,8 +202,41 @@
       fermer();
     }
 
+    /* Saisie libre : le texte va sur le document tel quel, sans référence
+       MyStock et sans rien créer. Le champ reste « non rattaché au stock » :
+       c'est un choix assumé pour une matière ponctuelle, pas un oubli. */
+    function basculerLibre() {
+      libre = !libre;
+      creation = false;
+      if (!libre) { zoneNeuf.innerHTML = ''; return; }
+      zoneNeuf.innerHTML =
+        '<div class="mrm-neuf">' +
+        '  <div class="plein"><label>Texte sur le document</label>' +
+        '    <input data-l-txt value="' + esc(o.valeur || input.value.trim()) + '"></div>' +
+        '  <div class="mrm-note">Aucune référence n\'est créée ni reliée : ' +
+        'cette matière ne remontera ni dans les besoins ni dans le déstockage.</div>' +
+        '  <div class="plein" style="display:flex;gap:10px;justify-content:flex-end">' +
+        '    <button class="mrm-b" data-l-annuler>Annuler</button>' +
+        '    <button class="mrm-b p" data-l-ok>Utiliser ce texte</button></div>' +
+        '</div>';
+      var txt = zoneNeuf.querySelector('[data-l-txt]');
+      txt.focus(); txt.select();
+      function valider() {
+        var v = txt.value.trim();
+        if (!v) { alert('Texte obligatoire.'); return; }
+        o.onLibre(v);
+        fermer();
+      }
+      zoneNeuf.querySelector('[data-l-annuler]').addEventListener('click', basculerLibre);
+      zoneNeuf.querySelector('[data-l-ok]').addEventListener('click', valider);
+      txt.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); valider(); }
+      });
+    }
+
     function basculerCreation() {
       creation = !creation;
+      libre = false;
       if (!creation) { zoneNeuf.innerHTML = ''; return; }
       // La désignation part de ce qui est tapé : neuf fois sur dix, l'ADV a
       // déjà écrit le libellé exact avant de constater qu'il n'existe pas.
@@ -255,7 +291,7 @@
 
     function auClavier(e) {
       if (e.key === 'Escape') { e.stopPropagation(); fermer(); return; }
-      if (creation || !refs.length) return;
+      if (creation || libre || !refs.length) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         vise = e.key === 'ArrowDown' ? Math.min(refs.length - 1, vise + 1) : Math.max(0, vise - 1);
@@ -271,6 +307,7 @@
     fond.querySelector('[data-x]').addEventListener('click', fermer);
     fond.querySelector('[data-annuler]').addEventListener('click', fermer);
     fond.querySelector('[data-creer]').addEventListener('click', basculerCreation);
+    if (o.onLibre) fond.querySelector('[data-libre]').addEventListener('click', basculerLibre);
     input.addEventListener('input', function () {
       clearTimeout(minuteur);
       minuteur = setTimeout(chercher, 250);
