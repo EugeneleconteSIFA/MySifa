@@ -57,7 +57,7 @@
   }
 
   // ── Fenêtres ───────────────────────────────────────────────────────
-  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes', importer: 'importer' };
+  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes', importer: 'importer', comparer: 'comparer' };
 
   function cadre(titre, corps, large) {
     const m = $('mroot');
@@ -94,6 +94,7 @@
     if (type === 'domaines') return fenDomaines();
     if (type === 'statuts') return fenStatuts();
     if (type === 'importer') return fenImport();
+    if (type === 'comparer') return fenComparer(id);
   }
 
   // Brouillon IA : attente, échec, puis fiche à valider.
@@ -106,7 +107,7 @@
     const i = P.brouillons.findIndex(x => String(x.id) === String(id));
     if (i >= 0) P.brouillons[i] = Object.assign(P.brouillons[i], { statut: b.statut, erreur: b.erreur });
     PR.rendreBrouillons();
-    const titre = (b.type === 'import' ? 'Import · ' : b.type === 'complement' ? 'Complément IA · ' : 'Recherche IA · ') + b.requete;
+    const titre = (b.type === 'import' ? 'Import · ' : b.type === 'complement' ? 'Complément IA · ' : b.type === 'decouverte' ? 'Nouvelles sociétés · ' : 'Recherche IA · ') + b.requete;
     if (b.statut === 'en_cours' || b.statut === 'en_attente') {
       const quoi = b.type === 'import' ? 'Claude lit le document puis vérifie la société sur le web.'
         : b.statut === 'en_attente' ? 'Fiche en file d\'attente du complément en masse.' : 'Claude cherche la société sur le web et lit son site.';
@@ -125,6 +126,7 @@
       return;
     }
     if (b.statut !== 'pret') { fermerFenetre(); showToast('Brouillon déjà traité.', 'info'); return; }
+    if (b.type === 'decouverte') return fenDecouverte(b);
     const cible = b.prospect_id ? parId(b.prospect_id) : null;
     const NOMS = { catalogue: 'catalogue', contacts: 'contacts', certifications: 'certifications', sources: 'sources', salons: 'salons',
       entites_liees: 'entités liées', activite: 'activité', adresse: 'adresse', site_web: 'site web', coordonnees: 'position', confiance: 'confiance',
@@ -277,7 +279,8 @@
     if (!p) { P.fen = null; showToast('Prospect introuvable.', 'danger'); return; }
     cadre('Email de contact · ' + p.nom,
       '<div class="pr-info">MySifa rédige le modèle ; l\'envoi part de votre messagerie (Outlook), rien n\'est envoyé d\'ici.</div>' +
-      '<div class="form-row">' + choix('pe-langue', 'Langue', P.langues, p.langue || 'en') +
+      '<div class="form-row">' + choix('pe-objectif', 'Objectif', P.objectifsEmail, 'presentation') + choix('pe-langue', 'Langue', P.langues, p.langue || 'en') + '</div>' +
+      '<div class="form-row">' +
       '<div class="field"><label for="pe-consigne">Précision (facultatif)</label><input id="pe-consigne" maxlength="400" placeholder="ex. rencontré au salon, intéressé par le thermique"></div></div>' +
       '<div class="modal-actions pr-actions-g"><button type="button" class="btn btn-accent btn-sm" id="pe-rediger">Rédiger le modèle</button></div>' +
       '<div id="pe-resultat"></div>', true);
@@ -289,7 +292,7 @@
     try {
       const m = await api('/api/ao/prospects/' + p.id + '/email', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ langue: $('pe-langue').value, consigne: $('pe-consigne').value }) });
+        body: JSON.stringify({ langue: $('pe-langue').value, consigne: $('pe-consigne').value, objectif: $('pe-objectif').value }) });
       if (!P.fen || P.fen.type !== 'email') return;
       P.email = m;
       $('pe-resultat').innerHTML =
@@ -308,10 +311,14 @@
         try { await navigator.clipboard.writeText($('pe-objet').value + '\n\n' + $('pe-corps').value); showToast('Texte copié.', 'success'); }
         catch (e) { showToast('Copie impossible : sélectionner le texte à la main.', 'danger'); }
       };
-      $('pe-mailto').addEventListener('click', () => {
-        const q = parId(p.id);
-        const ini = P.statuts.find(x => x.role === 'initial'), con = P.statuts.find(x => x.role === 'contacte');
-        if (q && ini && con && q.statut === ini.code) setTimeout(() => PR.changerStatut(p.id, con.code), 300);
+      // L'envoi part de la messagerie de l'utilisateur ; MySifa consigne l'email au journal.
+      $('pe-mailto').addEventListener('click', async () => {
+        try {
+          const r = await api('/api/ao/prospects/' + p.id + '/email/envoye', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ objet: $('pe-objet').value, objectif: $('pe-objectif').value }) });
+          PR.remplacer(r); delete P.echanges[p.id]; PR.rafraichir();
+          showToast('Email consigné au journal.', 'success');
+        } catch (e) { showToast(e.message, 'danger'); }
       });
     } catch (e) { showToast(e.message, 'danger'); }
     finally { if ($('pe-rediger')) { btn.disabled = false; btn.textContent = 'Rédiger à nouveau'; } }
@@ -439,6 +446,71 @@
     d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('survol'); });
     d.addEventListener('dragleave', () => d.classList.remove('survol'));
     d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('survol'); envoyer(e.dataTransfer.files); });
+  }
+
+  // Découverte : sociétés trouvées sur le web pour une demande sans résultat.
+  function fenDecouverte(b) {
+    const l = (b.fiche && b.fiche.societes) || [];
+    cadre('Nouvelles sociétés · ' + b.requete,
+      '<div class="pr-info">Sociétés trouvées sur le web. « Ajouter » lance la recherche habituelle : la fiche arrive en brouillon à valider.</div>' +
+      (l.length ? '<div class="pr-decouvertes">' + l.map((x, i) => '<div class="pr-decouverte"><div><b>' + esc(x.nom) + '</b><small>' +
+        esc([x.ville, x.pays].filter(Boolean).join(' · ')) + (urlSure(x.site_web) ? ' · <a href="' + escAttr(x.site_web) + '" target="_blank" rel="noopener">' +
+        esc(x.site_web.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</a>' : '') + '</small><span>' + esc(x.resume) + '</span></div>' +
+        (x.deja ? '<button type="button" class="pr-btn" data-voir="' + escAttr(x.deja) + '">Déjà en base</button>'
+          : '<button type="button" class="pr-btn pr-btn-accent" data-ajout="' + i + '">Ajouter</button>') + '</div>').join('') + '</div>'
+        : '<div class="pr-onglet-vide">Aucune société trouvée. Reformuler la demande.</div>') +
+      '<div class="modal-actions"><button type="button" class="pr-btn" id="pd-retirer">Retirer cette liste</button></div>', true);
+    $('pr-fen-corps').querySelectorAll('[data-ajout]').forEach(bt => {
+      bt.onclick = async () => {
+        const x = l[Number(bt.dataset.ajout)];
+        bt.disabled = true; bt.textContent = 'Recherche lancée';
+        try {
+          const r = await api('/api/ao/prospects/recherche', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ requete: x.nom, indice: [x.ville, x.pays, x.site_web].filter(Boolean).join(', ') }) });
+          P.brouillons.unshift({ id: r.id, requete: x.nom, statut: 'en_cours', type: 'recherche' });
+          PR.rendreBrouillons();
+        } catch (e) { bt.disabled = false; bt.textContent = 'Ajouter'; showToast(e.message, 'danger'); }
+      };
+    });
+    $('pr-fen-corps').querySelectorAll('[data-voir]').forEach(bt => { bt.onclick = () => { fermerFenetre(); PR.ouvrir(bt.dataset.voir, true); }; });
+    $('pd-retirer').onclick = () => abandonner(b.id);
+  }
+
+  // Comparateur : 2 ou 3 prospects côte à côte, et synthèse IA sur une question.
+  function fenComparer(id) {
+    const ps = String(id).split('_').map(x => parId(x)).filter(Boolean).slice(0, 3);
+    if (ps.length < 2) { P.fen = null; showToast('Choisir 2 ou 3 prospects.', 'danger'); return; }
+    const c = p => p.contacts || {};
+    const lignes = [
+      ['Domaine', p => esc(domaine(p.domaine_code).libelle)],
+      ['Lieu', p => esc([p.ville, p.pays].filter(Boolean).join(' · '))],
+      ['Score', p => (p.score != null ? PR.badgeScore(p) + ' <small>' + esc(p.score_justification || '') + '</small>' : '<span class="pr-muted">non calculé</span>')],
+      ['Confiance', p => esc(lib(P.confiances, p.confiance))],
+      ['Étape', p => PR.badgeStatut(p.statut) || esc(lib(P.statuts, p.statut))],
+      ['Activité', p => esc(p.activite || '')],
+      ['Catalogue', p => (p.catalogue || []).map(x => '<span class="pr-puce">' + esc(x) + '</span>').join('') || '<span class="pr-muted">inconnu</span>'],
+      ['Certifications', p => (p.certifications || []).map(x => '<span class="pr-puce">' + esc(x) + '</span>').join('') || '<span class="pr-muted">aucune connue</span>'],
+      ['Contacts', p => { const n = (c(p).emails || []).length + (c(p).telephones || []).length + (c(p).personnes || []).length; return n ? n + ' connu' + (n > 1 ? 's' : '') : '<span class="pr-muted">aucun</span>'; }],
+      ['Échanges', p => (p.nb_echanges ? p.nb_echanges + (p.dernier_echange ? ' · dernier le ' + esc(dateFr(p.dernier_echange)) : '') : '<span class="pr-muted">aucun</span>')],
+      ['Incertitudes', p => esc(p.incertitudes || '')],
+    ];
+    cadre('Comparer ' + ps.length + ' prospects',
+      '<div class="pr-table-scroll"><table class="pr-comparer"><thead><tr><th></th>' + ps.map(p => '<th><button type="button" class="pr-lien" data-voir="' + escAttr(p.id) + '">' + esc(p.nom) + '</button></th>').join('') +
+      '</tr></thead><tbody>' + lignes.map(([l, f]) => '<tr><th>' + esc(l) + '</th>' + ps.map(p => '<td>' + f(p) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' +
+      '<div class="pr-lab">Question à l\'IA</div><div class="pd-ajout"><input id="pc-question" maxlength="400" placeholder="Lequel pour du papier thermique, et pourquoi ?">' +
+      '<button type="button" class="btn btn-accent btn-sm" id="pc-ok">Synthèse IA</button></div><div id="pc-synthese"></div>', true);
+    $('pr-fen-corps').querySelectorAll('[data-voir]').forEach(bt => { bt.onclick = () => { fermerFenetre(); PR.ouvrir(bt.dataset.voir, true); }; });
+    $('pc-ok').onclick = async () => {
+      const b = $('pc-ok'); b.disabled = true; b.textContent = 'Analyse…';
+      $('pc-synthese').innerHTML = '<div class="pr-attente"><span class="pr-roue"></span><div class="pr-muted">Claude compare les fiches aux achats de l\'entreprise…</div></div>';
+      try {
+        const r = await api('/api/ao/prospects/comparer', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: ps.map(p => p.id), question: $('pc-question').value }) });
+        const z = $('pc-synthese');
+        if (z) { z.innerHTML = '<div class="pr-synthese"></div>'; z.firstChild.textContent = r.synthese; }
+      } catch (e) { if ($('pc-synthese')) $('pc-synthese').innerHTML = ''; showToast(e.message, 'danger'); }
+      finally { if ($('pc-ok')) { b.disabled = false; b.textContent = 'Synthèse IA'; } }
+    };
   }
 
   // ── Adresse des fenêtres ───────────────────────────────────────────

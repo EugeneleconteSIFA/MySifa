@@ -2421,6 +2421,13 @@ PROSPECT_TYPES_ECHANGE = (
     ("rencontre", "Rencontre / salon"),
     ("echantillon", "Échantillon reçu"),
 )
+# Objectif de l'email de contact : (code, libellé, consigne donnée à l'IA).
+PROSPECT_OBJECTIFS_EMAIL = (
+    ("presentation", "Présentation", "se présenter et demander le catalogue"),
+    ("echantillon", "Demande d'échantillon", "demander des échantillons des produits cités, pour essai sur nos machines"),
+    ("tarif", "Demande de tarif", "demander une offre de prix, les minimums de commande et les délais de livraison en France"),
+    ("fiche_technique", "Fiche technique", "demander les fiches techniques et les certificats (FSC, ISO) des produits cités"),
+)
 # Niveau de confiance d'une fiche (homonymies fréquentes).
 PROSPECT_CONFIANCES = (
     ("haute", "Confiance haute"),
@@ -2438,6 +2445,7 @@ def prospect_referentiels() -> dict:
     """Confiances, langues et types d'échange des prospects, pour l'API et la page."""
     return {
         "types_echange": [{"code": c, "libelle": l} for c, l in PROSPECT_TYPES_ECHANGE],
+        "objectifs_email": [{"code": c, "libelle": l} for c, l, _ in PROSPECT_OBJECTIFS_EMAIL],
         "confiances": [{"code": c, "libelle": l} for c, l in PROSPECT_CONFIANCES],
         "langues": [{"code": c, "libelle": l} for c, l in PROSPECT_LANGUES],
     }

@@ -29,6 +29,7 @@ from app.services import ia_usage
 from app.services import prospects_ia as pia
 from app.services import prospects_icones as picones
 from app.services import prospects_doublons as pdb
+from app.services import prospects_decision as pdec
 from app.services.audit_service import log_action
 from app.services.auth_service import get_current_user
 from config import ROLE_DIRECTION, ROLE_SUPERADMIN, prospect_referentiels
@@ -481,6 +482,147 @@ def annuler_lot(lot_id: int, request: Request):
     return _lot(lot_id)
 
 
+# ── Décision : langage naturel, découverte, score, comparaison ─────────
+
+def _referentiel_requete(conn) -> dict:
+    return {
+        "domaines": [{"code": d["code"], "libelle": d["libelle"]} for d in _domaines(conn)],
+        "pays": [r[0] for r in conn.execute("SELECT DISTINCT pays FROM prospects WHERE COALESCE(pays,'')<>'' ORDER BY pays")],
+        "confiances": prospect_referentiels()["confiances"],
+        "statuts": [{"code": x["code"], "libelle": x["libelle"]} for x in _statuts(conn, tous=False)],
+    }
+
+
+@router.post("/interpreter")
+async def interpreter(request: Request):
+    """Une phrase → des filtres (domaines, pays, confiance, étapes, mots-clés)."""
+    user = _require(request)
+    texte = str((await request.json()).get("texte") or "").strip()[:500]
+    if len(texte) < 2:
+        raise HTTPException(400, "Demande trop courte.")
+    with get_db() as conn:
+        ref = _referentiel_requete(conn)
+    with ia_usage.suivi(user, "prospects", "ao"):
+        return pdec.interpreter(texte, ref)
+
+
+def _travail_decouverte(bid: int, texte: str, suivi_obj) -> None:
+    try:
+        with get_db() as conn:
+            domaines = _domaines(conn)
+        with suivi_obj:
+            societes = pdec.decouvrir(texte, domaines)
+        with get_db() as conn:
+            conn.execute("UPDATE prospect_brouillons SET statut='pret', fiche=?, updated_at=? WHERE id=?",
+                         (json.dumps({"societes": societes}, ensure_ascii=False), _maintenant(), bid))
+            conn.commit()
+    except Exception as e:
+        _echec_brouillon(bid, e)
+
+
+@router.post("/decouvrir")
+async def decouvrir(request: Request):
+    """Rien en base : chercher de nouvelles sociétés sur le web (liste à trier)."""
+    user = _require(request)
+    texte = str((await request.json()).get("texte") or "").strip()[:400]
+    if len(texte) < 3:
+        raise HTTPException(400, "Demande trop courte.")
+    with get_db() as conn:
+        bid = _nouveau_brouillon(conn, user, texte, "decouverte")
+        conn.commit()
+    suivi_obj = ia_usage.suivi(user, "prospects", "ao")
+    threading.Thread(target=_travail_decouverte, args=(bid, texte, suivi_obj), name="prospect-decouverte", daemon=True).start()
+    log_action(user=user, action="CREATE", module="ao", objet=f"Découverte IA prospects · {texte[:80]}", ip=_ip(request))
+    return {"id": bid, "statut": "en_cours"}
+
+
+_SCORE_PAQUET = 12
+
+
+def _travail_score(lot_id: int, ids: list[int], suivi_obj) -> None:
+    _LOTS_VIVANTS.add(lot_id)
+    try:
+        with get_db() as conn:
+            profil = pdec.profil_achats(conn)
+        with suivi_obj:
+            for i in range(0, len(ids), _SCORE_PAQUET):
+                with get_db() as conn:
+                    lot = conn.execute("SELECT statut FROM prospect_lots WHERE id=?", (lot_id,)).fetchone()
+                    if not lot or lot["statut"] != "en_cours":
+                        return
+                    paquet = [_prospect_api(r) for r in conn.execute(
+                        _SELECT + " WHERE p.id IN (%s)" % ",".join("?" * len(ids[i:i + _SCORE_PAQUET])), (0, *ids[i:i + _SCORE_PAQUET]))]
+                ok = 0
+                try:
+                    res = pdec.scorer(paquet, profil)
+                    with get_db() as conn:
+                        for r in res:
+                            conn.execute("UPDATE prospects SET score=?, score_justification=?, score_le=? WHERE id=?",
+                                         (r["score"], r["justification"], _maintenant(), r["id"]))
+                        conn.commit()
+                    ok = len(res)
+                except Exception:
+                    ok = 0
+                with get_db() as conn:
+                    conn.execute("UPDATE prospect_lots SET faits=faits+?, erreurs=erreurs+?, updated_at=? WHERE id=?",
+                                 (len(paquet), len(paquet) - ok, _maintenant(), lot_id))
+                    conn.commit()
+        with get_db() as conn:
+            conn.execute("UPDATE prospect_lots SET statut='termine', updated_at=? WHERE id=? AND statut='en_cours'", (_maintenant(), lot_id))
+            conn.commit()
+    except Exception:
+        with get_db() as conn:
+            conn.execute("UPDATE prospect_lots SET statut='interrompu', updated_at=? WHERE id=?", (_maintenant(), lot_id))
+            conn.commit()
+    finally:
+        _LOTS_VIVANTS.discard(lot_id)
+
+
+@router.post("/scorer")
+async def lancer_scores(request: Request):
+    """Score de pertinence de tous les prospects (ou de ceux désignés), en tâche de fond."""
+    user = _require(request)
+    body = await request.json() if (request.headers.get("content-type") or "").startswith("application/json") else {}
+    ids = [int(x) for x in (body.get("ids") or []) if str(x).isdigit()]
+    if pia._client() is None:
+        raise HTTPException(503, "Score IA indisponible — clé ANTHROPIC_API_KEY absente du serveur.")
+    with get_db() as conn:
+        if conn.execute("SELECT 1 FROM prospect_lots WHERE statut='en_cours'").fetchone():
+            raise HTTPException(409, "Un traitement IA est déjà en cours.")
+        cibles = ids or [r[0] for r in conn.execute("SELECT id FROM prospects ORDER BY id")]
+        if not cibles:
+            raise HTTPException(400, "Aucun prospect à scorer.")
+        t = _maintenant()
+        cur = conn.execute("INSERT INTO prospect_lots (libelle, type, total, statut, created_by, created_by_id, created_at, updated_at) "
+                           "VALUES ('Score SIFA', 'score', ?, 'en_cours', ?,?,?,?)",
+                           (len(cibles), user.get("nom") or user.get("email"), user.get("id"), t, t))
+        lot_id = cur.lastrowid
+        conn.commit()
+    suivi_obj = ia_usage.suivi(user, "prospects", "ao")
+    threading.Thread(target=_travail_score, args=(lot_id, cibles, suivi_obj), name="prospect-score", daemon=True).start()
+    log_action(user=user, action="CREATE", module="ao", objet=f"Score IA prospects · {len(cibles)} fiche(s)", ip=_ip(request))
+    return _lot(lot_id)
+
+
+@router.post("/comparer")
+async def comparer(request: Request):
+    """Synthèse IA de 2 ou 3 prospects, au regard des achats de l'entreprise."""
+    user = _require(request)
+    body = await request.json()
+    ids = [int(x) for x in (body.get("ids") or []) if str(x).isdigit()][:3]
+    if len(ids) < 2:
+        raise HTTPException(400, "Choisir 2 ou 3 prospects.")
+    with get_db() as conn:
+        ps = [_lire(conn, i) for i in ids]
+        profil = pdec.profil_achats(conn)
+    try:
+        with ia_usage.suivi(user, "prospects", "ao"):
+            synthese = pdec.comparer(ps, str(body.get("question") or ""), profil)
+    except pia.ErreurProspectIA as e:
+        raise HTTPException(502, str(e))
+    return {"synthese": synthese}
+
+
 @router.get("/brouillons/{bid}")
 def lire_brouillon(bid: int, request: Request):
     _require(request)
@@ -499,7 +641,12 @@ def lire_brouillon(bid: int, request: Request):
         d["champs"] = _charger_json(d.get("champs"), [])
         # Doublons et homonymes déjà en base : à trancher avant de valider.
         d["doublons"] = []
-        if d["fiche"] and not d.get("prospect_id"):
+        if d["fiche"] and d.get("type") == "decouverte":
+            existants = [dict(r) for r in conn.execute("SELECT id, nom, ville, pays, site_web, groupe FROM prospects")]
+            for soc in d["fiche"].get("societes") or []:
+                c = pdb.doublons(soc, existants)
+                soc["deja"] = c[0]["id"] if c and not c[0]["homonyme"] and c[0]["score"] >= 1 else None
+        elif d["fiche"] and not d.get("prospect_id"):
             existants = [dict(r) for r in conn.execute("SELECT id, nom, ville, pays, site_web, groupe FROM prospects")]
             d["doublons"] = pdb.doublons(d["fiche"], existants)
         return d
@@ -789,6 +936,26 @@ async def fusionner(pid: int, request: Request):
     return {"prospect": out, "champs": champs}
 
 
+@router.post("/{pid}/score")
+async def scorer_un(pid: int, request: Request):
+    user = _require(request)
+    with get_db() as conn:
+        p = _lire(conn, pid)
+        profil = pdec.profil_achats(conn)
+    try:
+        with ia_usage.suivi(user, "prospects", "ao"):
+            res = pdec.scorer([p], profil)
+    except pia.ErreurProspectIA as e:
+        raise HTTPException(502, str(e))
+    if not res:
+        raise HTTPException(502, "Pas de score rendu par le modèle.")
+    with get_db() as conn:
+        conn.execute("UPDATE prospects SET score=?, score_justification=?, score_le=? WHERE id=?",
+                     (res[0]["score"], res[0]["justification"], _maintenant(), pid))
+        conn.commit()
+        return _lire(conn, pid, user.get("id"))
+
+
 @router.patch("/{pid}/statut")
 async def changer_statut(pid: int, request: Request):
     user = _require(request)
@@ -837,13 +1004,36 @@ async def email_type(pid: int, request: Request):
         langue = "en"
     try:
         with ia_usage.suivi(user, "prospects", "ao"):
-            mail = pia.rediger_email(p, user, langue, str(body.get("consigne") or ""))
+            mail = pia.rediger_email(p, user, langue, str(body.get("consigne") or ""), str(body.get("objectif") or ""))
     except pia.ErreurProspectIA as e:
         raise HTTPException(502, str(e))
     personnes = [x.get("email") for x in p["contacts"]["personnes"] if x.get("email")]
     mail["a"] = (personnes + p["contacts"]["emails"])[:1]
     mail["langue"] = langue
     return mail
+
+
+@router.post("/{pid}/email/envoye")
+async def email_envoye(pid: int, request: Request):
+    """La messagerie de l'utilisateur vient d'être ouverte sur l'email : on le consigne
+    au journal, et un prospect « à contacter » passe à l'étape « contacté »."""
+    user = _require(request)
+    body = await request.json()
+    objet = str(body.get("objet") or "").strip()[:200]
+    objectifs = {o["code"]: o["libelle"] for o in prospect_referentiels()["objectifs_email"]}
+    objectif = objectifs.get(str(body.get("objectif") or ""), "")
+    with get_db() as conn:
+        p = _lire(conn, pid)
+        ajouter_echange(conn, pid, user, "email", " · ".join(x for x in (objectif, "Objet : " + objet if objet else "") if x))
+        initial = _statut_role(conn, "initial", "")
+        if initial and p["statut"] == initial:
+            t = _maintenant()
+            conn.execute("UPDATE prospects SET statut=?, contacte_le=COALESCE(contacte_le, ?), updated_at=? WHERE id=?",
+                         (_statut_role(conn, "contacte", p["statut"]), t, t, pid))
+        conn.commit()
+        out = _lire(conn, pid, user.get("id"))
+    log_action(user=user, action="SEND", module="ao", objet=f"Email de contact prospect · {p['nom']}", ip=_ip(request))
+    return out
 
 
 # ── Passer en fournisseur ──────────────────────────────────────────────

@@ -38,6 +38,7 @@
     carte: null,
     cadree: false,       // la carte a été cadrée sur les points au premier rendu
     zoneProposee: false, // la carte a bougé : « Rechercher dans cette zone »
+    selection: new Set(),  // prospects cochés (comparateur, actions groupées) — hors adresse
   };
 
   // ── Utilitaires partagés ───────────────────────────────────────────
@@ -64,6 +65,7 @@
     P.confiances = d.confiances || [];
     P.langues = d.langues || [];
     P.typesEchange = d.types_echange || [];
+    P.objectifsEmail = d.objectifs_email || [];
     P.brouillons = d.brouillons || [];
     P.lot = d.lot || null;
     P.charge = true;
@@ -128,14 +130,17 @@
       '<div class="pr-page">' +
       '<div class="page-hdr pr-hdr"><div><h1>Prospects fournisseurs</h1><div class="pr-sous" id="pr-sous"></div></div>' +
       '<form class="pr-ia" id="pr-ia-form" autocomplete="off">' +
-      '<input id="pr-ia-nom" type="text" maxlength="200" placeholder="Ajouter une société : nom, ville ou pays…" aria-label="Société à rechercher">' +
-      '<button type="submit" class="btn btn-accent btn-sm">Chercher avec l\'IA</button></form>' +
+      '<input id="pr-ia-nom" type="text" maxlength="400" placeholder="Décrire ce qu\'on cherche : « complexeurs thermiques en Inde certifiés FSC »" aria-label="Recherche en langage naturel">' +
+      '<button type="submit" class="btn btn-accent btn-sm">Chercher</button>' +
+      '<button type="button" class="pr-btn" id="pr-ia-ajout" title="Chercher cette société sur le web et proposer une fiche">' + icon('plus', 14) + 'Société</button></form>' +
       '<div class="pr-hdr-actions" id="pr-hdr-actions">' +
       '<button type="button" class="pr-btn" id="pr-btn-import">' + icon('download', 14) + 'Importer une plaquette</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-completer">' + icon('activity', 14) + 'Compléter les fiches</button>' +
+      '<button type="button" class="pr-btn" id="pr-btn-scorer">' + icon('activity', 14) + 'Scorer</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-manuel">' + icon('plus', 14) + 'Ajout manuel</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-domaines">' + icon('tag', 14) + 'Domaines</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-etapes">' + icon('clipboard', 14) + 'Étapes</button></div></div>' +
+      '<div id="pr-reponse" class="pr-reponse" hidden></div>' +
       '<div id="pr-brouillons" class="pr-brouillons"></div>' +
       '<div class="pr-barre"><div class="pr-barre-g"><span class="pr-nb" id="pr-nb"></span><div id="pr-pastilles" class="pr-pastilles"></div></div>' +
       '<div class="pr-barre-d" id="pr-barre-d"><div class="pr-vues" id="pr-vues" role="group" aria-label="Affichage"></div>' +
@@ -149,7 +154,8 @@
       '<button type="button" class="pr-zone" id="pr-zone" hidden>' + icon('grid', 14) + 'Rechercher dans cette zone</button>' +
       '</div>' +
       '<section class="pr-autre-vue" id="pr-autre-vue" hidden></section>' +
-      '</div><div class="pr-panneau" id="pr-fiche" hidden></div></div>';
+      '</div><div class="pr-panneau" id="pr-fiche" hidden></div>' +
+      '<div class="pr-selbar" id="pr-selbar" hidden></div></div>';
 
     if (P.carte) P.carte.detruire();
     P.cadree = false;
@@ -162,10 +168,12 @@
       surDeplacement: () => { if (!P.zoneProposee) { P.zoneProposee = true; const b = $('pr-zone'); if (b) b.hidden = false; } },
     });
 
-    $('pr-ia-form').addEventListener('submit', e => { e.preventDefault(); PR.lancerRecherche($('pr-ia-nom').value); });
+    $('pr-ia-form').addEventListener('submit', e => { e.preventDefault(); interpreter($('pr-ia-nom').value); });
+    $('pr-ia-ajout').onclick = () => PR.lancerRecherche($('pr-ia-nom').value);
     $('pr-btn-manuel').onclick = () => PR.ouvrirFenetre('nouveau', 'manuel');
     $('pr-btn-import').onclick = () => PR.ouvrirFenetre('importer', 'documents');
     $('pr-btn-completer').onclick = lancerComplement;
+    $('pr-btn-scorer').onclick = lancerScores;
     $('pr-btn-domaines').onclick = () => PR.ouvrirFenetre('domaines', 'reglages');
     $('pr-btn-etapes').onclick = () => PR.ouvrirFenetre('statuts', 'reglages');
     $('pr-zone').onclick = () => {
@@ -255,7 +263,11 @@
     const z = $('pr-pastilles');
     if (!z) return;
     const pa = [];
-    P.f.masques.forEach(c => pa.push(['domaine', c, 'Sans ' + domaine(c).libelle.toLowerCase()]));
+    // Peu de domaines retenus : on les nomme (« Complexe adhésif ») plutôt que
+    // d'aligner tous ceux qui sont masqués.
+    const retenus = P.domaines.filter(d => !P.f.masques.has(d.code));
+    if (P.f.masques.size > retenus.length) retenus.forEach(d => pa.push(['domaine+', d.code, d.libelle]));
+    else P.f.masques.forEach(c => pa.push(['domaine', c, 'Sans ' + domaine(c).libelle.toLowerCase()]));
     P.f.pays.forEach(c => pa.push(['pays', c, c]));
     P.f.confiance.forEach(c => pa.push(['confiance', c, lib(P.confiances, c)]));
     P.f.statut.forEach(c => pa.push(['statut', c, lib(P.statuts, c)]));
@@ -271,6 +283,7 @@
       b.onclick = () => {
         const g = b.dataset.g, c = b.dataset.code;
         if (g === 'domaine') P.f.masques.delete(c);
+        else if (g === 'domaine+') { if (P.domaines.filter(d => !P.f.masques.has(d.code)).length <= 1) P.f.masques.clear(); else P.f.masques.add(c); }
         else if (g === 'zone') P.f.zone = null;
         else if (g === 'favoris' || g === 'relance') P.f[g] = false;
         else if (g === 'q') { P.f.q = ''; if ($('pr-q')) $('pr-q').value = ''; }
@@ -295,7 +308,7 @@
     let h = '';
     if (P.lot) {
       const l = P.lot, pc = l.total ? Math.round(100 * l.faits / l.total) : 0;
-      h += '<div class="pr-lot"><span class="pr-lot-t">Complément IA · ' + l.faits + ' / ' + l.total + (l.erreurs ? ' · ' + l.erreurs + ' échec' + (l.erreurs > 1 ? 's' : '') : '') +
+      h += '<div class="pr-lot"><span class="pr-lot-t">' + esc(l.libelle || 'Traitement IA') + ' · ' + l.faits + ' / ' + l.total + (l.erreurs ? ' · ' + l.erreurs + ' échec' + (l.erreurs > 1 ? 's' : '') : '') +
         (l.statut === 'en_cours' ? '' : ' · ' + esc(l.statut === 'termine' ? 'terminé' : l.statut === 'annule' ? 'annulé' : 'interrompu')) + '</span>' +
         '<span class="pr-lot-barre"><span style="width:' + pc + '%"></span></span>' +
         (l.statut === 'en_cours' ? '<button type="button" class="pr-lien" id="pr-lot-annuler">Arrêter</button>' : '') + '</div>';
@@ -317,6 +330,63 @@
     const l = P.brouillons.filter(x => x.statut === 'pret' && String(x.id) !== String(sauf));
     return l.length ? l[l.length - 1] : null;
   };
+
+  // ── Recherche en langage naturel ───────────────────────────────────
+  // La phrase devient des filtres (pastilles effaçables). Sans résultat,
+  // la page propose de chercher de nouvelles sociétés sur le web.
+  async function interpreter(texte) {
+    texte = String(texte || '').trim();
+    if (texte.length < 2) { showToast('Décrire ce qu\'on cherche, ou saisir un nom de société.', 'danger'); return; }
+    const z = $('pr-reponse');
+    z.hidden = false;
+    z.innerHTML = '<span class="pr-roue pr-roue-p"></span>Lecture de la demande…';
+    let f;
+    try { f = await api('/api/ao/prospects/interpreter', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte }) }); }
+    catch (e) { z.hidden = true; showToast(e.message, 'danger'); return; }
+    const codes = P.domaines.map(d => d.code);
+    P.f.masques = new Set((f.domaines || []).length ? codes.filter(c => !f.domaines.includes(c)) : []);
+    P.f.pays = new Set(f.pays || []);
+    P.f.confiance = new Set(f.confiance || []);
+    P.f.statut = new Set(f.statut || []);
+    P.f.zone = null;
+    P.f.q = (f.mots || []).join(' ');
+    if ($('pr-q')) $('pr-q').value = P.f.q;
+    rendreResultats(true); rendreFacettes();
+    const n = visibles().length;
+    const connue = f.societe && P.liste.some(p => p.nom.toLowerCase().includes(f.societe.toLowerCase()));
+    let h = '<span>' + (n ? n + ' prospect' + (n > 1 ? 's' : '') + ' pour « ' + esc(texte) + ' »' : 'Aucun prospect ne correspond à « ' + esc(texte) + ' ».') +
+      (f.source === 'local' ? ' <small>(lecture simple, sans IA)</small>' : '') + '</span>';
+    if (f.societe && !connue) h += '<button type="button" class="pr-btn" id="pr-rep-ajout">' + icon('plus', 14) + 'Ajouter « ' + esc(f.societe) + ' »</button>';
+    if (!n) h += '<button type="button" class="pr-btn pr-btn-accent" id="pr-rep-web">' + icon('activity', 14) + 'Chercher de nouvelles sociétés sur le web</button>';
+    h += '<button type="button" class="pr-lien" id="pr-rep-x">Fermer</button>';
+    z.innerHTML = h;
+    if ($('pr-rep-ajout')) $('pr-rep-ajout').onclick = () => PR.lancerRecherche(f.societe);
+    if ($('pr-rep-web')) $('pr-rep-web').onclick = () => decouvrir(texte);
+    $('pr-rep-x').onclick = () => { z.hidden = true; };
+  }
+  async function decouvrir(texte) {
+    try {
+      const r = await api('/api/ao/prospects/decouvrir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texte }) });
+      P.brouillons.unshift({ id: r.id, requete: texte, statut: 'en_cours', type: 'decouverte' });
+      rendreBrouillons();
+      $('pr-reponse').hidden = true;
+      PR.ouvrirFenetre('brouillon', r.id);
+    } catch (e) { showToast(e.message, 'danger'); }
+  }
+
+  // ── Score de pertinence ────────────────────────────────────────────
+  async function lancerScores() {
+    if (!confirm('Calculer le score de pertinence des ' + P.liste.length + ' prospects ? Il s\'appuie sur les matières de MyStock et le carnet fournisseurs.')) return;
+    try {
+      P.lot = await api('/api/ao/prospects/scorer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      rendreBrouillons(); suivreLot();
+      showToast('Calcul des scores lancé.', 'success');
+    } catch (e) { showToast(e.message, 'danger'); }
+  }
+  PR.trisEnPlus = [['score', 'Score SIFA']];
+  COMPARER.score = (a, b) => (b.score == null ? -1 : b.score) - (a.score == null ? -1 : a.score) || COMPARER.nom(a, b);
+  PR.badgeScore = p => (p.score == null ? '' : '<span class="pr-score pr-score-' + (p.score >= 75 ? 'haut' : p.score >= 45 ? 'moyen' : 'bas') +
+    '" title="Score de pertinence">' + p.score + '</span>');
 
   // ── Complément en masse ────────────────────────────────────────────
   async function lancerComplement() {
@@ -342,6 +412,8 @@
         if (P.lot.faits !== avant || P.lot.statut !== 'en_cours') {
           const d = await api('/api/ao/prospects');
           P.brouillons = d.brouillons || [];
+          // Un score change les fiches elles-mêmes : liste rechargée.
+          if (P.lot.type === 'score') { P.liste = d.prospects || P.liste; rafraichir(); }
         }
         rendreBrouillons();
       } catch (e) { /* réessai au prochain tour */ }
@@ -362,9 +434,12 @@
     const d = domaine(p.domaine_code);
     const statut = badgeStatut(p.statut, true);
     const ico = urlSure(p.site_web) ? '<img alt="" loading="lazy" src="/api/ao/prospects/' + encodeURIComponent(p.id) + '/icone">' : '';
-    return '<article class="pr-vg' + (String(p.id) === String(P.sel) ? ' sel' : '') + '" role="listitem" tabindex="0" data-id="' + escAttr(p.id) + '">' +
+    const coche = P.selection.has(p.id);
+    return '<article class="pr-vg' + (String(p.id) === String(P.sel) ? ' sel' : '') + (coche ? ' coche' : '') + '" role="listitem" tabindex="0" data-id="' + escAttr(p.id) + '">' +
+      '<button type="button" class="pr-coche" data-coche="' + escAttr(p.id) + '" aria-pressed="' + coche + '" title="Sélectionner (comparer, actions groupées)">' +
+      (coche ? icon('check', 12) : '') + '</button>' +
       '<div class="pr-vg-ico" style="--pr-c:' + couleurSure(d.couleur) + '"><span>' + esc(initiale(p.nom)) + '</span>' + ico + '</div>' +
-      '<div class="pr-vg-corps"><div class="pr-vg-nom" title="' + escAttr(p.nom) + '">' + esc(p.nom) + '</div>' +
+      '<div class="pr-vg-corps"><div class="pr-vg-nom" title="' + escAttr(p.nom) + '">' + PR.badgeScore(p) + esc(p.nom) + '</div>' +
       '<div class="pr-vg-lieu">' + esc([p.ville, p.code_pays || p.pays].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pr-vg-puces"><span class="pr-puce-d"><span class="pr-pt" style="background:' + couleurSure(d.couleur) + '"></span>' + esc(d.libelle) + '</span>' +
       '<span class="pr-puce-c pr-conf-' + escAttr(p.confiance) + '">' + esc(lib(P.confiances, p.confiance).replace(/^Confiance /, '')) + '</span></div></div>' +
@@ -383,7 +458,11 @@
     } else {
       L.innerHTML = v.map(vignette).join('');
       L.querySelectorAll('.pr-vg').forEach(el => {
-        el.onclick = e => { if (PR.clicVignette && PR.clicVignette(e, el.dataset.id)) return; ouvrir(el.dataset.id, true); };
+        el.onclick = e => {
+          if (e.target.closest('[data-coche]') || (P.selection.size && (e.metaKey || e.ctrlKey || e.shiftKey))) { cocher(el.dataset.id); return; }
+          if (PR.clicVignette && PR.clicVignette(e, el.dataset.id)) return;
+          ouvrir(el.dataset.id, true);
+        };
         el.onkeydown = e => { if (e.key === 'Enter') ouvrir(el.dataset.id, true); };
         el.onmouseenter = () => { if (P.carte) P.carte.survol(el.dataset.id); };
         el.onmouseleave = () => { if (P.carte) P.carte.survol(null); };
@@ -402,6 +481,7 @@
         P.carte.pret.then(() => P.carte.cadrer(v, 0));
       }
     }
+    rendreSelection();
     (PR.apresResultats || []).forEach(fn => fn(v));
   }
   // ── Choix de la vue (carte, kanban, tableau) ───────────────────────
@@ -416,6 +496,49 @@
   function changerVue(v) {
     P.vue = v === 'carte' || PR.vues[v] ? v : 'carte';
     rendreVues(); rendreResultats();
+  }
+
+  // ── Sélection (comparateur, actions groupées) ──────────────────────
+  function cocher(id) {
+    const n = Number(id);
+    if (P.selection.has(n)) P.selection.delete(n); else P.selection.add(n);
+    const el = document.querySelector('.pr-vg[data-id="' + CSS.escape(String(id)) + '"]');
+    if (el) {
+      el.classList.toggle('coche', P.selection.has(n));
+      const b = el.querySelector('[data-coche]');
+      b.setAttribute('aria-pressed', String(P.selection.has(n)));
+      b.innerHTML = P.selection.has(n) ? icon('check', 12) : '';
+    }
+    rendreSelection();
+  }
+  function viderSelection() {
+    P.selection.clear();
+    document.querySelectorAll('.pr-vg.coche').forEach(el => { el.classList.remove('coche'); el.querySelector('[data-coche]').innerHTML = ''; });
+    rendreSelection();
+  }
+  function rendreSelection() {
+    const z = $('pr-selbar');
+    if (!z) return;
+    // Une fiche supprimée entre-temps quitte la sélection.
+    [...P.selection].forEach(id => { if (!parId(id)) P.selection.delete(id); });
+    const n = P.selection.size;
+    z.hidden = !n;
+    document.querySelector('.pr-page')?.classList.toggle('en-selection', n > 0);
+    if (!n) { z.innerHTML = ''; return; }
+    const actions = [['comparer', 'Comparer', n >= 2 && n <= 3, n > 3 ? '3 prospects au plus' : n < 2 ? 'Cocher 2 ou 3 prospects' : '']]
+      .concat((PR.actionsGroupees || []).map(a => [a.cle, a.libelle, true, '']));
+    z.innerHTML = '<span class="pr-selbar-n">' + n + ' sélectionné' + (n > 1 ? 's' : '') + '</span>' +
+      actions.map(([k, l, ok, aide]) => '<button type="button" class="pr-btn' + (k === 'comparer' ? ' pr-btn-accent' : '') + '" data-action="' + k + '"' +
+        (ok ? '' : ' disabled') + (aide ? ' title="' + escAttr(aide) + '"' : '') + '>' + esc(l) + '</button>').join('') +
+      '<button type="button" class="pr-lien" id="pr-selbar-x">Vider</button>';
+    z.querySelectorAll('[data-action]').forEach(b => {
+      b.onclick = () => {
+        const ids = [...P.selection];
+        if (b.dataset.action === 'comparer') PR.ouvrirFenetre('comparer', ids.join('_'));
+        else (PR.actionsGroupees || []).find(a => a.cle === b.dataset.action).faire(ids);
+      };
+    });
+    $('pr-selbar-x').onclick = viderSelection;
   }
 
   function surligner(id) {
@@ -519,7 +642,7 @@
 
   Object.assign(PR, {
     monter, recharger, assurerCharge, rendreTout, rendreFacettes, rendreResultats, rendreBrouillons, rendreFiche,
-    ouvrir, fermerFiche, remplacer, rafraichir, changerStatut, visibles, CLES_FENETRES, changerVue,
+    ouvrir, fermerFiche, remplacer, rafraichir, changerStatut, visibles, CLES_FENETRES, changerVue, cocher, viderSelection, rendreSelection,
     adresse: { etat, aller, quitter: () => { if (PR.fermerFenetreSiOuverte) PR.fermerFenetreSiOuverte(); } },
   });
 })();

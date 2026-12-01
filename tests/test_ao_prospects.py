@@ -343,6 +343,88 @@ def test_api_import_et_complement():
         assert d and d[0]["nom"] == "Lecta"
 
 
+def test_interpretation_locale():
+    from app.services import prospects_decision as pdec
+    ref = {"domaines": [{"code": "complexe_adhesif", "libelle": "Complexe adhésif"}, {"code": "papier", "libelle": "Papier"}],
+           "pays": ["Chine", "Inde", "Turquie"], "confiances": [{"code": "haute", "libelle": "Confiance haute"}], "statuts": []}
+    f = pdec.interpreter_local("complexeurs thermiques en Inde certifiés FSC", ref)
+    assert f["domaines"] == ["complexe_adhesif"] and f["pays"] == ["Inde"]
+    assert "thermiques" in f["mots"] and "fsc" in f["mots"] and not any(m.startswith("complex") for m in f["mots"])
+    with patch.object(pia, "_client", return_value=None):
+        assert pdec.interpreter("papier en Chine", ref)["source"] == "local"
+
+
+class _FauxOutil:
+    """Client qui rend directement l'entrée d'un outil."""
+
+    def __init__(self, nom, entree):
+        self.nom, self.entree, self.appels = nom, entree, []
+        self.messages = self
+
+    def create(self, **kw):
+        self.appels.append(kw)
+        usage = SimpleNamespace(input_tokens=1, output_tokens=1, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+        return SimpleNamespace(stop_reason="tool_use", model="m", usage=usage,
+                               content=[_bloc(type="tool_use", name=self.nom, id="t", input=self.entree)])
+
+
+def test_score_et_comparaison_service():
+    from app.services import prospects_decision as pdec
+    faux = _FauxOutil("rendre_scores", {"scores": [{"id": 1, "score": 140, "justification": "Fournit du papier thermique."},
+                                                   {"id": 99, "score": 50, "justification": "intrus"}]})
+    with patch.object(pdec, "_client", return_value=faux):
+        r = pdec.scorer([{"id": 1, "nom": "A"}], "- Matières « frontal » (3) : Thermique eco")
+    assert r == [{"id": 1, "score": 100, "justification": "Fournit du papier thermique."}]
+    assert "Thermique eco" in faux.appels[0]["system"]
+    ref = {"domaines": [{"code": "papier", "libelle": "Papier"}], "pays": ["Inde"], "confiances": [], "statuts": []}
+    faux = _FauxOutil("appliquer_filtres", {"domaines": ["papier", "inconnu"], "pays": ["Inde", "Mars"], "confiance": [], "statut": [],
+                                            "mots": ["thermique"], "societe": ""})
+    with patch.object(pdec, "_client", return_value=faux):
+        f = pdec.interpreter("papier thermique en Inde", ref)
+    assert f["domaines"] == ["papier"] and f["pays"] == ["Inde"] and f["source"] == "ia"
+
+
+def test_api_decision():
+    from app.services import prospects_decision as pdec
+    cli = _client()
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)):
+        d = cli.get("/api/ao/prospects").json()
+        assert d["objectifs_email"][0]["code"] == "presentation"
+        ini = next(p for p in d["prospects"] if p["statut"] == "a_contacter")
+        # Email ouvert dans la messagerie : consigné, et le prospect passe à « contacté ».
+        r = cli.post(f"/api/ao/prospects/{ini['id']}/email/envoye", json={"objet": "Samples", "objectif": "echantillon"}).json()
+        assert r["statut"] == "contacte" and r["nb_echanges"] >= 1 and r["contacte_le"]
+        j = cli.get(f"/api/ao/prospects/{ini['id']}/echanges").json()
+        assert j[0]["type"] == "email" and "Demande d'échantillon" in j[0]["contenu"]
+        # Interprétation (repli local sans clé).
+        with patch.object(pia, "_client", return_value=None):
+            f = cli.post("/api/ao/prospects/interpreter", json={"texte": "papier en Espagne"}).json()
+            assert f["domaines"] == ["papier"] and f["pays"] == ["Espagne"]
+            assert cli.post("/api/ao/prospects/scorer", json={}).status_code == 503
+        # Découverte : liste en brouillon, sociétés déjà en base repérées.
+        with patch.object(pdec, "decouvrir", return_value=[{"nom": "Lecta", "pays": "Espagne", "ville": "Barcelone", "site_web": "https://www.lecta.com", "resume": "Papetier"},
+                                                           {"nom": "Nouveau SA", "pays": "Italie", "ville": "", "site_web": "", "resume": "Film"}]):
+            bid = cli.post("/api/ao/prospects/decouvrir", json={"texte": "papier couché Espagne"}).json()["id"]
+            assert _attendre(lambda: cli.get(f"/api/ao/prospects/brouillons/{bid}").json()["statut"] == "pret")
+        socs = cli.get(f"/api/ao/prospects/brouillons/{bid}").json()["fiche"]["societes"]
+        assert socs[0]["deja"] and socs[1]["deja"] is None
+        # Scores en tâche de fond.
+        ids = [p["id"] for p in d["prospects"][:3]]
+        with patch.object(pia, "_client", return_value=object()), \
+                patch.object(pdec, "scorer", side_effect=lambda ps, prof: [{"id": p["id"], "score": 70, "justification": "ok"} for p in ps]):
+            lot = cli.post("/api/ao/prospects/scorer", json={"ids": ids}).json()
+            assert lot["type"] == "score" and lot["total"] == 3
+            assert _attendre(lambda: cli.get(f"/api/ao/prospects/lots/{lot['id']}").json()["statut"] == "termine")
+        assert cli.get(f"/api/ao/prospects/{ids[0]}").json()["score"] == 70
+        # Comparaison.
+        assert cli.post("/api/ao/prospects/comparer", json={"ids": ids[:1]}).status_code == 400
+        with patch.object(pdec, "comparer", return_value="Retenir A."):
+            assert cli.post("/api/ao/prospects/comparer", json={"ids": ids[:2], "question": "papier ?"}).json()["synthese"] == "Retenir A."
+        with database.get_db() as conn:
+            from app.services import prospects_decision as pd2
+            assert isinstance(pd2.profil_achats(conn), str)
+
+
 def test_icone_garde_fous():
     from app.services import prospects_icones as ic
     assert ic.hote_du_site("https://www.Exemple.com/a") == "www.exemple.com"

@@ -318,3 +318,51 @@ body.has-staging-bandeau .pr-panneau{top:24px}
 .pi-liste{margin-top:10px;display:flex;flex-direction:column;gap:4px}
 .pi-ligne{font-size:12.5px;color:var(--text2)}
 .pi-ligne.ko{color:var(--danger)}
+
+/* ── Lot 4 : recherche en langage naturel, score, sélection, comparateur ── */
+.pr-ia{max-width:760px}
+.pr-reponse{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:-2px 0 10px;padding:8px 12px;border:1px solid var(--border);
+  border-left:3px solid var(--accent);border-radius:10px;background:var(--card);font-size:13px;color:var(--text)}
+.pr-reponse[hidden]{display:none}
+.pr-reponse small{color:var(--muted)}
+.pr-reponse > span:first-child{flex:1 1 220px}
+.pr-roue-p{display:inline-block;width:14px;height:14px;border-width:2px;margin-right:8px;vertical-align:-2px}
+.pr-score{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:20px;padding:0 5px;margin-right:6px;border-radius:6px;
+  font-size:11px;font-weight:800;vertical-align:1px;color:white;background:var(--muted)}
+.pr-score-haut{background:var(--success)}
+.pr-score-moyen{background:var(--accent)}
+.pr-score-bas{background:var(--muted)}
+.pr-score-bloc{display:flex;gap:10px;align-items:flex-start;padding:10px;margin-bottom:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.pr-score-bloc .pr-score{min-width:38px;height:30px;font-size:15px;margin:0}
+.pr-score-bloc > div{flex:1;display:flex;flex-direction:column;gap:2px;line-height:1.45}
+.pr-score-bloc span{color:var(--text)}
+.pr-score-bloc small{color:var(--muted);font-size:11px}
+
+/* Sélection */
+.pr-coche{position:absolute;top:6px;left:6px;z-index:2;width:20px;height:20px;padding:0;border-radius:6px;border:1.5px solid var(--border);
+  background:var(--card);color:white;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;transition:opacity .12s}
+.pr-vg:hover .pr-coche,.pr-vg:focus-within .pr-coche,.en-selection .pr-coche,.pr-vg.coche .pr-coche{opacity:1}
+.pr-vg.coche{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg)}
+.pr-vg.coche .pr-coche{background:var(--accent);border-color:var(--accent)}
+@media (hover:none){.pr-coche{opacity:1}}
+.pr-selbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:440;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  max-width:calc(100vw - 24px);padding:8px 10px 8px 14px;border-radius:14px;background:var(--card);border:1px solid var(--border);box-shadow:0 10px 32px rgba(0,0,0,.22)}
+.pr-selbar[hidden]{display:none}
+.pr-selbar-n{font-weight:700;margin-right:4px}
+.pr-selbar .pr-btn{background:var(--bg)}
+.pr-selbar .pr-btn[disabled]{opacity:.45;cursor:default}
+
+/* Découverte et comparateur */
+.pr-decouvertes{display:flex;flex-direction:column}
+.pr-decouverte{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--border)}
+.pr-decouverte > div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pr-decouverte small{color:var(--text2);font-size:11.5px}
+.pr-decouverte small a{color:var(--accent);text-decoration:none}
+.pr-decouverte span{font-size:12.5px;line-height:1.4}
+.pr-decouverte .pr-btn{flex-shrink:0}
+.pr-comparer{width:100%;border-collapse:collapse;font-size:12.5px}
+.pr-comparer th,.pr-comparer td{padding:8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.pr-comparer tbody th{width:110px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:600}
+.pr-comparer thead th{font-size:13.5px}
+.pr-comparer td small{display:block;color:var(--text2);margin-top:3px}
+.pr-synthese{margin-top:12px;padding:12px 14px;border-radius:10px;background:var(--accent-bg);white-space:pre-wrap;line-height:1.55;color:var(--text)}

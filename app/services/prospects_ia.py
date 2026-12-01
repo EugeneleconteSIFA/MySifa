@@ -27,6 +27,7 @@ from config import (
     PROSPECTS_IA_MODELE,
     PROSPECTS_IA_RECHERCHES_MAX,
     PROSPECT_LANGUES,
+    PROSPECT_OBJECTIFS_EMAIL,
 )
 from app.services import ia_usage
 
@@ -340,22 +341,28 @@ def _libelle_langue(code: str) -> str:
     return dict(PROSPECT_LANGUES).get(code, "Anglais")
 
 
-def rediger_email(prospect: dict, expediteur: dict, langue: str, consigne: str = "") -> dict:
-    """Rend {objet, corps} dans la langue demandée. Repli sur un modèle fixe sans clé."""
+def rediger_email(prospect: dict, expediteur: dict, langue: str, consigne: str = "", objectif: str = "") -> dict:
+    """Rend {objet, corps} dans la langue demandée. Repli sur un modèle fixe sans clé.
+
+    `objectif` : code de PROSPECT_OBJECTIFS_EMAIL (présentation, échantillon,
+    tarif, fiche technique) ; le texte cite le catalogue du prospect.
+    """
     client = _client()
     nom_exp = (expediteur.get("nom") or "").strip()
     if client is None:
         return modele_email_fixe(prospect, nom_exp, langue)
-    fiche = {k: prospect.get(k) for k in ("nom", "pays", "ville", "activite", "catalogue", "pertinence_sifa")}
+    fiche = {k: prospect.get(k) for k in ("nom", "pays", "ville", "activite", "catalogue", "certifications", "pertinence_sifa")}
+    but = next((c for code, _, c in PROSPECT_OBJECTIFS_EMAIL if code == objectif), PROSPECT_OBJECTIFS_EMAIL[0][2])
+    personne = next((x for x in (prospect.get("contacts") or {}).get("personnes") or [] if x.get("nom")), None)
     texte = (
         f"Rédige un email de premier contact, en {_libelle_langue(langue)}, de la part de "
         f"{nom_exp or 'un acheteur'} ({APP_ORG_NAME}, {PROSPECTS_ACTIVITE_SOCIETE}) à la société "
-        f"ci-dessous, rencontrée en salon ou repérée en prospection. But : se présenter, dire ce "
-        "qui nous intéresse dans leur offre, demander catalogue, fiches techniques, minimums de "
-        "commande et conditions de livraison en France. Ton professionnel et direct, 120 à 180 "
-        "mots, sans formule commerciale creuse, sans emoji. Signe avec le nom de l'expéditeur et "
-        f"{APP_ORG_NAME}.\n\n"
-        f"Société : {json.dumps(fiche, ensure_ascii=False)}"
+        f"ci-dessous, rencontrée en salon ou repérée en prospection. But : {but}. Cite nommément un "
+        "ou deux produits de son catalogue qui nous intéressent (s'il est connu). Ton professionnel et "
+        "direct, 100 à 160 mots, sans formule commerciale creuse, sans emoji. Signe avec le nom de "
+        f"l'expéditeur et {APP_ORG_NAME}.\n\n"
+        + (f"Destinataire connu : {personne.get('nom')}" + (f", {personne.get('fonction')}" if personne.get('fonction') else "") + ".\n" if personne else "")
+        + f"Société : {json.dumps(fiche, ensure_ascii=False)}"
     )
     if consigne.strip():
         texte += f"\n\nPrécision de l'acheteur : {consigne.strip()[:500]}"

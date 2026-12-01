@@ -74,7 +74,12 @@
   // ── Contenu des onglets ────────────────────────────────────────────
   function ongletApercu(p) {
     const sim = similaires(p);
-    return (p.activite ? '<p class="pr-activite">' + esc(p.activite) + '</p>' : vide('Activité non renseignée.')) +
+    const score = '<div class="pr-score-bloc">' + (p.score != null
+      ? PR.badgeScore(p) + '<div><b>Score de pertinence</b><span>' + esc(p.score_justification || '') + '</span>' +
+        (p.score_le ? '<small>Calculé le ' + esc(dateFr(p.score_le)) + '</small>' : '') + '</div>'
+      : '<div><b>Score de pertinence</b><span>Pas encore calculé : il compare la fiche aux matières achetées et au carnet fournisseurs.</span></div>') +
+      '<button type="button" class="pr-btn" id="pr-score-un">' + (p.score != null ? 'Recalculer' : 'Calculer') + '</button></div>';
+    return score + (p.activite ? '<p class="pr-activite">' + esc(p.activite) + '</p>' : vide('Activité non renseignée.')) +
       (p.incertitudes ? '<div class="pr-alerte">' + icon('alert-triangle', 14) + '<span>' + esc(p.incertitudes) + '</span></div>' : '') +
       '<div class="pr-blocs">' +
       bloc('Pertinence', p.pertinence_sifa ? '<div>' + esc(p.pertinence_sifa) + '</div>' : '') +
@@ -199,6 +204,11 @@
     if ($('pr-convertir')) $('pr-convertir').onclick = () => PR.convertir(p);
     if ($('pr-voir-four')) $('pr-voir-four').onclick = () => goToAoSection('fournisseurs');
     if (P.onglet === 'echanges') brancherEchanges(p);
+    if ($('pr-score-un')) $('pr-score-un').onclick = async () => {
+      const b = $('pr-score-un'); b.disabled = true; b.textContent = 'Calcul…';
+      try { PR.remplacer(await api('/api/ao/prospects/' + p.id + '/score', { method: 'POST' })); PR.rafraichir(); showToast('Score calculé.', 'success'); }
+      catch (e) { showToast(e.message, 'danger'); if ($('pr-score-un')) { b.disabled = false; b.textContent = 'Calculer'; } }
+    };
   }
 
   function changerOnglet(k) {
