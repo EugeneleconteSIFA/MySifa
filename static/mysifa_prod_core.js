@@ -4801,7 +4801,11 @@ function renderOfEditModal(){
       };
       zone.innerHTML=l.length
         ? '<div style="display:flex;gap:6px;flex-wrap:wrap">'+l.map(lien).join('')+'</div>'
-        : '<div style="font-size:12px;color:var(--muted)">Sans commande : numéro à saisir.</div>';
+        : '<div style="font-size:12px;color:var(--muted)">OF de stock ou de marché — aucune commande client'+
+          // Le rappel du numéro ne sert que tant qu'il manque : une fois saisi,
+          // il laissait croire que l'OF attendait encore quelque chose.
+          (String((m._dom&&m._dom['ofe-numero']!==undefined)?m._dom['ofe-numero']:(m.of_numero||'')).trim()?'':' : numéro à saisir')+
+          '.</div>';
       zone.querySelectorAll('[data-retirer-cmd]').forEach(function(b){
         b.addEventListener('click',function(){ ofeRetirerCommande(Number(b.getAttribute('data-retirer-cmd'))); });
       });
