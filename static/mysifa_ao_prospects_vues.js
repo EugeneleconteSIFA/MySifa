@@ -16,12 +16,12 @@
   'use strict';
   const PR = window.MyAOProspects;
   if (!PR || PR.vues.kanban) return;
-  const { P, esc, domaine, couleurSure, lib, initiale } = PR;
+  const { P, esc, domaine, couleurSure, lib } = PR;
 
   function carteKanban(p) {
     const d = domaine(p.domaine_code);
     return '<article class="pr-kb-carte' + (String(p.id) === String(P.sel) ? ' sel' : '') + '" draggable="true" data-id="' + escAttr(p.id) + '" tabindex="0">' +
-      '<div class="pr-kb-l"><span class="pr-sim-ico" style="--pr-c:' + couleurSure(d.couleur) + '">' + esc(initiale(p.nom)) + '</span>' +
+      '<div class="pr-kb-l">' + PR.pastilleLogo(p, 'pr-logo-mini') +
       '<b class="pr-kb-nom">' + esc(p.nom) + '</b>' + PR.boutonFavori(p) + '</div>' +
       '<div class="pr-vg-lieu">' + esc([p.ville, p.code_pays || p.pays].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pr-vg-puces"><span class="pr-puce-d"><span class="pr-pt" style="background:' + couleurSure(d.couleur) + '"></span>' + esc(d.libelle) + '</span>' +

@@ -27,6 +27,7 @@
   const ANTARCTIQUE = '010';
   const K_MAX = 40;
   const RAYON_GROUPE = 18;
+  const ZOOM_LOGO = 3.5;     // zoom à partir duquel un point montre le logo de l'entreprise
   const NS = 'http://www.w3.org/2000/svg';
 
   // ── Fond : TopoJSON → anneaux [lon, lat] ───────────────────────────
@@ -196,16 +197,23 @@
           if (seul) anneau.setAttribute('stroke', couleur(p));
           g.appendChild(anneau);
         }
-        const c = el('circle', { r: seul ? 6 : 11, class: 'cm-rond' });
-        if (seul) c.setAttribute('fill', couleur(p));
+        // Au zoom, un point isolé qui a un logo devient une pastille à son image.
+        const img = seul && T.k >= ZOOM_LOGO && opts.image ? opts.image(p) : '';
+        const c = el('circle', { r: seul ? (img ? 13 : 6) : 11, class: 'cm-rond' + (img ? ' cm-logo' : '') });
+        if (seul) c.setAttribute(img ? 'stroke' : 'fill', couleur(p));
         g.appendChild(c);
+        if (img) {
+          const im = el('image', { x: -9, y: -9, width: 18, height: 18, preserveAspectRatio: 'xMidYMid meet' });
+          im.setAttribute('href', img);
+          g.appendChild(im);
+        }
         if (!seul) {
           const t = el('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'cm-nb' });
           t.textContent = String(o.m.length);
           g.appendChild(t);
         }
         if (vise && seul) {
-          const t = el('text', { x: 10, dy: '0.35em', class: 'cm-etiquette' });
+          const t = el('text', { x: img ? 17 : 10, dy: '0.35em', class: 'cm-etiquette' });
           t.textContent = titre(p);
           g.appendChild(t);
         }

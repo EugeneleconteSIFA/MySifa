@@ -437,7 +437,7 @@ def test_api_groupe():
         assert cli.post("/api/ao/prospects/groupe/statut", json={"ids": ids, "statut": "inconnu"}).status_code == 400
 
 
-def test_icone_garde_fous():
+def test_garde_fous_reseau():
     from app.services import prospects_icones as ic
     assert ic.hote_du_site("https://www.Exemple.com/a") == "www.exemple.com"
     assert ic.hote_du_site("exemple.com") == "exemple.com"
@@ -447,20 +447,86 @@ def test_icone_garde_fous():
     # Une adresse interne n'est jamais appelée par le serveur.
     assert ic.hote_public("127.0.0.1") is False
     assert ic.hote_public("10.0.0.8") is False
-    assert ic.type_image(b"\x89PNG\r\n\x1a\nxxxx") == "image/png"
-    assert ic.type_image(b"<svg onload=alert(1)>") is None
 
 
-def test_icone_route():
+def _png(cote=96):
+    import io
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGBA", (cote * 3, cote), (20, 120, 200, 255)).save(b, "PNG")
+    return b.getvalue()
+
+
+def test_logo_candidats_et_controles():
+    from app.services import prospects_logos as pl
+    html = ('<html><head><link rel="icon" href="/fav.png"><link rel="apple-touch-icon" href="/touch.png">'
+            '<meta property="og:image" content="https://cdn.ex.com/usine.jpg"><meta property="og:image" content="/img/logo-og.png">'
+            '</head><body><header><img class="brand" src="/a.png"><img id="site-logo" src="/Style Library/logo.svg"></header></body></html>')
+    c = pl.candidats(html, "https://www.ex.com/fr/")
+    # Le logo de l'en-tête d'abord ; une photo og:image sans « logo » est écartée.
+    assert c[:4] == ["https://www.ex.com/Style%20Library/logo.svg", "https://www.ex.com/touch.png",
+                     "https://www.ex.com/img/logo-og.png", "https://www.ex.com/fav.png"]
+    assert "https://cdn.ex.com/usine.jpg" not in c and c[-1] == "https://www.ex.com/favicon.ico"
+    # PNG décodé, réduit à 256 px, réenregistré ; un faux PNG refusé.
+    r = pl.normaliser(_png(200))
+    assert r[1] == "png" and pl.taille_ok(*r)
+    from PIL import Image
+    import io
+    assert max(Image.open(io.BytesIO(r[0])).size) <= 256
+    assert pl.normaliser(b"\x89PNG\r\n\x1a\n tronque") is None
+    assert pl.normaliser(b"<html>") is None
+    # SVG nettoyé : ni script, ni on*, ni lien externe ; DOCTYPE refusé.
+    piege = (b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script>'
+             b'<a href="javascript:x"><rect style="fill:url(http://x)" width="1" height="1"/></a><image href="http://e/x.png"/>'
+             b'<rect fill="url(#g)" width="2" height="2"/></svg>')
+    propre = pl.normaliser(piege)
+    assert propre[1] == "svg"
+    t = propre[0].decode()
+    assert "script" not in t and "onload" not in t and "javascript" not in t and "http://e" not in t and "http://x" not in t
+    assert 'url(#g)' in t
+    assert pl.nettoyer_svg(b'<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>') is None
+
+
+def test_api_logos():
+    import tempfile
+    from app.services import prospects_logos as pl
     cli = _client()
-    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)), \
-            patch("app.services.prospects_icones.icone", return_value=(b"\x89PNG\r\n\x1a\n", "image/png")):
-        r = cli.get("/api/ao/prospects/1/icone")
-        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-        assert r.headers["x-content-type-options"] == "nosniff"
-    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)), \
-            patch("app.services.prospects_icones.icone", return_value=None):
-        assert cli.get("/api/ao/prospects/1/icone").status_code == 404
+    # Les logos du test vont dans un dossier jetable, jamais dans data/uploads du dépôt.
+    with tempfile.TemporaryDirectory() as tmp, patch.object(pl, "DOSSIER", tmp), \
+            patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)):
+        d = cli.get("/api/ao/prospects").json()
+        pid = d["prospects"][0]["id"]
+        assert cli.get(f"/api/ao/prospects/{pid}/logo").status_code == 404
+        # Envoi manuel : contrôlé, servi par MySifa, jamais remplacé automatiquement.
+        assert cli.post(f"/api/ao/prospects/{pid}/logo", files={"fichier": ("x.png", b"<html>", "image/png")}).status_code == 415
+        p = cli.post(f"/api/ao/prospects/{pid}/logo", files={"fichier": ("logo.png", _png(), "image/png")}).json()
+        assert p["logo_source"] == "manuel" and p["logo_fichier"] == f"{pid}.png"
+        r = cli.get(f"/api/ao/prospects/{pid}/logo")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png" and "sandbox" in r.headers["content-security-policy"]
+        # Retrait : l'initiale revient, plus de recherche automatique.
+        p = cli.delete(f"/api/ao/prospects/{pid}/logo").json()
+        assert p["logo_fichier"] is None and p["logo_source"] == "retire"
+        assert cli.get(f"/api/ao/prospects/{pid}/logo").status_code == 404
+        # Rattrapage en tâche de fond : fiches avec site, jamais cherchées.
+        trouves = {"n": 0}
+
+        def faux(site, delai_total=15.0):
+            trouves["n"] += 1
+            return (_png(), "png") if "lecta" in site else None
+        with patch.object(pl, "recuperer", side_effect=faux):
+            lot = cli.post("/api/ao/prospects/logos", json={}).json()
+            assert lot["type"] == "logos" and lot["total"] >= 20
+            assert _attendre(lambda: cli.get(f"/api/ao/prospects/lots/{lot['id']}").json()["statut"] == "termine", 15)
+        liste = {x["nom"]: x for x in cli.get("/api/ao/prospects").json()["prospects"]}
+        assert liste["Lecta"]["logo_source"] == "auto" and liste["Lecta"]["logo_fichier"]
+        assert liste["Ultra"]["logo_source"] == "absent"
+        assert next(x for x in liste.values() if x["id"] == pid)["logo_source"] == "retire"
+        # Création d'une fiche : le logo est cherché en fond, sans bloquer l'enregistrement.
+        with patch.object(pl, "recuperer", return_value=(_png(), "png")):
+            n = cli.post("/api/ao/prospects", json={"nom": "Logo Neuf", "pays": "Italie", "site_web": "https://neuf.example"}).json()
+            assert _attendre(lambda: cli.get(f"/api/ao/prospects/{n['id']}").json()["logo_fichier"] is not None)
+        with patch.object(pl, "recuperer", return_value=None):
+            assert cli.post(f"/api/ao/prospects/{n['id']}/logo/recuperer").status_code == 404
 
 
 def test_roles():

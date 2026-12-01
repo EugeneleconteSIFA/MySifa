@@ -15,6 +15,7 @@ Rôles  : ceux de MyAO (superadmin, direction)
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 from datetime import datetime
@@ -27,7 +28,7 @@ from fastapi.responses import Response
 from database import get_db
 from app.services import ia_usage
 from app.services import prospects_ia as pia
-from app.services import prospects_icones as picones
+from app.services import prospects_logos as plogos
 from app.services import prospects_doublons as pdb
 from app.services import prospects_decision as pdec
 from app.services.audit_service import log_action
@@ -729,6 +730,7 @@ async def creer(request: Request):
         conn.commit()
         out = _lire(conn, cur.lastrowid, user.get("id"))
     log_action(user=user, action="CREATE", module="ao", objet=f"Prospect · {fiche['nom']}", ip=_ip(request))
+    _logo_en_fond(out["id"])
     return out
 
 
@@ -899,18 +901,154 @@ async def changer_favori(pid: int, request: Request):
         return _lire(conn, pid, user.get("id"))
 
 
-@router.get("/{pid}/icone")
-def icone(pid: int, request: Request):
-    """Icône du site du prospect, téléchargée et gardée par le serveur."""
+# ── Logo de l'entreprise ───────────────────────────────────────────────
+
+def _logo_maj(pid: int, trouve, source_si_trouve: str = "auto") -> None:
+    with get_db() as conn:
+        if trouve:
+            nom = plogos.enregistrer(pid, *trouve)
+            conn.execute("UPDATE prospects SET logo_fichier=?, logo_source=?, logo_le=? WHERE id=?",
+                         (nom, source_si_trouve, _maintenant(), pid))
+        else:
+            conn.execute("UPDATE prospects SET logo_source=CASE WHEN logo_fichier IS NULL THEN 'absent' ELSE logo_source END, "
+                         "logo_le=? WHERE id=?", (_maintenant(), pid))
+        conn.commit()
+
+
+def _logo_en_fond(pid: int) -> None:
+    """Après une création ou une validation IA : cherche le logo sans bloquer
+    l'enregistrement, sauf si un humain en a posé ou retiré un."""
+    with get_db() as conn:
+        r = conn.execute("SELECT site_web, logo_fichier, logo_source FROM prospects WHERE id=?", (pid,)).fetchone()
+    if not r or not r["site_web"] or r["logo_source"] in ("manuel", "retire") or r["logo_fichier"]:
+        return
+
+    def travail():
+        try:
+            _logo_maj(pid, plogos.recuperer(r["site_web"]))
+        except Exception:
+            pass
+    threading.Thread(target=travail, name="prospect-logo", daemon=True).start()
+
+
+@router.get("/{pid}/logo")
+def logo(pid: int, request: Request):
     _require(request)
     with get_db() as conn:
-        row = conn.execute("SELECT site_web FROM prospects WHERE id=?", (pid,)).fetchone()
-    trouve = picones.icone(row["site_web"]) if row and row["site_web"] else None
+        r = conn.execute("SELECT logo_fichier FROM prospects WHERE id=?", (pid,)).fetchone()
+    nom = r["logo_fichier"] if r else None
+    if not nom or not re.fullmatch(r"\d+\.(png|svg|jpg|gif|webp|ico)", nom):
+        raise HTTPException(404, "Pas de logo.")
+    chemin = os.path.join(plogos.DOSSIER, nom)
+    if not os.path.isfile(chemin):
+        raise HTTPException(404, "Pas de logo.")
+    with open(chemin, "rb") as f:
+        data = f.read()
+    return Response(content=data, media_type=plogos.MIMES[nom.rsplit(".", 1)[1]], headers={
+        "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff",
+        # Un SVG ouvert seul dans un onglet ne peut rien exécuter ni charger.
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"})
+
+
+@router.post("/{pid}/logo")
+async def envoyer_logo(pid: int, request: Request, fichier: UploadFile = File(...)):
+    """Remplace le logo par un fichier envoyé à la main (jamais écrasé ensuite)."""
+    user = _require(request)
+    octets = await fichier.read(plogos.MAX_UPLOAD + 1)
+    if len(octets) > plogos.MAX_UPLOAD:
+        raise HTTPException(413, "Logo trop lourd — 2 Mo au plus.")
+    r = plogos.normaliser(octets)
+    if not r:
+        raise HTTPException(415, "Image non reconnue — PNG, JPEG, WebP, GIF, ICO ou SVG.")
+    with get_db() as conn:
+        p = _lire(conn, pid)
+    _logo_maj(pid, r, "manuel")
+    log_action(user=user, action="UPLOAD", module="ao", objet=f"Logo prospect · {p['nom']}", ip=_ip(request))
+    with get_db() as conn:
+        return _lire(conn, pid, user.get("id"))
+
+
+@router.delete("/{pid}/logo")
+def retirer_logo(pid: int, request: Request):
+    user = _require(request)
+    with get_db() as conn:
+        p = _lire(conn, pid)
+        plogos.supprimer(pid)
+        conn.execute("UPDATE prospects SET logo_fichier=NULL, logo_source='retire', logo_le=? WHERE id=?", (_maintenant(), pid))
+        conn.commit()
+        out = _lire(conn, pid, user.get("id"))
+    log_action(user=user, action="DELETE", module="ao", objet=f"Logo prospect · {p['nom']}", ip=_ip(request))
+    return out
+
+
+@router.post("/{pid}/logo/recuperer")
+def recuperer_logo(pid: int, request: Request):
+    """Cherche le logo sur le site maintenant (15 s au plus)."""
+    user = _require(request)
+    with get_db() as conn:
+        p = _lire(conn, pid)
+    if not p.get("site_web"):
+        raise HTTPException(400, "Pas de site web sur la fiche.")
+    trouve = plogos.recuperer(p["site_web"])
+    _logo_maj(pid, trouve)
+    with get_db() as conn:
+        out = _lire(conn, pid, user.get("id"))
     if not trouve:
-        raise HTTPException(404, "Pas d'icône.")
-    data, mime = trouve
-    return Response(content=data, media_type=mime, headers={
-        "Cache-Control": "private, max-age=604800", "X-Content-Type-Options": "nosniff"})
+        raise HTTPException(404, "Aucun logo trouvé sur le site.")
+    return out
+
+
+def _travail_logos(lot_id: int, ids: list[int]) -> None:
+    _LOTS_VIVANTS.add(lot_id)
+    try:
+        for pid in ids:
+            with get_db() as conn:
+                lot = conn.execute("SELECT statut FROM prospect_lots WHERE id=?", (lot_id,)).fetchone()
+                if not lot or lot["statut"] != "en_cours":
+                    return
+                r = conn.execute("SELECT site_web FROM prospects WHERE id=?", (pid,)).fetchone()
+            trouve = None
+            try:
+                trouve = plogos.recuperer(r["site_web"]) if r and r["site_web"] else None
+                _logo_maj(pid, trouve)
+            except Exception:
+                trouve = None
+            with get_db() as conn:
+                conn.execute(f"UPDATE prospect_lots SET faits=faits+1{'' if trouve else ', erreurs=erreurs+1'}, updated_at=? WHERE id=?",
+                             (_maintenant(), lot_id))
+                conn.commit()
+        with get_db() as conn:
+            conn.execute("UPDATE prospect_lots SET statut='termine', updated_at=? WHERE id=? AND statut='en_cours'", (_maintenant(), lot_id))
+            conn.commit()
+    finally:
+        _LOTS_VIVANTS.discard(lot_id)
+
+
+@router.post("/logos")
+async def lancer_logos(request: Request):
+    """Rattrapage : logos des fiches qui n'en ont pas encore été cherchés
+    (avec `tous`, aussi celles où rien n'avait été trouvé). Jamais les logos
+    posés ou retirés à la main."""
+    user = _require(request)
+    body = await request.json() if (request.headers.get("content-type") or "").startswith("application/json") else {}
+    sources = "('absent')" if body.get("tous") else "('__')"
+    with get_db() as conn:
+        if conn.execute("SELECT 1 FROM prospect_lots WHERE statut='en_cours'").fetchone():
+            raise HTTPException(409, "Un traitement est déjà en cours.")
+        ids = [r[0] for r in conn.execute(
+            f"SELECT id FROM prospects WHERE COALESCE(site_web,'')<>'' AND logo_fichier IS NULL "
+            f"AND (logo_source IS NULL OR logo_source IN {sources}) ORDER BY id")]
+        if not ids:
+            raise HTTPException(400, "Aucun logo à chercher : toutes les fiches avec un site ont été traitées.")
+        t = _maintenant()
+        cur = conn.execute("INSERT INTO prospect_lots (libelle, type, total, statut, created_by, created_by_id, created_at, updated_at) "
+                           "VALUES ('Logos', 'logos', ?, 'en_cours', ?,?,?,?)",
+                           (len(ids), user.get("nom") or user.get("email"), user.get("id"), t, t))
+        lot_id = cur.lastrowid
+        conn.commit()
+    threading.Thread(target=_travail_logos, args=(lot_id, ids), name="prospect-logos", daemon=True).start()
+    log_action(user=user, action="CREATE", module="ao", objet=f"Récupération des logos · {len(ids)} fiche(s)", ip=_ip(request))
+    return _lot(lot_id)
 
 
 @router.get("/{pid}")
@@ -941,6 +1079,7 @@ async def modifier(pid: int, request: Request):
         conn.commit()
         out = _lire(conn, pid, user.get("id"))
     log_action(user=user, action="UPDATE", module="ao", objet=f"Prospect · {fiche['nom']}", ip=_ip(request))
+    _logo_en_fond(pid)
     return out
 
 
@@ -961,6 +1100,7 @@ async def fusionner(pid: int, request: Request):
         conn.commit()
         out = _lire(conn, pid, user.get("id"))
     log_action(user=user, action="MERGE", module="ao", objet=f"Prospect · {p['nom']} (fiche fusionnée)", ip=_ip(request))
+    _logo_en_fond(pid)
     return {"prospect": out, "champs": champs}
 
 
@@ -1013,6 +1153,7 @@ def supprimer(pid: int, request: Request):
         conn.execute("DELETE FROM prospects WHERE id=?", (pid,))
         conn.execute("DELETE FROM prospect_echanges WHERE prospect_id=?", (pid,))
         conn.execute("DELETE FROM prospect_favoris WHERE prospect_id=?", (pid,))
+        plogos.supprimer(pid)
         conn.commit()
     log_action(user=user, action="DELETE", module="ao", objet=f"Prospect · {p['nom']}", ip=_ip(request))
     return {"ok": True}

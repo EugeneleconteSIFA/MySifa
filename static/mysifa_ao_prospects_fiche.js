@@ -160,9 +160,12 @@
       '<button type="button" class="btn-icon" id="pr-suiv" title="Fiche suivante (→)"' + (n.suiv ? '' : ' disabled') + '>' + icon('arrow-right', 14) + '</button></div>' +
       '<div class="pr-pan-d"><button type="button" class="btn-icon pr-fav-pan' + (p.favori ? ' on' : '') + '" id="pr-fav" title="' + (p.favori ? 'Retirer des favoris' : 'Ajouter aux favoris') + '">' + svgEtoile(!!p.favori) + '</button>' +
       '<button type="button" class="btn-icon" id="pr-fermer-fiche" title="Fermer (Échap)">×</button></div></div>' +
-      '<div class="pr-fiche-tete"><div class="pr-vg-ico" style="--pr-c:' + couleurSure(d.couleur) + '"><span>' + esc(initiale(p.nom)) + '</span>' +
-      (site ? '<img alt="" src="/api/ao/prospects/' + encodeURIComponent(p.id) + '/icone">' : '') + '</div>' +
-      '<div><h2>' + esc(p.nom) + '</h2><div class="pr-fiche-lieu">' + esc([p.ville, p.pays].filter(Boolean).join(' · ')) + '</div></div></div>' +
+      '<div class="pr-fiche-tete">' + PR.pastilleLogo(p, 'pr-logo-fiche') +
+      '<div><h2>' + esc(p.nom) + '</h2><div class="pr-fiche-lieu">' + esc([p.ville, p.pays].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="pr-logo-actions"><label class="pr-lien" for="pr-logo-fichier">' + (p.logo_fichier ? 'Remplacer le logo' : 'Ajouter un logo') + '</label>' +
+      '<input type="file" id="pr-logo-fichier" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon" hidden>' +
+      (site && p.logo_source !== 'manuel' ? '<button type="button" class="pr-lien" id="pr-logo-site">Chercher sur le site</button>' : '') +
+      (p.logo_fichier ? '<button type="button" class="pr-lien" id="pr-logo-x">Retirer</button>' : '') + '</div></div></div>' +
       '<div class="pr-badges"><span class="pr-badge"><span class="pr-pt" style="background:' + couleurSure(d.couleur) + '"></span>' + esc(d.libelle) + '</span>' +
       '<span class="pr-badge pr-conf-' + escAttr(p.confiance) + '">' + esc(lib(P.confiances, p.confiance)) + '</span>' +
       '<select id="pr-fiche-statut" class="pr-select-statut" aria-label="Étape du prospect">' + P.statuts.filter(s => s.actif || s.code === p.statut).map(s =>
@@ -184,7 +187,8 @@
 
   function brancherFiche(p, z) {
     const img = z.querySelector('.pr-fiche-tete img');
-    if (img) { img.onerror = () => img.remove(); img.onload = () => z.querySelector('.pr-fiche-tete .pr-vg-ico').classList.add('a-icone'); }
+    if (img) img.onerror = () => { const b = img.parentNode; b.classList.remove('a-logo'); b.innerHTML = '<span>' + esc(initiale(p.nom)) + '</span>'; };
+    brancherLogo(p);
     const n = voisins(p);
     $('pr-prec').onclick = () => { if (n.prec) PR.ouvrir(n.prec.id, true); };
     $('pr-suiv').onclick = () => { if (n.suiv) PR.ouvrir(n.suiv.id, true); };
@@ -208,6 +212,29 @@
       const b = $('pr-score-un'); b.disabled = true; b.textContent = 'Calcul…';
       try { PR.remplacer(await api('/api/ao/prospects/' + p.id + '/score', { method: 'POST' })); PR.rafraichir(); showToast('Score calculé.', 'success'); }
       catch (e) { showToast(e.message, 'danger'); if ($('pr-score-un')) { b.disabled = false; b.textContent = 'Calculer'; } }
+    };
+  }
+
+  // Logo : envoi manuel (jamais remplacé ensuite), recherche sur le site, retrait.
+  function brancherLogo(p) {
+    const maj = (r, msg) => { PR.remplacer(r); PR.rafraichir(); showToast(msg, 'success'); };
+    $('pr-logo-fichier').onchange = async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const fd = new FormData();
+      fd.append('fichier', f);
+      try { maj(await api('/api/ao/prospects/' + p.id + '/logo', { method: 'POST', body: fd }), 'Logo enregistré.'); }
+      catch (err) { showToast(err.message, 'danger'); }
+    };
+    if ($('pr-logo-site')) $('pr-logo-site').onclick = async () => {
+      const b = $('pr-logo-site'); b.disabled = true; b.textContent = 'Recherche…';
+      try { maj(await api('/api/ao/prospects/' + p.id + '/logo/recuperer', { method: 'POST' }), 'Logo récupéré.'); }
+      catch (err) { showToast(err.message, 'danger'); if ($('pr-logo-site')) { b.disabled = false; b.textContent = 'Chercher sur le site'; } }
+    };
+    if ($('pr-logo-x')) $('pr-logo-x').onclick = async () => {
+      if (!confirm('Retirer le logo ? L\'initiale le remplace, et il ne sera plus cherché automatiquement.')) return;
+      try { maj(await api('/api/ao/prospects/' + p.id + '/logo', { method: 'DELETE' }), 'Logo retiré.'); }
+      catch (err) { showToast(err.message, 'danger'); }
     };
   }
 

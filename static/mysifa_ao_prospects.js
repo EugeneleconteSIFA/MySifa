@@ -54,7 +54,15 @@
   const aRelancer = p => !!(p.relance_le && p.relance_le <= aujourdhui());
   const relanceEnRetard = p => !!(p.relance_le && p.relance_le < aujourdhui());
 
-  const PR = window.MyAOProspects = { P, $, esc, domaine, couleurSure, lib, urlSure, parId, dateFr, initiale, aujourdhui, aRelancer, relanceEnRetard, vues: {} };
+  // Logo servi par MySifa (récupéré sur le site ou envoyé à la main) ; aucune
+  // requête n'est faite pour une fiche qui n'en a pas : l'initiale reste.
+  const urlLogo = p => (p && p.logo_fichier ? '/api/ao/prospects/' + encodeURIComponent(p.id) + '/logo?v=' + encodeURIComponent(p.logo_le || '') : '');
+  const pastilleLogo = (p, cls) => {
+    const u = urlLogo(p);
+    return '<div class="pr-vg-ico' + (u ? ' a-logo' : '') + (cls ? ' ' + cls : '') + '" style="--pr-c:' + couleurSure(domaine(p.domaine_code).couleur) + '">' +
+      (u ? '<img alt="" loading="lazy" src="' + escAttr(u) + '">' : '<span>' + esc(initiale(p.nom)) + '</span>') + '</div>';
+  };
+  const PR = window.MyAOProspects = { urlLogo, pastilleLogo, P, $, esc, domaine, couleurSure, lib, urlSure, parId, dateFr, initiale, aujourdhui, aRelancer, relanceEnRetard, vues: {} };
 
   async function charger() {
     const d = await api('/api/ao/prospects');
@@ -145,6 +153,7 @@
       '<button type="button" class="pr-btn" id="pr-btn-import">' + icon('download', 14) + 'Importer une plaquette</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-completer">' + icon('activity', 14) + 'Compléter les fiches</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-scorer">' + icon('activity', 14) + 'Scorer</button>' +
+      '<button type="button" class="pr-btn" id="pr-btn-logos">' + icon('download', 14) + 'Récupérer les logos</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-manuel">' + icon('plus', 14) + 'Ajout manuel</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-domaines">' + icon('tag', 14) + 'Domaines</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-etapes">' + icon('clipboard', 14) + 'Étapes</button></div></div>' +
@@ -175,6 +184,7 @@
       surPoint: p => ouvrir(p.id, true),
       surGroupe: l => { ouvrir(l[0].id, false); showToast(l.length + ' prospects au même endroit : voir la liste.', 'info'); },
       surSurvol: id => surligner(id),
+      image: p => urlLogo(p),
       surDeplacement: () => { if (!P.zoneProposee) { P.zoneProposee = true; const b = $('pr-zone'); if (b) b.hidden = false; } },
     });
 
@@ -184,6 +194,7 @@
     $('pr-btn-import').onclick = () => PR.ouvrirFenetre('importer', 'documents');
     $('pr-btn-completer').onclick = lancerComplement;
     $('pr-btn-scorer').onclick = lancerScores;
+    $('pr-btn-logos').onclick = lancerLogos;
     $('pr-btn-domaines').onclick = () => PR.ouvrirFenetre('domaines', 'reglages');
     $('pr-btn-etapes').onclick = () => PR.ouvrirFenetre('statuts', 'reglages');
     $('pr-zone').onclick = () => {
@@ -388,6 +399,15 @@
     } catch (e) { showToast(e.message, 'danger'); }
   }
 
+  // ── Logos : rattrapage des fiches qui n'en ont pas ────────────────
+  async function lancerLogos() {
+    try {
+      P.lot = await api('/api/ao/prospects/logos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      rendreBrouillons(); suivreLot();
+      showToast('Récupération des logos lancée (' + P.lot.total + ' fiche' + (P.lot.total > 1 ? 's' : '') + ').', 'success');
+    } catch (e) { showToast(e.message, 'danger'); }
+  }
+
   // ── Score de pertinence ────────────────────────────────────────────
   async function lancerScores() {
     if (!confirm('Calculer le score de pertinence des ' + P.liste.length + ' prospects ? Il s\'appuie sur les matières de MyStock et le carnet fournisseurs.')) return;
@@ -428,7 +448,7 @@
           const d = await api('/api/ao/prospects');
           P.brouillons = d.brouillons || [];
           // Un score change les fiches elles-mêmes : liste rechargée.
-          if (P.lot.type === 'score') { P.liste = d.prospects || P.liste; rafraichir(); }
+          if (P.lot.type === 'score' || P.lot.type === 'logos') { P.liste = d.prospects || P.liste; rafraichir(); }
         }
         rendreBrouillons();
       } catch (e) { /* réessai au prochain tour */ }
@@ -448,12 +468,11 @@
   function vignette(p) {
     const d = domaine(p.domaine_code);
     const statut = badgeStatut(p.statut, true);
-    const ico = urlSure(p.site_web) ? '<img alt="" loading="lazy" src="/api/ao/prospects/' + encodeURIComponent(p.id) + '/icone">' : '';
     const coche = P.selection.has(p.id);
     return '<article class="pr-vg' + (String(p.id) === String(P.sel) ? ' sel' : '') + (coche ? ' coche' : '') + '" role="listitem" tabindex="0" data-id="' + escAttr(p.id) + '">' +
       '<button type="button" class="pr-coche" data-coche="' + escAttr(p.id) + '" aria-pressed="' + coche + '" title="Sélectionner (comparer, actions groupées)">' +
       (coche ? icon('check', 12) : '') + '</button>' +
-      '<div class="pr-vg-ico" style="--pr-c:' + couleurSure(d.couleur) + '"><span>' + esc(initiale(p.nom)) + '</span>' + ico + '</div>' +
+      pastilleLogo(p) +
       '<div class="pr-vg-corps"><div class="pr-vg-nom" title="' + escAttr(p.nom) + '">' + PR.badgeScore(p) + esc(p.nom) + '</div>' +
       '<div class="pr-vg-lieu">' + esc([p.ville, p.code_pays || p.pays].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="pr-vg-puces"><span class="pr-puce-d"><span class="pr-pt" style="background:' + couleurSure(d.couleur) + '"></span>' + esc(d.libelle) + '</span>' +
@@ -481,8 +500,8 @@
         el.onkeydown = e => { if (e.key === 'Enter') ouvrir(el.dataset.id, true); };
         el.onmouseenter = () => { if (P.carte) P.carte.survol(el.dataset.id); };
         el.onmouseleave = () => { if (P.carte) P.carte.survol(null); };
-        const img = el.querySelector('img');
-        if (img) { img.onerror = () => img.remove(); img.onload = () => el.querySelector('.pr-vg-ico').classList.add('a-icone'); }
+        const img = el.querySelector('.pr-vg-ico img');
+        if (img) img.onerror = () => { const z = img.parentNode; z.classList.remove('a-logo'); z.innerHTML = '<span>' + esc(initiale(parId(el.dataset.id).nom)) + '</span>'; };
       });
     }
     const autre = P.vue !== 'carte' && PR.vues[P.vue];
