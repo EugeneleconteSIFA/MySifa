@@ -11,6 +11,11 @@ Ce test verrouille :
    désactive ni son propre compte ni sans le droit de gérer les comptes.
 3. Archiver sort l'employé de la liste active (et du widget), avec date et
    motif ; restaurer le remet, compte réactivé sur demande.
+4. Mot de passe : remplacé (haché), sessions fermées, 8 caractères minimum,
+   droit de gérer les comptes exigé.
+5. Fusion : le dossier de l'absorbé rejoint le gardé (élément commun gardé
+   une fois, coché si l'un l'était, pièces réunies), date d'arrivée la plus
+   ancienne, contrat repris s'il manque, compte absorbé désactivé sur demande.
 """
 
 import os
@@ -127,6 +132,57 @@ rc.set_archive(M_BOB, rc.ArchiveIn(archive=False, compte=True), None)
 check("restauré : de retour dans la liste", M_BOB in {m["id"] for m in rh_outil.list_membres(None)["membres"]})
 check("restauré : compte réactivé", actif(U_BOB), 1)
 check("résumé : aucune archive", rc.resume_archives(None)["archives"], 0)
+
+# 4. Mot de passe.
+from services.auth_service import verify_password  # noqa: E402
+with get_db() as c:
+    c.execute("INSERT INTO sessions (user_id, token, created_at, expires_at) VALUES (?,?,?,?)",
+              (U_ANNE, "jeton-test-2", _now, "2099-01-01T00:00:00"))
+    c.commit()
+check("mot de passe trop court : 400", statut(lambda: rc.set_mot_de_passe(M_ANNE, rc.MotDePasseIn(password="court"), None)), 400)
+DROIT["gerer"] = False
+check("mot de passe sans le droit : 403", statut(lambda: rc.set_mot_de_passe(M_ANNE, rc.MotDePasseIn(password="nouveau-mdp-1"), None)), 403)
+DROIT["gerer"] = True
+rc.set_mot_de_passe(M_ANNE, rc.MotDePasseIn(password="nouveau-mdp-1"), None)
+with get_db() as c:
+    h_ = c.execute("SELECT password_hash FROM users WHERE id=?", (U_ANNE,)).fetchone()[0]
+    n_s = c.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (U_ANNE,)).fetchone()[0]
+check("mot de passe : nouveau hash valide", verify_password("nouveau-mdp-1", h_))
+check("mot de passe : sessions fermées", n_s, 0)
+
+# 5. Fusion : Anne (gardée) absorbe « Anne bis », doublon avec un autre compte.
+with get_db() as c:
+    U_BIS = c.execute("INSERT INTO users (email,nom,password_hash,role,actif,created_at) VALUES (?,?,?,?,1,?)",
+                      ("anne.bis@local", "Anne Test bis", "x", "fabrication", _now)).lastrowid
+    c.execute("INSERT INTO paie_employes (user_id, contrat_type, date_debut, updated_at, updated_by) VALUES (?,?,?,?,?)",
+              (U_BIS, "CDI", "2020-01-06", _now, "compta@local"))
+    F = c.execute("INSERT INTO rh_outil_formations (libelle, cree_le) VALUES ('Formation test fusion', ?)", (_now,)).lastrowid
+    c.commit()
+rc.importer_comptes(rc.ImportIn(user_ids=[U_BIS]), None)
+M_BIS = membre(U_BIS)["id"]
+with get_db() as c:
+    c.execute("UPDATE rh_outil_membre_documents SET fait=1 WHERE membre_id=? AND document_id=?", (M_BIS, DOC))
+    a_bis = c.execute("SELECT id FROM rh_outil_membre_documents WHERE membre_id=? AND document_id=?", (M_BIS, DOC)).fetchone()[0]
+    c.execute("INSERT INTO rh_outil_pieces (attribution_id, nom, fichier, mime, taille, ajoute_le, cible) "
+              "VALUES (?, 'rib.pdf', 'x/rib.pdf', 'application/pdf', 10, ?, 'document')", (a_bis, _now))
+    c.execute("INSERT INTO rh_outil_membre_formations (membre_id, formation_id, fait, ajoute_le) VALUES (?,?,1,?)", (M_BIS, F, _now))
+    c.commit()
+check("fusion avec soi-même : 400", statut(lambda: rc.fusionner(rc.FusionIn(garder=M_ANNE, absorber=M_ANNE), None)), 400)
+r = rc.fusionner(rc.FusionIn(garder=M_ANNE, absorber=M_BIS, desactiver=True), None)
+with get_db() as c:
+    d = c.execute("SELECT id, fait FROM rh_outil_membre_documents WHERE membre_id=? AND document_id=?", (M_ANNE, DOC)).fetchall()
+    n_p = c.execute("SELECT COUNT(*) FROM rh_outil_pieces WHERE attribution_id=? AND cible='document'", (d[0]["id"],)).fetchone()[0]
+    f_ = c.execute("SELECT fait FROM rh_outil_membre_formations WHERE membre_id=? AND formation_id=?", (M_ANNE, F)).fetchone()
+    pe = c.execute("SELECT contrat_type FROM paie_employes WHERE user_id=?", (U_ANNE,)).fetchone()
+check("fusion : document commun gardé une fois", len(d), 1)
+check("fusion : coché si l'un l'était", d[0]["fait"], 1)
+check("fusion : pièce jointe réunie", n_p, 1)
+check("fusion : formation propre à l'absorbé reprise", bool(f_ and f_["fait"]))
+check("fusion : absorbé retiré du suivi", membre(U_BIS), None)
+check("fusion : date d'arrivée reprise de l'absorbé", membre(U_ANNE)["date_arrivee"], "2020-01-06")
+check("fusion : contrat repris (Anne n'en avait pas)", pe["contrat_type"] if pe else None, "CDI")
+check("fusion : compte absorbé désactivé", actif(U_BIS), 0)
+check("fusion : compte gardé intact", actif(U_ANNE), 1)
 
 if ECHECS:
     print(f"\n{len(ECHECS)} échec(s)")

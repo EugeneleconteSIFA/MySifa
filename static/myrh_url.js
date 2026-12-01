@@ -18,7 +18,8 @@
  * 01/12/2026 : vue maître-détail. `onglet=archives`, `employe=<membre>` (fiche
  * ouverte ; passer d'une fiche à l'autre remplace), `compte=desactive|actif`
  * (filtre) ; fenêtres `archiver`, `restaurer` (<membre>), `importer=comptes`,
- * `renommer=<liste>:<élément>`. La recherche de la liste n'y va pas.
+ * `renommer=<liste>:<élément>`, `mot_de_passe`, `fusion` (<membre>). La
+ * recherche de la liste n'y va pas, ni le menu « Plus » ni le bandeau Annuler.
  * Hors adresse : les confirmations et le petit sélecteur d'ajout (sous-étape
  * d'un geste).
  *
@@ -64,6 +65,8 @@ const _MYRH_OUVREURS = [
   ['rheArchiver',            'archiver',       a => a[0] && a[0].id],
   ['rheRestaurer',           'restaurer',      a => a[0] && a[0].id],
   ['rheImporter',            'importer',       () => 'comptes'],
+  ['rheMotDePasse',          'mot_de_passe',   a => a[0] && a[0].id],
+  ['rheFusionner',           'fusion',         a => a[0] && a[0].id],
   ['rhOutilRenommerElement', 'renommer',       a => (a[0] && a[1]) ? a[0].cle + ':' + a[1].element_id : null],
 ];
 function myrhEnvelopper() {
@@ -157,6 +160,8 @@ const _MYRH_REOUVRIR = {
   archiver: v => { const m = _myrhMembre(v); if (m && !m.archive_le) rheArchiver(m); },
   restaurer: v => { const m = _myrhMembre(v); if (m && m.archive_le) rheRestaurer(m); },
   importer: () => rheImporter(),
+  mot_de_passe: v => { const m = _myrhMembre(v); if (m && S.rhPeutComptes) rheMotDePasse(m); },
+  fusion: v => { const m = _myrhMembre(v); if (m) rheFusionner(m); },
   renommer: v => {
     const [cle, eid] = v.split(':'); const L = _myrhListe(cle);
     const x = L && (S.rhOutilMembres || []).concat(S.rhOutilArchives || []).flatMap(m => m[cle] || []).find(i => String(i.element_id) === eid);
