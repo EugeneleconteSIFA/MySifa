@@ -6480,6 +6480,22 @@ async function traceurOuvrir(type, id){
   }
 }
 
+// Export PDF : document de traçabilité à remettre (auditeur FSC, client),
+// mis en page par static/mysifa_traceur_pdf.js à partir de la chaîne déjà
+// affichée. Aucune requête : le PDF ne peut pas différer de l'écran.
+function traceurExportPdf(){
+  if(!S.traceurChaine) return;
+  if(!window.MySifaTraceurPdf){ showToast('Module PDF non chargé — recharger la page.', 'danger'); return; }
+  const win = window.open('', '_blank');
+  if(!win){ showToast('Fenêtre bloquée par le navigateur — autoriser les fenêtres surgissantes pour MySifa.', 'danger'); return; }
+  const now = new Date();
+  MySifaTraceurPdf.ecrire(win, S.traceurChaine, {
+    typeLabels: TRACEUR_TYPE_LABELS,
+    editeLe: now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
+    editePar: (S.user && S.user.nom) || '',
+  });
+}
+
 function traceurReset(){
   set({traceurChaine:null, traceurCandidats:null, traceurQ:''});
 }
@@ -6707,7 +6723,7 @@ function renderTraceur(){
     S.traceurChaine ? h('button',{className:'btn btn-sm btn-ghost', onClick: traceurReset},
       'Nouvelle recherche') : null,
     S.traceurChaine ? h('button',{className:'btn btn-sm btn-ghost trc-no-print',
-      onClick: () => window.print()}, iconEl('printer',14), ' Export PDF') : null
+      onClick: traceurExportPdf}, iconEl('printer',14), ' Export PDF') : null
   );
 
   const aide = h('div',{className:'trc-hint'},

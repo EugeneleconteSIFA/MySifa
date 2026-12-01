@@ -639,6 +639,9 @@ def _chaine_dossier(conn, ref: str) -> dict:
         "synthese": {
             "fsc_requis": fsc_requis,
             "fsc_type_requis": (dossier or {}).get("fsc_type_requis") or "",
+            "fsc_type_requis_label": (
+                _claim_label((dossier or {}).get("fsc_type_requis")) if fsc_requis else ""
+            ),
             "nb_bobines": len(matieres),
             "matiere_absente_expliquee": bool(motifs_absence),
             "nb_bobines_conformes": nb_conformes if fsc_requis else None,
