@@ -88,14 +88,30 @@ def _prospect_api(row) -> dict:
     return d
 
 
-def _lire(conn, pid: int) -> dict:
-    row = conn.execute(
-        """SELECT p.*, f.nom AS fournisseur_nom
-           FROM prospects p LEFT JOIN fournisseurs_fsc f ON f.id = p.fournisseur_id
-           WHERE p.id=?""", (pid,)).fetchone()
+_SELECT = """SELECT p.*, f.nom AS fournisseur_nom,
+       EXISTS(SELECT 1 FROM prospect_favoris fv WHERE fv.prospect_id = p.id AND fv.user_id = ?) AS favori,
+       (SELECT COUNT(*) FROM prospect_echanges e WHERE e.prospect_id = p.id) AS nb_echanges,
+       (SELECT MAX(date_echange) FROM prospect_echanges e WHERE e.prospect_id = p.id) AS dernier_echange
+   FROM prospects p LEFT JOIN fournisseurs_fsc f ON f.id = p.fournisseur_id"""
+
+
+def _lire(conn, pid: int, uid=None) -> dict:
+    row = conn.execute(_SELECT + " WHERE p.id=?", (uid or 0, pid)).fetchone()
     if not row:
         raise HTTPException(404, "Prospect introuvable.")
     return _prospect_api(row)
+
+
+def _statuts(conn, tous: bool = True) -> list[dict]:
+    where = "" if tous else "WHERE actif=1"
+    return [dict(r) for r in conn.execute(
+        f"SELECT id, code, libelle, ordre, role, actif FROM prospect_statuts {where} ORDER BY ordre, libelle")]
+
+
+def _statut_role(conn, role: str, defaut: str) -> str:
+    """Code de l'étape qui porte ce rôle (le code ne lit jamais un code en dur)."""
+    r = conn.execute("SELECT code FROM prospect_statuts WHERE role=? ORDER BY ordre LIMIT 1", (role,)).fetchone()
+    return r["code"] if r else defaut
 
 
 def _colonnes(fiche: dict) -> dict:
@@ -121,12 +137,9 @@ def _colonnes(fiche: dict) -> dict:
 
 @router.get("")
 def lister(request: Request):
-    _require(request)
+    user = _require(request)
     with get_db() as conn:
-        rows = conn.execute(
-            """SELECT p.*, f.nom AS fournisseur_nom
-               FROM prospects p LEFT JOIN fournisseurs_fsc f ON f.id = p.fournisseur_id
-               ORDER BY p.nom COLLATE NOCASE""").fetchall()
+        rows = conn.execute(_SELECT + " ORDER BY p.nom COLLATE NOCASE", (user.get("id") or 0,)).fetchall()
         brouillons = conn.execute(
             """SELECT id, requete, prospect_id, statut, erreur, created_by, created_at
                FROM prospect_brouillons WHERE statut IN ('en_cours','pret','erreur')
@@ -134,6 +147,7 @@ def lister(request: Request):
         return {
             "prospects": [_prospect_api(r) for r in rows],
             "domaines": _domaines(conn, tous=True),
+            "statuts": _statuts(conn),
             "brouillons": [dict(b) for b in brouillons],
             **prospect_referentiels(),
         }
@@ -308,7 +322,7 @@ async def creer(request: Request):
             raise HTTPException(400, "Nom du prospect obligatoire.")
         cols = _colonnes(fiche)
         t = _maintenant()
-        cols.update({"statut": "a_contacter", "origine": "ia" if body.get("brouillon_id") else "manuel",
+        cols.update({"statut": _statut_role(conn, "initial", "a_contacter"), "origine": "ia" if body.get("brouillon_id") else "manuel",
                      "notes": str(body.get("notes") or "")[:4000] or None,
                      "created_at": t, "updated_at": t, "created_by": user.get("nom") or user.get("email")})
         try:
@@ -319,9 +333,176 @@ async def creer(request: Request):
             raise HTTPException(409, f"« {fiche['nom']} » existe déjà pour ce pays.")
         _fermer_brouillon(conn, body.get("brouillon_id"))
         conn.commit()
-        out = _lire(conn, cur.lastrowid)
+        out = _lire(conn, cur.lastrowid, user.get("id"))
     log_action(user=user, action="CREATE", module="ao", objet=f"Prospect · {fiche['nom']}", ip=_ip(request))
     return out
+
+
+# ── Pipeline : statuts (référentiel éditable) ──────────────────────────
+
+def _statut_corps(body: dict) -> tuple[str, int]:
+    libelle = str(body.get("libelle") or "").strip()[:60]
+    if not libelle:
+        raise HTTPException(400, "Libellé du statut obligatoire.")
+    try:
+        ordre = int(body.get("ordre") or 100)
+    except (TypeError, ValueError):
+        ordre = 100
+    return libelle, ordre
+
+
+@router.post("/statuts")
+async def creer_statut(request: Request):
+    user = _require(request)
+    libelle, ordre = _statut_corps(await request.json())
+    code = re.sub(r"[^a-z0-9]+", "_", libelle.lower().encode("ascii", "ignore").decode()).strip("_")[:40] or "statut"
+    with get_db() as conn:
+        base, n = code, 2
+        while conn.execute("SELECT 1 FROM prospect_statuts WHERE code=?", (code,)).fetchone():
+            code, n = f"{base}_{n}", n + 1
+        t = _maintenant()
+        conn.execute("INSERT INTO prospect_statuts (code, libelle, ordre, actif, created_at, updated_at) VALUES (?,?,?,1,?,?)",
+                     (code, libelle, ordre, t, t))
+        conn.commit()
+        out = _statuts(conn)
+    log_action(user=user, action="CREATE", module="ao", objet=f"Statut prospect · {libelle}", ip=_ip(request))
+    return out
+
+
+@router.put("/statuts/{sid}")
+async def modifier_statut(sid: int, request: Request):
+    user = _require(request)
+    body = await request.json()
+    libelle, ordre = _statut_corps(body)
+    actif = 0 if body.get("actif") in (False, 0, "0") else 1
+    with get_db() as conn:
+        row = conn.execute("SELECT role FROM prospect_statuts WHERE id=?", (sid,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Statut introuvable.")
+        if row["role"] and not actif:
+            raise HTTPException(409, "Étape utilisée par l'application : elle reste active.")
+        conn.execute("UPDATE prospect_statuts SET libelle=?, ordre=?, actif=?, updated_at=? WHERE id=?",
+                     (libelle, ordre, actif, _maintenant(), sid))
+        conn.commit()
+        out = _statuts(conn)
+    log_action(user=user, action="UPDATE", module="ao", objet=f"Statut prospect · {libelle}", ip=_ip(request))
+    return out
+
+
+@router.delete("/statuts/{sid}")
+def supprimer_statut(sid: int, request: Request):
+    user = _require(request)
+    with get_db() as conn:
+        row = conn.execute("SELECT code, libelle, role FROM prospect_statuts WHERE id=?", (sid,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Statut introuvable.")
+        if row["role"]:
+            raise HTTPException(409, "Étape utilisée par l'application : elle ne se supprime pas.")
+        n = conn.execute("SELECT COUNT(*) FROM prospects WHERE statut=?", (row["code"],)).fetchone()[0]
+        if n:
+            raise HTTPException(409, f"Statut porté par {n} prospect(s) — le désactiver plutôt.")
+        conn.execute("DELETE FROM prospect_statuts WHERE id=?", (sid,))
+        conn.commit()
+        out = _statuts(conn)
+    log_action(user=user, action="DELETE", module="ao", objet=f"Statut prospect · {row['libelle']}", ip=_ip(request))
+    return out
+
+
+# ── Journal des échanges, relance, favoris ─────────────────────────────
+
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _echanges(conn, pid: int) -> list[dict]:
+    return [dict(r) for r in conn.execute(
+        "SELECT id, prospect_id, type, date_echange, contenu, auteur, created_at FROM prospect_echanges "
+        "WHERE prospect_id=? ORDER BY date_echange DESC, id DESC", (pid,))]
+
+
+def ajouter_echange(conn, pid: int, user: dict, type_: str, contenu: str, date: str = "") -> None:
+    """Consigne un échange (aussi appelé par l'email de contact)."""
+    conn.execute(
+        "INSERT INTO prospect_echanges (prospect_id, type, date_echange, contenu, auteur, auteur_id, created_at) VALUES (?,?,?,?,?,?,?)",
+        (pid, type_, date or _maintenant()[:10], (contenu or "")[:4000] or None,
+         user.get("nom") or user.get("email"), user.get("id"), _maintenant()))
+
+
+@router.get("/{pid}/echanges")
+def lister_echanges(pid: int, request: Request):
+    _require(request)
+    with get_db() as conn:
+        _lire(conn, pid)
+        return _echanges(conn, pid)
+
+
+@router.post("/{pid}/echanges")
+async def creer_echange(pid: int, request: Request):
+    user = _require(request)
+    body = await request.json()
+    types = {t["code"] for t in prospect_referentiels()["types_echange"]}
+    type_ = str(body.get("type") or "")
+    if type_ not in types:
+        raise HTTPException(400, "Type d'échange inconnu.")
+    date = str(body.get("date") or "")[:10]
+    if date and not _DATE.match(date):
+        raise HTTPException(400, "Date invalide — format AAAA-MM-JJ.")
+    contenu = str(body.get("contenu") or "").strip()
+    if type_ == "note" and not contenu:
+        raise HTTPException(400, "Note vide.")
+    relance = body.get("relance_le")
+    with get_db() as conn:
+        p = _lire(conn, pid)
+        ajouter_echange(conn, pid, user, type_, contenu, date)
+        if relance is not None:
+            relance = str(relance)[:10]
+            if relance and not _DATE.match(relance):
+                raise HTTPException(400, "Date de relance invalide — format AAAA-MM-JJ.")
+            conn.execute("UPDATE prospects SET relance_le=?, updated_at=? WHERE id=?", (relance or None, _maintenant(), pid))
+        conn.commit()
+        out = {"prospect": _lire(conn, pid, user.get("id")), "echanges": _echanges(conn, pid)}
+    log_action(user=user, action="CREATE", module="ao", objet=f"Échange prospect · {p['nom']} · {type_}", ip=_ip(request))
+    return out
+
+
+@router.delete("/echanges/{eid}")
+def supprimer_echange(eid: int, request: Request):
+    user = _require(request)
+    with get_db() as conn:
+        row = conn.execute("SELECT prospect_id FROM prospect_echanges WHERE id=?", (eid,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Échange introuvable.")
+        conn.execute("DELETE FROM prospect_echanges WHERE id=?", (eid,))
+        conn.commit()
+        pid = row["prospect_id"]
+        return {"prospect": _lire(conn, pid, user.get("id")), "echanges": _echanges(conn, pid)}
+
+
+@router.patch("/{pid}/relance")
+async def changer_relance(pid: int, request: Request):
+    user = _require(request)
+    relance = str((await request.json()).get("relance_le") or "")[:10]
+    if relance and not _DATE.match(relance):
+        raise HTTPException(400, "Date de relance invalide — format AAAA-MM-JJ.")
+    with get_db() as conn:
+        _lire(conn, pid)
+        conn.execute("UPDATE prospects SET relance_le=?, updated_at=? WHERE id=?", (relance or None, _maintenant(), pid))
+        conn.commit()
+        return _lire(conn, pid, user.get("id"))
+
+
+@router.post("/{pid}/favori")
+async def changer_favori(pid: int, request: Request):
+    user = _require(request)
+    oui = bool((await request.json()).get("favori"))
+    with get_db() as conn:
+        _lire(conn, pid)
+        if oui:
+            conn.execute("INSERT OR IGNORE INTO prospect_favoris (user_id, prospect_id, created_at) VALUES (?,?,?)",
+                         (user.get("id"), pid, _maintenant()))
+        else:
+            conn.execute("DELETE FROM prospect_favoris WHERE user_id=? AND prospect_id=?", (user.get("id"), pid))
+        conn.commit()
+        return _lire(conn, pid, user.get("id"))
 
 
 @router.get("/{pid}/icone")
@@ -340,9 +521,9 @@ def icone(pid: int, request: Request):
 
 @router.get("/{pid}")
 def lire(pid: int, request: Request):
-    _require(request)
+    user = _require(request)
     with get_db() as conn:
-        return _lire(conn, pid)
+        return _lire(conn, pid, user.get("id"))
 
 
 @router.put("/{pid}")
@@ -364,7 +545,7 @@ async def modifier(pid: int, request: Request):
             raise HTTPException(409, f"« {fiche['nom']} » existe déjà pour ce pays.")
         _fermer_brouillon(conn, body.get("brouillon_id"))
         conn.commit()
-        out = _lire(conn, pid)
+        out = _lire(conn, pid, user.get("id"))
     log_action(user=user, action="UPDATE", module="ao", objet=f"Prospect · {fiche['nom']}", ip=_ip(request))
     return out
 
@@ -374,18 +555,19 @@ async def changer_statut(pid: int, request: Request):
     user = _require(request)
     body = await request.json()
     statut = str(body.get("statut") or "")
-    if statut not in {s["code"] for s in prospect_referentiels()["statuts"]}:
-        raise HTTPException(400, "Statut inconnu.")
     with get_db() as conn:
+        st = conn.execute("SELECT code, libelle, role FROM prospect_statuts WHERE code=?", (statut,)).fetchone()
+        if not st:
+            raise HTTPException(400, "Statut inconnu.")
         p = _lire(conn, pid)
         t = _maintenant()
         conn.execute(
             "UPDATE prospects SET statut=?, updated_at=?, "
             "contacte_le=CASE WHEN ?='contacte' THEN COALESCE(contacte_le, ?) ELSE contacte_le END WHERE id=?",
-            (statut, t, statut, t, pid))
+            (statut, t, st["role"] or "", t, pid))
         conn.commit()
-        out = _lire(conn, pid)
-    log_action(user=user, action="UPDATE", module="ao", objet=f"Prospect · {p['nom']} → {statut}", ip=_ip(request))
+        out = _lire(conn, pid, user.get("id"))
+    log_action(user=user, action="UPDATE", module="ao", objet=f"Prospect · {p['nom']} → {st['libelle']}", ip=_ip(request))
     return out
 
 
@@ -395,6 +577,8 @@ def supprimer(pid: int, request: Request):
     with get_db() as conn:
         p = _lire(conn, pid)
         conn.execute("DELETE FROM prospects WHERE id=?", (pid,))
+        conn.execute("DELETE FROM prospect_echanges WHERE prospect_id=?", (pid,))
+        conn.execute("DELETE FROM prospect_favoris WHERE prospect_id=?", (pid,))
         conn.commit()
     log_action(user=user, action="DELETE", module="ao", objet=f"Prospect · {p['nom']}", ip=_ip(request))
     return {"ok": True}
@@ -455,10 +639,10 @@ async def convertir(pid: int, request: Request):
                 f"INSERT INTO fournisseurs_fsc ({', '.join(vals)}) VALUES ({','.join('?' * len(vals))})",
                 tuple(vals.values()))
             fid = cur.lastrowid
-        conn.execute("UPDATE prospects SET fournisseur_id=?, statut='converti', updated_at=? WHERE id=?",
-                     (fid, _maintenant(), pid))
+        conn.execute("UPDATE prospects SET fournisseur_id=?, statut=?, updated_at=? WHERE id=?",
+                     (fid, _statut_role(conn, "converti", "converti"), _maintenant(), pid))
         conn.commit()
-        out = _lire(conn, pid)
+        out = _lire(conn, pid, user.get("id"))
     log_action(user=user, action="CREATE", module="ao",
                objet=f"Fournisseur (depuis prospect) · {p['nom']}", ip=_ip(request))
     return out

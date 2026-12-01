@@ -2411,13 +2411,15 @@ PROSPECTS_ACTIVITE_SOCIETE = os.getenv(
     "fabricant français d'étiquettes adhésives en bobines (impression flexo et numérique) ; "
     "achète des complexes adhésifs, papiers et films, colles, encres, mandrins et machines de transformation",
 )
-# Statuts d'un prospect : (code, libellé), dans l'ordre du suivi.
-PROSPECT_STATUTS = (
-    ("a_contacter", "À contacter"),
-    ("contacte", "Contacté"),
-    ("en_discussion", "En discussion"),
-    ("converti", "Fournisseur"),
-    ("ecarte", "Écarté"),
+# Les statuts d'un prospect (pipeline) sont un référentiel en base :
+# table `prospect_statuts`, éditable depuis la section Prospects.
+# Types d'échange du journal d'un prospect : (code, libellé).
+PROSPECT_TYPES_ECHANGE = (
+    ("email", "Email envoyé"),
+    ("appel", "Appel"),
+    ("note", "Note"),
+    ("rencontre", "Rencontre / salon"),
+    ("echantillon", "Échantillon reçu"),
 )
 # Niveau de confiance d'une fiche (homonymies fréquentes).
 PROSPECT_CONFIANCES = (
@@ -2433,9 +2435,9 @@ PROSPECT_LANGUES = (
 
 
 def prospect_referentiels() -> dict:
-    """Statuts, confiances et langues des prospects, pour l'API et la page."""
+    """Confiances, langues et types d'échange des prospects, pour l'API et la page."""
     return {
-        "statuts": [{"code": c, "libelle": l} for c, l in PROSPECT_STATUTS],
+        "types_echange": [{"code": c, "libelle": l} for c, l in PROSPECT_TYPES_ECHANGE],
         "confiances": [{"code": c, "libelle": l} for c, l in PROSPECT_CONFIANCES],
         "langues": [{"code": c, "libelle": l} for c, l in PROSPECT_LANGUES],
     }

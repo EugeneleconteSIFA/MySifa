@@ -37,6 +37,7 @@ def _charger(nom, chemin):
 
 
 MIG = _charger("mig_prospects", RACINE / "app/core/migrations/2026_11_30_prospects_fournisseurs.py")
+MIG2 = _charger("mig_prospects_suivi", RACINE / "app/core/migrations/2026_12_01_prospects_suivi.py")
 
 
 def test_migration_seed_et_rejeu():
@@ -197,6 +198,54 @@ def test_api_parcours():
 
         assert cli.delete(f"/api/ao/prospects/{n['id']}").status_code == 200
         assert cli.get(f"/api/ao/prospects/{n['id']}").status_code == 404
+
+
+def test_migration_suivi():
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    MIG.appliquer(conn)
+    conn.execute("UPDATE prospects SET statut='en_discussion' WHERE nom='Lecta'")
+    MIG2.appliquer(conn)
+    MIG2.appliquer(conn)
+    roles = {r["role"] for r in conn.execute("SELECT role FROM prospect_statuts") if r["role"]}
+    assert roles == {"initial", "contacte", "converti", "ecarte"}
+    assert conn.execute("SELECT statut FROM prospects WHERE nom='Lecta'").fetchone()[0] == "contacte"
+    assert "relance_le" in {r[1] for r in conn.execute("PRAGMA table_info(prospects)")}
+
+
+def test_api_suivi():
+    cli = _client()
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)):
+        d = cli.get("/api/ao/prospects").json()
+        assert [s["code"] for s in d["statuts"]][:2] == ["a_contacter", "contacte"] and d["types_echange"]
+        pid = d["prospects"][0]["id"]
+        # Étape inconnue refusée, étape du référentiel acceptée.
+        assert cli.patch(f"/api/ao/prospects/{pid}/statut", json={"statut": "en_discussion"}).status_code == 400
+        assert cli.patch(f"/api/ao/prospects/{pid}/statut", json={"statut": "echantillon"}).json()["statut"] == "echantillon"
+        # Journal : un appel daté, une relance posée.
+        r = cli.post(f"/api/ao/prospects/{pid}/echanges", json={"type": "appel", "date": "2026-11-20", "contenu": "Rappel prévu",
+                                                                "relance_le": "2026-12-15"}).json()
+        assert r["prospect"]["nb_echanges"] == 1 and r["prospect"]["relance_le"] == "2026-12-15"
+        assert r["echanges"][0]["type"] == "appel"
+        assert cli.post(f"/api/ao/prospects/{pid}/echanges", json={"type": "fax"}).status_code == 400
+        assert cli.post(f"/api/ao/prospects/{pid}/echanges", json={"type": "note"}).status_code == 400
+        assert cli.patch(f"/api/ao/prospects/{pid}/relance", json={"relance_le": "15/12"}).status_code == 400
+        assert cli.patch(f"/api/ao/prospects/{pid}/relance", json={"relance_le": ""}).json()["relance_le"] is None
+        eid = r["echanges"][0]["id"]
+        assert cli.delete(f"/api/ao/prospects/echanges/{eid}").json()["prospect"]["nb_echanges"] == 0
+        # Favori propre à l'utilisateur.
+        assert cli.post(f"/api/ao/prospects/{pid}/favori", json={"favori": True}).json()["favori"] == 1
+    with patch("app.routers.ao_prospects.get_current_user", return_value={**USER, "id": 2}):
+        assert next(p for p in cli.get("/api/ao/prospects").json()["prospects"] if p["id"] == pid)["favori"] == 0
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)):
+        # Étapes : une étape à rôle ne se supprime ni ne se désactive ; une étape libre, oui.
+        st = {s["code"]: s for s in cli.get("/api/ao/prospects").json()["statuts"]}
+        assert cli.delete(f"/api/ao/prospects/statuts/{st['converti']['id']}").status_code == 409
+        assert cli.put(f"/api/ao/prospects/statuts/{st['contacte']['id']}", json={"libelle": "Contacté", "actif": False}).status_code == 409
+        l = cli.post("/api/ao/prospects/statuts", json={"libelle": "Audit sur site", "ordre": 45}).json()
+        audit = next(s for s in l if s["libelle"] == "Audit sur site")
+        assert audit["code"] == "audit_sur_site" and audit["role"] is None
+        assert cli.delete(f"/api/ao/prospects/statuts/{audit['id']}").status_code == 200
 
 
 def test_icone_garde_fous():

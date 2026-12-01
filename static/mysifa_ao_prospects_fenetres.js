@@ -12,67 +12,6 @@
   if (!PR || PR.ouvrirFenetre) return;
   const { P, $, esc, domaine, couleurSure, lib, urlSure, parId, dateFr } = PR;
 
-  function puces(l) { return (l || []).map(x => '<span class="pr-puce">' + esc(x) + '</span>').join(''); }
-  function bloc(titre, html) { return html ? '<div class="pr-bloc"><div class="pr-lab">' + esc(titre) + '</div>' + html + '</div>' : ''; }
-
-  function ficheHtml(p) {
-    const d = domaine(p.domaine_code);
-    const c = p.contacts || {};
-    const contacts = [
-      ...(c.emails || []).map(e => '<a href="mailto:' + escAttr(e) + '">' + esc(e) + '</a>'),
-      ...(c.telephones || []).map(t => '<a href="tel:' + escAttr(t.replace(/[^0-9+]/g, '')) + '">' + esc(t) + '</a>'),
-      ...(c.linkedin || []).filter(urlSure).map(u => '<a href="' + escAttr(u) + '" target="_blank" rel="noopener">LinkedIn</a>'),
-    ].join('<span class="pr-sep">·</span>');
-    const personnes = (c.personnes || []).map(x => '<div>' + esc(x.nom) + (x.fonction ? ' — ' + esc(x.fonction) : '') +
-      (x.email ? ' · <a href="mailto:' + escAttr(x.email) + '">' + esc(x.email) + '</a>' : '') + '</div>').join('');
-    const sources = (p.sources || []).filter(s => urlSure(s.url)).map(s =>
-      '<li><a href="' + escAttr(s.url) + '" target="_blank" rel="noopener">' + esc(s.titre || s.url) + '</a></li>').join('');
-    const site = urlSure(p.site_web);
-    const four = p.fournisseur_id
-      ? '<button type="button" class="pr-btn" id="pr-voir-four">' + icon('users', 14) + 'Fournisseur : ' + esc(p.fournisseur_nom || '#' + p.fournisseur_id) + '</button>'
-      : '<button type="button" class="pr-btn" id="pr-convertir">' + icon('arrow-right', 14) + 'Passer en fournisseur</button>';
-    return (
-      '<div class="pr-fiche-tete"><div><h2>' + esc(p.nom) + '</h2><div class="pr-fiche-lieu">' +
-      esc([p.ville, p.pays].filter(Boolean).join(' · ')) + (p.groupe ? ' · groupe ' + esc(p.groupe) : '') + '</div></div>' +
-      '<div class="pr-badges"><span class="pr-badge"><span class="pr-pt" style="background:' + couleurSure(d.couleur) + '"></span>' + esc(d.libelle) + '</span>' +
-      '<span class="pr-badge pr-conf-' + escAttr(p.confiance) + '">' + esc(lib(P.confiances, p.confiance)) + '</span>' +
-      '<select id="pr-fiche-statut" class="pr-select-statut" aria-label="Statut du prospect">' + P.statuts.map(s =>
-        '<option value="' + escAttr(s.code) + '"' + (s.code === p.statut ? ' selected' : '') + '>' + esc(s.libelle) + '</option>').join('') + '</select>' +
-      '<button type="button" class="btn-icon" id="pr-fermer-fiche" title="Fermer la fiche">' + icon('arrow-left', 14) + '</button></div></div>' +
-      (p.activite ? '<p class="pr-activite">' + esc(p.activite) + '</p>' : '') +
-      (p.incertitudes ? '<div class="pr-alerte">' + icon('alert-triangle', 14) + '<span>' + esc(p.incertitudes) + '</span></div>' : '') +
-      '<div class="pr-actions">' +
-      (site ? '<a class="pr-btn" href="' + escAttr(site) + '" target="_blank" rel="noopener">' + icon('arrow-right', 14) + 'Site web</a>' : '') +
-      '<button type="button" class="pr-btn pr-btn-accent" id="pr-email">' + icon('mail', 14) + 'Email de contact</button>' + four +
-      '<button type="button" class="pr-btn" id="pr-enrichir">' + icon('activity', 14) + 'Compléter par l\'IA</button>' +
-      '<button type="button" class="pr-btn" id="pr-modifier">' + icon('edit', 14) + 'Modifier</button>' +
-      '<button type="button" class="pr-btn pr-btn-danger" id="pr-supprimer">' + icon('trash', 14) + 'Supprimer</button></div>' +
-      '<div class="pr-blocs">' +
-      bloc('Pertinence', p.pertinence_sifa ? '<div>' + esc(p.pertinence_sifa) + '</div>' : '') +
-      bloc('Contacts', contacts ? '<div class="pr-contacts">' + contacts + '</div>' : '') +
-      bloc('Personnes', personnes) +
-      bloc('Adresse', p.adresse ? '<div>' + esc(p.adresse) + '</div>' : '') +
-      bloc('Catalogue', puces(p.catalogue)) +
-      bloc('Certifications', puces(p.certifications)) +
-      bloc('Salons', puces(p.salons)) +
-      bloc('Entités liées', puces(p.entites_liees)) +
-      bloc('Notes', p.notes ? '<div class="pr-notes">' + esc(p.notes) + '</div>' : '') +
-      bloc('Sources', sources ? '<ul class="pr-sources">' + sources + '</ul>' : '') +
-      '</div><div class="pr-pied">' + esc(p.origine === 'ia' ? 'Fiche IA validée' : p.origine === 'salon' ? 'Reprise salon' : 'Saisie manuelle') +
-      (p.created_at ? ' · ajoutée le ' + esc(dateFr(p.created_at)) : '') + (p.contacte_le ? ' · contacté le ' + esc(dateFr(p.contacte_le)) : '') + '</div>');
-  }
-  function brancherFiche(p) {
-
-    $('pr-fermer-fiche').onclick = () => PR.fermerFiche();
-    $('pr-fiche-statut').onchange = e => PR.changerStatut(p.id, e.target.value);
-    $('pr-email').onclick = () => ouvrirFenetre('email', p.id);
-    $('pr-modifier').onclick = () => ouvrirFenetre('modifier', p.id);
-    $('pr-enrichir').onclick = () => lancerRecherche(p.nom, p.id);
-    $('pr-supprimer').onclick = () => supprimer(p);
-    if ($('pr-convertir')) $('pr-convertir').onclick = () => convertir(p);
-    if ($('pr-voir-four')) $('pr-voir-four').onclick = () => goToAoSection('fournisseurs');
-  }
-
   async function supprimer(p) {
     if (!confirm('Supprimer le prospect « ' + p.nom + ' » ? Cette action est définitive.')) return;
     try {
@@ -118,7 +57,7 @@
   }
 
   // ── Fenêtres ───────────────────────────────────────────────────────
-  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines' };
+  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes' };
 
   function cadre(titre, corps, large) {
     const m = $('mroot');
@@ -153,6 +92,7 @@
     if (type === 'modifier') { const p = parId(id); if (!p) { P.fen = null; showToast('Prospect introuvable.', 'danger'); return; } return fenFormulaire('Modifier le prospect', p, { pid: p.id }); }
     if (type === 'nouveau') return fenFormulaire('Nouveau prospect', { confiance: 'moyenne', langue: 'en', domaine_code: (P.domaines.find(d => d.actif) || {}).code }, {});
     if (type === 'domaines') return fenDomaines();
+    if (type === 'statuts') return fenStatuts();
   }
 
   // Brouillon IA : attente, échec, puis fiche à valider.
@@ -314,7 +254,8 @@
       };
       $('pe-mailto').addEventListener('click', () => {
         const q = parId(p.id);
-        if (q && q.statut === 'a_contacter') setTimeout(() => PR.changerStatut(p.id, 'contacte'), 300);
+        const ini = P.statuts.find(x => x.role === 'initial'), con = P.statuts.find(x => x.role === 'contacte');
+        if (q && ini && con && q.statut === ini.code) setTimeout(() => PR.changerStatut(p.id, con.code), 300);
       });
     } catch (e) { showToast(e.message, 'danger'); }
     finally { if ($('pe-rediger')) { btn.disabled = false; btn.textContent = 'Rédiger à nouveau'; } }
@@ -362,6 +303,49 @@
 
 
 
+  // Étapes du pipeline : référentiel éditable. Une étape à rôle (début,
+  // contacté, fournisseur, écarté) est lue par l'application : elle se
+  // renomme et se réordonne, mais ne se désactive ni ne se supprime.
+  const ROLES = { initial: 'Étape de départ', contacte: 'Posée au premier email', converti: 'Posée par « Passer en fournisseur »', ecarte: 'Prospect écarté' };
+  function fenStatuts() {
+    const ligne = s => '<tr data-id="' + escAttr(s.id) + '"><td><input class="ps-libelle" value="' + escAttr(s.libelle) + '" maxlength="60" aria-label="Libellé"></td>' +
+      '<td><input class="ps-ordre" type="number" value="' + escAttr(s.ordre) + '" aria-label="Ordre"></td>' +
+      '<td><input type="checkbox" class="ps-actif"' + (s.actif ? ' checked' : '') + (s.role ? ' disabled' : '') + ' aria-label="Active"></td>' +
+      '<td class="ps-role">' + esc(ROLES[s.role] || '') + '</td>' +
+      '<td class="pd-act"><button type="button" class="pr-btn ps-ok">Enregistrer</button>' +
+      (s.role ? '' : '<button type="button" class="btn-icon ps-suppr" title="Supprimer">' + icon('trash', 14) + '</button>') + '</td></tr>';
+    cadre('Étapes du pipeline',
+      '<div class="pr-info">Les colonnes du kanban, dans l\'ordre. Une étape portée par des prospects ne se supprime pas : la désactiver.</div>' +
+      '<div class="pr-table-scroll"><table class="data-table pr-table-dom"><thead><tr><th>Libellé</th><th>Ordre</th><th>Active</th><th>Rôle</th><th></th></tr></thead><tbody>' +
+      P.statuts.map(ligne).join('') + '</tbody></table></div>' +
+      '<div class="pr-lab">Ajouter une étape</div><div class="pd-ajout"><input id="ps-n-libelle" maxlength="60" placeholder="Libellé, ex. Audit fournisseur">' +
+      '<button type="button" class="btn btn-accent btn-sm" id="ps-n-ok">Ajouter</button></div>', true);
+    const appliquer = l => { P.statuts = l; PR.rafraichir(); fenStatuts(); };
+    $('pr-fen-corps').querySelectorAll('tr[data-id]').forEach(tr => {
+      const id = tr.dataset.id;
+      tr.querySelector('.ps-ok').onclick = async () => {
+        try {
+          appliquer(await api('/api/ao/prospects/statuts/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            libelle: tr.querySelector('.ps-libelle').value, ordre: tr.querySelector('.ps-ordre').value, actif: tr.querySelector('.ps-actif').checked }) }));
+          showToast('Étape enregistrée.', 'success');
+        } catch (e) { showToast(e.message, 'danger'); }
+      };
+      const x = tr.querySelector('.ps-suppr');
+      if (x) x.onclick = async () => {
+        if (!confirm('Supprimer cette étape ?')) return;
+        try { appliquer(await api('/api/ao/prospects/statuts/' + id, { method: 'DELETE' })); showToast('Étape supprimée.', 'success'); }
+        catch (e) { showToast(e.message, 'danger'); }
+      };
+    });
+    $('ps-n-ok').onclick = async () => {
+      try {
+        appliquer(await api('/api/ao/prospects/statuts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ libelle: $('ps-n-libelle').value, ordre: (P.statuts.length + 1) * 10 }) }));
+        showToast('Étape ajoutée.', 'success');
+      } catch (e) { showToast(e.message, 'danger'); }
+    };
+  }
+
   // ── Adresse des fenêtres ───────────────────────────────────────────
   function etatFenetre(params) {
     // Fenêtre fermée par un autre chemin (closeModal de la page) : oubliée.
@@ -380,7 +364,7 @@
   }
 
   Object.assign(PR, {
-    ficheHtml, brancherFiche, lancerRecherche, ouvrirFenetre, fermerFenetre, cadre, champ, zone, choix,
+    supprimer, convertir, lancerRecherche, ouvrirFenetre, fermerFenetre, cadre, champ, zone, choix,
     etatFenetre, allerFenetre, fenetres: FENETRES,
     fermerFenetreSiOuverte: () => { if (fenetreVivante()) fermerFenetre(); },
   });

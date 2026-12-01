@@ -29,8 +29,10 @@
   const P = {
     charge: false, pret: null,
     liste: [], domaines: [], statuts: [], confiances: [], langues: [], brouillons: [],
-    f: { masques: new Set(), pays: new Set(), confiance: new Set(), statut: new Set(), q: '', zone: null },
+    f: { masques: new Set(), pays: new Set(), confiance: new Set(), statut: new Set(), q: '', zone: null, favoris: false, relance: false },
     tri: 'nom',
+    vue: 'carte',        // carte, kanban (lot 2), tableau (lot 5) — modules de vues
+    typesEchange: [],
     sel: null,
     fen: null,           // fenêtre ouverte {type, id} (module fenêtres)
     carte: null,
@@ -48,8 +50,11 @@
   const parId = id => P.liste.find(p => String(p.id) === String(id)) || null;
   const initiale = nom => (String(nom || '?').replace(/^[^A-Za-z0-9À-ÿ]+/, '').charAt(0) || '?').toUpperCase();
   const dateFr = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  const aujourdhui = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const aRelancer = p => !!(p.relance_le && p.relance_le <= aujourdhui());
+  const relanceEnRetard = p => !!(p.relance_le && p.relance_le < aujourdhui());
 
-  const PR = window.MyAOProspects = { P, $, esc, domaine, couleurSure, lib, urlSure, parId, dateFr, initiale };
+  const PR = window.MyAOProspects = { P, $, esc, domaine, couleurSure, lib, urlSure, parId, dateFr, initiale, aujourdhui, aRelancer, relanceEnRetard, vues: {} };
 
   async function charger() {
     const d = await api('/api/ao/prospects');
@@ -58,6 +63,7 @@
     P.statuts = d.statuts || [];
     P.confiances = d.confiances || [];
     P.langues = d.langues || [];
+    P.typesEchange = d.types_echange || [];
     P.brouillons = d.brouillons || [];
     P.charge = true;
   }
@@ -76,6 +82,8 @@
     if (sauf !== 'pays' && f.pays.size && !f.pays.has(p.pays || '')) return false;
     if (sauf !== 'confiance' && f.confiance.size && !f.confiance.has(p.confiance)) return false;
     if (sauf !== 'statut' && f.statut.size && !f.statut.has(p.statut)) return false;
+    if (sauf !== 'favoris' && f.favoris && !p.favori) return false;
+    if (sauf !== 'relance' && f.relance && !aRelancer(p)) return false;
     if (sauf !== 'zone' && f.zone) {
       const [o, s, e, n] = f.zone;
       if (p.lat == null || p.lon == null || p.lat < s || p.lat > n || p.lon < o || p.lon > e) return false;
@@ -103,10 +111,10 @@
   }
   function filtreActif() {
     const f = P.f;
-    return f.masques.size || f.pays.size || f.confiance.size || f.statut.size || f.zone || f.q.trim();
+    return f.masques.size || f.pays.size || f.confiance.size || f.statut.size || f.zone || f.q.trim() || f.favoris || f.relance;
   }
   function effacerTout() {
-    P.f = { masques: new Set(), pays: new Set(), confiance: new Set(), statut: new Set(), q: '', zone: null };
+    P.f = { masques: new Set(), pays: new Set(), confiance: new Set(), statut: new Set(), q: '', zone: null, favoris: false, relance: false };
     if ($('pr-q')) $('pr-q').value = '';
     P.zoneProposee = false;
     rendreResultats(); rendreFacettes();
@@ -121,19 +129,22 @@
       '<input id="pr-ia-nom" type="text" maxlength="200" placeholder="Ajouter une société : nom, ville ou pays…" aria-label="Société à rechercher">' +
       '<button type="submit" class="btn btn-accent btn-sm">Chercher avec l\'IA</button></form>' +
       '<div class="pr-hdr-actions" id="pr-hdr-actions"><button type="button" class="pr-btn" id="pr-btn-manuel">' + icon('plus', 14) + 'Ajout manuel</button>' +
-      '<button type="button" class="pr-btn" id="pr-btn-domaines">' + icon('tag', 14) + 'Domaines</button></div></div>' +
+      '<button type="button" class="pr-btn" id="pr-btn-domaines">' + icon('tag', 14) + 'Domaines</button>' +
+      '<button type="button" class="pr-btn" id="pr-btn-etapes">' + icon('clipboard', 14) + 'Étapes</button></div></div>' +
       '<div id="pr-brouillons" class="pr-brouillons"></div>' +
       '<div class="pr-barre"><div class="pr-barre-g"><span class="pr-nb" id="pr-nb"></span><div id="pr-pastilles" class="pr-pastilles"></div></div>' +
-      '<div class="pr-barre-d" id="pr-barre-d"><label class="pr-tri-lab" for="pr-tri">Trier</label><select id="pr-tri" class="pr-tri"></select></div></div>' +
-      '<div class="pr-corps">' +
+      '<div class="pr-barre-d" id="pr-barre-d"><div class="pr-vues" id="pr-vues" role="group" aria-label="Affichage"></div>' +
+      '<label class="pr-tri-lab" for="pr-tri">Trier</label><select id="pr-tri" class="pr-tri"></select></div></div>' +
+      '<div class="pr-corps" id="pr-corps">' +
       '<aside class="pr-facettes" id="pr-facettes" aria-label="Filtres">' +
       '<input id="pr-q" type="search" placeholder="Rechercher (nom, ville, produit…)" aria-label="Rechercher un prospect">' +
       '<div id="pr-facettes-corps"></div></aside>' +
       '<section class="pr-resultats" aria-label="Prospects"><div id="pr-liste" class="pr-vignettes" role="list"></div></section>' +
       '<div class="pr-carte-col"><div class="pr-carte" id="pr-carte"></div>' +
       '<button type="button" class="pr-zone" id="pr-zone" hidden>' + icon('grid', 14) + 'Rechercher dans cette zone</button>' +
-      '<div class="pr-panneau" id="pr-fiche" hidden></div></div>' +
-      '</div></div>';
+      '</div>' +
+      '<section class="pr-autre-vue" id="pr-autre-vue" hidden></section>' +
+      '</div><div class="pr-panneau" id="pr-fiche" hidden></div></div>';
 
     if (P.carte) P.carte.detruire();
     P.cadree = false;
@@ -149,6 +160,7 @@
     $('pr-ia-form').addEventListener('submit', e => { e.preventDefault(); PR.lancerRecherche($('pr-ia-nom').value); });
     $('pr-btn-manuel').onclick = () => PR.ouvrirFenetre('nouveau', 'manuel');
     $('pr-btn-domaines').onclick = () => PR.ouvrirFenetre('domaines', 'reglages');
+    $('pr-btn-etapes').onclick = () => PR.ouvrirFenetre('statuts', 'reglages');
     $('pr-zone').onclick = () => {
       P.f.zone = P.carte.emprise();
       P.zoneProposee = false; $('pr-zone').hidden = true;
@@ -158,7 +170,7 @@
     q.value = P.f.q;
     q.addEventListener('input', () => { P.f.q = q.value; rendreResultats(); rendreFacettes(); });
     q.addEventListener('keydown', e => { if (e.key === 'Escape') { q.value = ''; P.f.q = ''; rendreResultats(); rendreFacettes(); } });
-    $('pr-tri').onchange = e => { P.tri = TRIS.includes(e.target.value) ? e.target.value : 'nom'; rendreResultats(false); };
+    $('pr-tri').onchange = e => { P.tri = TRIS.concat((PR.trisEnPlus || []).map(x => x[0])).includes(e.target.value) ? e.target.value : 'nom'; rendreResultats(false); };
 
     if (!P.charge) {
       $('pr-liste').innerHTML = squelettes(8);
@@ -193,17 +205,25 @@
       '" aria-pressed="' + actif + '">' + (pt ? '<span class="pr-pt" style="background:' + pt + '"></span>' : '') +
       esc(libelle) + ' <span class="pr-chip-nb">' + (n || 0) + '</span></button>';
     const pays = [...new Set(P.liste.map(p => p.pays).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
-    let h = '<div class="pr-lab">Domaine</div><div class="pr-chips">' +
+    const nfav = compter('favoris', p => (p.favori ? 1 : 0))[1] || 0;
+    const nrel = compter('relance', p => (aRelancer(p) ? 1 : 0))[1] || 0;
+    let h = '<div class="pr-lab">Suivi</div><div class="pr-chips">' +
+      '<button type="button" class="pr-chip' + (P.f.favoris ? ' on' : '') + (nfav ? '' : ' vide') + '" data-bascule="favoris" aria-pressed="' + P.f.favoris + '">' + PR.svgEtoile(!!P.f.favoris) + 'Mes favoris <span class="pr-chip-nb">' + nfav + '</span></button>' +
+      '<button type="button" class="pr-chip' + (P.f.relance ? ' on' : '') + (nrel ? '' : ' vide') + '" data-bascule="relance" aria-pressed="' + P.f.relance + '">À relancer <span class="pr-chip-nb">' + nrel + '</span></button></div>' +
+      '<div class="pr-lab">Domaine</div><div class="pr-chips">' +
       P.domaines.filter(d => d.actif || nd[d.code]).map(d => chip('domaine', d.code, d.libelle, nd[d.code], !P.f.masques.has(d.code), couleurSure(d.couleur))).join('') + '</div>' +
       '<div class="pr-lab">Confiance</div><div class="pr-chips">' +
       P.confiances.map(c => chip('confiance', c.code, c.libelle.replace(/^Confiance /, ''), nc[c.code], !P.f.confiance.size || P.f.confiance.has(c.code))).join('') + '</div>' +
       '<div class="pr-lab">Statut</div><div class="pr-chips">' +
-      P.statuts.map(c => chip('statut', c.code, c.libelle, ns[c.code], !P.f.statut.size || P.f.statut.has(c.code))).join('') + '</div>' +
+      P.statuts.filter(c => c.actif || ns[c.code]).map(c => chip('statut', c.code, c.libelle, ns[c.code], !P.f.statut.size || P.f.statut.has(c.code))).join('') + '</div>' +
       '<div class="pr-lab">Pays</div><div class="pr-pays-liste">' +
       pays.map(x => '<label class="pr-pays' + (np[x] ? '' : ' vide') + '"><input type="checkbox" data-pays="' + escAttr(x) + '"' + (P.f.pays.has(x) ? ' checked' : '') + '>' +
         '<span>' + esc(x) + '</span><span class="pr-chip-nb">' + (np[x] || 0) + '</span></label>').join('') + '</div>';
     $('pr-facettes-corps').innerHTML = h;
-    $('pr-facettes-corps').querySelectorAll('.pr-chip').forEach(b => {
+    $('pr-facettes-corps').querySelectorAll('[data-bascule]').forEach(b => {
+      b.onclick = () => { const k = b.dataset.bascule; P.f[k] = !P.f[k]; rendreResultats(); rendreFacettes(); };
+    });
+    $('pr-facettes-corps').querySelectorAll('.pr-chip[data-g]').forEach(b => {
       b.onclick = () => {
         const g = b.dataset.g, c = b.dataset.code;
         if (g === 'domaine') { if (P.f.masques.has(c)) P.f.masques.delete(c); else P.f.masques.add(c); }
@@ -216,6 +236,7 @@
     });
     $('pr-tri').innerHTML = [['nom', 'Nom'], ['pays', 'Pays'], ['date', 'Ajout récent'], ...(PR.trisEnPlus || [])]
       .map(([v, l]) => '<option value="' + v + '"' + (v === P.tri ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
+    rendreVues();
     const nbPays = pays.length;
     $('pr-sous').textContent = P.liste.length + ' fiche' + (P.liste.length > 1 ? 's' : '') + ' · ' + nbPays + ' pays';
   }
@@ -232,6 +253,8 @@
     P.f.confiance.forEach(c => pa.push(['confiance', c, lib(P.confiances, c)]));
     P.f.statut.forEach(c => pa.push(['statut', c, lib(P.statuts, c)]));
     if (P.f.zone) pa.push(['zone', '', 'Zone de la carte']);
+    if (P.f.favoris) pa.push(['favoris', '', 'Mes favoris']);
+    if (P.f.relance) pa.push(['relance', '', 'À relancer']);
     if (P.f.q.trim()) pa.push(['q', '', '« ' + P.f.q.trim() + ' »']);
     (PR.pastillesEnPlus || []).forEach(fn => fn(pa));
     z.innerHTML = pa.map(([g, c, l]) => '<button type="button" class="pr-pastille" data-g="' + g + '" data-code="' + escAttr(c) +
@@ -242,6 +265,7 @@
         const g = b.dataset.g, c = b.dataset.code;
         if (g === 'domaine') P.f.masques.delete(c);
         else if (g === 'zone') P.f.zone = null;
+        else if (g === 'favoris' || g === 'relance') P.f[g] = false;
         else if (g === 'q') { P.f.q = ''; if ($('pr-q')) $('pr-q').value = ''; }
         else if (P.f[g] instanceof Set) P.f[g].delete(c);
         else if (PR.retirerPastille) PR.retirerPastille(g, c);
@@ -262,10 +286,17 @@
   }
 
   // ── Vignettes ──────────────────────────────────────────────────────
+  // Badge d'étape du pipeline ; sa teinte vient du rôle de l'étape, jamais de son code.
+  function badgeStatut(code, sansInitial) {
+    const st = P.statuts.find(s => s.code === code);
+    if (!st || (sansInitial && st.role === 'initial')) return '';
+    return '<span class="pr-st pr-st-' + escAttr(st.role || 'etape') + '">' + esc(st.libelle) + '</span>';
+  }
+  PR.badgeStatut = badgeStatut;
+
   function vignette(p) {
     const d = domaine(p.domaine_code);
-    const statut = p.statut && p.statut !== 'a_contacter'
-      ? '<span class="pr-st pr-st-' + escAttr(p.statut) + '">' + esc(lib(P.statuts, p.statut)) + '</span>' : '';
+    const statut = badgeStatut(p.statut, true);
     const ico = urlSure(p.site_web) ? '<img alt="" loading="lazy" src="/api/ao/prospects/' + encodeURIComponent(p.id) + '/icone">' : '';
     return '<article class="pr-vg' + (String(p.id) === String(P.sel) ? ' sel' : '') + '" role="listitem" tabindex="0" data-id="' + escAttr(p.id) + '">' +
       '<div class="pr-vg-ico" style="--pr-c:' + couleurSure(d.couleur) + '"><span>' + esc(initiale(p.nom)) + '</span>' + ico + '</div>' +
@@ -296,6 +327,10 @@
         if (img) { img.onerror = () => img.remove(); img.onload = () => el.querySelector('.pr-vg-ico').classList.add('a-icone'); }
       });
     }
+    const autre = P.vue !== 'carte' && PR.vues[P.vue];
+    $('pr-corps').classList.toggle('pr-corps-autre', !!autre);
+    $('pr-autre-vue').hidden = !autre;
+    if (autre) PR.vues[P.vue].rendre($('pr-autre-vue'), v);
     if (P.carte) {
       P.carte.points(v); P.carte.selection(P.sel);
       if ((cadrer || !P.cadree) && v.length && !P.sel) {
@@ -305,6 +340,20 @@
     }
     (PR.apresResultats || []).forEach(fn => fn(v));
   }
+  // ── Choix de la vue (carte, kanban, tableau) ───────────────────────
+  function rendreVues() {
+    const z = $('pr-vues');
+    if (!z) return;
+    const vues = [['carte', 'Carte', 'grid']].concat(Object.keys(PR.vues).map(k => [k, PR.vues[k].libelle, PR.vues[k].icone]));
+    z.innerHTML = vues.length < 2 ? '' : vues.map(([k, l, ic]) => '<button type="button" class="pr-btn pr-vue' + (P.vue === k ? ' actif' : '') +
+      '" data-vue="' + k + '" aria-pressed="' + (P.vue === k) + '">' + icon(ic, 14) + esc(l) + '</button>').join('');
+    z.querySelectorAll('[data-vue]').forEach(b => { b.onclick = () => changerVue(b.dataset.vue); });
+  }
+  function changerVue(v) {
+    P.vue = v === 'carte' || PR.vues[v] ? v : 'carte';
+    rendreVues(); rendreResultats();
+  }
+
   function surligner(id) {
     document.querySelectorAll('.pr-vg.survol').forEach(e => e.classList.remove('survol'));
     if (id == null) return;
@@ -364,6 +413,9 @@
     if (P.f.statut.size) params.statut = [...P.f.statut];
     if (P.f.zone) params.zone = P.f.zone.join(',');
     if (P.tri !== 'nom') params.tri = P.tri;
+    if (P.f.favoris) params.favoris = '1';
+    if (P.f.relance) params.relance = '1';
+    if (P.vue !== 'carte') { params.vue = P.vue; nav += '/' + P.vue; }
     (PR.etatEnPlus || []).forEach(fn => { nav += fn(params) || ''; });
     if (P.sel != null) { params.prospect = String(P.sel); nav += '/prospect'; }
     if (PR.etatFenetre) nav += PR.etatFenetre(params);
@@ -389,6 +441,9 @@
       if (z.length === 4 && z.every(isFinite)) P.f.zone = z; else if (complet) P.f.zone = null;
       const t = u.get('tri', null, TRIS.concat((PR.trisEnPlus || []).map(x => x[0])));
       if (t) P.tri = t; else if (complet) P.tri = 'nom';
+      ['favoris', 'relance'].forEach(k => { const v = u.get(k, null); if (v) P.f[k] = v === '1'; else if (complet) P.f[k] = false; });
+      const vue = u.get('vue', null, ['carte'].concat(Object.keys(PR.vues)));
+      if (vue) P.vue = vue; else if (complet) P.vue = 'carte';
       (PR.allerEnPlus || []).forEach(fn => fn(u, complet));
       const pid = u.get('prospect', null);
       P.sel = pid && /^[0-9]+$/.test(pid) && parId(pid) ? Number(pid) : (complet || pid ? null : P.sel);
@@ -400,7 +455,7 @@
 
   Object.assign(PR, {
     monter, recharger, assurerCharge, rendreTout, rendreFacettes, rendreResultats, rendreBrouillons, rendreFiche,
-    ouvrir, fermerFiche, remplacer, rafraichir, changerStatut, visibles, CLES_FENETRES,
+    ouvrir, fermerFiche, remplacer, rafraichir, changerStatut, visibles, CLES_FENETRES, changerVue,
     adresse: { etat, aller, quitter: () => { if (PR.fermerFenetreSiOuverte) PR.fermerFenetreSiOuverte(); } },
   });
 })();
