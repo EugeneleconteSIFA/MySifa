@@ -111,6 +111,39 @@ MYRH_EMPLOYES_CSS = r"""
 @media (hover:none){.rho-item-ed{opacity:1}}
 .rho-opt.creer{border-style:dashed;color:var(--accent)}
 
+/* Menu « Plus » de la fiche */
+.rhe-plus{position:relative}
+.rhe-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:270px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.18);padding:5px;z-index:50;display:flex;flex-direction:column}
+.rhe-menu button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;border:none;background:var(--card);color:var(--text);font-family:inherit;font-size:13px;padding:8px 10px;border-radius:7px;cursor:pointer}
+.rhe-menu button:hover,.rhe-menu button:focus-visible{background:var(--bg);outline:none}
+.rhe-menu button.danger{color:var(--danger)}
+.rhe-menu hr{border:none;border-top:1px solid var(--border);margin:4px 2px}
+
+/* Annuler le dernier geste */
+.rhe-undo{position:fixed;left:50%;bottom:26px;transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:11500;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 40px);background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.22);padding:10px 10px 10px 16px;font-size:13px;color:var(--text);transition:opacity .18s,transform .18s}
+.rhe-undo.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.rhe-undo-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:440px}
+.rhe-undo button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);font-family:inherit;font-size:12px;font-weight:700;border-radius:8px;padding:6px 11px;cursor:pointer;white-space:nowrap}
+.rhe-undo button:hover{filter:brightness(1.05)}
+.rhe-undo button[disabled]{opacity:.6;cursor:default}
+.rhe-undo kbd{font-family:inherit;font-size:10px;font-weight:700;color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:1px 5px;background:var(--bg)}
+.rhe-undo-x{border:none!important;background:var(--card)!important;color:var(--muted)!important;padding:4px 6px!important;font-size:16px!important;line-height:1}
+@media (max-width:600px){.rhe-undo kbd{display:none}.rhe-undo{bottom:84px}}
+
+/* Fusion */
+.rhe-fus{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch;margin-bottom:12px}
+.rhe-fus-c{border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--bg);min-width:0}
+.rhe-fus-c.garde{border-color:var(--accent);background:var(--accent-bg)}
+.rhe-fus-l{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px}
+.rhe-fus-c.garde .rhe-fus-l{color:var(--accent)}
+.rhe-fus-n{font-size:14px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis}
+.rhe-fus-swap{align-self:center;border:1px solid var(--border);background:var(--bg);color:var(--text2);border-radius:50%;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.rhe-fus-swap:hover{border-color:var(--accent);color:var(--accent)}
+.rhe-fus-sum{list-style:none;margin:0 0 4px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:12.5px;color:var(--text2);display:flex;flex-direction:column;gap:5px}
+.rhe-fus-sum b{color:var(--text)}
+.rho-tag.doublon{color:var(--warn);border-color:var(--warn)}
+@media (max-width:560px){.rhe-fus{grid-template-columns:1fr}.rhe-fus-swap{justify-self:center;transform:rotate(90deg)}}
+
 /* Import des employés actuels */
 .rhe-imp-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;background:var(--bg);cursor:pointer}
 .rhe-imp-row:hover{border-color:var(--accent)}
@@ -158,9 +191,10 @@ function rheListeAvancement(m,L){
   const it=m[L.cle]||[];
   return {tot:it.length,ok:it.filter(x=>rhOutilRecu(x)&&(x.justificatifs||[]).every(rhOutilRecu)).length};
 }
-function rheBarre(ok,tot){
+function rheBarre(ok,tot,complet){
   const p=tot?Math.round(ok*100/tot):0;
-  const b=h('div',{className:'rhe-bar'+(tot&&ok===tot?' ok':'')},h('i'));
+  const vert=complet===undefined?(tot&&ok===tot):complet;
+  const b=h('div',{className:'rhe-bar'+(vert?' ok':'')},h('i'));
   b.firstChild.style.width=p+'%';
   return b;
 }
@@ -237,10 +271,10 @@ function rheListePane(vis,sel){
             ?'Sorti le '+(rhOutilJourFr(m.date_sortie)||'—')+(m.motif_sortie?' · '+m.motif_sortie:'')
             :(m.actif?'':'Compte désactivé · ')+rheSousTitre(m))),
         h('div',{className:'rhe-row-side'},
-          h('span',{className:'rhe-pct'+(av.tot&&av.ok===av.tot?' ok':'')},
+          h('span',{className:'rhe-pct'+(rhOutilComplet(m)?' ok':'')},
             proche?h('span',{className:'rhe-flag',title:'Fin de contrat proche ou dépassée',style:{marginRight:'5px'}}):null,
             av.tot?av.pct+' %':'—'),
-          rheBarre(av.ok,av.tot)));
+          rheBarre(av.ok,av.tot,rhOutilComplet(m))));
     }):[h('div',{className:'rho-empty'},S.rhRecherche?'Aucun résultat pour « '+S.rhRecherche+' ».'
         :archives?'Aucun employé archivé.':'Aucun employé ne correspond aux filtres.')]));
   };
@@ -280,8 +314,7 @@ function rheFiche(m){
       :h('button',{type:'button',className:'rho-btn',onClick:()=>rheCompte(m,true)},iconEl('user-check',13),'Réactiver le compte'));
     actions.push(h('button',{type:'button',className:'rho-btn',title:'L’employé quitte l’entreprise',onClick:()=>rheArchiver(m)},iconEl('archive',13),'Archiver'));
   }
-  actions.push(h('button',{type:'button',className:'rho-del',title:'Retirer du suivi (supprime le dossier RH)','aria-label':'Retirer du suivi',
-    onClick:()=>rhOutilRetirerEmploye(m)},iconEl('trash',14)));
+  actions.push(rheMenuPlus(m,peut));
   const av=rheAvancement(m);
   const tags=[];
   if(!m.actif)tags.push(h('span',{className:'rhe-chip off'},iconEl('lock',11),'Compte désactivé'));
@@ -383,14 +416,16 @@ function rheCompte(m,actif){
     onConfirm:async()=>{
       try{await api('/api/rh-outil/membres/'+m.id+'/compte',rhOutilJson('PUT',{actif:true}));}
       catch(e){toast(e.message,'error');throw e;}
-      await rhOutilLoad();toast('Compte réactivé.');
+      await rhOutilLoad();
+      rheFait('Compte de '+(m.nom||'l’employé')+' réactivé',()=>api('/api/rh-outil/membres/'+m.id+'/compte',rhOutilJson('PUT',{actif:false})));
     }}:{
     titre:'Désactiver le compte ?',nom:m.nom,sous:m.email,label:'Désactiver',
     texte:'Le compte ne peut plus se connecter à MySifa : mot de passe refusé, sessions ouvertes fermées immédiatement. Le dossier RH et l’historique restent intacts ; le compte se réactive à tout moment.',
     onConfirm:async()=>{
       try{await api('/api/rh-outil/membres/'+m.id+'/compte',rhOutilJson('PUT',{actif:false}));}
       catch(e){toast(e.message,'error');throw e;}
-      await rhOutilLoad();toast('Compte désactivé.');
+      await rhOutilLoad();
+      rheFait('Compte de '+(m.nom||'l’employé')+' désactivé',()=>api('/api/rh-outil/membres/'+m.id+'/compte',rhOutilJson('PUT',{actif:true})));
     }});
 }
 
@@ -415,7 +450,11 @@ function rheArchiver(m){
     fermer();
     set({rhSel:null});
     await rhOutilLoad();
-    toast((m.nom||'Employé')+' archivé'+(r&&r.compte_desactive?' · compte désactivé':'')+'.');
+    const cd=!!(r&&r.compte_desactive);
+    rheFait((m.nom||'Employé')+' archivé'+(cd?' · compte désactivé':''),async()=>{
+      await api('/api/rh-outil/membres/'+m.id+'/archive',rhOutilJson('PUT',{archive:false,compte:cd}));
+      set({rhOnglet:'employes',rhSel:String(m.id)});
+    });
   });
   ov.appendChild(rhOutilDialogue('Archiver '+(m.nom||'l’employé'),fermer,
     h('div',{className:'rho-cat-legend'},'L’employé quitte la liste active. Son dossier (formations, documents, pièces jointes) reste consultable dans Archives et peut être restauré.'),
@@ -446,7 +485,11 @@ function rheRestaurer(m){
     fermer();
     set({rhOnglet:'employes',rhSel:String(m.id)});
     await rhOutilLoad();
-    toast((m.nom||'Employé')+' restauré'+(r&&r.compte_reactive?' · compte réactivé':'')+'.');
+    const cr=!!(r&&r.compte_reactive);
+    rheFait((m.nom||'Employé')+' restauré'+(cr?' · compte réactivé':''),async()=>{
+      await api('/api/rh-outil/membres/'+m.id+'/archive',rhOutilJson('PUT',{archive:true,date_sortie:m.date_sortie||null,motif:m.motif_sortie,compte:cr}));
+      set({rhOnglet:'archives',rhSel:String(m.id)});
+    });
   });
   ov.appendChild(rhOutilDialogue('Restaurer '+(m.nom||'l’employé'),fermer,
     h('div',{className:'rho-cat-legend'},'L’employé revient dans la liste active avec son dossier complet.'),
@@ -515,6 +558,236 @@ function rheImporter(){
   requestAnimationFrame(()=>search.focus());
 }
 
+// ── Menu « Plus » : mot de passe, fusion, retrait du suivi ──
+function rheMenuPlus(m,peut){
+  const wrap=h('div',{className:'rhe-plus'});
+  const btn=h('button',{type:'button',className:'rho-del',title:'Plus d’actions','aria-label':'Plus d’actions','aria-haspopup':'menu','aria-expanded':'false'},iconEl('more-horizontal',15));
+  let menu=null;
+  const fermer=()=>{if(!menu)return;menu.remove();menu=null;btn.setAttribute('aria-expanded','false');
+    document.removeEventListener('mousedown',dehors,true);document.removeEventListener('keydown',clavier,true);};
+  const dehors=e=>{if(!wrap.contains(e.target))fermer();};
+  const clavier=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();fermer();btn.focus();}};
+  const item=(ico,txt,fn,cls)=>h('button',{type:'button',role:'menuitem',className:cls||'',onClick:()=>{fermer();fn();}},iconEl(ico,14),txt);
+  btn.addEventListener('click',()=>{
+    if(menu){fermer();return;}
+    const moi=S.user&&String(S.user.id)===String(m.user_id);
+    menu=h('div',{className:'rhe-menu',role:'menu'},
+      peut?item('lock',moi?'Modifier mon mot de passe':'Modifier le mot de passe',()=>rheMotDePasse(m)):null,
+      item('users','Fusionner avec un autre employé…',()=>rheFusionner(m)),
+      h('hr'),
+      item('trash','Retirer du suivi',()=>rhOutilRetirerEmploye(m),'danger'));
+    wrap.appendChild(menu);btn.setAttribute('aria-expanded','true');
+    document.addEventListener('mousedown',dehors,true);document.addEventListener('keydown',clavier,true);
+    requestAnimationFrame(()=>{const b=menu&&menu.querySelector('button');if(b)b.focus();});
+  });
+  wrap.appendChild(btn);
+  return wrap;
+}
+
+// ── Mot de passe ──
+// Saisi (ou généré) par l'auteur, transmis par lui à l'employé : le serveur
+// ne le renvoie jamais et ne le journalise pas.
+function rheGenererMdp(){
+  const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const a=new Uint32Array(12);crypto.getRandomValues(a);
+  return [...a].map(n=>c[n%c.length]).join('').replace(/(.{4})(?=.)/g,'$1-');
+}
+function rheMotDePasse(m){
+  const {ov,fermer}=rhOutilFenetre();
+  const moi=S.user&&String(S.user.id)===String(m.user_id);
+  const champ=lbl=>{
+    const inp=h('input',{type:'password',className:'rho-input',autocomplete:'new-password',maxlength:'200','aria-label':lbl});
+    const oeil=h('button',{type:'button',title:'Afficher','aria-label':'Afficher le mot de passe',onClick:()=>{
+      const v=inp.type==='password';inp.type=v?'text':'password';oeil.replaceChildren(iconEl(v?'eye-off':'eye',15));}},iconEl('eye',15));
+    return {inp,el:h('div',{className:'rho-pwd'},inp,oeil)};
+  };
+  const n1=champ('Nouveau mot de passe'),n2=champ('Confirmation');
+  const aide=h('div',{className:'rho-sub',style:{marginTop:'4px'}},'8 caractères minimum.');
+  const generer=h('button',{type:'button',className:'rho-mini',onClick:()=>{
+    const v=rheGenererMdp();n1.inp.value=n2.inp.value=v;n1.inp.type=n2.inp.type='text';verifier();n1.inp.select();}},iconEl('rotate-cw',11),'Générer');
+  const box=h('input',{type:'checkbox',className:'rho-chk',checked:true});
+  const err=h('div',{className:'rho-err',role:'alert'});
+  const ok=h('button',{type:'button',className:'rho-btn accent'},'Enregistrer');
+  const verifier=()=>{
+    const a=n1.inp.value,b=n2.inp.value;
+    aide.textContent=a.length&&a.length<8?(8-a.length)+' caractère'+(8-a.length>1?'s':'')+' de plus.':'8 caractères minimum.';
+    aide.style.color=a.length&&a.length<8?'var(--warn)':'';
+    ok.disabled=a.length<8||a!==b;
+    err.textContent=b&&a!==b&&b.length>=a.length?'Les deux saisies ne correspondent pas.':'';
+  };
+  n1.inp.addEventListener('input',verifier);n2.inp.addEventListener('input',verifier);
+  n2.inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!ok.disabled){e.preventDefault();ok.click();}});
+  ok.addEventListener('click',async()=>{
+    ok.disabled=true;err.textContent='';
+    try{await api('/api/rh-outil/membres/'+m.id+'/mot-de-passe',rhOutilJson('PUT',{password:n1.inp.value,deconnecter:!moi&&box.checked}));}
+    catch(e){err.textContent=e.message;ok.disabled=false;return;}
+    fermer();
+    toast('Mot de passe modifié'+(!moi&&box.checked?' · sessions fermées':'')+'.');
+  });
+  verifier();
+  ov.appendChild(rhOutilDialogue('Mot de passe',fermer,
+    h('div',{className:'rho-cat-legend'},(m.nom||'')+(m.email?' · '+m.email:'')),
+    h('div',{className:'rho-form-grid'},
+      h('div',{className:'rho-field plein'},h('label',{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},'Nouveau mot de passe',generer),n1.el,aide),
+      h('div',{className:'rho-field plein'},h('label',null,'Confirmation'),n2.el)),
+    moi?null:h('label',{className:'rhe-check'},box,h('span',null,'Fermer ses sessions ouvertes',
+      h('span',{className:'rho-sub'},'L’employé devra se reconnecter avec le nouveau mot de passe.'))),
+    h('div',{className:'rho-note'},'Transmettez-le à l’employé de vive voix ou par un canal sûr : il n’est affiché nulle part ailleurs. Ce changement ne s’annule pas.'),
+    err,
+    h('div',{className:'rho-dlg-foot'},h('button',{type:'button',className:'rho-btn',onClick:fermer},'Annuler'),ok)));
+  document.body.appendChild(ov);
+  requestAnimationFrame(()=>n1.inp.focus());
+}
+
+// ── Fusion de deux employés (doublon) ──
+// Le dossier RH d'« absorber » rejoint « garder ». Les comptes MySifa ne sont
+// pas fusionnés : l'historique de production reste sur le compte absorbé.
+function rheMots(nom){return rhOutilNorm(nom).split(/[^a-z]+/).filter(w=>w.length>1);}
+function rheProbableDoublon(a,b){
+  const ma=rheMots(a.nom),mb=rheMots(b.nom);
+  const communs=ma.filter(w=>mb.includes(w)).length;
+  const em=x=>rhOutilNorm(String(x.email||'').split('@')[0]).replace(/[^a-z]/g,'');
+  return communs>=2||(communs>=1&&Math.min(ma.length,mb.length)===1)||(em(a)&&em(a)===em(b));
+}
+function rheFusionner(m0){
+  const {ov,fermer}=rhOutilFenetre();
+  const tous=(S.rhOutilMembres||[]).concat(S.rhOutilArchives||[]);
+  let garder=m0,absorber=null,q='';
+  const corps=h('div');
+  const pied=h('div',{className:'rho-dlg-foot'});
+  const err=h('div',{className:'rho-err',role:'alert'});
+  const carte=(x,garde)=>h('div',{className:'rhe-fus-c'+(garde?' garde':'')},
+    h('div',{className:'rhe-fus-l'},garde?'Garder':'Absorber'),
+    h('div',{style:{display:'flex',alignItems:'center',gap:'10px'}},
+      h('div',{className:'rho-avatar','aria-hidden':'true'},rhOutilInitiales(x.nom)),
+      h('div',{style:{minWidth:0}},h('div',{className:'rhe-fus-n'},x.nom||'—'),
+        h('div',{className:'rho-sub'},[x.email,x.service_label].filter(Boolean).join(' · ')),
+        h('div',{className:'rho-sub'},(x.actif?'Compte actif':'Compte désactivé')+(x.archive_le?' · archivé':'')+' · dossier '+rheAvancement(x).pct+' %'))));
+  const choisir=()=>{
+    const n=rhOutilNorm(q);
+    const autres=tous.filter(x=>x.id!==garder.id)
+      .map(x=>({x,d:rheProbableDoublon(garder,x)}))
+      .filter(o=>!n||rhOutilNorm(o.x.nom+' '+o.x.email+' '+o.x.service_label).includes(n))
+      .sort((a,b)=>(b.d-a.d)||String(a.x.nom).localeCompare(String(b.x.nom)));
+    const search=h('input',{type:'search',className:'rho-search',placeholder:'Rechercher l’autre fiche (nom, email, service)…','data-rho-esc':'',...RHO_NO_AUTOFILL});
+    search.value=q;
+    const listEl=h('div',{className:'rho-list rho-scroll'},...(autres.length?autres.map(o=>h('button',{type:'button',className:'rho-opt',onClick:()=>{absorber=o.x;dessiner();}},
+      h('div',{className:'rho-avatar','aria-hidden':'true'},rhOutilInitiales(o.x.nom)),
+      h('div',{style:{flex:1,minWidth:0}},
+        h('div',null,o.x.nom||'—',o.d?h('span',{className:'rho-tag doublon'},'Doublon probable'):null,o.x.archive_le?h('span',{className:'rho-tag'},'Archivé'):null),
+        h('div',{className:'rho-sub'},[o.x.email,o.x.service_label].filter(Boolean).join(' · '))))):[h('div',{className:'rho-empty'},q?'Aucun résultat pour « '+q+' ».':'Aucun autre employé suivi.')]));
+    search.addEventListener('input',()=>{q=search.value;const p=search.selectionStart;choisir();const s2=corps.querySelector('.rho-search');if(s2){s2.focus();try{s2.setSelectionRange(p,p);}catch(_){}}});
+    search.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(search.value){q='';choisir();}else fermer();}});
+    corps.replaceChildren(
+      h('div',{className:'rho-cat-legend'},'Deux fiches pour une même personne (ancien et nouveau compte, par exemple) : choisissez l’autre fiche.'),
+      carte(garder,true),h('div',{style:{height:'10px'}}),search,listEl);
+    pied.replaceChildren(h('button',{type:'button',className:'rho-btn',onClick:fermer},'Annuler'));
+    requestAnimationFrame(()=>search.focus());
+  };
+  const dessiner=()=>{
+    if(!absorber){choisir();return;}
+    const g=garder,a=absorber;
+    const nb=L=>(a[L.cle]||[]).length;
+    const communs=L=>(a[L.cle]||[]).filter(x=>(g[L.cle]||[]).some(y=>y.element_id===x.element_id)).length;
+    const pieces=[].concat(...(a.documents||[]).map(x=>x.pieces||[]),...(a.formations||[]).flatMap(x=>(x.justificatifs||[]).map(j=>j.pieces||[]))).length;
+    const dates=[g.date_arrivee,a.date_arrivee].filter(Boolean).sort();
+    const moiA=S.user&&String(S.user.id)===String(a.user_id);
+    const peutDes=!!S.rhPeutComptes&&!!a.actif&&!moiA;
+    const box=h('input',{type:'checkbox',className:'rho-chk',checked:peutDes});
+    const ok=h('button',{type:'button',className:'rho-btn accent'},iconEl('users',13),'Fusionner');
+    ok.addEventListener('click',async()=>{
+      ok.disabled=true;err.textContent='';
+      let r;
+      try{r=await api('/api/rh-outil/membres/fusionner',rhOutilJson('POST',{garder:g.id,absorber:a.id,desactiver:peutDes&&box.checked}));}
+      catch(e){err.textContent=e.message;ok.disabled=false;return;}
+      fermer();
+      set({rhOnglet:g.archive_le?'archives':'employes',rhSel:String(g.id)});
+      await rhOutilLoad();
+      toast((a.nom||'Fiche')+' fusionnée dans '+(g.nom||'la fiche gardée')+(r&&r.compte_desactive?' · compte désactivé':'')+'.');
+    });
+    corps.replaceChildren(
+      h('div',{className:'rhe-fus'},carte(g,true),
+        h('button',{type:'button',className:'rhe-fus-swap',title:'Inverser : garder l’autre fiche','aria-label':'Inverser les deux fiches',
+          onClick:()=>{[garder,absorber]=[absorber,garder];dessiner();}},iconEl('rotate-cw',14)),
+        carte(a,false)),
+      h('ul',{className:'rhe-fus-sum'},
+        ...RH_OUTIL_LISTES.map(L=>h('li',null,h('b',null,L.titre),' : '+nb(L)+' repris'+(communs(L)?' dont '+communs(L)+' en commun (gardé une fois, coché si l’une des fiches l’était)':''))),
+        h('li',null,h('b',null,'Pièces jointes'),' : '+pieces+' rattachée'+(pieces>1?'s':'')+' à la fiche gardée'),
+        h('li',null,h('b',null,'Arrivée'),' : '+(dates.length?rhOutilJourFr(dates[0])+' (la plus ancienne)':'non renseignée')),
+        h('li',null,h('b',null,'Contrat'),' : '+(g.contrat_type?'celui de '+g.nom+' ('+g.contrat_type+')':a.contrat_type?'repris de '+a.nom+' ('+a.contrat_type+')':'à renseigner'))),
+      peutDes?h('label',{className:'rhe-check'},box,h('span',null,'Désactiver le compte de '+(a.nom||'la fiche absorbée')+(a.email?' ('+a.email+')':''),
+        h('span',{className:'rho-sub'},'Il ne pourra plus se connecter ; son historique de production reste en place.'))):null,
+      h('div',{className:'rho-note'},'Les comptes MySifa ne sont pas fusionnés : saisies, messages et historique restent sur le compte de '+(a.nom||'la fiche absorbée')+'. La fiche absorbée disparaît de MyRH. Cette fusion ne s’annule pas.'),
+      err);
+    pied.replaceChildren(
+      h('button',{type:'button',className:'rho-btn',onClick:()=>{absorber=null;dessiner();}},iconEl('arrow-left',13),'Changer'),
+      h('div',{style:{flex:1}}),
+      h('button',{type:'button',className:'rho-btn',onClick:fermer},'Annuler'),ok);
+    requestAnimationFrame(()=>ok.focus());
+  };
+  ov.appendChild(rhOutilDialogueLarge('Fusionner deux employés',fermer,corps,pied));
+  document.body.appendChild(ov);
+  dessiner();
+}
+
+// ── Annuler le dernier geste ──────────────────────────────────────
+// Pile des gestes réversibles de MyRH (coche, ajout ou retrait d'élément,
+// date d'arrivée, contrat, postes, compte, archivage, intitulé). Chaque geste
+// enregistre sa fonction inverse ; « Annuler » ou Ctrl/⌘+Z dépile le dernier.
+// Ne s'annulent pas, et le disent : fusion, mot de passe, suppression avec
+// perte de données (confirmée avant), import.
+const _rheUndo={pile:[],enCours:false,el:null,minuteur:0};
+function rheFait(libelle,inverse){
+  if(_rheUndo.enCours||typeof inverse!=='function')return;
+  _rheUndo.pile.push({libelle,inverse});
+  if(_rheUndo.pile.length>30)_rheUndo.pile.shift();
+  rheUndoAfficher(libelle+'.');
+}
+function rheUndoAfficher(texte){
+  let el=_rheUndo.el;
+  if(!el||!el.isConnected){
+    el=_rheUndo.el=h('div',{className:'rhe-undo',role:'status','aria-live':'polite'});
+    document.body.appendChild(el);
+  }
+  const n=_rheUndo.pile.length;
+  const mac=/Mac|iPhone|iPad/.test(navigator.platform||'');
+  el.replaceChildren(...[
+    h('span',{className:'rhe-undo-txt',title:texte},texte),
+    n?h('button',{type:'button',onClick:()=>rheAnnuler(),title:n>1?n+' gestes annulables':'Annuler ce geste'},iconEl('rotate-ccw',13),'Annuler',h('kbd',null,mac?'⌘Z':'Ctrl+Z')):null,
+    h('button',{type:'button',className:'rhe-undo-x','aria-label':'Masquer',onClick:()=>el.classList.remove('on')},'×')].filter(Boolean));
+  el.classList.add('on');
+  clearTimeout(_rheUndo.minuteur);
+  _rheUndo.minuteur=setTimeout(()=>el.classList.remove('on'),8000);
+}
+async function rheAnnuler(){
+  if(_rheUndo.enCours)return;
+  const g=_rheUndo.pile.pop();
+  if(!g){rheUndoAfficher('Rien à annuler.');return;}
+  _rheUndo.enCours=true;
+  const b=_rheUndo.el&&_rheUndo.el.querySelector('button');if(b)b.disabled=true;
+  try{
+    await g.inverse();
+    await rhOutilLoad();
+    rheUndoAfficher('Annulé : '+g.libelle.charAt(0).toLowerCase()+g.libelle.slice(1)+'.');
+  }catch(e){
+    rheUndoAfficher('Impossible d’annuler : '+(e&&e.message||'erreur')+'.');
+  }finally{_rheUndo.enCours=false;}
+}
+// Attribution retrouvée après rechargement (son id change quand on la recrée).
+function rheAttribution(membreId,cle,elementId){
+  const m=(S.rhOutilMembres||[]).concat(S.rhOutilArchives||[]).find(x=>String(x.id)===String(membreId));
+  return m&&(m[cle]||[]).find(x=>x.element_id===elementId)||null;
+}
+document.addEventListener('keydown',e=>{
+  if(S.app!=='myrh'||!(e.metaKey||e.ctrlKey)||e.shiftKey||e.altKey||String(e.key).toLowerCase()!=='z')return;
+  const t=e.target;
+  // Dans un champ texte, Ctrl+Z appartient au champ. Fenêtre ouverte : rien.
+  if(t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&t.type!=='checkbox')))return;
+  if(document.querySelector('.rho-ov'))return;
+  e.preventDefault();
+  rheAnnuler();
+});
+
 // ── Modifier l'intitulé d'une formation ou d'un document (catalogue) ──
 function rhOutilRenommerElement(L,x){
   const {ov,fermer}=rhOutilFenetre();
@@ -528,7 +801,9 @@ function rhOutilRenommerElement(L,x){
     ok.disabled=true;
     try{await api('/api/rh-outil/'+L.cle+'/catalogue/'+x.element_id,rhOutilJson('PUT',{libelle:v}));}
     catch(e){err.textContent=e.message;ok.disabled=false;return;}
-    fermer();await rhOutilLoad();toast(L.renomme);
+    const ancien=x.libelle;
+    fermer();await rhOutilLoad();
+    rheFait('« '+ancien+' » renommé en « '+v+' »',()=>api('/api/rh-outil/'+L.cle+'/catalogue/'+x.element_id,rhOutilJson('PUT',{libelle:ancien})));
   };
   ok.addEventListener('click',valider);
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();valider();}});

@@ -638,7 +638,11 @@ function rhOutilModifierContrat(m){
     catch(e){err.textContent=e.message;ok.disabled=false;return;}
     fermer();await rhOutilLoad();
     const n=(r&&r.attribues)||0;
-    toast('Contrat enregistré'+(n?' — '+n+' document'+(n>1?'s administratifs ajoutés':' administratif ajouté'):'')+'.');
+    const avant={contrat_type:m.contrat_type,debut:m.contrat_debut||null,fin:m.contrat_fin||null};
+    const lib='Contrat de '+(m.nom||'l’employé')+' : '+c.type.value+(n?' · '+n+' document'+(n>1?'s ajoutés':' ajouté'):'');
+    // Pas de contrat avant : rien à remettre (le type ne peut pas redevenir vide).
+    if(avant.contrat_type)rheFait(lib,()=>api('/api/rh-outil/membres/'+m.id+'/contrat',rhOutilJson('PUT',avant)));
+    else toast(lib+'.');
   });
   ov.appendChild(rhOutilDialogue('Contrat',fermer,
     h('div',{className:'rho-cat-legend'},(m.nom||'')+' · enregistré dans sa fiche Paie (type, début et fin uniquement).'),
@@ -671,7 +675,10 @@ function rhOutilArrivee(m){
       if(v===(m.date_arrivee||'')){inp.replaceWith(btn);return;}
       try{
         await api('/api/rh-outil/membres/'+m.id,rhOutilJson('PATCH',{date_arrivee:v}));
+        const avant=m.date_arrivee||'';
         m.date_arrivee=v||null;
+        rheFait('Arrivée de '+(m.nom||'l’employé')+' : '+(v?rhOutilJourFr(v):'effacée'),
+          ()=>api('/api/rh-outil/membres/'+m.id,rhOutilJson('PATCH',{date_arrivee:avant})));
         inp.replaceWith(rhOutilArrivee(m));
       }catch(e){toast(e.message,'error');inp.replaceWith(btn);}
     };
@@ -717,7 +724,11 @@ async function rhOutilAttribuer(L,m){
         await api('/api/rh-outil/membres/'+m.id+'/'+L.cle,rhOutilJson('POST',{element_id:c.id}));}
       catch(e){toast(e.message,'error');throw e;}
       await rhOutilLoad();
-      toast('« '+libelle+' » '+L.ajoute+' au catalogue.');
+      rheFait('« '+libelle+' » '+L.ajoute+' au catalogue et à '+(m.nom||'l’employé'),async()=>{
+        const a=rheAttribution(m.id,L.cle,c.id);
+        if(a)await api('/api/rh-outil/'+L.cle+'/attributions/'+a.id,{method:'DELETE'});
+        await api('/api/rh-outil/'+L.cle+'/catalogue/'+c.id,{method:'DELETE'});
+      });
     },
     onPick:async elementId=>{
       let r;
@@ -725,7 +736,11 @@ async function rhOutilAttribuer(L,m){
       catch(e){toast(e.message,'error');throw e;}
       await rhOutilLoad();
       const n=(r&&r.justificatifs)||0;
-      if(n)toast(n+' justificatif'+(n>1?'s attendus':' attendu')+' pour cette formation.');
+      const el=cat.find(x=>x.id===elementId);
+      rheFait('« '+(el?el.libelle:L.bouton)+' » '+L.ajoute+' à '+(m.nom||'l’employé')+(n?' · '+n+' justificatif'+(n>1?'s attendus':' attendu'):''),async()=>{
+        const a=rheAttribution(m.id,L.cle,elementId);
+        if(a)await api('/api/rh-outil/'+L.cle+'/attributions/'+a.id,{method:'DELETE'});
+      });
     },
   });
 }
@@ -734,6 +749,7 @@ async function rhOutilCocherElement(L,m,x,box,ligne){
   try{
     await api('/api/rh-outil/'+L.cle+'/attributions/'+x.id,rhOutilJson('PATCH',{fait:v}));
     x.fait=v;ligne.classList.toggle('done',v);
+    rheFait('« '+x.libelle+' » '+(v?L.etat:'décoché')+' · '+(m.nom||''),()=>api('/api/rh-outil/'+L.cle+'/attributions/'+x.id,rhOutilJson('PATCH',{fait:!v})));
     // Le compteur de la cellule suit sans redessiner le tableau.
     const cell=ligne.closest('.rho-items');
     if(cell)rhOutilMajCompteur(cell);
@@ -763,7 +779,13 @@ async function rhOutilRetirerElement(L,m,x){
   // retrait sans confirmation.
   const js=x.justificatifs||[];
   const nbP=(x.pieces||[]).length+js.reduce((t,j)=>t+(j.pieces||[]).length,0);
-  if(!x.fait&&!nbP&&!js.some(j=>j.fait)){try{await retirer();}catch(_){}return;}
+  if(!x.fait&&!nbP&&!js.some(j=>j.fait)){
+    try{await retirer();}catch(_){return;}
+    // Rien n'était coché ni joint : le remettre à l'identique est possible.
+    rheFait('« '+x.libelle+' » retiré'+(L.cle==='formations'?'e':'')+' de '+(m.nom||'l’employé'),
+      ()=>api('/api/rh-outil/membres/'+m.id+'/'+L.cle,rhOutilJson('POST',{element_id:x.element_id})));
+    return;
+  }
   const txtP=nbP?' '+nbP+' pièce'+(nbP>1?'s jointes seront supprimées':' jointe sera supprimée')+'.':'';
   rhOutilConfirmer({titre:L.retirerTitre,nom:x.libelle,sous:m.nom,label:'Retirer',
     texte:(x.fait?L.retirerTxt:'Le catalogue n’est pas modifié.')+txtP,onConfirm:retirer});
@@ -947,7 +969,9 @@ function rhOutilCelluleListe(L,m){
           rhOutilBoutonPieces(L,m,jj,'/api/rh-outil/justificatifs/'+jj.id+'/pieces'));
         const cocher=async()=>{
           const v=b.checked;
-          try{await api('/api/rh-outil/justificatifs/'+jj.id,rhOutilJson('PATCH',{fait:v}));jj.fait=v;sous.classList.toggle('done',v);rhOutilMajStatut(m);}
+          try{await api('/api/rh-outil/justificatifs/'+jj.id,rhOutilJson('PATCH',{fait:v}));jj.fait=v;sous.classList.toggle('done',v);
+            rheFait('Justificatif « '+jj.libelle+' » '+(v?'reçu':'décoché')+' · '+(m.nom||''),()=>api('/api/rh-outil/justificatifs/'+jj.id,rhOutilJson('PATCH',{fait:!v})));
+            rhOutilMajStatut(m);}
           catch(e){b.checked=!v;toast(e.message,'error');}
         };
         b.addEventListener('change',cocher);
