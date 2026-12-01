@@ -484,6 +484,69 @@ def _saisies_non_annulees(saisies: list) -> list:
     return [s for s in saisies if not int(s.get("est_annule") or 0)]
 
 
+def _date_op_tri(val) -> str:
+    """Clé de tri ISO d'un date_operation, ISO ou historique « JJ/MM/AAAA… »."""
+    s = str(val or "").strip()
+    if len(s) >= 10 and s[2] == "/" and s[5] == "/":
+        return s[6:10] + "-" + s[3:5] + "-" + s[0:2] + "T" + s[11:].strip()
+    return s
+
+
+def _saisies_autres_conducteurs(conn, ref: Optional[str], machine_nom: Optional[str],
+                                operateurs: tuple) -> list:
+    """Saisies faites par d'autres conducteurs sur le dossier en cours, même machine.
+
+    Le conducteur qui reprend une machine doit voir ce que son collègue a déjà
+    fait sur le dossier (calage, production, arrêts). Périmètre : le cycle en
+    cours, c'est-à-dire tout ce qui suit la dernière fin de production avec
+    dossier clôturé sur cette machine. Lecture seule : ces lignes ne pilotent
+    ni l'état machine ni le dossier actif.
+    """
+    ref = (ref or "").strip()
+    machine_nom = (machine_nom or "").strip()
+    if not ref or not machine_nom:
+        return []
+    ops = {(o or "").strip().lower() for o in operateurs if (o or "").strip()}
+    try:
+        rows = conn.execute(
+            """SELECT pd.*, COALESCE(u.nom, pd.operateur) AS operateur_nom
+               FROM production_data pd
+               LEFT JOIN users u ON (
+                 trim(lower(u.operateur_lie)) = trim(lower(pd.operateur))
+                 OR trim(lower(u.nom)) = trim(lower(pd.operateur)))
+               WHERE trim(pd.no_dossier) = ?
+                 AND trim(lower(COALESCE(pd.machine,''))) = trim(lower(?))""",
+            (ref, machine_nom),
+        ).fetchall()
+    except Exception:
+        logger.exception("[fabrication] saisies autres conducteurs")
+        return []
+    tout, vus = [], set()
+    for r in rows:
+        d = dict(r)
+        if d.get("id") in vus:
+            continue
+        vus.add(d.get("id"))
+        tout.append(d)
+    tout.sort(key=lambda s: (_date_op_tri(s.get("date_operation")), s.get("id") or 0))
+    # Début du cycle en cours : après la dernière clôture du dossier.
+    debut = 0
+    for i, s in enumerate(tout):
+        if (str(s.get("operation_code") or "").strip() == "89"
+                and int(s.get("fin_dossier") or 0)):
+            debut = i + 1
+    autres = []
+    for s in tout[debut:]:
+        if (s.get("operateur") or "").strip().lower() in ops:
+            continue
+        if int(s.get("est_annule") or 0):
+            continue
+        s["kind"] = "prod"
+        s["autre_conducteur"] = True
+        autres.append(s)
+    return autres
+
+
 def _is_fictif_dossier(no_dossier: Optional[str]) -> bool:
     ref = (no_dossier or "").strip()
     return ref.upper().startswith(_FICTIF_PREFIX)
@@ -1113,6 +1176,24 @@ def get_session(request: Request, machine_id: int = None):
             dossier["machine_nom"] = machine.get("nom")
             dossier["machine_code"] = machine.get("code")
 
+        # Relais : ce que les autres conducteurs ont saisi sur ce dossier et
+        # cette machine. La machine de la dernière saisie fait foi (c'est là
+        # que le conducteur travaille), puis celle du planning.
+        saisies_autres = []
+        if active_ref:
+            _mach_nom = None
+            for _s in reversed(saisies_actives):
+                if (_s.get("no_dossier") or "").strip() == active_ref.strip():
+                    _mach_nom = (_s.get("machine") or "").strip() or None
+                    break
+            if not _mach_nom:
+                _mach_nom = ((dossier or {}).get("machine_nom")
+                             or (machine or {}).get("nom"))
+            saisies_autres = _saisies_autres_conducteurs(
+                conn, active_ref, _mach_nom, (operateur, user.get("nom") or ""))
+            if saisies_autres:
+                _enrich_saisies_client(conn, saisies_autres)
+
         # Mémoire produit : l'aperçu commande l'existence du bouton « Historique »
         # dans Saisieprod. `None` quand la référence n'a jamais été produite —
         # le bouton n'est alors pas rendu du tout.
@@ -1129,6 +1210,7 @@ def get_session(request: Request, machine_id: int = None):
 
         return {
             "saisies": saisies,
+            "saisies_autres": saisies_autres,
             "etat": etat,
             "dossier": dossier,
             "historique_produit": historique_produit,

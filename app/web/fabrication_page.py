@@ -729,6 +729,15 @@ table.fab-table tr.fab-row-fictif .fab-metrage,
 table.fab-table tr.fab-row-fictif .fab-comment-cell,
 table.fab-table tr.fab-row-fictif td > span:not(.fab-op-chip-code){color:#a78bfa !important;font-weight:800 !important}
 table.fab-table tr.fab-row-fictif .fab-op-chip{opacity:.95}
+table.fab-table tr.fab-autres-toggle td{padding:0;border-bottom:1px solid var(--border)}
+.fab-autres-btn{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:none;background:var(--bg);
+  color:var(--text2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:left}
+.fab-autres-btn:hover{color:var(--text)}
+.fab-autres-chev{width:12px;color:var(--muted)}
+.fab-autres-hint{margin-left:auto;color:var(--accent);font-weight:700}
+table.fab-table tr.fab-row-autre td{opacity:.62;background:var(--bg)}
+.fab-autre-tag{margin-left:8px;padding:1px 7px;border-radius:8px;border:1px solid var(--border);
+  color:var(--text2);font-size:11px;font-weight:700;white-space:nowrap}
 table.fab-table tr.fab-row-fictif.fab-row-last td{background:rgba(167,139,250,.1)}
 body.light .fab-btn-fictif{background:rgba(124,58,237,.12);color:#7c3aed;border-color:rgba(124,58,237,.35)}
 body.light table.fab-table tr.fab-row-fictif td,
@@ -2139,6 +2148,7 @@ async function loadSession(opts){
   }
   const patch = {
     saisies: d.saisies||[],
+    saisiesAutres: Array.isArray(d.saisies_autres)?d.saisies_autres:[],
     etat: d.etat||'sans_session',
     dossier: d.dossier||null,
     historiqueProduit: d.historique_produit||null,
@@ -5899,6 +5909,14 @@ function renderMain(){
     ...(isAdminView ? [] : [h('th',null,'')])
   );
 
+  // Relais : saisies d'un autre conducteur sur le dossier en cours, même
+  // machine. Repliées par défaut, lecture seule, avant les saisies du jour.
+  const autres = isAdminView ? [] : (S.saisiesAutres||[]);
+  const autresRef = S.dossier ? String(S.dossier.reference||'') : '';
+  const autresOuverts = !!autres.length && S.autresOuvertsRef===autresRef;
+  const autresRows = autres.length ? [renderAutresToggle(autres, autresOuverts, autresRef),
+    ...(autresOuverts ? autres.map(renderAutreRow) : [])] : [];
+
   const tableBody = rows.length
     ? rows.map((s,i)=>{
         const isLast = i===rows.length-1; // dernière saisie = en bas
@@ -6017,9 +6035,61 @@ function renderMain(){
     h('div',{className:'fab-table-wrap'},
       h('table',{className:'fab-table'},
         h('thead',null, tableHead),
-        h('tbody',null, ...tableBody)
+        h('tbody',null, ...autresRows, ...tableBody)
       )
     )
+  );
+}
+
+function renderAutresToggle(autres, ouvert, ref){
+  const noms = [...new Set(autres.map(s=>(s.operateur_nom||s.operateur||'').trim()).filter(Boolean))];
+  const n = autres.length;
+  const txt = n+' saisie'+(n>1?'s':'')+' de '+(noms.join(', ')||'un autre conducteur')+' sur ce dossier';
+  return h('tr',{className:'fab-autres-toggle'},
+    h('td',{colspan:'7'},
+      h('button',{type:'button',className:'fab-autres-btn','aria-expanded':ouvert?'true':'false',
+        onClick:()=>set({autresOuvertsRef: ouvert ? null : ref})},
+        h('span',{className:'fab-autres-chev'}, ouvert ? '▾' : '▸'),
+        txt,
+        h('span',{className:'fab-autres-hint'}, ouvert ? 'Masquer' : 'Afficher'))));
+}
+
+function renderAutreRow(s){
+  const code = s.operation_code||'';
+  const op = OPS[code]||{};
+  const chipColor = severityColor(s.operation_severity) || catColor(s.operation_category||'');
+  let metrageText = '';
+  const mDeb = s.metrage_total_debut ?? s.metrage_prevu;
+  const mFin = s.metrage_total_fin   ?? s.metrage_reel;
+  if(mDeb!=null) metrageText += 'Déb. '+fN(mDeb)+' m';
+  if(mFin!=null) metrageText += (metrageText?' | ':'')+' Fin '+fN(mFin)+' m';
+  if(s.quantite_traitee&&Number(s.quantite_traitee)>0) metrageText += (metrageText?' | ':'')+fN(s.quantite_traitee)+' étiq.';
+  if(s.metrage_compteur!=null) metrageText += (metrageText?' | ':'')+'Compteur '+fN(s.metrage_compteur)+' m';
+  const opNom = (s.operateur_nom||s.operateur||'').trim();
+  // Une saisie d'un autre jour porte sa date : le dossier a pu commencer la veille.
+  const brut = String(s.date_operation||'');
+  const iso = /^\d{2}\/\d{2}\/\d{4}/.test(brut)
+    ? brut.slice(6,10)+'-'+brut.slice(3,5)+'-'+brut.slice(0,2) : brut.slice(0,10);
+  const d = new Date();
+  const auj = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const heure = fmtTime(s.date_operation);
+  const quand = (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso!==auj)
+    ? iso.slice(8,10)+'/'+iso.slice(5,7)+' '+heure : heure;
+  return h('tr',{className:'fab-table-row fab-row-autre',title:'Saisie de '+(opNom||'un autre conducteur')+' — lecture seule'},
+    h('td',null, h('span',{className:'fab-time'}, quand)),
+    h('td',null, s.client
+      ? h('span',{className:'fab-client-cell',title:s.client}, s.client)
+      : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
+    h('td',null,
+      h('span',{className:'fab-op-chip',style:{background:chipColor+'22',color:chipColor}},
+        h('span',{className:'fab-op-chip-code'},code))),
+    h('td',null, h('span',null, op.label||s.operation||code),
+      opNom ? h('span',{className:'fab-autre-tag'}, opNom) : null),
+    h('td',null, metrageText ? h('span',{className:'fab-metrage'},metrageText) : null),
+    h('td',null, s.commentaire
+      ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
+      : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
+    h('td',null)
   );
 }
 
