@@ -3124,6 +3124,9 @@ def get_tracabilite_dossier(no_dossier: str, request: Request):
     nb_conformes = 0
     for r in rows:
         d = dict(r)
+        # Libellé lisible (« FSC Mix Credit »), pas le code (« fsc_mix_credit »).
+        d["fsc_claim_label"] = (_fsc_type_label(d["fsc_type_claim"])
+                                if d.get("fsc_type_claim") else None)
         if fsc_requis:
             bobine_claim = d.get("fsc_type_claim")
             conforme = _check_fsc_compatibility(fsc_type_requis, bobine_claim)
@@ -3753,9 +3756,41 @@ def _apprendre_origine(conn, code_barre: str, fournisseur_nom) -> None:
         logger.warning("Apprentissage signature bobine ignoré", exc_info=True)
 
 
+def _scanned_at_corrige(valeur, actuel: str, maintenant: datetime):
+    """Nouvel horodatage de scan, ou None s'il ne change pas.
+
+    `valeur` : « AAAA-MM-JJTHH:MM » (champ datetime-local) ou avec secondes.
+    Sert aux bobines ajoutées après coup à un dossier déjà produit : l'heure
+    de scan doit dire quand la bobine a été passée, pas quand on l'a saisie.
+    Refus : format invalide, date future, année avant 2020.
+    """
+    v = str(valeur or "").strip().replace(" ", "T")
+    if not v:
+        return None
+    dt = None
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+        try:
+            dt = datetime.strptime(v[:19] if fmt.endswith("%S") else v[:16], fmt)
+            break
+        except ValueError:
+            continue
+    if dt is None:
+        raise HTTPException(status_code=400,
+                            detail="Heure de scan invalide — format AAAA-MM-JJ HH:MM.")
+    if dt > maintenant:
+        raise HTTPException(status_code=400, detail="Heure de scan dans le futur.")
+    if dt.year < 2020:
+        raise HTTPException(status_code=400,
+                            detail="Heure de scan invalide — antérieure à 2020.")
+    nouveau = dt.strftime("%Y-%m-%dT%H:%M:%S")
+    if str(actuel or "")[:16] == nouveau[:16]:
+        return None
+    return nouveau
+
+
 @router.patch("/api/fabrication/matieres/{matiere_id}")
 async def patch_matiere(matiere_id: int, request: Request):
-    """Modifie le code barre d'un scan matière."""
+    """Modifie le code barre d'un scan matière (et, au besoin, son heure de scan)."""
     user = get_current_user(request)
     _check_fab_access(user)
 
@@ -3811,11 +3846,19 @@ async def patch_matiere(matiere_id: int, request: Request):
                 ),
             )
 
-        if prev_code == code_barre and fid is None:
+        scanned_at = _scanned_at_corrige(
+            body.get("scanned_at"), exd.get("scanned_at"), datetime.now())
+
+        if prev_code == code_barre and fid is None and not scanned_at:
             return {"success": True, "matiere": exd}
 
         try:
             conn.execute("BEGIN")
+            if scanned_at:
+                conn.execute(
+                    "UPDATE fab_matieres_utilisees SET scanned_at=? WHERE id=?",
+                    (scanned_at, matiere_id),
+                )
             if prev_code != code_barre:
                 conn.execute(
                     "UPDATE fab_matieres_utilisees SET code_barre=? WHERE id=?",
@@ -3825,10 +3868,13 @@ async def patch_matiere(matiere_id: int, request: Request):
                     bobines_montees.changer_code(conn, matiere_id, code_barre)
                 except Exception:
                     logger.warning("Code de la bobine montée non suivi", exc_info=True)
-            _link_matiere_to_reception(
-                conn, matiere_id, code_barre, fid,
-                origine=origine_det, confiance=origine_conf,
-            )
+            # Seule l'heure change : l'origine de la bobine n'a pas à être
+            # recalculée (elle repasserait en « saisie »).
+            if prev_code != code_barre or fid is not None:
+                _link_matiere_to_reception(
+                    conn, matiere_id, code_barre, fid,
+                    origine=origine_det, confiance=origine_conf,
+                )
             conn.commit()
         except HTTPException:
             conn.rollback()
@@ -3846,7 +3892,10 @@ async def patch_matiere(matiere_id: int, request: Request):
         action="UPDATE",
         module="fabrication",
         objet=f"Matière #{matiere_id} modifiée",
-        detail={"no_dossier": ex["no_dossier"], "code_barre": code_barre},
+        detail=dict(
+            {"no_dossier": ex["no_dossier"], "code_barre": code_barre},
+            **({"scanned_at": {"avant": ex["scanned_at"], "apres": scanned_at}}
+               if scanned_at else {})),
         ip=request.client.host if request.client else None,
     )
     return {"success": True, "matiere": dict(row) if row else {}}

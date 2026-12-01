@@ -24336,6 +24336,14 @@ function buildReceptionHistorique() {
           editCert.value = lot.certificat_fsc || '';
           const editNote = el('input', { cls: 'recep-note-inp', attrs: { type: 'text', placeholder: 'Note' }, style: { maxWidth: '400px' } });
           editNote.value = lot.note || '';
+          // Date de réception = date du bon de livraison. Une livraison saisie
+          // après coup doit porter sa vraie date ; la date de saisie est
+          // gardée côté serveur. Verrouillée quand elle vient du registre.
+          const dateInitiale = String(lot.created_at || '').slice(0, 10);
+          const editDate = el('input', { cls: 'recep-note-inp', attrs: { type: 'date', title: 'Date de réception (bon de livraison)' }, style: { maxWidth: '200px' } });
+          editDate.value = dateInitiale;
+          editDate.max = new Date().toISOString().slice(0, 10);
+          if (claimVerrouille) editDate.disabled = true;
           const saveBtn = el('button', {
             cls: 'btn-recep btn-recep-ghost',
             style: { alignSelf: 'flex-start' },
@@ -24357,6 +24365,8 @@ function buildReceptionHistorique() {
                       certificat_fsc: recepFscTypeRequiresCert(claim) ? cert : '',
                       fsc_type_claim: claim,
                       note: editNote.value.trim() || null,
+                      date_reception: (!claimVerrouille && editDate.value && editDate.value !== dateInitiale)
+                        ? editDate.value : undefined,
                     }),
                   });
                   showToast('Réception mise à jour.', 'success');
@@ -24376,6 +24386,13 @@ function buildReceptionHistorique() {
           }
           detail.appendChild(editFourNode);
           detail.appendChild(editCert);
+          detail.appendChild(el('div', { style: { fontSize: '11px', color: 'var(--muted)', fontWeight: '700', textTransform: 'uppercase' } }, 'Date de réception'));
+          detail.appendChild(editDate);
+          if (lot.saisie_le) {
+            detail.appendChild(el('div', { style: { fontSize: '12px', color: 'var(--muted)' } },
+              'Saisie le ' + String(lot.saisie_le).slice(0, 16).replace('T', ' ')
+              + (lot.date_corrigee_par ? ' · date corrigée par ' + lot.date_corrigee_par : '')));
+          }
           detail.appendChild(editNote);
           detail.appendChild(saveBtn);
           // Annulation tracée, en bas du bloc. Rien n'est effacé.

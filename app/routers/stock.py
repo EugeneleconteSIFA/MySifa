@@ -4581,6 +4581,44 @@ def _verdict_certificat_reception(fournisseur: Optional[dict], date_reception) -
     return evaluer_certificat(fournisseur, date_reception)
 
 
+def _date_reception_corrigee(valeur, reception: dict, aujourdhui) -> Optional[str]:
+    """Nouvelle valeur de `created_at` quand la date de réception change.
+
+    `valeur` est la date saisie (AAAA-MM-JJ). Rend None si elle est absente ou
+    identique au jour actuel de la réception. L'heure d'origine est conservée.
+
+    Refus :
+    - date mal formée, future, ou avant 2020 (faute de frappe sur l'année) ;
+    - réception rattachée au registre FSC : sa date est celle de la ligne de
+      livraison RVGI, elle se corrige là-bas.
+    """
+    v = str(valeur or "").strip()[:10]
+    if not v:
+        return None
+    try:
+        jour = datetime.strptime(v, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400,
+                            detail="Date de réception invalide — format AAAA-MM-JJ.") from None
+    if jour > aujourdhui:
+        raise HTTPException(status_code=400,
+                            detail="Date de réception dans le futur.")
+    if jour.year < 2020:
+        raise HTTPException(status_code=400,
+                            detail="Date de réception invalide — antérieure à 2020.")
+    actuel = str(reception.get("created_at") or "")
+    if actuel[:10] == v:
+        return None
+    if (reception.get("fsc_source") or "") == "registre":
+        raise HTTPException(
+            status_code=409,
+            detail="Réception rattachée au registre FSC — sa date est celle du "
+                   "bon de livraison RVGI et ne se modifie pas ici.",
+        )
+    heure = actuel[10:] if len(actuel) > 10 else "T00:00:00"
+    return v + heure
+
+
 def _declaration_manuelle_fsc(fsc: dict, body: dict, user: dict, *,
                               claim_demande: str, certificat_demande) -> dict:
     """Allégation DÉCLARÉE à la main quand le registre ne la porte pas.
@@ -5179,7 +5217,19 @@ async def patch_reception(reception_id: int, request: Request):
                        "sur la ligne du bon de livraison.",
             )
 
+        # ── Date de réception : celle du bon de livraison ──────────────────
+        # `created_at` est lue partout comme LA date de réception. Une
+        # livraison saisie après coup doit pouvoir porter sa vraie date ;
+        # l'horodatage réel de la saisie est gardé dans `saisie_le`.
+        nouvelle_date = _date_reception_corrigee(body.get("date_reception"),
+                                                 exd, _now_paris().date())
+
         audit_detail: dict = {}
+        if nouvelle_date:
+            audit_detail["date_reception"] = {
+                "avant": str(exd.get("created_at") or "")[:10],
+                "apres": nouvelle_date[:10],
+            }
         if fournisseur != exd.get("fournisseur"):
             audit_detail["fournisseur"] = fournisseur
         if note != exd.get("note"):
@@ -5195,6 +5245,26 @@ async def patch_reception(reception_id: int, request: Request):
                WHERE id=?""",
             (fournisseur, certificat_fsc, fsc_type_claim, note, reception_id),
         )
+        if nouvelle_date:
+            # Le verdict du certificat est figé à la date de réception : il
+            # suit la date corrigée.
+            _fid, frow = _resoudre_fournisseur_reception(
+                conn, fournisseur, exd.get("fournisseur_id"))
+            verdict = _verdict_certificat_reception(
+                frow, datetime.strptime(nouvelle_date[:10], "%Y-%m-%d").date())
+            conn.execute(
+                """UPDATE stock_receptions
+                   SET created_at = ?,
+                       saisie_le = COALESCE(saisie_le, ?),
+                       date_corrigee_par = ?,
+                       certificat_valide = ?, certificat_expiration = ?,
+                       certificat_note = ?
+                   WHERE id = ?""",
+                (nouvelle_date, exd.get("created_at"),
+                 (user.get("nom") or user.get("email") or "").strip() or None,
+                 verdict.get("statut"), verdict.get("expiration"),
+                 verdict.get("libelle"), reception_id),
+            )
         conn.commit()
 
     if audit_detail:
