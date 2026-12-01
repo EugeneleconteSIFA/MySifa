@@ -19,7 +19,7 @@ from app.services import origine_bobine
 from app.services import poste_bobine, bobines_montees
 from database import get_db, parse_datetime
 from config import classify_operation, FSC_CLAIM_LABELS, STOCK_UNITE_VENTE_DEFAUT
-from app.services.auth_service import get_current_user, is_fabrication, is_admin, effective_machine_id
+from app.services.auth_service import get_current_user, is_fabrication, is_admin, is_superadmin, effective_machine_id
 from app.routers.planning import _planned_end_iso_for_machine
 from app.routers.stock import (
     _apply_stock_mouvement as _pf_apply_mouvement,
@@ -3788,6 +3788,33 @@ def _scanned_at_corrige(valeur, actuel: str, maintenant: datetime):
     return nouveau
 
 
+@router.get("/api/fabrication/matieres/operateurs")
+def matieres_operateurs(request: Request):
+    """Noms proposés pour corriger l'auteur d'un scan matière (superadmin).
+
+    Les noms sous lesquels un scan s'enregistre : `operateur_lie` ou `nom` des
+    comptes actifs, plus ceux déjà présents sur des scans (anciens comptes).
+    Un refus (403) dit aussi à la fenêtre de ne pas montrer le champ.
+    """
+    user = get_current_user(request)
+    if not is_superadmin(user):
+        raise HTTPException(status_code=403, detail="Réservé au superadmin.")
+    noms = set()
+    with get_db() as conn:
+        for r in conn.execute(
+            "SELECT COALESCE(NULLIF(trim(operateur_lie),''), trim(nom)) AS n "
+            "FROM users WHERE actif=1"
+        ):
+            if r["n"]:
+                noms.add(r["n"])
+        for r in conn.execute(
+            "SELECT DISTINCT trim(operateur) AS n FROM fab_matieres_utilisees "
+            "WHERE operateur IS NOT NULL AND trim(operateur) <> ''"
+        ):
+            noms.add(r["n"])
+    return {"operateurs": sorted(noms, key=str.lower)}
+
+
 @router.patch("/api/fabrication/matieres/{matiere_id}")
 async def patch_matiere(matiere_id: int, request: Request):
     """Modifie le code barre d'un scan matière (et, au besoin, son heure de scan)."""
@@ -3849,7 +3876,21 @@ async def patch_matiere(matiere_id: int, request: Request):
         scanned_at = _scanned_at_corrige(
             body.get("scanned_at"), exd.get("scanned_at"), datetime.now())
 
-        if prev_code == code_barre and fid is None and not scanned_at:
+        # Auteur du scan : correction réservée au superadmin.
+        nouvel_operateur = None
+        if "operateur" in body:
+            v = str(body.get("operateur") or "").strip()[:120]
+            if v != (exd.get("operateur") or "").strip():
+                if not is_superadmin(user):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Seul le superadmin corrige l'auteur d'un scan.")
+                if not v:
+                    raise HTTPException(status_code=400,
+                                        detail="Auteur du scan obligatoire.")
+                nouvel_operateur = v
+
+        if prev_code == code_barre and fid is None and not scanned_at and not nouvel_operateur:
             return {"success": True, "matiere": exd}
 
         try:
@@ -3858,6 +3899,11 @@ async def patch_matiere(matiere_id: int, request: Request):
                 conn.execute(
                     "UPDATE fab_matieres_utilisees SET scanned_at=? WHERE id=?",
                     (scanned_at, matiere_id),
+                )
+            if nouvel_operateur:
+                conn.execute(
+                    "UPDATE fab_matieres_utilisees SET operateur=? WHERE id=?",
+                    (nouvel_operateur, matiere_id),
                 )
             if prev_code != code_barre:
                 conn.execute(
@@ -3895,7 +3941,9 @@ async def patch_matiere(matiere_id: int, request: Request):
         detail=dict(
             {"no_dossier": ex["no_dossier"], "code_barre": code_barre},
             **({"scanned_at": {"avant": ex["scanned_at"], "apres": scanned_at}}
-               if scanned_at else {})),
+               if scanned_at else {}),
+            **({"operateur": {"avant": ex["operateur"], "apres": nouvel_operateur}}
+               if nouvel_operateur else {})),
         ip=request.client.host if request.client else None,
     )
     return {"success": True, "matiere": dict(row) if row else {}}
