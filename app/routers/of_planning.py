@@ -857,6 +857,19 @@ def of_depuis_dossier(entry_id: int, request: Request):
         retrouvee = None
         if not commandes:
             commandes, retrouvee = commande_du_dossier(d)
+        elif any(c["ligne"] in (None, "") for c in commandes):
+            # Dossier rattaché à la commande ENTIÈRE alors que son numéro
+            # désigne une ligne (« 9932765 - L1 ») ou que la commande porte
+            # plusieurs articles : l'OF ne prend que la ligne du dossier.
+            # Sans ça, il partait sur tous les articles de la commande et
+            # exigeait un motif d'écart (01/12/2026, dossiers 692 et 696).
+            lignes, num = commande_du_dossier(d)
+            entieres = {str(c["numero"]) for c in commandes if c["ligne"] in (None, "")}
+            if lignes and num in entieres:
+                commandes = [c for c in commandes
+                             if not (c["ligne"] in (None, "") and str(c["numero"]) == num)]
+                commandes += [{"numero": l["numero"], "ligne": l["ligne"], "qte": l["qte"]}
+                              for l in lignes]
         fiche = None
         if d.get("ref_produit"):
             try:
