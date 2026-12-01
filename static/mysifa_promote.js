@@ -120,10 +120,66 @@
 
     if (goBtn) goBtn.disabled = _prSuivi || !data.can_promote;
     if (blocked) blocked.textContent = data.can_promote ? '' : (data.reason || '');
+    _prAfficherCi(data.ci);
+    _prAfficherRestauration(data.restauration);
 
 
     // La santé du dépôt se rafraîchit avec le reste de l'onglet Déployer.
     loadDeploiementSante();
+  }
+
+  // ─── État de la CI de staging ───────────────────────────────────────
+  // Lu sur le commit qui sera promu. « En cours » n'empêche pas de lancer
+  // (le script attend le vert), mais dit combien de temps ça va prendre.
+  let _prCiMinuteur = null;
+  function _prAfficherCi(ci) {
+    const el = document.getElementById('pr-ci');
+    if (!el) return;
+    if (_prCiMinuteur) { clearTimeout(_prCiMinuteur); _prCiMinuteur = null; }
+    if (!ci) { el.innerHTML = ''; return; }
+    const lien = function (txt, couleur) {
+      return '<a href="' + _prEsc(ci.url) + '" target="_blank" rel="noopener" style="color:' + couleur + ';text-decoration:none;font-weight:600">' + txt + '</a>';
+    };
+    if (ci.etat === 'vert') {
+      el.innerHTML = lien('✓ CI verte', 'var(--success, var(--ok, #16a34a))');
+    } else if (ci.etat === 'rouge') {
+      el.innerHTML = lien('× CI en échec', 'var(--danger)');
+    } else if (ci.etat === 'en_cours') {
+      const min = ci.depuis_s != null ? Math.floor(ci.depuis_s / 60) : null;
+      el.innerHTML = lien('CI en cours' + (min != null ? ' · ' + min + ' min' : ''), 'var(--warn)')
+        + '<span style="color:var(--muted)"> — la promotion attendra le vert</span>';
+      // Le bouton passe au vert sans qu'on ait à cliquer Rafraîchir.
+      if (!_prSuivi) _prCiMinuteur = setTimeout(function () { loadPromoteStatus(); }, 30000);
+    } else {
+      el.innerHTML = '<span style="color:var(--muted)">CI : état inconnu</span>';
+    }
+  }
+
+  // ─── Retour à la version précédente ─────────────────────────────────
+  let _prCible = null;
+  function _prAfficherRestauration(r) {
+    const btn = document.getElementById('pr-undo-btn');
+    _prCible = r || null;
+    if (!btn) return;
+    if (!r || !r.head) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    btn.disabled = _prSuivi;
+    btn.textContent = 'Revenir à ' + (r.version ? 'v' + r.version : r.head);
+  }
+
+  async function runRestaurer() {
+    if (!_prCible) return;
+    const cible = (_prCible.version ? 'v' + _prCible.version + ' · ' : '') + _prCible.head;
+    var ok = await _prConfirmModal({
+      title: 'Revenir à ' + cible + ' ?',
+      summary: 'Remet en production le code d\'avant la dernière promotion.',
+      warning: 'Le code seulement : <strong>la base n\'est pas restaurée</strong>, les saisies faites depuis restent. '
+        + 'v2 redémarre (~15 s). Une nouvelle promotion re-déploiera staging.',
+      confirmLabel: 'Revenir à ' + cible,
+      confirmColor: 'var(--warn)',
+    });
+    if (!ok) return;
+    await _prLancer('/api/promote/restaurer', {});
   }
 
   // ─── Suivi du journal de promotion ──────────────────────────────────
@@ -204,22 +260,34 @@
       confirmColor: 'var(--accent)',
     });
     if (!ok) return;
+    await _prLancer('/api/promote', { notes: notes });
+  }
 
+  // Lance le script (promotion ou restauration) et streame sa sortie. Si le
+  // flux est coupé, la suite se lit dans le journal.
+  async function _prLancer(url, corps) {
+    const goBtn = document.getElementById('pr-go-btn');
+    const undoBtn = document.getElementById('pr-undo-btn');
+    const outCard = document.getElementById('pr-output-card');
+    const outEl = document.getElementById('pr-output');
+    if (_prCiMinuteur) { clearTimeout(_prCiMinuteur); _prCiMinuteur = null; }
     if (goBtn) { goBtn.disabled = true; goBtn.textContent = 'Promotion en cours…'; }
+    if (undoBtn) undoBtn.disabled = true;
     if (outCard) outCard.style.display = 'block';
     if (outEl) outEl.textContent = '';
 
     let fluxComplet = false;
     try {
-      const r = await fetch('/api/promote', {
+      const r = await fetch(url, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: notes }),
+        body: JSON.stringify(corps),
       });
       if (!r.ok) {
         if (outEl) outEl.textContent += '[HTTP ' + r.status + '] ' + (await r.text().catch(function () { return ''; })) + '\n';
         if (goBtn) { goBtn.disabled = false; goBtn.textContent = 'Promouvoir maintenant'; }
+        if (undoBtn) undoBtn.disabled = false;
         return;
       }
       // Stream la réponse ligne par ligne
@@ -312,6 +380,7 @@
     success:  { label: 'Promu',    color: 'var(--success, var(--ok, #16a34a))' },
     rollback: { label: 'Rollback', color: 'var(--danger)' },
     failed:   { label: 'Échec',    color: 'var(--danger)' },
+    restaure: { label: 'Restauré', color: 'var(--warn)' },
   };
 
   // "2026-07-27T14:32:05" / "2026-07-27 14:32" → "27/07/2026 · 14:32"
@@ -760,6 +829,7 @@
   // Exposition globale pour les onclick inline du HTML.
   window.loadPromoteStatus = loadPromoteStatus;
   window.runPromote = runPromote;
+  window.runRestaurer = runRestaurer;
   window.syncDbV1 = syncDbV1;
   window.pmSetSub = pmSetSub;
   window.loadPromoteHistory = loadPromoteHistory;

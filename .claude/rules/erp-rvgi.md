@@ -210,7 +210,7 @@ de MyStock. En cas de doute sur un ajout à `/erp` : demander.
 | `scripts/export_rvgi_csv.ps1` | ERP → CSV, lecture seule, 61 tables. Lit le `.env`. |
 | `scripts/import_rvgi_csv.py` | CSV → `data/erp_mirror.db`. stdlib seule, aucun import de `app.*`. |
 | `scripts/sync_rvgi.ps1` | Export + zip + envoi HTTPS. Tâche planifiée : toutes les heures de 6 h à 20 h, plus 2 h la nuit (`-Installer` la crée). Une seconde tâche (`-SiDemande`, toutes les 2 min) relève le bouton « Mettre à jour » de l'ERP et de l'ADV. |
-| `app/services/erp_synchro.py` | Demandes de mise à jour : déposées par le bouton, relevées par le poste (`/api/bridge/erp/demande/prendre`), closes par la fin de l'import. |
+| `app/services/erp_synchro.py` | Demandes de mise à jour : déposées par le bouton, relevées par le poste (`/api/bridge/erp/demande/prendre`), closes par la fin de l'import — ou en échec par le poste quand l'envoi échoue après deux nouveaux essais (`/api/bridge/erp/demande/echec`). `etat()` estime le prochain passage (`RVGI_RELEVE_MINUTES`) et la fin (médiane des dernières synchros, `RVGI_SYNCHRO_DUREE_S` à défaut). |
 | `app/services/erp_mirror.py` | Connexion `mode=ro`, moteur de liste générique, sentinelles. |
 | `app/services/erp_catalogue.py` | Les 27 écrans, en déclaratif. |
 | `app/services/erp_export.py` | La vue courante en `.xlsx`. Ne décide rien, écrit. |
@@ -361,6 +361,17 @@ la tuile « Commandes à traiter » de **683 commandes sur 999 lignes** à
 **100 sur 136**, et ce 136 est exactement le total que rend l'écran Commandes
 ouvert sur son filtre par défaut. C'est le point : deux écrans ne donnent
 jamais deux chiffres pour le même sujet.
+
+**Correction du 30/11/2026 : « en cours » inclut la partielle entamée.**
+Comparé au TDB Commandes de RVGI (position « En cours »), le carnet ADV perdait
+4 lignes : toutes en `lpos = 1`, toutes avec des BL et un reste à livrer. Une
+ligne passe « partielle » à son premier BL ; RVGI la garde dans « En cours ».
+Le prédicat commun est désormais `erp_tdb._ligne_en_cours()` : `lpos = 0`, OU
+`lpos = 1` avec un BL vivant. Les reliquats « partielle » ci-dessus n'ont
+aucun BL et restent dehors. Carnet, lignes sans dossier, écartées et encours
+du TDB l'utilisent, comme le carnet ADV. L'écran Commandes de `/erp`, lui,
+filtre la colonne `lpos` telle quelle (c'est un miroir) : ses « En cours »
+comptent ces lignes en moins, rangées sous « Partielle ».
 
 **Le contrôle qui retrouve le défaut**, sur n'importe quel écran à jointure :
 

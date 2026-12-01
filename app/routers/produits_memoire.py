@@ -13,7 +13,9 @@ Trois principes tenus par ce module :
    d'un reglage qui ne vaut plus — l'effacer laisserait quelqu'un le
    redecouvrir.
 3. **Un scan ne se supprime pas non plus.** `statut='ecarte'` pour un document
-   illisible ou hors sujet.
+   illisible ou hors sujet. Seule exception (29/11/2026) : un fichier depose
+   par erreur, supprime par `DELETE /api/produits/documents/{id}`, trace au
+   journal.
 """
 
 from __future__ import annotations
@@ -192,7 +194,7 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
                   LEFT JOIN of_imports    o ON o.id = d.of_import_id
                   LEFT JOIN produit_series s ON s.no_dossier = d.no_dossier
                  WHERE {' AND '.join(where)}
-                 ORDER BY COALESCE(d.date_document, d.importe_le) DESC, d.id DESC
+                 ORDER BY {_SQL_DATE_TRI} DESC, d.id DESC
                  LIMIT ?""",
             params,
         ).fetchall()
@@ -202,6 +204,10 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
         a_rattacher = conn.execute(
             "SELECT COUNT(*) AS n FROM produit_documents WHERE statut = 'a_rattacher'"
         ).fetchone()["n"]
+        try:
+            attendus = len(_of_attendus(conn, ""))
+        except Exception:
+            attendus = None
 
     docs = []
     for r in rows:
@@ -211,7 +217,71 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
         d["etiquettes"] = d.get("serie_etiquettes") or d.get("of_qte_etiquettes")
         docs.append(d)
     return {"documents": docs, "total": int(total or 0),
-            "a_rattacher": int(a_rattacher or 0), "affiches": len(docs)}
+            "a_rattacher": int(a_rattacher or 0), "attendus": attendus, "affiches": len(docs)}
+
+
+# Tri des scans (28/11/2026) : `date_document` mêle « 30/06/2026 » (59 scans)
+# et l'ISO (414). Trié comme du texte, « 30/06 » passait devant « 27/05 » mais
+# aussi devant « 26/06 » : l'ordre suivait le jour du mois, pas la date.
+_SQL_DATE_TRI = (
+    "CASE WHEN substr(COALESCE(d.date_document,''),3,1) = '/' "
+    "THEN substr(d.date_document,7,4)||'-'||substr(d.date_document,4,2)||'-'||substr(d.date_document,1,2) "
+    "ELSE COALESCE(d.date_document, d.importe_le) END"
+)
+
+
+# Dossiers d'un OF (`?` deux fois : l'id de l'OF) : premier OF ou OF en second.
+_SQL_PE_DE_OF = ("(of_import_id = ? OR id IN "
+                 "(SELECT planning_entry_id FROM planning_of_links WHERE of_import_id = ?))")
+
+
+def _of_attendus(conn, q: str = "", limite: int = 500) -> list:
+    """OF terminés au planning (tous leurs dossiers) dont aucun scan n'est
+    arrivé, le plus récemment terminé d'abord. Même définition que l'icône
+    « scan attendu » de la liste des OF (`termine` de /api/of/list)."""
+    from app.routers.of_import import _SQL_SCAN_DE_OF
+    params: list = []
+    filtre = ""
+    if (q or "").strip():
+        like = "%" + q.strip() + "%"
+        filtre = ("AND (o.of_numero LIKE ? OR o.reference LIKE ? OR t.dossier LIKE ? "
+                  "OR LOWER(COALESCE(t.client,'')) LIKE LOWER(?))")
+        params += [like, like, like, like]
+    rows = conn.execute(
+        f"""WITH x AS (
+              -- Dossiers d'un OF : premier OF (of_import_id) ou OF en second
+              -- (planning_of_links), comme la liste des OF (29/11/2026).
+              SELECT of_import_id AS of_id, id AS pe_id FROM planning_entries WHERE of_import_id IS NOT NULL
+              UNION
+              SELECT of_import_id, planning_entry_id FROM planning_of_links),
+            y AS (SELECT x.of_id, pe.* FROM x JOIN planning_entries pe ON pe.id = x.pe_id),
+            t AS (
+              SELECT y.of_id, MAX(y.planned_end) AS fin,
+                     (SELECT y2.reference FROM y y2 WHERE y2.of_id = y.of_id ORDER BY y2.planned_end DESC, y2.id DESC LIMIT 1) AS dossier,
+                     (SELECT y2.client FROM y y2 WHERE y2.of_id = y.of_id ORDER BY y2.planned_end DESC, y2.id DESC LIMIT 1) AS client,
+                     (SELECT m.nom FROM y y2 JOIN machines m ON m.id = y2.machine_id
+                       WHERE y2.of_id = y.of_id ORDER BY y2.planned_end DESC, y2.id DESC LIMIT 1) AS machine
+                FROM y
+               GROUP BY y.of_id
+              HAVING MIN(CASE WHEN y.statut = 'termine' THEN 1 ELSE 0 END) = 1)
+            SELECT o.id, o.of_numero, o.reference, o.qte_etiquettes, t.fin, t.dossier, t.client, t.machine
+              FROM t JOIN of_imports o ON o.id = t.of_id
+             WHERE NOT EXISTS (SELECT 1 FROM produit_documents d WHERE d.statut != 'ecarte' AND ({_SQL_SCAN_DE_OF}))
+               {filtre}
+             ORDER BY t.fin DESC, o.id DESC
+             LIMIT ?""", params + [int(limite)]).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.get("/api/produits/documents/attendus")
+def liste_scans_attendus(request: Request, q: str = ""):
+    """Les OF terminés qui attendent encore leur scan (onglet « Attendus »)."""
+    get_current_user(request)
+    with get_db() as conn:
+        rows = _of_attendus(conn, q)
+    for r in rows:
+        r["ref_produit_norm"] = pm._norm(str(r.get("reference") or "").split(" - ")[0])
+    return {"of": rows, "total": len(rows)}
 
 
 @router.get("/api/produits/fiches-non-reliees")
@@ -427,6 +497,35 @@ async def rattacher_document(doc_id: int, request: Request):
     return {"success": True, "statut": "rattache", "ref_produit_norm": ctx["ref_produit_norm"]}
 
 
+@router.delete("/api/produits/documents/{doc_id}")
+def supprimer_document(doc_id: int, request: Request):
+    """Supprime un scan depose par erreur (29/11/2026, demande de Loic : le
+    « retirer » qui le renvoyait dans « A rattacher » ne faisait que deplacer
+    le probleme). La ligne et le PDF local sont effaces, le geste est trace au
+    journal (OF, dossier, nom du fichier). Le dossier de secours n'est jamais
+    touche : sur v1 c'est celui de la prod. Un scan illisible mais legitime
+    s'ecarte toujours (`rattacher` avec `ecarter`)."""
+    user = get_current_user(request)
+    with get_db() as conn:
+        doc = conn.execute("SELECT * FROM produit_documents WHERE id=?", (doc_id,)).fetchone()
+        if not doc:
+            raise HTTPException(status_code=404, detail="Scan introuvable.")
+        conn.execute("DELETE FROM produit_documents WHERE id=?", (doc_id,))
+        conn.commit()
+    nom = os.path.basename(str(doc["fichier"] or ""))
+    if nom and nom not in (".", ".."):
+        try:
+            os.remove(os.path.join(SCAN_UPLOAD_DIR, nom))
+        except OSError:
+            pass
+    quoi = doc["of_numero"] or doc["no_dossier"] or "sans OF"
+    log_action(user=user, action="DELETE", module="produits",
+               objet=f"Scan OF #{doc_id} supprime ({quoi})",
+               detail=f"Fichier : {doc['fichier_origine'] or nom}",
+               ip=request.client.host if request.client else None)
+    return {"success": True}
+
+
 @router.post("/api/produits/documents")
 async def deposer_document(request: Request, file: UploadFile = File(...),
                            no_dossier: str = Form(""), of_numero: str = Form(""),
@@ -467,6 +566,46 @@ async def bridge_of_scan(file: UploadFile = File(...),
     return _enregistrer_scan(content, fichier_origine or file.filename or "scan.pdf",
                              importe_par="agent:scan", of_numero=of_numero,
                              chemin_origine=chemin_origine, date_fichier=date_fichier)
+
+
+def _of_par_ligne_ou_produit(conn, numero: str, ligne: Optional[int], ref_nom: Optional[str]):
+    """L'OF d'une commande à plusieurs lignes, d'après ce que dit le nom du
+    scan. Candidats : les OF dont le numéro contient celui du nom. Départage
+    par la ligne citée (« L1 »), sinon par le produit (référence de l'OF, ou
+    ligne RVGI de son numéro). Un seul candidat restant, ou None : jamais un
+    choix au hasard."""
+    num = str(numero or "").strip()
+    if not num:
+        return None
+    rows = [dict(r) for r in conn.execute(
+        "SELECT id, of_numero, reference FROM of_imports WHERE of_numero LIKE ? ORDER BY id DESC LIMIT 30",
+        ("%" + num + "%",))]
+    if not rows:
+        return None
+    if ligne:
+        par_ligne = []
+        for r in rows:
+            m = pm._LIGNE_SCAN_RE.search(str(r["of_numero"] or ""))
+            if m and int(m.group(1)) == int(ligne):
+                par_ligne.append(r)
+        if len(par_ligne) == 1:
+            return par_ligne[0]
+        if par_ligne:
+            rows = par_ligne
+    if ref_nom:
+        try:
+            from app.routers.of_planning import produit_de_l_of
+        except Exception:
+            produit_de_l_of = None
+        par_produit = []
+        for r in rows:
+            p = produit_de_l_of(conn, r) if produit_de_l_of else None
+            if p and str(p).lower() == str(ref_nom).lower():
+                par_produit.append(r)
+        if len(par_produit) == 1:
+            return par_produit[0]
+        return None
+    return rows[0] if len(rows) == 1 and not ligne else None
 
 
 def _lire_of_numero(content: bytes) -> tuple[Optional[str], bool]:
@@ -548,8 +687,8 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
                                  (of_impose,)).fetchone()
                 if o:
                     pe = conn.execute(
-                        "SELECT reference FROM planning_entries WHERE of_import_id=? "
-                        "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (o["id"],)).fetchone()
+                        "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                        "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (o["id"], o["id"])).fetchone()
                     ref = pm._norm(str(o["reference"] or "").split(" - ")[0])
                     if pe:
                         ref = pm.contexte_dossier(conn, pe["reference"]).get("ref_produit_norm") or ref
@@ -576,8 +715,8 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
                 raise HTTPException(status_code=404, detail="OF introuvable.")
             impose = dict(r)
             pe = conn.execute(
-                "SELECT reference FROM planning_entries WHERE of_import_id=? "
-                "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_impose,)).fetchone()
+                "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_impose, of_impose)).fetchone()
             impose["dossier"] = pe["reference"] if pe else None
         of_numero = impose["of_numero"] or of_numero
         no_dossier = no_dossier or impose["dossier"] or ""
@@ -627,11 +766,18 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
                 "ORDER BY id DESC LIMIT 1",
                 (numero,),
             ).fetchone()
+            if not row:
+                # Pas d'OF à ce numéro exact : l'OF d'une ligne (« 9932957 -
+                # L1 ») se retrouve par la ligne ou le produit du nom
+                # (28/11/2026). Un seul candidat, ou rien.
+                row = _of_par_ligne_ou_produit(conn, numero, infos.get("ligne"), ref_nom)
+                if row:
+                    numero = row["of_numero"]
             if row:
                 of_import_id = row["id"]
                 pe = conn.execute(
-                    "SELECT reference FROM planning_entries WHERE of_import_id=? "
-                    "ORDER BY id DESC LIMIT 1", (of_import_id,)
+                    "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                    "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_import_id, of_import_id)
                 ).fetchone()
                 if pe:
                     dossier = pe["reference"]

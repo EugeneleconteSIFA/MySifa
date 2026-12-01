@@ -48,9 +48,11 @@ ORIG_SOUS_TRAITANCE = 3
 # les seules que l'écran de RVGI montre — et 81 de 2015 à 2024, sans le moindre
 # BL, avec `orig` et `prod` à 255, la sentinelle « non renseigné ». Ce sont des
 # reliquats d'avant les champs que RVGI utilise aujourd'hui. `<> POS_SOLDEE`
-# les faisait toutes entrer ; `= POS_EN_COURS` aligne la tuile sur l'écran
-# Commandes, qui s'ouvre lui aussi sur « En cours ».
+# les faisait toutes entrer.
+#
+# Mais « en cours » ne veut pas dire `lpos = 0` seul : voir `_ligne_en_cours`.
 POS_EN_COURS = 0
+POS_PARTIELLE = 1
 POS_SOLDEE = 2
 
 MAX_LIGNES_LISTE = 12
@@ -94,6 +96,29 @@ def _ligne_produit(alias="l"):
 # Le prédicat est un EXISTS corrélé et non une jointure : il s'ajoute à un
 # `WHERE` déjà écrit, sans toucher au `FROM` ni risquer de collision d'alias
 # avec les jointures que certaines requêtes posent déjà.
+def _ligne_en_cours(sch, alias="l"):
+    """Une ligne de commande client encore à livrer, au sens du TDB Commandes
+    de RVGI (position « En cours ») : en cours, OU partielle déjà entamée par
+    un BL vivant.
+
+    Relevé le 30/11/2026 contre l'écran de RVGI : quatre lignes manquaient au
+    carnet ADV (9932200-3, 9932723-1, 9932881-1, 9932908-1). Toutes en
+    `lpos = 1`, toutes avec des BL, un reste à livrer, et dans RVGI. Une ligne
+    passe « partielle » dès son premier BL : la filtrer sur `lpos = 0` faisait
+    disparaître une commande au moment où elle commence à partir.
+
+    Les vieux reliquats « partielle » (orig 255, 2015-2026) n'ont, eux, aucun
+    BL : ils restent dehors, et RVGI ne les montre pas non plus.
+    """
+    base = "COALESCE(%s.lpos, 0) = %d" % (alias, POS_EN_COURS)
+    if not sch.a("liv_ligne", "numcde", "lignecde"):
+        return base
+    return ("(%s OR (%s.lpos = %d AND EXISTS (SELECT 1 FROM liv_ligne __bl"
+            " WHERE __bl.numcde = %s.numero AND __bl.lignecde = %s.ligne AND %s)))"
+            % (base, alias, POS_PARTIELLE, alias, alias,
+               _existe_piece(sch, entete="liv_entete", alias="__bl")))
+
+
 def _existe_piece(sch, entete="cde_entete", alias="l", cle="numero"):
     if not sch.a(entete, cle):
         return "1=1"          # entête absente du miroir : on ne filtre rien
@@ -313,8 +338,8 @@ def adv():
             # affichés partout. « 845 lignes » ne veut rien dire sans « sur
             # 312 commandes », et c'est la commande qu'on rappelle au client.
             produit = _ligne_produit("l") if sch.a("cde_ligne", "code1", "code2") else "1=1"
-            ouvert = ("l.qtep > 0 AND COALESCE(l.lpos, 0) = %d AND %s AND %s"
-                      % (POS_EN_COURS, produit, _existe_piece(sch)))
+            ouvert = ("l.qtep > 0 AND %s AND %s AND %s"
+                      % (_ligne_en_cours(sch), produit, _existe_piece(sch)))
             date_ok = _date_reelle(_jour("l.amje"))
             limite_dormant = (date.fromisoformat(b["aujourdhui"])
                               - timedelta(days=JOURS_DORMANT)).isoformat()
@@ -448,7 +473,7 @@ def _sans_dossier(conn, sch, sortie):
     rows = _lignes(conn, """
         SELECT COUNT(*) AS lignes, COUNT(DISTINCT l.numero) AS commandes
           FROM cde_ligne l
-         WHERE l.qtep > 0 AND COALESCE(l.lpos, 0) = ? AND l.orig = ? AND %s
+         WHERE l.qtep > 0 AND %s AND l.orig = ? AND %s
            AND %s AND %s AND substr(l.amje,1,10) >= ?
            AND NOT EXISTS (
                  SELECT 1 FROM mysifa.rvgi_rattachements r
@@ -456,8 +481,8 @@ def _sans_dossier(conn, sch, sortie):
                     AND r.objet IN ('dossier','of')
                     AND r.numero = CAST(l.numero AS TEXT)
                     AND (r.ligne IS NULL OR r.ligne = l.ligne))
-    """ % (produit, _existe_piece(sch), _date_reelle(_jour("l.amje"))),
-        (POS_EN_COURS, ORIG_FABRICATION, depuis))
+    """ % (_ligne_en_cours(sch), produit, _existe_piece(sch), _date_reelle(_jour("l.amje"))),
+        (ORIG_FABRICATION, depuis))
     if not rows:
         sortie["indispo"].append("Lignes sans dossier : table rvgi_rattachements absente")
         return None
@@ -479,8 +504,8 @@ def _ecartees(conn, sch, b):
     # Même périmètre que le carnet, sinon la ligne « écartées » compterait des
     # frais de port de commandes qui n'existent plus, et le total ne se
     # raccorderait à rien.
-    hors = ("l.qtep > 0 AND COALESCE(l.lpos,0) = %d AND %s AND NOT (%s)"
-            % (POS_EN_COURS, _existe_piece(sch), _ligne_produit("l")))
+    hors = ("l.qtep > 0 AND %s AND %s AND NOT (%s)"
+            % (_ligne_en_cours(sch), _existe_piece(sch), _ligne_produit("l")))
     total = _entier(_un(conn, "SELECT COUNT(*) FROM cde_ligne l WHERE " + hors))
     if not total:
         return {"lignes": 0, "libelles": []}
@@ -606,11 +631,11 @@ def direction():
                     SELECT SUM(CASE WHEN l.qte > 0
                                     THEN (%s) * (l.qtep * 1.0 / l.qte) ELSE NULL END)
                       FROM cde_ligne l
-                     WHERE l.qtep > 0 AND COALESCE(l.lpos,0) = ? AND %s
-                """ % (m_cde, vivante), (POS_EN_COURS,))),
+                     WHERE l.qtep > 0 AND %s AND %s
+                """ % (m_cde, _ligne_en_cours(sch), vivante))),
                 "lignes": _entier(_un(conn,
-                    "SELECT COUNT(*) FROM cde_ligne l WHERE l.qtep > 0 "
-                    "AND COALESCE(l.lpos,0) = ? AND " + vivante, (POS_EN_COURS,))),
+                    "SELECT COUNT(*) FROM cde_ligne l WHERE l.qtep > 0 AND "
+                    + _ligne_en_cours(sch) + " AND " + vivante)),
             }
         else:
             sortie["carnet"] = None

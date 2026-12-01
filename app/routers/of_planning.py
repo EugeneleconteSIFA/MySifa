@@ -35,7 +35,8 @@ from app.services.audit_service import log_action
 from app.services import rvgi_rattachement as ratt
 from app.services.fiche_choix import cle_machine
 from app.routers.of_import import (
-    _date_iso, _format_lh, _promote_of_link, _require_of_access, of_dossier_prefill,
+    _date_iso, _format_lh, _invalidate_pending_count_cache, _promote_of_link, _require_of_access,
+    of_dossier_prefill,
 )
 
 router = APIRouter(tags=["of-planning"])
@@ -88,6 +89,47 @@ def valeurs_de_l_of(of: Dict[str, Any]) -> Dict[str, Any]:
         "laize": _nombre(of.get("laize")),
         "format": (l, h) if l and h else None,
     }
+
+
+def produit_de_l_of(conn, of: Dict[str, Any]) -> Optional[str]:
+    """La clé produit de l'OF. Celle de sa référence quand c'en est une ;
+    sinon celle de ses lignes de commande rattachées ; sinon celle de la ligne
+    RVGI que désigne son numéro (« 9932957 - L1 » : ligne 1 de la commande
+    9932957). Les OF du pont Access portent leur numéro à la place du produit
+    (28/11/2026 : trois dossiers « 9932957 » de produits différents, tous
+    déclarés concordants faute de produit à comparer). Un seul article, ou
+    rien : jamais un choix au hasard."""
+    cle = _cle_produit(of.get("reference"))
+    if cle and _CLE_PRODUIT_RE.match(cle):
+        return cle
+    lignes: List[Dict[str, Any]] = []
+    try:
+        if of.get("id"):
+            lignes = [{"numero": l["numero"], "ligne": l.get("ligne")}
+                      for l in ratt.lister(conn, "of", int(of["id"])) if l["piece"] == "commande"]
+    except Exception:
+        lignes = []
+    if not lignes:
+        texte = "%s %s" % (of.get("of_numero") or "", of.get("reference") or "")
+        m = _COMMANDE_RE.search(texte)
+        if not m:
+            return None
+        lg = _LIGNE_RE.search(texte)
+        lignes = [{"numero": m.group(1), "ligne": int(lg.group(1)) if lg else None}]
+    try:
+        from app.services.of_proposition import lire_commandes
+        articles = lire_commandes(lignes).get("articles") or []
+    except Exception:
+        return None
+    return articles[0] if len(articles) == 1 else None
+
+
+def valeurs_completes(conn, of: Dict[str, Any]) -> Dict[str, Any]:
+    """`valeurs_de_l_of`, avec le produit établi par `produit_de_l_of` :
+    jamais « 9932957 » écrit comme produit d'un dossier."""
+    vals = valeurs_de_l_of(of)
+    vals["ref_produit"] = produit_de_l_of(conn, of)
+    return vals
 
 
 def _format_dossier(d: Dict[str, Any]):
@@ -195,13 +237,14 @@ def concordance_paires(conn, paires: List[tuple]) -> Dict[tuple, List[Dict[str, 
     ofs = {int(r["id"]): dict(r) for r in conn.execute(
         "SELECT * FROM of_imports WHERE id IN (%s)" % ",".join("?" * len(oids)), oids)}
     out: Dict[tuple, List[Dict[str, Any]]] = {}
+    cache: Dict[int, Dict[str, Any]] = {}
     for e, o in paires:
         d, of = dossiers.get(e), ofs.get(o)
         if not d or not of:
             continue
-        vals = valeurs_de_l_of(of)
-        if vals.get("ref_produit") and not _CLE_PRODUIT_RE.match(str(vals["ref_produit"])):
-            vals["ref_produit"] = None
+        vals = cache.get(o)
+        if vals is None:
+            vals = cache[o] = valeurs_completes(conn, of)
         # Un champ vide du dossier n'est pas une contradiction : il reste à
         # compléter (l'étape Planning le propose), pas à signaler en rouge.
         ecs = [x for x in ecarts(d, vals, conn) if x["champ"] in CONTROLES and x["avant"] != "vide"]
@@ -241,6 +284,33 @@ def concordance_dossiers(conn, entry_ids: Optional[List[int]] = None) -> Dict[in
         nums = {int(r["id"]): r["of_numero"] for r in conn.execute(
             "SELECT id, of_numero FROM of_imports WHERE id IN (%s)" % ",".join("?" * len(oids)), oids)}
     return {e: {"of_id": o, "of_numero": nums.get(o), "ecarts": ecs} for (e, o), ecs in res.items()}
+
+
+@router.get("/api/of-planning/dossier/{entry_id}/apercu")
+def of_planning_apercu_dossier(entry_id: int, request: Request, of_id: Optional[int] = None):
+    """Un dossier vu depuis un OF qu'on s'apprête à y relier (28/11/2026 :
+    « sinon j'y vais à l'aveugle ») : son aperçu, et ce que l'OF y changerait
+    ou contredirait (produit, délai, laize, format)."""
+    _require_of_access(request)
+    with get_db() as conn:
+        r = conn.execute(
+            "SELECT pe.*, m.nom AS machine_nom FROM planning_entries pe "
+            "LEFT JOIN machines m ON m.id = pe.machine_id WHERE pe.id=?", (entry_id,)).fetchone()
+        if not r:
+            raise HTTPException(404, "Dossier introuvable.")
+        d = dict(r)
+        comparaison = []
+        if of_id:
+            of = conn.execute("SELECT * FROM of_imports WHERE id=?", (of_id,)).fetchone()
+            if of:
+                vals = valeurs_completes(conn, dict(of))
+                comparaison = [{"libelle": e["libelle"], "dossier": e["avant"], "of": e["apres"],
+                                "contradiction": e["avant"] != "vide"}
+                               for e in ecarts(d, vals, conn) if e["champ"] in CONTROLES]
+    return {"id": d["id"], "reference": d.get("reference"), "machine": d.get("machine_nom"),
+            "machine_id": d.get("machine_id"), "statut": d.get("statut"),
+            "livraison": _jour(d.get("date_livraison")) or None,
+            "apercu": _apercu(d), "comparaison": comparaison}
 
 
 @router.get("/api/of-planning/concordance")
@@ -299,6 +369,22 @@ def candidats(conn, of_id: Optional[int], numero: Optional[str],
             "AND (? IS NULL OR r.ligne IS NULL OR r.ligne=?) "
             "AND pe.statut IN ('attente','en_cours')", (n, lg, lg)):
             raisons.setdefault(int(r["id"]), "Même commande %s%s" % (n, "/L%d" % lg if lg else ""))
+    # 4. La commande lue dans le numéro : l'OF « 9932957 - L1 » et les
+    #    dossiers « 9932957 » (28/11/2026 : trois dossiers en attente jamais
+    #    proposés, le bouton invitait à en créer un quatrième).
+    #    Une autre ligne citée des deux côtés (OF « - L1 », dossier « - L2 »)
+    #    n'est pas ce dossier-là.
+    m = _COMMANDE_RE.search(num) if num else None
+    if m:
+        lg_of = _LIGNE_RE.search(num)
+        for r in conn.execute(
+                "SELECT id, reference, numero_of FROM planning_entries WHERE statut IN ('attente','en_cours') AND "
+                "(COALESCE(reference,'') LIKE ? OR COALESCE(numero_of,'') LIKE ?)",
+                ("%" + m.group(1) + "%", "%" + m.group(1) + "%")):
+            lg_d = _LIGNE_RE.search("%s %s" % (r["reference"] or "", r["numero_of"] or ""))
+            if lg_of and lg_d and int(lg_of.group(1)) != int(lg_d.group(1)):
+                continue
+            raisons.setdefault(int(r["id"]), "Même commande %s" % m.group(1))
     if not raisons:
         return []
     ph = ",".join("?" * len(raisons))
@@ -444,13 +530,18 @@ async def of_planning_appliquer(of_id: int, request: Request):
             raise HTTPException(404, "OF introuvable.")
         of = dict(of)
         if action == "relier":
-            return _relier(conn, request, user, qui, maintenant, of,
-                           int(body.get("entry_id") or 0), body.get("champs") or [])
-        if action == "creer":
+            res = _relier(conn, request, user, qui, maintenant, of,
+                          int(body.get("entry_id") or 0), body.get("champs") or [])
+        elif action == "creer":
             place = body.get("place") if body.get("place") in PLACES else "a_placer"
-            return _creer(conn, request, user, qui, maintenant, of,
-                                body.get("machine_id"), place)
-    raise HTTPException(400, "Action inconnue : relier ou creer.")
+            res = _creer(conn, request, user, qui, maintenant, of,
+                         body.get("machine_id"), place)
+        else:
+            raise HTTPException(400, "Action inconnue : relier ou creer.")
+    # Le compteur « dossiers sans OF » (cache de 60 s) suit le geste tout de
+    # suite (29/11/2026 : seules les anciennes routes le vidaient).
+    _invalidate_pending_count_cache()
+    return res
 
 
 def _relier(conn, request, user, qui, maintenant, of, entry_id, champs):
@@ -464,7 +555,7 @@ def _relier(conn, request, user, qui, maintenant, of, entry_id, champs):
     sets: Dict[str, Any] = {}
     if "of_link_user_managed" in cols:
         sets["of_link_user_managed"] = 1
-    vals = valeurs_de_l_of(of)
+    vals = valeurs_completes(conn, of)
     voulus = {c for c in champs if isinstance(c, str)}
     ecrits = []
     for e in ecarts(d, vals, conn):
@@ -766,6 +857,19 @@ def of_depuis_dossier(entry_id: int, request: Request):
         retrouvee = None
         if not commandes:
             commandes, retrouvee = commande_du_dossier(d)
+        elif any(c["ligne"] in (None, "") for c in commandes):
+            # Dossier rattaché à la commande ENTIÈRE alors que son numéro
+            # désigne une ligne (« 9932765 - L1 ») ou que la commande porte
+            # plusieurs articles : l'OF ne prend que la ligne du dossier.
+            # Sans ça, il partait sur tous les articles de la commande et
+            # exigeait un motif d'écart (01/12/2026, dossiers 692 et 696).
+            lignes, num = commande_du_dossier(d)
+            entieres = {str(c["numero"]) for c in commandes if c["ligne"] in (None, "")}
+            if lignes and num in entieres:
+                commandes = [c for c in commandes
+                             if not (c["ligne"] in (None, "") and str(c["numero"]) == num)]
+                commandes += [{"numero": l["numero"], "ligne": l["ligne"], "qte": l["qte"]}
+                              for l in lignes]
         fiche = None
         if d.get("ref_produit"):
             try:
@@ -774,6 +878,12 @@ def of_depuis_dossier(entry_id: int, request: Request):
             except Exception:
                 fiche = None
         suggestions = _ofs_suggeres(conn, d)
+        lignes_sugg = [dict(_ligne_of(o, o.get("_etat"), o["raison"]), dossiers=o.get("dossiers"))
+                       for o in suggestions]
+        try:
+            _avec_produit(conn, lignes_sugg, suggestions, d.get("ref_produit"))
+        except Exception:
+            pass
     return {
         # Réservation « ???? » : le numéro est à venir, il ne préremplit rien.
         "dossier": {"id": d["id"], "reference": d.get("reference"),
@@ -786,8 +896,7 @@ def of_depuis_dossier(entry_id: int, request: Request):
         "commandes": commandes,
         "commande_retrouvee": retrouvee,
         "fiche": ({"id": fiche["id"], "reference": fiche.get("reference")} if fiche else None),
-        "suggestions": [dict(_ligne_of(o, o.get("_etat"), o["raison"]), dossiers=o.get("dossiers"))
-                        for o in suggestions],
+        "suggestions": lignes_sugg,
     }
 
 
@@ -924,7 +1033,7 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
         f"SELECT id, of_numero, date_creation, date_import FROM of_imports WHERE id IN ({ph})", ids)}
     liens: Dict[int, List[Dict[str, Any]]] = {}
     for r in conn.execute(
-            f"""SELECT x.of_id, pe.id, pe.reference, pe.statut, pe.planned_end, pe.updated_at,
+            f"""SELECT x.of_id, pe.id, pe.reference, pe.statut, pe.planned_end, pe.updated_at, pe.ref_produit,
                        (SELECT MAX(pd.date_operation) FROM production_data pd
                          WHERE pd.no_dossier = pe.reference AND pd.operation_code = '89'
                            AND COALESCE(pd.est_annule, 0) = 0) AS fin_reelle
@@ -945,6 +1054,7 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
         pass
     cible_id = int(cible["id"]) if cible and cible.get("id") else None
     cible_ref = _norm_ref((cible or {}).get("reference"))
+    cible_prod = _cle_produit((cible or {}).get("ref_produit") or "").lower()
     out: Dict[int, Dict[str, Any]] = {}
     for of_id in ids:
         of = ofs.get(of_id)
@@ -962,8 +1072,15 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
             etat, note = "deja", "déjà relié à ce dossier"
         elif of_id in scans:
             etat, note = "produit", "déjà produit (scan de l'OF terminé) : créez un nouvel OF"
-        elif autres and cible_ref and any(_norm_ref(d.get("reference")) == cible_ref for d in autres):
+        elif autres and cible_ref and any(_norm_ref(d.get("reference")) == cible_ref
+                                          and not _autre_produit(d, cible_prod) for d in autres):
             etat, note = "passe", "même dossier sur une autre passe : ce dossier sera une passe de plus"
+        elif autres and cible_ref and any(_norm_ref(d.get("reference")) == cible_ref for d in autres):
+            # Même numéro, autre produit (« 9932957 » × 3 lignes, 29/11/2026) :
+            # ce n'est pas une autre passe, c'est le dossier d'un autre produit.
+            d = next(d for d in autres if _norm_ref(d.get("reference")) == cible_ref)
+            etat, note = "autre_dossier", "déjà relié au dossier %s (%s)" % (
+                dossier_txt(d), _cle_produit(d.get("ref_produit") or "") or "autre produit")
         elif any(d.get("statut") in ("attente", "en_cours") for d in autres):
             d = next(d for d in autres if d.get("statut") in ("attente", "en_cours"))
             etat, note = "en_cours", "déjà sur le dossier %s : ce dossier sera une passe de plus" % dossier_txt(d)
@@ -983,6 +1100,12 @@ def etat_des_of(conn, ids: List[int], cible: Optional[Dict[str, Any]] = None) ->
         out[of_id] = {"etat": etat, "selectionnable": etat not in ("produit", "deja"), "note": note,
                       "age_jours": age}
     return out
+
+
+def _autre_produit(d: Dict[str, Any], cible_prod: str) -> bool:
+    """Le dossier `d` porte un autre produit que la cible (les deux connus)."""
+    p = _cle_produit(d.get("ref_produit") or "").lower()
+    return bool(p and cible_prod and p != cible_prod)
 
 
 def verifier_reutilisable(conn, of_ids: List[int], entry_id: int) -> None:
@@ -1010,14 +1133,29 @@ def of_recherche_pour_dossier(entry_id: int, request: Request):
         return {"items": []}
     like = "%" + q + "%"
     with get_db() as conn:
-        d = conn.execute("SELECT id, reference FROM planning_entries WHERE id=?", (entry_id,)).fetchone()
+        d = conn.execute("SELECT id, reference, ref_produit FROM planning_entries WHERE id=?", (entry_id,)).fetchone()
         rows = [dict(r) for r in conn.execute(
             "SELECT id, of_numero, reference, machine, delai_client, qte_etiquettes, date_import, imported_by "
             "FROM of_imports WHERE LOWER(COALESCE(of_numero,'')) LIKE LOWER(?) "
             "OR LOWER(COALESCE(reference,'')) LIKE LOWER(?) OR LOWER(COALESCE(machine,'')) LIKE LOWER(?) "
             "ORDER BY date_import DESC, id DESC LIMIT 20", (like, like, like))]
         etats = etat_des_of(conn, [r["id"] for r in rows], dict(d) if d else None)
-    return {"items": [_ligne_of(r, etats.get(r["id"]), None) for r in rows]}
+        lignes = [_ligne_of(r, etats.get(r["id"]), None) for r in rows]
+        _avec_produit(conn, lignes, rows, (d["ref_produit"] if d else None))
+    return {"items": lignes}
+
+
+def _avec_produit(conn, lignes: List[Dict[str, Any]], ofs: List[Dict[str, Any]], ref_dossier: Any) -> None:
+    """Ajoute à chaque ligne d'OF son produit (lu dans la ligne RVGI pour un
+    OF du pont Access) et le verdict même produit / autre produit face au
+    dossier (fenêtre « Chercher un OF », 29/11/2026)."""
+    cle_d = (_cle_produit(ref_dossier or "") or "").lower()
+    par_id = {int(o["id"]): o for o in ofs}
+    for l in lignes:
+        o = par_id.get(int(l["id"]))
+        p = produit_de_l_of(conn, o) if o else None
+        l["produit"] = p
+        l["meme_produit"] = (p.lower() == cle_d) if (p and cle_d) else None
 
 
 def _ligne_of(o: Dict[str, Any], etat: Optional[Dict[str, Any]], raison: Optional[str]) -> Dict[str, Any]:

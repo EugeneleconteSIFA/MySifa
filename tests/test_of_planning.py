@@ -392,5 +392,198 @@ class TestConcordance(unittest.TestCase):
         self.assertNotIn(1, res)
 
 
+class TestMemeCommandeDansLeNumero(unittest.TestCase):
+    """OF « 9932957 - L1 » : les dossiers « 9932957 » sont proposés,
+    pas celui d'une autre ligne (28/11/2026)."""
+
+    def setUp(self):
+        with get_db() as conn:
+            m = _preparer(conn)
+            for i, ref in ((40, "9932957"), (41, "9932957"), (42, "9932957 - L2"), (43, "9932957 - L1")):
+                conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut) "
+                             "VALUES (?, ?, ?, ?, ?, 'attente')", (i, m, 20 + i, ref, ref))
+            conn.commit()
+
+    def test_dossiers_de_la_commande(self):
+        with get_db() as conn:
+            ids = [d["id"] for d in op.candidats(conn, None, "9932957 - L1", [])]
+        self.assertEqual(ids[0], 43)              # même numéro d'abord
+        self.assertIn(40, ids)
+        self.assertIn(41, ids)
+        self.assertNotIn(42, ids)                 # autre ligne
+
+
+class TestProduitDeLOF(unittest.TestCase):
+    """OF du pont Access sans produit : la ligne RVGI de son numéro le donne."""
+
+    def setUp(self):
+        from app.services import of_proposition
+        self.prop = of_proposition
+        self._lire = of_proposition.lire_commandes
+        lignes = {1: "1013/0292", 2: "1013/0290", 3: "1013/0291"}
+        def lire(ls):
+            arts = sorted({lignes[l["ligne"]] for l in ls if l.get("ligne") in lignes}) if all(l.get("ligne") for l in ls) \
+                else sorted(lignes.values())
+            return {"articles": arts}
+        of_proposition.lire_commandes = lire
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut) "
+                         "VALUES (60, '9932957 - L1', '9932957 - L1', 'en_attente')")
+            for i, rp in ((70, "1013/0292"), (71, "1013/0290")):
+                conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit, of_import_id) "
+                             "VALUES (?, ?, ?, '9932957', '9932957', 'attente', ?, 60)", (i, m, 30 + i, rp))
+            conn.commit()
+
+    def tearDown(self):
+        self.prop.lire_commandes = self._lire
+
+    def test_produit_lu_dans_la_ligne(self):
+        with get_db() as conn:
+            of = dict(conn.execute("SELECT * FROM of_imports WHERE id=60").fetchone())
+            self.assertEqual(op.produit_de_l_of(conn, of), "1013/0292")
+            # Sans ligne citée, trois articles : aucun choix au hasard.
+            self.assertIsNone(op.produit_de_l_of(conn, {"of_numero": "9932957", "reference": "9932957"}))
+
+    def test_concordance_departage(self):
+        with get_db() as conn:
+            res = op.concordance_paires(conn, [(70, 60), (71, 60)])
+        self.assertNotIn((70, 60), res)
+        self.assertEqual([e["champ"] for e in res[(71, 60)]], ["ref_produit"])
+
+    def test_numero_jamais_ecrit_comme_produit(self):
+        self.prop.lire_commandes = lambda ls: {"articles": []}
+        with get_db() as conn:
+            conn.execute("UPDATE planning_entries SET ref_produit=NULL WHERE id=70")
+            of = dict(conn.execute("SELECT * FROM of_imports WHERE id=60").fetchone())
+            op._relier(conn, None, {"nom": "Essai"}, "Essai", "2026-11-28T10:00:00", of, 70, ["ref_produit"])
+            rp = conn.execute("SELECT ref_produit FROM planning_entries WHERE id=70").fetchone()[0]
+        self.assertIsNone(rp)
+
+
+class TestMappingsAValider(unittest.TestCase):
+    """Onglet « Mappings à valider » (28/11/2026) : dossiers à produire
+    seulement, candidats avec produit et état."""
+
+    def setUp(self):
+        from app.routers import of_import as oi
+        self.oi = oi
+        self._garde = oi._require_of_access
+        oi._require_of_access = lambda request: {"nom": "Essai"}
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("UPDATE planning_entries SET of_import_id=NULL")
+            # Deux OF de lignes pour un dossier « 9932144 » sans produit : ambigu.
+            for i, num, ref in ((80, "9932144 Ligne 1", "1013/0290"), (81, "9932144 Ligne 2", "1013/0291")):
+                conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut, date_import) "
+                             "VALUES (?, ?, ?, 'en_attente', '2026-11-20')", (i, num, ref))
+            conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit) "
+                         "VALUES (90, ?, 40, '9932144', '9932144', 'attente', NULL)", (m,))
+            conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit) "
+                         "VALUES (91, ?, 41, '9932144', '9932144', 'termine', NULL)", (m,))
+            conn.commit()
+            # Les triggers ont pu relier : on repart de dossiers sans OF.
+            conn.execute("DELETE FROM planning_of_links WHERE planning_entry_id IN (90, 91)")
+            conn.execute("UPDATE planning_entries SET of_import_id=NULL WHERE id IN (90, 91)")
+            conn.commit()
+
+    def tearDown(self):
+        self.oi._require_of_access = self._garde
+
+    def test_liste_et_candidats(self):
+        r = self.oi.admin_of_link_pending(None)
+        ids = [it["planning_id"] for it in r["items"]]
+        self.assertNotIn(91, ids)                   # terminé : plus à arbitrer
+        it = next((x for x in r["items"] if x["planning_id"] == 90), None)
+        self.assertIsNotNone(it)
+        cands = {c["id"]: c for c in it["candidates"]}
+        self.assertEqual(set(cands), {80, 81})
+        self.assertEqual(cands[81]["produit"], "1013/0291")   # produit de l'OF fourni
+        self.assertIsNone(cands[81]["meme_produit"])           # dossier sans produit : pas de verdict
+        self.assertTrue(cands[81]["selectionnable"])
+
+
+class TestPasseOuAutreProduit(unittest.TestCase):
+    """Deux dossiers au même numéro : une autre passe si même produit, le
+    dossier d'un autre produit sinon (29/11/2026, « 9932957 » × 3 lignes)."""
+
+    def setUp(self):
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut) VALUES (95, '9932957 - L1', '9932957 - L1', 'en_attente')")
+            for i, rp in ((96, "1013/0292"), (97, "1013/0291"), (98, "1013/0292")):
+                conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, ref_produit) "
+                             "VALUES (?, ?, ?, '9932957', '9932957', 'attente', ?)", (i, m, 50 + i, rp))
+            conn.execute("UPDATE planning_entries SET of_import_id=95 WHERE id=96")
+            conn.commit()
+
+    def test_autre_produit(self):
+        with get_db() as conn:
+            d = dict(conn.execute("SELECT * FROM planning_entries WHERE id=97").fetchone())
+            e = op.etat_des_of(conn, [95], d)[95]
+        self.assertEqual(e["etat"], "autre_dossier")
+        self.assertIn("1013/0292", e["note"])
+
+    def test_meme_produit_autre_passe(self):
+        with get_db() as conn:
+            d = dict(conn.execute("SELECT * FROM planning_entries WHERE id=98").fetchone())
+            e = op.etat_des_of(conn, [95], d)[95]
+        self.assertEqual(e["etat"], "passe")
+
+
+class TestOFEnSecond(unittest.TestCase):
+    """Un OF relié en second à un dossier (planning_of_links seulement) est
+    terminé avec lui et attendu au scan (29/11/2026 : 17 OF en prod)."""
+
+    def setUp(self):
+        from app.routers import of_import as oi
+        self.oi = oi
+        self._garde = oi._require_of_access
+        oi._require_of_access = lambda request: {"nom": "Essai"}
+        with get_db() as conn:
+            m = _preparer(conn)
+            conn.execute("DELETE FROM planning_of_links")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut, date_import) VALUES (120, '9931975', '1013/0001', 'en_attente', '2026-11-01')")
+            conn.execute("INSERT INTO of_imports (id, of_numero, reference, statut, date_import) VALUES (121, '9932066', '1013/0002', 'en_attente', '2026-11-01')")
+            conn.execute("INSERT INTO planning_entries (id, machine_id, position, reference, numero_of, statut, planned_end) "
+                         "VALUES (130, ?, 70, '9931975 + 9932066', '9931975 + 9932066', 'termine', '2026-11-20T10:00:00')", (m,))
+            conn.commit()
+            conn.execute("UPDATE planning_entries SET of_import_id=120 WHERE id=130")
+            conn.execute("INSERT OR IGNORE INTO planning_of_links (planning_entry_id, of_import_id, position, created_by, created_at) "
+                         "VALUES (130, 121, 1, 'Essai', '2026-11-01')")
+            conn.commit()
+
+    def tearDown(self):
+        self.oi._require_of_access = self._garde
+
+    def test_termine_et_attendu(self):
+        class R:  # requête minimale : paramètres de /api/of/list
+            query_params = {"q": "9932066", "limit": "50"}
+        lignes = self.oi.list_of_imports(R())["rows"]
+        l = next(x for x in lignes if x["id"] == 121)
+        self.assertTrue(l["lie"])
+        self.assertTrue(l["termine"])
+        from app.routers import produits_memoire as pmr
+        with get_db() as conn:
+            self.assertIn("9932066", [o["of_numero"] for o in pmr._of_attendus(conn)])
+
+
+class TestPassageReservation(unittest.TestCase):
+    """Date de passage d'une réservation et urgence (29/11/2026)."""
+
+    def test_passage(self):
+        from datetime import date
+        from app.routers.of_import import _passage
+        j = date(2026, 11, 29)
+        self.assertEqual(_passage("2026-12-01T18:23:00", 0, j),
+                         {"passage": "2026-12-01", "jours_avant_passage": 2, "urgent": True})
+        self.assertFalse(_passage("2026-12-14T05:38:00", 0, j)["urgent"])
+        self.assertIsNone(_passage("2026-12-01T18:23:00", 1, j)["passage"])
+        self.assertIsNone(_passage(None, 0, j)["passage"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -12,7 +12,7 @@
  * les fenêtres — expe_assets, expe_notes, expe_pilotage, expe_emails,
  * expe_carburant, mysifa_expe_carte.js) :
  *   onglet ; Départs : sous-onglet, jour, fenêtre de départ (édition,
- *   création, duplication), avis transporteur ; Palettes Europe : sous-onglet,
+ *   création, duplication), documents du départ, avis transporteur ; Palettes Europe : sous-onglet,
  *   client, statut, statut des contestations, tri, relevé de compte, saisie de
  *   mouvement, contestation ; Pilotage : filtre, mémo, réglages, transport à
  *   programmer ; Emails : filtre, réglages, email ouvert ; Comparateur : la
@@ -104,6 +104,7 @@ function _expeModale() {
     if (src.mode === 'new' && src.id != null) return { cle: 'dupliquer_depart', id: src.id };
     return { cle: 'depart', id: 'nouveau' };
   }
+  if (S.expeDocsModal && S.expeDocsModal.departId != null) return { cle: 'documents', id: S.expeDocsModal.departId };
   const dv = S.expeDevisModal;
   if (dv && dv.type) {
     if (dv.type === 'nouvelle') return { cle: 'demande', id: 'nouvelle' };
@@ -265,6 +266,11 @@ const _EXPE_REOUVRIR = {
     await _expeAttendre(() => _expeDeparts().some(r => String(r.id) === v));
     const r = _expeDeparts().find(x => String(x.id) === v); if (r) expeOpenDepartModal(r, 'new');
   },
+  documents: async v => {
+    if (!_EXPE_ID.test(v)) return;
+    await _expeAttendre(() => _expeDeparts().some(r => String(r.id) === v));
+    const r = _expeDeparts().find(x => String(x.id) === v); if (r) expeOuvrirDocuments(r);
+  },
   avis: async v => {
     const [id, sens] = _expeDeux(v);
     await _expeAttendre(() => _expeDeparts().some(r => String(r.id) === id));
@@ -343,6 +349,7 @@ function _expeFermerModale(mo) {
   if (mo.cle === 'depart' || mo.cle === 'dupliquer_depart') { if (typeof expeCloseDepartModal === 'function') expeCloseDepartModal(); else set({ expeDepartModalOpen: false }); }
   else if (['demande', 'envoi_demande', 'reponse', 'prospect'].indexOf(mo.cle) !== -1) fermerExpeDevisModal();
   else if (mo.cle === 'avis') expeFermerAvis();
+  else if (mo.cle === 'documents') expeFermerDocuments();
   else if (mo.cle === 'transport') _expePilModalFermer();
   else if (mo.cle === 'email') set({ expeEmModal: null });
   else if (mo.cle === 'transporteur') { closeTransporteurModal(); render(); }

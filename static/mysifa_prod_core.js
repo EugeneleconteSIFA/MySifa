@@ -292,7 +292,7 @@
     fiches:['liste','orphelines'],
     traceabilite:['dossiers','traceur'],
     rentabilite:['tableau','dossiers','pilotage','devis'],
-    scans:['scannes','rattacher']
+    scans:['scannes','attendus','rattacher']
   };
   var _SOUS_CHAMP={production:'subPage',of:'ofSubTab',fiches:'fichesSubTab',traceabilite:'tracaSubTab',rentabilite:'rentSubTab',scans:'scansSous'};
   // Anciennes adresses « #saisies », « #pending » : relues, puis réécrites.
@@ -355,6 +355,8 @@
       if(re.resp) p.resp=re.resp;
     }
     if(S.page==='scans'&&S.scansSous==='rattacher'&&S.scansScan) p.scan=S.scansScan;
+    // Groupe affiché de « Dossiers sans OF » (29/11/2026), quand on l'a choisi.
+    if(S.page==='of'&&S.ofSubTab==='sansof'&&S.sansOfGroupe) p.groupe=S.sansOfGroupe;
     if(S.page==='traceabilite'&&(S.tracaSubTab||'dossiers')==='dossiers'){
       var tf=S.tracFilters||{};
       p.ref=tf.ref; p.client=tf.client; p.machine=tf.machine; p.statut=tf.statut;
@@ -538,6 +540,7 @@
       page=_HASH_HERITE[h][0]; sous=_HASH_HERITE[h][1];
     }
     S.page=page;
+    S.sansOfGroupe=u.get('groupe',null,['trouves','aucun','reservations']);
     Object.keys(_SOUS_CHAMP).forEach(function(pg){
       var liste=_SOUS_PAR_PAGE[pg];
       S[_SOUS_CHAMP[pg]]=(pg===page&&sous&&liste.indexOf(sous)!==-1)?sous:liste[0];
@@ -1030,7 +1033,7 @@ async function loadOfImports(){
 
 /* Dépôt du scan d'un OF depuis sa ligne : le PDF est rattaché à cet OF quel
    que soit son nom (`of_import_id`, /api/produits/documents). */
-function ofDeposerScan(row){
+function ofDeposerScan(row, remplace){
   const num=String(row.of_numero||'').trim()||('#'+row.id);
   const input=document.createElement('input');
   input.type='file'; input.accept='application/pdf,.pdf'; input.style.display='none';
@@ -1048,7 +1051,14 @@ function ofDeposerScan(row){
       const r=await fetch('/api/produits/documents',{method:'POST',credentials:'include',body:fd});
       const j=await r.json().catch(()=>({}));
       if(!r.ok) throw new Error(j.detail||'Dépôt refusé.');
-      if(j.doublon&&!j.rattache_a_of) toast('Ce scan était déjà enregistré (contenu identique).','info');
+      const pose=!j.doublon||!!j.rattache_a_of;
+      if(remplace&&j.id===remplace) toast('C\'est déjà le scan de l\'OF '+num+'.','info');
+      else if(remplace&&!pose) toast('Ce fichier est déjà enregistré pour un autre OF. Ancien scan gardé.','error');
+      else if(remplace){
+        await api('/api/produits/documents/'+remplace,{method:'DELETE'});
+        toast('Scan de l\'OF '+num+' remplacé.','success');
+      }
+      else if(!pose) toast('Ce scan était déjà enregistré (contenu identique).','info');
       else toast('Scan rattaché à l\'OF '+num+'.','success');
       loadOfImports();
     }catch(e){ toast(e.message||'Dépôt impossible.','error'); }
@@ -1056,6 +1066,22 @@ function ofDeposerScan(row){
   input.click();
 }
 window.ofDeposerScan = ofDeposerScan;
+
+/* Supprimer un scan déposé par erreur (29/11/2026). Le PDF est effacé, le
+   geste tracé au journal ; la ligne repasse en « Scan attendu · Déposer ». */
+async function ofSupprimerScan(row){
+  const num=String(row.of_numero||'').trim()||('#'+row.id);
+  const ok=await prodConfirmer({title:'Supprimer le scan',
+    message:'Supprimer le scan de l\'OF '+num+' ?',
+    detail:'Le fichier sera effacé. À faire pour un fichier déposé par erreur.',
+    confirmLabel:'Supprimer',danger:true});
+  if(!ok) return;
+  try{
+    await api('/api/produits/documents/'+row.scan_id,{method:'DELETE'});
+    toast('Scan supprimé.','success');
+    loadOfImports();
+  }catch(e){ toast(e.message||'Suppression impossible.','error'); }
+}
 
 async function loadFiches(){
   set({fichesLoading:true});
@@ -1160,6 +1186,7 @@ async function loadDossiersSansOf(){
     const data=await api('/api/admin/dossiers-sans-of');
     set({
       dossiersSansOf:Array.isArray(data&&data.items)?data.items:[],
+      reservationUrgenceJours:Number(data&&data.urgence_jours)||7,
       dossiersSansOfRapprochables:Number(data&&data.rapprochables||0),
       dossiersSansOfLoading:false,
     });
@@ -1304,126 +1331,137 @@ function renderDossiersSansOfTab(){
       h('div',null,'Tous les dossiers actifs ont au moins un OF lié.')
     );
   }
-  const nbRappro=Number(S.dossiersSansOfRapprochables||0);
-  const nbManuel=Math.max(0, items.length-nbRappro);
-  const introTxt=[
-    h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
-      items.length+' dossier'+(items.length>1?'s':'')+' actif'+(items.length>1?'s':'')+' sans OF lié'),
-    h('div',null,'Recherche dans tous les OF existants pour en attacher un (ou plusieurs), ou importe un nouvel OF PDF.'),
-  ];
-  if(nbRappro){
-    introTxt.push(h('div',{style:'margin-top:5px;font-size:12px'},
-      h('b',{style:'color:var(--text)'},nbRappro+' rapprochable'+(nbRappro>1?'s':'')+' automatiquement'),
-      nbManuel? ' \u00b7 '+nbManuel+' sans numéro d\u2019OF exploitable (à attacher à la main)' : ''
-    ));
-  }
+  // Un seul onglet, trois groupes (29/11/2026) : les OF trouvés à confirmer
+  // (ex-« Mappings à valider »), les dossiers sans OF trouvé, les réservations.
+  const idsAmbigus=new Set((S.pendingOfMappings||[]).map(x=>Number(x.planning_id)));
+  const reservations=items.filter(it=>it.reservation&&!idsAmbigus.has(Number(it.planning_id)));
+  const sansOf=items.filter(it=>!it.reservation&&!idsAmbigus.has(Number(it.planning_id)));
   const busy=!!S.relinkRunning;
   const intro=h('div',{style:{marginBottom:'16px',padding:'12px 16px',background:'var(--accent-bg)',border:'1px solid var(--border)',borderRadius:'10px',fontSize:'13px',color:'var(--text2)',lineHeight:1.6}},
     h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
-      h('div',{style:'min-width:0;flex:1 1 240px'}, ...introTxt),
+      h('div',{style:'min-width:0;flex:1 1 240px'},
+        h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
+          items.length+' dossier'+(items.length>1?'s':'')+' à produire sans OF relié'),
+        h('div',null,'Confirmez les OF trouvés, créez ou cherchez l\'OF des autres. Les réservations attendent leur commande.')),
       h('button',{
-        style:'padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;'
+        style:'padding:9px 16px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:12px;font-weight:700;white-space:nowrap;'
              +'cursor:'+(busy?'wait':'pointer')+';opacity:'+(busy?'0.55':'1'),
         disabled:busy,
         onClick:relancerMappingAuto,
-        title:'Simule puis applique le rapprochement automatique sur tous les dossiers du planning'
-      }, busy?'Rapprochement…':'\u21bb Relancer le mapping automatique')
+        title:'Relie chaque dossier pour lequel un seul OF est certain (simulation, puis application)'
+      }, busy?'Rapprochement…':'↻ Relancer le rapprochement automatique')
     )
   );
 
-  const cards=items.map(it=>{
-    const key='attach-'+it.planning_id;
-    const pickerOpen=!!S[key];
-    const results=S[key+'-results']||[];
-    const isLoading=!!S[key+'-loading'];
-    const searchVal=S[key+'-search']||'';
-
+  const carteDossier=it=>{
+    const etatD=it.statut==='en_cours'?'en cours':(it.a_placer?'en fin de file · à positionner':'en attente');
     const head=h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
       h('div',{style:'min-width:0'},
-        h('div',{style:'font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px'},'Planning #'+it.planning_id),
-        h('div',{style:'font-size:14px;font-weight:600;color:var(--text)'},'OF attendu : '+escHtml(it.numero_of||'—')),
+        h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700;color:var(--text)'},
+          it.reservation?h('span',null,'Réservation · numéro à venir ',h('span',{style:'font-weight:500;color:var(--muted)'},escHtml(it.reference||''))):escHtml(it.reference||it.numero_of||('#'+it.planning_id)),
+          it.ref_produit?h('span',{style:'padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:var(--muted);border:1px solid var(--border)'},escHtml(it.ref_produit)):null),
         h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-          'Réf produit : ',escHtml(it.ref_produit||'—'),
-          it.machine?' · Machine : '+escHtml(it.machine):'',
-          it.statut?' · '+escHtml(it.statut):''
-        )
+          escHtml([it.client,it.machine,etatD,it.livraison?'livraison '+it.livraison:''].filter(Boolean).join(' · ')))
       ),
       h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
+        h('a',{href:'/planning?'+(it.machine_id?'machine='+encodeURIComponent(it.machine_id)+'&':'')+'dossier='+encodeURIComponent(it.planning_id),target:'_blank',rel:'noopener',
+          style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none;margin-right:4px'},'Voir le dossier ↗'),
         h('button',{
-          style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap',
-          onClick:openOfImportModal,
-          title:'Importer un nouvel OF PDF (la liaison sera à faire ensuite)'
-        },iconEl('upload',12),' Importer OF PDF'),
+          style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap',
+          onClick:()=>ofChercherOfPourDossier(it)
+        },'Chercher un OF'),
         h('button',{
           style:'padding:8px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap',
-          onClick:()=>toggleAttachOfPicker(it.planning_id)
-        },pickerOpen?'Fermer la recherche':'Chercher un OF')
+          title:'Nouvel OF prérempli depuis ce dossier (délai, commande, fiche)',
+          onClick:()=>openOfDepuisDossier(Number(it.planning_id))
+        },'Créer l\'OF')
       )
     );
 
-    if(!pickerOpen){
-      return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}}, head);
-    }
+    return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}}, head);
+  };
 
-    const searchInput=h('input',{
-      id:'attach-search-'+it.planning_id,
-      type:'text',
-      placeholder:'Rechercher par OF n°, référence, machine…',
-      value:searchVal,
-      style:'width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:inherit;outline:none;margin-bottom:10px',
-      oninput:function(e){
-        const v=e.target.value;
-        S[key+'-search']=v;
-        clearTimeout(window['__attachDeb-'+it.planning_id]);
-        window['__attachDeb-'+it.planning_id]=setTimeout(()=>searchOfsForAttach(it.planning_id, v), 180);
-      },
-    });
-
-    const resultRows=isLoading
-      ? [h('div',{style:'padding:14px;color:var(--muted);font-size:13px;text-align:center'},'Recherche en cours…')]
-      : (results.length===0
-          ? [h('div',{style:'padding:14px;color:var(--muted);font-size:13px;text-align:center'},'Aucun résultat')]
-          : results.map(c=>{
-              const dateImp=(c.date_import||'').slice(0,10)||'—';
-              return h('label',{
-                style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:5px;cursor:pointer;background:var(--bg)',
-              },
-                h('input',{type:'checkbox','data-attach-plan':String(it.planning_id),value:String(c.id),style:'margin:0;flex-shrink:0;cursor:pointer'}),
-                h('div',{style:'flex:1;min-width:0'},
-                  h('div',{style:'font-weight:600;color:var(--text);font-size:13px'},escHtml(c.of_numero||'—')),
-                  h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-                    'Réf : ',escHtml(c.reference||'—'),
-                    c.machine?' · '+escHtml(c.machine):'',
-                    ' · importé ',dateImp
-                  )
-                )
-              );
-            })
-        );
-
-    const attachBtn=h('button',{
-      style:'margin-top:10px;padding:9px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:12px;font-weight:700',
-      onClick:()=>{
-        const boxes=document.querySelectorAll('[data-attach-plan="'+it.planning_id+'"]:checked');
-        const ofIds=Array.from(boxes).map(b=>parseInt(b.value,10)).filter(x=>!isNaN(x));
-        attachOfsToDossier(it.planning_id, ofIds);
-      }
-    },'Attacher les OF sélectionnés au dossier');
-
-    return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px'}},
-      head,
-      h('div',{style:'margin-top:14px;padding-top:12px;border-top:1px dashed var(--border)'},
-        searchInput,
-        h('div',null, ...resultRows),
-        attachBtn
-      )
-    );
+  // Réservation (29/11/2026) : sans référence produit ni numéro, on la
+  // reconnaît au client, au format et à la date de passage en machine. Tant
+  // que la commande n'est pas là, rien ne pousse à créer l'OF : le geste
+  // attendu est de relier l'OF quand la commande arrive.
+  const jourCourt=iso=>{
+    const d=new Date(String(iso)+'T12:00:00');
+    return isNaN(d)?String(iso):d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'});
+  };
+  const delai=j=>j==null?'':(j<0?'date passée':(j===0?'aujourd\'hui':(j===1?'demain':'dans '+j+' j')));
+  const nomCourt=n=>{ const m=String(n||'').trim().split(/\s+/); return m.length>1?m[0].charAt(0)+'. '+m.slice(1).join(' '):m[0]||''; };
+  const fNum=n=>String(Number(Number(n).toFixed(1))).replace('.',',');
+  const carteReservation=it=>{
+    const urgent=!!it.urgent;
+    const fmt=(it.format_l&&it.format_h)?'format '+fNum(it.format_l)+' × '+fNum(it.format_h):'';
+    const passage=it.passage?'passe le '+jourCourt(it.passage)+' ('+delai(it.jours_avant_passage)+')'
+      :(it.a_placer?'en fin de file · à positionner':'');
+    const ligne1=[fmt,it.laize?'laize '+fNum(it.laize):'',it.machine,passage].filter(Boolean).join(' · ');
+    const ligne2=[it.livraison?'livraison '+it.livraison:'',
+      it.cree_par?'réservé par '+nomCourt(it.cree_par)+(it.created_at?' le '+String(it.created_at).slice(8,10)+'/'+String(it.created_at).slice(5,7):''):'']
+      .filter(Boolean).join(' · ');
+    const btn='padding:8px 14px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap;';
+    return h('div',{className:'card',style:{padding:'14px 18px',marginBottom:'12px',borderLeft:'3px solid '+(urgent?'var(--danger)':'var(--border)')}},
+      h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
+        h('div',{style:'min-width:0;flex:1 1 320px'},
+          h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap'},
+            h('span',{style:'font-size:14px;font-weight:700;color:var(--text)'},it.client||'Client non renseigné'),
+            h('span',{style:'padding:1px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--border)'},'Réservation'),
+            urgent?h('span',{style:'font-size:12px;font-weight:700;color:var(--danger)'},
+              it.jours_avant_passage<0?'Passée sans commande':'Commande attendue avant le '+jourCourt(it.passage)):null),
+          ligne1?h('div',{style:'font-size:12px;color:var(--text2);margin-top:4px'},ligne1):null,
+          ligne2?h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},ligne2):null,
+          it.exigences?h('div',{style:'font-size:12px;font-weight:600;color:var(--text2);margin-top:4px'},'Exigence : '+it.exigences):null),
+        h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
+          h('a',{href:'/planning?'+(it.machine_id?'machine='+encodeURIComponent(it.machine_id)+'&':'')+'dossier='+encodeURIComponent(it.planning_id),target:'_blank',rel:'noopener',
+            style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none;margin-right:4px'},'Voir le dossier ↗'),
+          h('button',{type:'button',style:btn+'border:1px solid var(--border);background:var(--card);color:var(--text)',
+            title:'La commande est arrivée et son OF existe : le relier à cette réservation',
+            onClick:()=>ofChercherOfPourDossier(it)},'Relier son OF'),
+          h('button',{type:'button',style:btn+'border:none;background:none;color:var(--muted);text-decoration:underline',
+            title:'Créer l\'OF depuis cette réservation (une fois la commande reçue)',
+            onClick:()=>openOfDepuisDossier(Number(it.planning_id))},'Créer l\'OF'))));
+  };
+  const resTriees=reservations.slice().sort((a,b)=>{
+    const x=a.passage||'9999', y=b.passage||'9999';
+    return x<y?-1:(x>y?1:0);
   });
+  const nUrgentes=reservations.filter(r=>r.urgent).length;
+  const jU=S.reservationUrgenceJours||7;
 
-  return h('div',null, intro, ...cards);
+  // Un groupe à la fois, choisi par une bascule (29/11/2026). Sans choix :
+  // le premier qui a des dossiers.
+  const ambigus=S.pendingOfMappings||[];
+  const groupes=[
+    {cle:'trouves',      lib:'OF trouvés, à confirmer', n:ambigus.length,      aide:'Plusieurs OF ressemblent au dossier : le produit les départage.'},
+    {cle:'aucun',        lib:'Aucun OF trouvé',         n:sansOf.length,       aide:'Créez l\'OF depuis le dossier, ou cherchez-le s\'il existe sous un autre numéro.'},
+    {cle:'reservations', lib:'Réservations',            n:reservations.length, urgent:nUrgentes>0,
+      aide:'Réservées au planning avant la commande. Quand la commande arrive, créez son OF depuis la commande ou reliez-le.'
+        +(nUrgentes?' '+nUrgentes+(nUrgentes>1?' passent':' passe')+' en machine dans '+jU+' jours ou moins sans commande.':'')},
+  ];
+  const choisi=groupes.find(g=>g.cle===S.sansOfGroupe);
+  const g=choisi||groupes.find(x=>x.n>0)||groupes[0];
+  const bascule=h('div',{role:'tablist','aria-label':'Groupes de dossiers sans OF',
+      style:'display:flex;gap:4px;padding:4px;margin-bottom:10px;width:fit-content;max-width:100%;box-sizing:border-box;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:11px'},
+    ...groupes.map(x=>h('button',{type:'button',role:'tab','aria-selected':x.cle===g.cle?'true':'false',
+      onClick:()=>{ S.sansOfGroupe=x.cle; render(); },
+      style:'display:inline-flex;align-items:center;gap:8px;border:none;padding:8px 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;'+
+        (x.cle===g.cle?'background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)':'background:none;color:var(--muted)')},
+      x.lib,
+      h('span',{style:'min-width:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:18px;text-align:center;'+
+        (x.urgent?'background:var(--danger);color:var(--card)':(x.n?'background:var(--accent-bg);color:var(--accent)':'background:var(--border);color:var(--muted)'))},String(x.n)))));
+  const vide=t=>h('div',{className:'card',style:{padding:'22px',textAlign:'center',color:'var(--muted)',fontSize:'13px'}},t);
+  let corps;
+  if(g.cle==='trouves') corps=ambigus.length?[renderPendingOfMappingsTab(true)]:[vide('Aucun dossier à confirmer : aucun OF ambigu.')];
+  else if(g.cle==='aucun') corps=sansOf.length?sansOf.map(carteDossier):[vide('Tous les dossiers à produire ont un OF trouvé ou relié.')];
+  else corps=resTriees.length?resTriees.map(carteReservation):[vide('Aucune réservation en attente de commande.')];
+  return h('div',null, intro, bascule,
+    h('div',{style:'font-size:12px;color:var(--muted);margin:0 2px 10px'},g.aide),
+    ...corps);
 }
 
-function renderPendingOfMappingsTab(){
+function renderPendingOfMappingsTab(integre){
   if(S.pendingOfLoading){
     return h('div',{className:'card',style:{padding:'24px',textAlign:'center',color:'var(--muted)'}},'Chargement…');
   }
@@ -1434,45 +1472,85 @@ function renderPendingOfMappingsTab(){
       h('div',null,'Tous les plannings avec un numero_of sont liés automatiquement à un OF, ou n\'ont aucun OF candidat.')
     );
   }
+  // Un seul candidat du même produit, choisissable : le produit a tranché
+  // (28/11/2026, trois dossiers « 9932957 » à relier un par un). Il est
+  // précoché, et « Relier tous les ✓ » les relie d'un clic.
+  const surDe=it=>{ const l=(it.candidates||[]).filter(c=>c.meme_produit===true&&c.selectionnable!==false); return l.length===1?l[0]:null; };
+  const surs=items.map(it=>[it,surDe(it)]).filter(x=>x[1]);
   const intro=h('div',{style:{marginBottom:'16px',padding:'12px 16px',background:'var(--accent-bg)',border:'1px solid var(--border)',borderRadius:'10px',fontSize:'13px',color:'var(--text2)',lineHeight:1.6}},
-    h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
-      items.length+' planning'+(items.length>1?'s':'')+' à associer manuellement'),
-    'Le moteur a trouvé plusieurs OF candidats sans pouvoir choisir. Sélectionne le bon OF pour chaque ligne.'
+    h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap'},
+      h('div',{style:'min-width:0;flex:1 1 320px'},
+        integre?null:h('div',{style:{fontWeight:600,color:'var(--text)',marginBottom:'4px'}},
+          items.length+' dossier'+(items.length>1?'s':'')+' à produire à associer'),
+        '✓ même produit, × autre produit ; un OF déjà produit ne se choisit pas. Le lien suit les mêmes règles qu\'ailleurs, et les écarts éventuels se signalent ensuite au planning.'),
+      surs.length?h('button',{
+        style:'padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer',
+        title:'Relie chaque dossier à son seul OF du même produit',
+        onClick:function(e){ e.target.disabled=true; relierTousSurs(surs.map(x=>[x[0].planning_id,x[1].id])); }
+      },'Relier tous les ✓ ('+surs.length+')'):null)
   );
+  const pastille=(ok,txt)=>h('span',{style:'white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;'+
+    (ok===true?'color:var(--success);border:1px solid var(--success)':ok===false?'color:var(--danger);border:1px solid var(--danger)':'color:var(--muted);border:1px solid var(--border)')},
+    (ok===true?'✓ ':ok===false?'× ':'')+txt);
 
   const cards=items.map(it=>{
+    const sur=surDe(it);
     const candRows=(it.candidates||[]).map(c=>{
       const dateImp=(c.date_import||'').slice(0,10)||'—';
+      const choix=c.selectionnable!==false;
       return h('label',{
-        style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer;background:var(--bg)',
+        style:'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;background:var(--bg);'+(choix?'cursor:pointer':'cursor:not-allowed;opacity:.6'),
+        title:choix?'':(c.note||'Non choisissable'),
       },
-        h('input',{type:'checkbox','data-pending-plan':String(it.planning_id),value:String(c.id),style:'margin:0;flex-shrink:0;cursor:pointer'}),
+        h('input',{type:'checkbox','data-pending-plan':String(it.planning_id),value:String(c.id),disabled:!choix,checked:!!(sur&&sur.id===c.id),style:'margin:0;flex-shrink:0;cursor:pointer'}),
         h('div',{style:'flex:1;min-width:0'},
-          h('div',{style:'font-weight:600;color:var(--text);font-size:13px'},escHtml(c.of_numero||'—')),
+          h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;color:var(--text);font-size:13px'},
+            escHtml(c.of_numero||'—'), c.produit?pastille(c.meme_produit,c.produit):null),
           h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-            'Réf : ',escHtml(c.reference||'—'),
-            c.machine?' · '+escHtml(c.machine):'',
-            ' · importé ',dateImp,
+            c.machine?escHtml(c.machine)+' · ':'',
+            'importé ',dateImp,
             c.imported_by?' par '+escHtml(c.imported_by):''
-          )
-        )
+          ),
+          c.note?h('div',{style:'font-size:12px;margin-top:2px;font-weight:600;color:'+(choix?'var(--text2)':'var(--danger)')},escHtml(c.note)):null
+        ),
+        h('a',{href:'/prod?page=of&of='+encodeURIComponent(c.id),target:'_blank',rel:'noopener',
+          onClick:e=>e.stopPropagation(),style:'font-size:12px;color:var(--accent);font-weight:600;white-space:nowrap;text-decoration:none'},'Voir l\'OF ↗')
       );
     });
+    const a=it.apercu||{};
+    const cellules=[['Client',a.client],['Prévu',a.debut?(a.debut+(a.fin?' → '+a.fin:'')):(it.a_placer?'en fin de file, à positionner':null)],
+      ['Durée',a.duree],['Livraison',it.livraison],['Laize',a.laize],['Format',a.format],['Créé',a.cree],['Commentaire',a.commentaire]].filter(x=>x[1]);
+    const apercu=h('div',{'data-apercu-dossier':String(it.planning_id),style:'display:none;margin:0 0 12px;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg)'},
+      h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px'},
+        ...cellules.map(x=>h('div',{style:'min-width:0'},
+          h('div',{style:'font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)'},x[0]),
+          h('div',{style:'font-size:12.5px;color:var(--text);overflow-wrap:anywhere'},escHtml(x[1]))))),
+      h('a',{href:'/planning?'+(it.machine_id?'machine='+encodeURIComponent(it.machine_id)+'&':'')+'dossier='+encodeURIComponent(it.planning_id),target:'_blank',rel:'noopener',
+        style:'display:inline-block;margin-top:6px;font-size:12px;color:var(--accent);font-weight:600'},'Ouvrir au planning ↗'));
+    const etatD=it.statut==='en_cours'?'en cours':(it.a_placer?'en fin de file · à positionner':'en attente');
 
     return h('div',{className:'card',style:{padding:'16px 18px',marginBottom:'14px'}},
       h('div',{style:'display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px;flex-wrap:wrap'},
         h('div',null,
-          h('div',{style:'font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px'},'Planning #'+it.planning_id),
-          h('div',{style:'font-size:14px;font-weight:600;color:var(--text)'},escHtml(it.numero_of||'—')),
+          h('div',{style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700;color:var(--text)'},
+            escHtml(it.reference||it.numero_of||'—'), it.ref_produit?pastille(null,it.ref_produit):null),
           h('div',{style:'font-size:12px;color:var(--muted);margin-top:2px'},
-            'Réf produit : ',escHtml(it.ref_produit||'—'),
-            it.machine?' · Machine : '+escHtml(it.machine):''
-          )
+            [it.machine,etatD,it.livraison?'livraison '+it.livraison:''].filter(Boolean).join(' · '))
         ),
         h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
           h('button',{
+            style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);cursor:pointer;font-size:12px;font-weight:600',
+            onClick:function(e){
+              const z=e.target.closest('.card').querySelector('[data-apercu-dossier]');
+              if(!z) return;
+              const ouvrir=z.style.display==='none';
+              z.style.display=ouvrir?'':'none';
+              e.target.textContent=ouvrir?'Masquer le dossier':'Voir le dossier';
+            }
+          },'Voir le dossier'),
+          h('button',{
             style:'padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:12px;font-weight:600',
-            title:'Ignorer (laisse non lié, sera reproposé au prochain chargement)',
+            title:'Ne pas relier : le dossier quitte cette liste et ne sera plus relié automatiquement',
             onClick:()=>submitOfMapping(it.planning_id, null)
           },'Ignorer'),
           h('button',{
@@ -1480,19 +1558,145 @@ function renderPendingOfMappingsTab(){
             onClick:()=>{
               const boxes=document.querySelectorAll('[data-pending-plan="'+it.planning_id+'"]:checked');
               const ofIds=Array.from(boxes).map(b=>parseInt(b.value,10)).filter(x=>!isNaN(x));
-              if(!ofIds.length){ toast('Coche au moins un OF.','error'); return; }
-              submitOfMappingMulti(it.planning_id, ofIds);
+              if(!ofIds.length){ toast('Cochez au moins un OF.','error'); return; }
+              // Un OF d'un autre produit reste reliable (production groupée de
+              // plusieurs modèles), mais jamais sans le dire (29/11/2026).
+              const autres=(it.candidates||[]).filter(c=>ofIds.indexOf(Number(c.id))>=0&&c.meme_produit===false);
+              (autres.length?prodConfirmer({title:'Autre produit',
+                message:autres.map(c=>c.of_numero+' ('+c.produit+')').join(', ')+(autres.length>1?' ne sont pas':' n\'est pas')+' le produit du dossier ('+(it.ref_produit||'')+').',
+                detail:'À ne faire que pour une production groupée de plusieurs modèles. Sinon, décochez '+(autres.length>1?'ces OF':'cet OF')+'.',
+                confirmLabel:'Relier quand même'}):Promise.resolve(true))
+                .then(ok=>{ if(ok) submitOfMappingRelier(it.planning_id, ofIds); });
             }
-          },'Lier les OF sélectionnés')
+          },'Relier les OF cochés')
         )
       ),
+      apercu,
       h('div',{style:'font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px'},
-        (it.candidates||[]).length+' candidat'+((it.candidates||[]).length>1?'s':'')+' trouvé'+((it.candidates||[]).length>1?'s':'')),
+        (it.candidates||[]).length+' OF candidat'+((it.candidates||[]).length>1?'s':'')),
       ...candRows
     );
   });
 
   return h('div',null, intro, ...cards);
+}
+/* Relier depuis « Mappings à valider » (28/11/2026) : la même route que la
+   fenêtre OF et la liste des OF (règle des anciens OF, historique de la
+   machine) ; les écarts se signalent ensuite par la concordance. */
+/* « Chercher un OF » d'un dossier sans OF (29/11/2026) : une fenêtre de
+   recherche plutôt qu'une longue liste dépliée dans la page. Elle ouvre sur
+   les OF qui ressemblent au dossier, puis cherche à la frappe. Chaque OF
+   porte son produit (✓ / ×) et son état ; « Relier » passe par la route
+   commune, avec confirmation pour un autre produit. */
+function ofChercherOfPourDossier(it){
+  const fond=document.createElement('div');
+  fond.style.cssText='position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px;box-sizing:border-box';
+  fond.innerHTML='<div role="dialog" aria-label="Chercher un OF" style="width:min(680px,100%);height:min(640px,86vh);display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden">'+
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:16px 18px;border-bottom:1px solid var(--border)"><div style="min-width:0">'+
+      '<div style="font-size:15px;font-weight:700;color:var(--text)">Chercher l\'OF du dossier '+escHtml(it.reference||it.numero_of||('#'+it.planning_id))+'</div>'+
+      '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+escHtml([it.ref_produit,it.client,it.machine,it.livraison?'livraison '+it.livraison:''].filter(Boolean).join(' · '))+'</div></div>'+
+      '<button type="button" data-fermer aria-label="Fermer" style="border:none;background:none;color:var(--muted);font-size:20px;cursor:pointer">×</button></div>'+
+    '<div style="padding:12px 18px 0"><input type="search" data-q autocomplete="off" placeholder="N° d\'OF, référence produit, machine…" style="width:100%;height:38px;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:0 12px;color:var(--text);font:inherit;font-size:13px;outline:none"></div>'+
+    '<div data-titre style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);padding:12px 18px 6px"></div>'+
+    '<div data-liste style="flex:1;min-height:0;overflow-y:auto;padding:0 18px 16px"></div></div>';
+  document.body.appendChild(fond);
+  const q=fond.querySelector('[data-q]'), liste=fond.querySelector('[data-liste]'), titre=fond.querySelector('[data-titre]');
+  const msg=t=>'<div style="padding:24px;text-align:center;color:var(--muted);font-size:13px">'+t+'</div>';
+  let lignes=[], jeton=0, deb=null;
+  const pastille=o=>!o.produit?'':'<span style="white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;'+
+    (o.meme_produit===true?'color:var(--success);border:1px solid var(--success)">✓ ':o.meme_produit===false?'color:var(--danger);border:1px solid var(--danger)">× ':'color:var(--muted);border:1px solid var(--border)">')+escHtml(o.produit)+'</span>';
+  const peindre=function(){
+    liste.innerHTML=lignes.length?lignes.map(function(o,i){
+      const choix=o.selectionnable!==false;
+      const infos=[o.machine,o.delai?'délai '+o.delai:'',o.cree_le?'créé le '+o.cree_le+(o.par?' par '+o.par:''):''].filter(Boolean).join(' · ');
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--border);border-radius:10px;background:var(--bg);opacity:'+(choix?'1':'.6')+'">'+
+        '<div style="min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--text)">'+escHtml(o.of_numero||('#'+o.id))+pastille(o)+
+          (o.raison?'<span style="padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;color:var(--text2);border:1px solid var(--border)">'+escHtml(o.raison)+'</span>':'')+'</div>'+
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px">'+escHtml(infos||'—')+'</div>'+
+        (o.note?'<div style="font-size:12px;margin-top:2px;font-weight:600;color:'+(choix?'var(--text2)':'var(--danger)')+'">'+escHtml(o.note)+'</div>':'')+'</div>'+
+        '<span style="display:flex;gap:6px;flex-shrink:0"><a href="/prod?page=of&of='+encodeURIComponent(o.id)+'" target="_blank" rel="noopener" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font-size:12px;font-weight:600;text-decoration:none">Voir ↗</a>'+
+        '<button type="button" data-relier="'+i+'" '+(choix?'':'disabled')+' style="padding:7px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:'+(choix?'pointer':'not-allowed')+';opacity:'+(choix?'1':'.5')+'">Relier</button></span></div>';
+    }).join(''):msg(q.value.trim()?'Aucun OF pour « '+escHtml(q.value.trim())+' »':'Aucun OF ne ressemble à ce dossier : cherchez par numéro.');
+  };
+  const charger=async function(){
+    const t=q.value.trim(), j=++jeton;
+    liste.innerHTML=msg('Recherche…');
+    try{
+      if(t){
+        const r=await api('/api/of/planning/dossier/'+encodeURIComponent(it.planning_id)+'/recherche?q='+encodeURIComponent(t));
+        if(j!==jeton) return;
+        lignes=(r&&r.items)||[]; titre.textContent='Résultats';
+      }else{
+        const r=await api('/api/of/planning/dossier/'+encodeURIComponent(it.planning_id));
+        if(j!==jeton) return;
+        lignes=(r&&r.suggestions)||[]; titre.textContent='OF qui ressemblent au dossier';
+      }
+      peindre();
+    }catch(e){ if(j===jeton) liste.innerHTML=msg(escHtml(e.message||'Recherche impossible.')); }
+  };
+  const fermer=function(){ fond.remove(); document.removeEventListener('keydown',clavier,true); };
+  const clavier=function(e){ if(e.key==='Escape'){ e.stopPropagation(); if(q.value){ q.value=''; charger(); } else fermer(); } };
+  document.addEventListener('keydown',clavier,true);
+  q.addEventListener('input',function(){ clearTimeout(deb); deb=setTimeout(charger,220); });
+  fond.addEventListener('click',async function(e){
+    if(e.target===fond||(e.target.closest&&e.target.closest('[data-fermer]'))){ fermer(); return; }
+    const b=e.target.closest&&e.target.closest('[data-relier]');
+    if(!b) return;
+    const o=lignes[Number(b.getAttribute('data-relier'))];
+    if(!o) return;
+    if(o.meme_produit===false){
+      fond.style.display='none';
+      const ok=await prodConfirmer({title:'Autre produit',
+        message:(o.of_numero||'')+' ('+o.produit+') n\'est pas le produit du dossier ('+(it.ref_produit||'')+').',
+        detail:'À ne faire que pour une production groupée de plusieurs modèles.',confirmLabel:'Relier quand même'});
+      fond.style.display='';
+      if(!ok) return;
+    }
+    b.disabled=true; b.textContent='…';
+    try{
+      const r=await api('/api/of/'+encodeURIComponent(o.id)+'/planning',{method:'POST',
+        body:JSON.stringify({action:'relier',entry_id:Number(it.planning_id),champs:[]})});
+      toast((r&&r.message)||'OF relié au dossier.','success');
+      fermer();
+      await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
+      loadPendingOfCount();
+      render();
+    }catch(err){ b.disabled=false; b.textContent='Relier'; toast(err.message||'Rattachement impossible.','error'); }
+  });
+  charger();
+  requestAnimationFrame(()=>q.focus());
+}
+async function relierTousSurs(paires){
+  let ok=0; const erreurs=[];
+  for(const [pid,oid] of paires){
+    try{
+      await api('/api/of/'+encodeURIComponent(oid)+'/planning',{method:'POST',
+        body:JSON.stringify({action:'relier',entry_id:pid,champs:[]})});
+      ok++;
+    }catch(e){ erreurs.push(e.message||('Dossier #'+pid)); }
+  }
+  if(ok) toast(ok>1?ok+' dossiers reliés à leur OF.':'Dossier relié à son OF.','success');
+  if(erreurs.length) toast(erreurs.length+' échec'+(erreurs.length>1?'s':'')+' : '+erreurs[0],'error');
+  await loadPendingOfMappings();
+  try{ await loadDossiersSansOf(); }catch(e){}
+  loadPendingOfCount();
+  render();
+}
+async function submitOfMappingRelier(planningId, ofIds){
+  let ok=0; const erreurs=[];
+  for(const id of ofIds){
+    try{
+      await api('/api/of/'+encodeURIComponent(id)+'/planning',{method:'POST',
+        body:JSON.stringify({action:'relier',entry_id:planningId,champs:[]})});
+      ok++;
+    }catch(e){ erreurs.push(e.message||('OF #'+id)); }
+  }
+  if(ok) toast(ok>1?ok+' OF reliés au dossier.':'OF relié au dossier.','success');
+  if(erreurs.length) toast(erreurs[0],'error');
+  await loadPendingOfMappings();
+  try{ await loadDossiersSansOf(); }catch(e){}
+  loadPendingOfCount();
+  render();
 }
 function _csvEscape(v){
   if(v==null) return '';
@@ -1944,6 +2148,19 @@ function ofeChoisirRef(famille, colId, domId, colTxt){
       if(colId==='mandrin_ref_id'||colId==='adhesif_ref_id') ofeRecalculer();
       if(r.brouillon) toast('Référence créée en brouillon — à compléter dans MyStock.','info');
     },
+    // Glassine ponctuelle : texte libre sur l'OF, rien n'est créé ni relié.
+    // Le serveur garde le texte quand l'id est vide (_appliquer_references).
+    onLibre: famille==='glassine' ? function(texte){
+      ofeMemoriser(m);
+      ofeNoterModif(m,domId,(m._dom&&m._dom[domId]!==undefined)?m._dom[domId]:(m[colTxt]||''),texte,m[colId]||null);
+      m[colId]=null;
+      m[colTxt]=texte;
+      m._dom=m._dom||{};
+      m._dom[domId]=texte;
+      m._modifie=true;
+      set({ofEditModal:m});
+      renderOfEditModal();
+    } : null,
   });
 }
 window.ofeChoisirRef = ofeChoisirRef;
@@ -2026,8 +2243,10 @@ async function ofCreerDossierProd(row){
   if(p&&p.bloque){ toast('OF '+num+' '+p.bloque+' : pas de nouveau dossier.','error'); return; }
   // 3. Des dossiers à produire lui correspondent (même numéro, même
   //    commande) : relier passe avant créer.
+  // 3. Relier passe avant créer : la fenêtre s'ouvre toujours, avec les
+  //    dossiers qui correspondent puis tous les dossiers à produire sans OF.
   const corr=(p&&p.correspondants)||[];
-  if(corr.length&&!(await ofChoisirAvantCreer(num,corr))) return;
+  if(!(await ofChoisirAvantCreer(num,corr,row,p&&p.produit_of))) return;
   const sp=new URLSearchParams();
   if(p&&p.machine_id) sp.set('machine',String(p.machine_id));
   sp.set('depuis-of',String(row.id));
@@ -2037,33 +2256,128 @@ async function ofCreerDossierProd(row){
   location.href='/planning?'+sp.toString();
 }
 window.ofCreerDossierProd = ofCreerDossierProd;
-/* Avant de créer : les dossiers qui correspondent déjà à l'OF. Ouvrir l'un
-   d'eux mène à son panneau OF, où l'OF est proposé à relier. Rend true pour
-   « Créer quand même », false sinon. */
-function ofChoisirAvantCreer(num,corr){
+/* Avant de créer : relier l'OF à un dossier existant passe d'abord
+   (28/11/2026 : le bouton invitait à créer un dossier en double alors que
+   « 9932957 » attendait déjà au planning). La fenêtre montre les dossiers qui
+   correspondent, puis tous les dossiers à produire sans OF, chacun reliable
+   d'un clic ; « Créer un nouveau dossier » reste au pied. Rend true pour
+   créer, false sinon (relié ou annulé). Les écarts éventuels entre l'OF et le
+   dossier relié se signalent ensuite au planning (concordance). */
+function ofChoisirAvantCreer(num,corr,row,produitOf){
   return new Promise(function(fin){
     const fond=document.createElement('div');
     fond.style.cssText='position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
-    const etat=d=>d.statut==='en_cours'?'en cours':'en attente';
-    fond.innerHTML='<div role="dialog" aria-label="Dossiers existants" style="width:min(560px,100%);background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;box-sizing:border-box">'+
-      '<div style="font-size:15px;font-weight:700;color:var(--text)">'+(corr.length>1?corr.length+' dossiers correspondent':'Un dossier correspond')+' à l\'OF '+escHtml(num)+'</div>'+
-      '<div style="font-size:12px;color:var(--muted);margin:4px 0 12px">Reliez l\'OF à ce dossier plutôt que d\'en créer un second.</div>'+
-      corr.map(d=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">'+
-        '<div style="min-width:0"><div style="font-size:13px;font-weight:700;color:var(--text)">'+escHtml(d.reference||('#'+d.id))+'</div>'+
-        '<div style="font-size:12px;color:var(--muted)">'+escHtml([d.machine,etat(d),d.raison].filter(Boolean).join(' · '))+'</div></div>'+
-        '<a href="/planning?'+(d.machine_id?'machine='+encodeURIComponent(d.machine_id)+'&':'')+'of='+encodeURIComponent(d.id)+'" style="padding:7px 14px;border-radius:8px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap">Ouvrir pour relier</a></div>').join('')+
-      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-wrap:wrap">'+
+    const etat=d=>d.statut==='en_cours'?'en cours':(d.a_placer?'à placer':'en attente');
+    const idsCorr=new Set(corr.map(d=>Number(d.id)));
+    // « Voir » déplie l'aperçu du dossier et ce que l'OF y changerait
+    // (28/11/2026 : trois dossiers « 9932957 » identiques, impossible de
+    // choisir sans les regarder).
+    const carte=(d,detail)=>'<div style="margin-bottom:6px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">'+
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px">'+
+      // Produit en pastille sur la ligne du titre : verte s'il est celui de
+      // l'OF, rouge sinon, neutre si l'OF n'en dit rien.
+      '<div style="min-width:0"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:700;color:var(--text)">'+
+        '<span>'+(d.reservation?'Réservation · numéro à venir <span style="font-weight:500;color:var(--muted)">'+escHtml(d.reference||'')+'</span>':escHtml(d.reference||('#'+d.id)))+'</span>'+
+        (d.ref_produit&&d.meme_produit!==undefined&&d.meme_produit!==null
+          ?'<span title="'+(d.meme_produit?'Même produit que l\'OF':'Pas le produit de l\'OF')+'" style="white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;'+
+            (d.meme_produit?'color:var(--success);border:1px solid var(--success)">✓ ':'color:var(--danger);border:1px solid var(--danger)">× ')+escHtml(d.ref_produit)+'</span>':'')+
+      '</div>'+
+      '<div style="font-size:12px;color:var(--muted)">'+escHtml(detail)+'</div></div>'+
+      '<span style="display:flex;gap:6px;flex-shrink:0">'+
+      '<button type="button" data-voir="'+Number(d.id)+'" aria-expanded="false" style="padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap">Voir</button>'+
+      '<button type="button" data-relier="'+Number(d.id)+'" style="padding:7px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">Relier</button></span></div>'+
+      '<div data-apercu="'+Number(d.id)+'" style="display:none;padding:0 12px 10px"></div></div>';
+    const vus={};
+    const peindreApercu=function(r){
+      const a=r.apercu||{};
+      const cellules=[['Client',a.client],['Produit',a.produit],['Désignation',a.description],
+        ['Prévu',a.debut?(a.debut+(a.fin?' → '+a.fin:'')):null],['Durée',a.duree],['Livraison',r.livraison],
+        ['Laize',a.laize],['Format',a.format],['Commandes',a.commandes],['Créé',a.cree],['Commentaire',a.commentaire]].filter(x=>x[1]);
+      let h='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:4px 14px;padding:8px 10px;border-radius:8px;background:var(--card);border:1px solid var(--border)">'+
+        cellules.map(x=>'<div style="min-width:0"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)">'+escHtml(x[0])+'</div><div style="font-size:12.5px;color:var(--text);overflow-wrap:anywhere">'+escHtml(x[1])+'</div></div>').join('')+'</div>';
+      const cmp=r.comparaison||[];
+      h+=cmp.length
+        ?'<div style="margin-top:6px;font-size:12px">'+cmp.map(c=>'<div style="color:'+(c.contradiction?'var(--danger)':'var(--muted)')+'">'+
+            escHtml(c.libelle)+' : dossier '+escHtml(c.dossier)+' · OF '+escHtml(c.of)+(c.contradiction?' (écart)':' (à compléter)')+'</div>').join('')+'</div>'
+        :'<div style="margin-top:6px;font-size:12px;color:var(--success)">Produit, délai, laize et format concordent avec l\'OF.</div>';
+      h+='<div style="margin-top:6px"><a href="/planning?'+(r.machine_id?'machine='+encodeURIComponent(r.machine_id)+'&':'')+'dossier='+encodeURIComponent(r.id)+'" target="_blank" rel="noopener" style="font-size:12px;color:var(--accent);font-weight:600">Ouvrir au planning ↗</a></div>';
+      return h;
+    };
+    fond.innerHTML='<div role="dialog" aria-label="Relier ou créer" style="width:min(620px,100%);max-height:86vh;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:14px;box-sizing:border-box;overflow:hidden">'+
+      '<div style="padding:16px 20px 10px"><div style="font-size:15px;font-weight:700;color:var(--text)">L\'OF '+escHtml(num)+' n\'a pas de dossier</div>'+
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px">'+(produitOf?'Produit de l\'OF : <strong style="color:var(--text)">'+escHtml(produitOf)+'</strong> · ':'')+'Reliez-le au dossier qui l\'attend au planning. N\'en créez un que s\'il n\'existe pas.</div></div>'+
+      '<div style="padding:0 20px;overflow-y:auto;flex:1;min-height:0">'+
+        (corr.length?'<div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--accent);margin:4px 0 6px">'+(corr.length>1?corr.length+' dossiers correspondent':'Un dossier correspond')+'</div>'+
+          corr.map(d=>carte(d,[(d.meme_produit===true||d.meme_produit===false)?null:d.ref_produit,d.machine,etat(d),d.raison].filter(Boolean).join(' · '))).join(''):'')+
+        '<div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin:12px 0 6px">Autres dossiers à produire sans OF</div>'+
+        '<input type="search" data-q placeholder="Chercher (dossier, produit, client, machine)" style="width:100%;height:36px;box-sizing:border-box;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:0 10px;color:var(--text);font:inherit;font-size:13px;outline:none;margin-bottom:8px">'+
+        '<div data-autres><div style="padding:12px;text-align:center;color:var(--muted);font-size:12px">Chargement…</div></div>'+
+      '</div>'+
+      '<div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--border);flex-wrap:wrap">'+
         '<button type="button" data-annuler style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer">Annuler</button>'+
-        '<button type="button" data-creer style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text2);font:inherit;font-size:13px;font-weight:600;cursor:pointer">Créer quand même un nouveau dossier</button>'+
+        '<button type="button" data-creer style="padding:8px 14px;border-radius:8px;font:inherit;font-size:13px;font-weight:'+(corr.length?'600':'700')+';cursor:pointer;'+
+          (corr.length?'border:1px solid var(--border);background:var(--bg);color:var(--text2)':'border:none;background:var(--accent);color:#fff')+'">Créer un nouveau dossier</button>'+
       '</div></div>';
     const fermer=function(r){ fond.remove(); document.removeEventListener('keydown',clavier,true); fin(r); };
     const clavier=function(e){ if(e.key==='Escape'){ e.stopPropagation(); fermer(false); } };
     document.addEventListener('keydown',clavier,true);
-    fond.addEventListener('click',function(e){
-      if(e.target===fond||(e.target.closest&&e.target.closest('[data-annuler]'))) fermer(false);
-      else if(e.target.closest&&e.target.closest('[data-creer]')) fermer(true);
+    const zone=fond.querySelector('[data-autres]'), q=fond.querySelector('[data-q]');
+    let autres=[];
+    const peindre=function(){
+      const mots=q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const vus=autres.filter(d=>!idsCorr.has(Number(d.id))&&mots.every(w=>[d.reference,d.ref_produit,d.client,d.machine,d.commande].join(' ').toLowerCase().indexOf(w)>=0));
+      zone.innerHTML=vus.length?vus.map(d=>carte(d,[d.ref_produit,d.client,d.machine,etat(d),d.livraison?'livraison '+d.livraison:''].filter(Boolean).join(' · '))).join('')
+        :'<div style="padding:12px;text-align:center;color:var(--muted);font-size:12px">'+(q.value?'Aucun résultat pour « '+escHtml(q.value)+' »':'Aucun autre dossier à produire sans OF.')+'</div>';
+    };
+    api('/api/of-planning/dossiers-sans-of').then(function(r){ autres=(r&&r.items)||[]; peindre(); },
+      function(){ zone.innerHTML='<div style="padding:12px;text-align:center;color:var(--muted);font-size:12px">Liste indisponible.</div>'; });
+    q.addEventListener('input',peindre);
+    fond.addEventListener('click',async function(e){
+      if(e.target===fond||(e.target.closest&&e.target.closest('[data-annuler]'))){ fermer(false); return; }
+      if(e.target.closest&&e.target.closest('[data-creer]')){ fermer(true); return; }
+      const v=e.target.closest&&e.target.closest('[data-voir]');
+      if(v){
+        const id=v.getAttribute('data-voir'), z=fond.querySelector('[data-apercu="'+id+'"]');
+        if(!z) return;
+        const ouvrir=z.style.display==='none';
+        z.style.display=ouvrir?'':'none';
+        v.setAttribute('aria-expanded',ouvrir?'true':'false');
+        v.textContent=ouvrir?'Masquer':'Voir';
+        if(ouvrir&&!vus[id]){
+          z.innerHTML='<div style="font-size:12px;color:var(--muted)">Chargement…</div>';
+          try{
+            vus[id]=await api('/api/of-planning/dossier/'+encodeURIComponent(id)+'/apercu?of_id='+encodeURIComponent(row.id));
+            z.innerHTML=peindreApercu(vus[id]);
+          }catch(err){ z.innerHTML='<div style="font-size:12px;color:var(--danger)">'+escHtml(err.message||'Aperçu indisponible.')+'</div>'; }
+        }
+        return;
+      }
+      const b=e.target.closest&&e.target.closest('[data-relier]');
+      if(!b) return;
+      const dRel=corr.find(d=>Number(d.id)===Number(b.getAttribute('data-relier')));
+      if(dRel&&dRel.meme_produit===false){
+        // La confirmation s'affiche sous ce voile : on le masque le temps de répondre.
+        fond.style.display='none';
+        const ok=await prodConfirmer({title:'Autre produit',
+          message:'Le dossier '+(dRel.reference||'')+' porte le produit '+(dRel.ref_produit||'?')+', pas celui de l\'OF'+(produitOf?' ('+produitOf+')':'')+'.',
+          detail:'À ne faire que pour une production groupée de plusieurs modèles.',confirmLabel:'Relier quand même'});
+        fond.style.display='';
+        if(!ok) return;
+      }
+      b.disabled=true; b.textContent='…';
+      try{
+        const r=await api('/api/of/'+encodeURIComponent(row.id)+'/planning',{method:'POST',
+          body:JSON.stringify({action:'relier',entry_id:Number(b.getAttribute('data-relier')),champs:[]})});
+        toast((r&&r.message)||'OF relié au dossier.','success');
+        fermer(false);
+        loadOfImports();
+      }catch(err){
+        b.disabled=false; b.textContent='Relier';
+        toast(err.message||'Rattachement impossible.','error');
+      }
     });
     document.body.appendChild(fond);
+    requestAnimationFrame(()=>q.focus());
   });
 }
 
@@ -2482,7 +2796,12 @@ function ofePeindreEcarts(m){
   if(!z) return;
   const journal=Object.values(m._journal||{}).sort((a,b)=>b.ordre-a.ordre);
   const dansJournal=new Set(journal.map(x=>x.col));
-  const e=ofeEcartsListe(m).filter(x=>!dansJournal.has(x.col)), inc=m._incoherences||[];
+  const tous=ofeEcartsListe(m).filter(x=>!dansJournal.has(x.col)), inc=m._incoherences||[];
+  // Une case VIDE de l'OF ne contredit pas la fiche : l'import ne la remplit
+  // jamais (outil, palette, particularités vides sur tous les OF au
+  // 28/11/2026) et l'aperçu la complète depuis la fiche. Elle se range à part,
+  // repliée, hors du compte des points à relire.
+  const e=tous.filter(x=>String(x.of||'').trim()!==''), absents=tous.filter(x=>String(x.of||'').trim()==='');
   const bouton='padding:4px 9px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:12px;white-space:nowrap';
   const ligne='display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)';
   let h='';
@@ -2508,8 +2827,19 @@ function ofePeindreEcarts(m){
     h+='<div style="'+ligne+'"><span>Délai client : <span style="color:var(--muted)">commande '+escHtml(fr(dateCmd))+'</span> → <strong>'+escHtml(fr(champDelai.value))+'</strong></span><button type="button" data-reprendre-delai="'+escAttr(dateCmd)+'" style="'+bouton+'">Reprendre la date de la commande</button></div>';
   }
   const total=journal.length+e.length+inc.length+(ecartDelai?1:0);
-  z.style.display=total?'block':'none';
-  z.innerHTML=total?'<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);margin-bottom:6px">À relire</div>'+h:'';
+  let hAbs='';
+  if(absents.length){
+    const ouvert=!!m._absentsOuverts;
+    hAbs='<div style="'+ligne+(total?'':';border-top:none')+'"><span style="color:var(--muted)">'+
+      '<button type="button" data-absents-voir style="border:none;background:none;padding:0;margin-right:6px;color:var(--muted);cursor:pointer;font:inherit" aria-expanded="'+(ouvert?'true':'false')+'">'+(ouvert?'▾':'▸')+'</button>'+
+      '<strong style="color:var(--text2)">Absents de l\'OF</strong> · '+absents.length+' case'+(absents.length>1?'s':'')+' vide'+(absents.length>1?'s':'')+', reprise'+(absents.length>1?'s':'')+' de la fiche à l\'impression</span>'+
+      '<button type="button" data-absents-reprendre style="'+bouton+'">Tout reprendre de la fiche</button></div>';
+    if(ouvert) hAbs+='<div style="padding:2px 0 6px 18px;font-size:12px;color:var(--muted);line-height:1.7">'+
+      absents.map(x=>escHtml(x.lib)+' : <span style="color:var(--text2)">'+escHtml(ofeTexteValeur(x.fiche))+'</span>').join('<br>')+'</div>';
+  }
+  const titre=total?'<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);margin-bottom:6px">À relire</div>':'';
+  z.style.display=(total||absents.length)?'block':'none';
+  z.innerHTML=(total||absents.length)?titre+h+hAbs:'';
   if(pied){
     pied.style.display=total?'inline-flex':'none';
     pied.textContent=total+(total>1?' points à relire':' point à relire');
@@ -2528,6 +2858,30 @@ async function ofeActualiserEcarts(m){
   m._ficheRef=p.fiche_valeurs||{};
   m._incoherences=p.incoherences||[];
   ofePeindreEcarts(m);
+}
+/* « Tout reprendre de la fiche » : les cases vides de l'OF reçoivent la
+   valeur de la fiche, en une seule étape d'historique. */
+function ofeReprendreAbsents(m){
+  const r=m._ficheRef||{};
+  const cols=ofeEcartsListe(m).filter(x=>String(x.of||'').trim()==='').map(x=>x.col);
+  if(!cols.length) return;
+  ofeMemoriser(m);
+  captureSaisie('ofe-',m);
+  m._dom=m._dom||{};
+  cols.forEach(function(col){
+    const id=OFE_CHAMPS[col];
+    if(!id||r[col]===undefined) return;
+    if(m._journal) delete m._journal[id];
+    m._dom[id]=String(r[col]);
+    m[col]=r[col];
+    if(OFE_REF_DE[col]) m[OFE_REF_DE[col]]=r[OFE_REF_DE[col]]||null;
+    if(m._manuels) delete m._manuels[id];
+  });
+  m._modifie=true;
+  set({ofEditModal:m});
+  renderOfEditModal();
+  ofeRecalculer();
+  toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' de la fiche.','success');
 }
 function ofeRevenirFiche(m,col,dejaMemorise){
   const r=m._ficheRef||{}, id=OFE_CHAMPS[col];
@@ -2596,6 +2950,39 @@ async function ofeSignalerFicheManquante(m){
     toast(e.message||'Signalement impossible.','error');
   }
 }
+
+/* La fiche technique d'où l'OF tire ses valeurs, consultée sans quitter la
+   création (01/12/2026). Même PDF que « Prévisualiser » de la liste des
+   fiches, dans une fenêtre posée au-dessus de l'OF : la fermer y ramène,
+   rien n'est perdu. Étape interne de la création : hors de l'adresse. */
+function ofeVoirFiche(){
+  const m=S.ofEditModal;
+  const f=m&&m._fiche;
+  if(!f||!f.id) return;
+  const ancien=document.getElementById('ofe-fiche-apercu');
+  if(ancien) ancien.remove();
+  const url='/api/fiches-techniques/'+encodeURIComponent(f.id)+'/pdf-preview'+(m.id?'?of_id='+encodeURIComponent(m.id):'');
+  const fond=document.createElement('div');
+  fond.id='ofe-fiche-apercu';
+  fond.style.cssText='position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box';
+  fond.innerHTML='<div role="dialog" aria-modal="true" aria-label="Fiche technique" style="width:min(1000px,100%);height:100%;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden">'+
+    '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)">'+
+      '<div style="min-width:0;flex:1"><div style="font-size:15px;font-weight:700;color:var(--text)">Fiche technique '+escHtml(f.reference||'')+'</div>'+
+      '<div style="font-size:12px;color:var(--muted)">'+escHtml([f.machine,f.format].filter(Boolean).join(' · '))+'</div></div>'+
+      '<a href="'+escAttr(url)+'" target="_blank" rel="noopener" style="padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap">Ouvrir dans un onglet ↗</a>'+
+      '<button type="button" data-fermer aria-label="Fermer" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;font-size:17px;line-height:1">×</button>'+
+    '</div>'+
+    '<iframe src="'+escAttr(url)+'" title="Fiche technique '+escAttr(f.reference||'')+'" style="flex:1;width:100%;border:none;background:var(--bg)"></iframe>'+
+  '</div>';
+  const fermer=function(){ document.removeEventListener('keydown',clavier,true); fond.remove(); };
+  // Échap ferme l'aperçu seul, pas la fenêtre de l'OF en dessous.
+  const clavier=function(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); fermer(); } };
+  fond.addEventListener('click',function(e){ if(e.target===fond) fermer(); });
+  fond.querySelector('[data-fermer]').addEventListener('click',fermer);
+  document.addEventListener('keydown',clavier,true);
+  document.body.appendChild(fond);
+}
+window.ofeVoirFiche = ofeVoirFiche;
 
 async function ofeVoirPdf(){
   const m=S.ofEditModal;
@@ -3401,8 +3788,10 @@ function ofeBrancherFiche(overlay,m){
     if(e.target.matches&&e.target.matches('.ofe-case[type=date],#ofe-delai-etape2')){
       try{ e.target.showPicker(); }catch(err){}
     }
-    const b=e.target.closest&&e.target.closest('[data-ecart],[data-incoh],[data-reprendre-delai],[data-signaler-fiche],[data-annuler-modif],#ofe-ecarts-pied');
+    const b=e.target.closest&&e.target.closest('[data-ecart],[data-incoh],[data-reprendre-delai],[data-signaler-fiche],[data-annuler-modif],[data-absents-voir],[data-absents-reprendre],#ofe-ecarts-pied');
     if(!b) return;
+    if(b.hasAttribute('data-absents-voir')){ m._absentsOuverts=!m._absentsOuverts; ofePeindreEcarts(m); return; }
+    if(b.hasAttribute('data-absents-reprendre')){ ofeReprendreAbsents(m); return; }
     if(b.hasAttribute('data-annuler-modif')){ ofeAnnulerModif(m,b.getAttribute('data-annuler-modif')); return; }
     if(b.hasAttribute('data-signaler-fiche')){ ofeSignalerFicheManquante(m); return; }
     if(b.hasAttribute('data-reprendre-delai')){
@@ -3928,17 +4317,40 @@ function ofeRecapHtml(m,info){
     '<div style="padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">'+plan+'</div>'+
     '<div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:18px">'+lienPlanning+
       bouton('Voir l\'OF','onclick="window.open(\'/api/of/'+encodeURIComponent(info.ofId)+'/pdf-preview\',\'_blank\')"',false)+
+      (info.ofId?bouton('Imprimer','id="ofe-recap-imprimer"',false):'')+
       bouton('Fermer','id="ofe-recap-fermer"',true)+'</div></div>';
 }
+/* Impression d'un OF : popup partagé (mysifa_print_modal.js), le même depuis
+   la liste et depuis le récapitulatif de fin de création (01/12/2026). Le
+   popup s'affiche au-dessus de la fenêtre de l'OF ; la fermer y ramène. */
+function ofImprimer(id,numero,reference,machine){
+  if(!id) return;
+  if(typeof openPrintModal!=='function'){toast('Modal impression indisponible.','error');return;}
+  openPrintModal({
+    entityType:'of',
+    entityId:id,
+    title:'Imprimer OF '+(numero||('#'+id)),
+    subtitle:(reference?('Ref '+reference+' — '):'')+(machine||''),
+  });
+}
+window.ofImprimer = ofImprimer;
 function ofeAfficherRecap(m,info){
   const overlay=document.getElementById('of-edit-overlay');
   const carte=overlay&&overlay.firstElementChild;
   if(!carte){ closeOfEditModal(); render(); return; }
   m._recap=true;
+  // La carte garde la largeur de l'éditeur (1 400 px) : le récapitulatif
+  // flottait au milieu d'une bande vide. Elle se resserre sur son contenu.
+  carte.style.maxWidth='720px';
   carte.innerHTML=ofeRecapHtml(m,info);
   carte.scrollTop=0;
   const f=document.getElementById('ofe-recap-fermer');
   if(f){ f.onclick=function(){ closeOfEditModal(); render(); }; requestAnimationFrame(()=>f.focus()); }
+  const imp=document.getElementById('ofe-recap-imprimer');
+  if(imp) imp.onclick=function(){
+    const val=id=>{ const v=(m._dom&&m._dom[id]!==undefined)?m._dom[id]:''; return String(v||'').trim(); };
+    ofImprimer(info.ofId,info.numero,val('ofe-reference')||m.reference||((m._fiche&&m._fiche.reference)||''),val('ofe-machine')||m.machine||'');
+  };
 }
 async function saveOfEdit(){
   const m=S.ofEditModal;
@@ -4102,6 +4514,7 @@ function renderOfEditModal(){
     const choix=f?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <div style="flex:1;font-size:13px;color:var(--text)"><strong>${escHtml(f.reference||'')}</strong>
           <span style="color:var(--muted);margin-left:8px">${escHtml([f.machine,f.format].filter(Boolean).join(' · '))}</span></div>
+        <button type="button" onclick="ofeVoirFiche()" style="${bouton}">Voir la fiche</button>
         <button type="button" onclick="ofeChangerFiche()" style="${bouton}">Changer de fiche</button>
       </div>
       ${autres.length?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)">
@@ -4445,7 +4858,11 @@ function renderOfEditModal(){
       };
       zone.innerHTML=l.length
         ? '<div style="display:flex;gap:6px;flex-wrap:wrap">'+l.map(lien).join('')+'</div>'
-        : '<div style="font-size:12px;color:var(--muted)">Sans commande : numéro à saisir.</div>';
+        : '<div style="font-size:12px;color:var(--muted)">OF de stock ou de marché — aucune commande client'+
+          // Le rappel du numéro ne sert que tant qu'il manque : une fois saisi,
+          // il laissait croire que l'OF attendait encore quelque chose.
+          (String((m._dom&&m._dom['ofe-numero']!==undefined)?m._dom['ofe-numero']:(m.of_numero||'')).trim()?'':' : numéro à saisir')+
+          '.</div>';
       zone.querySelectorAll('[data-retirer-cmd]').forEach(function(b){
         b.addEventListener('click',function(){ ofeRetirerCommande(Number(b.getAttribute('data-retirer-cmd'))); });
       });
@@ -5023,14 +5440,48 @@ function renderPaginationBar(page, total, pageSize, onPrev, onNext){
 
 /* Colonne « Dossier » de la liste des OF (22/11/2026) : où en est l'OF au
    planning. Un clic ouvre le dossier dans un nouvel onglet. */
+/* Le scan de l'OF terminé, sous l'état du dossier (28/11/2026 : une colonne
+   d'icônes vide sur la plupart des lignes). Reçu : il s'ouvre. Attendu (OF
+   terminé sans scan) : on le dépose sur l'OF. Sinon rien. */
+function ofLigneScan(row){
+  const st={fontSize:'11px',fontWeight:'700',whiteSpace:'nowrap',display:'block',marginTop:'2px'};
+  // Reçu : on l'ouvre, et on corrige une erreur de fichier (29/11/2026).
+  const lienDiscret=function(txt,titre,fn){
+    return h('button',{type:'button',title:titre,
+      onClick:function(e){ e.preventDefault(); e.stopPropagation(); fn(); },
+      style:{background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'600',color:'var(--muted)',textDecoration:'underline'}},txt);
+  };
+  if(row.scan_id) return h('span',{style:Object.assign({},st,{color:'var(--muted)'})},
+    h('a',{href:'/api/produits/documents/'+row.scan_id+'/pdf',target:'_blank',rel:'noopener',
+      title:'Voir le scan de l\'OF terminé',style:{color:'var(--accent)',textDecoration:'none'}},'Scan reçu ↗'),
+    ' · ',lienDiscret('Remplacer','Déposer le bon PDF à la place de celui-ci',function(){ ofDeposerScan(row,row.scan_id); }),
+    ' · ',lienDiscret('Supprimer','Supprimer ce scan (fichier déposé par erreur)',function(){ ofSupprimerScan(row); }));
+  if(row.termine) return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
+    onClick:function(e){ e.preventDefault(); e.stopPropagation(); ofDeposerScan(row); },
+    style:Object.assign({},st,{color:'var(--muted)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
+    'Scan attendu · ',h('span',{style:{color:'var(--accent)',textDecoration:'underline'}},'Déposer'));
+  return null;
+}
 function ofCelluleDossier(row){
   const d=row.dossier;
-  if(!d) return h('td',null,h('span',{style:{fontSize:'12px',color:'var(--warn)',fontWeight:'600'}},'Non planifié'));
+  // Non planifié : le geste qui suit, dans la cellule même (28/11/2026 :
+  // le bouton calendrier des actions est retiré). Il ouvre « Relier ou créer ».
+  if(!d) return h('td',null,
+    h('button',{type:'button',title:'Relier cet OF à un dossier du planning, ou en créer un',
+      onClick:function(e){ e.stopPropagation(); ofCreerDossierProd(row); },
+      style:'display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;border:1px dashed var(--warn);background:transparent;color:var(--warn);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap'},
+      iconEl('calendar',12),'Planifier…'),
+    ofLigneScan(row));
+  // « À placer » se lisait comme une action et ne menait qu'à la fiche
+  // (28/11/2026) : c'est un état, « en fin de file, à positionner », et le
+  // lien montre alors le dossier dans la file (?voir=) pour le glisser.
+  const aPositionner=d.statut==='attente'&&d.a_placer;
   const etat=d.statut==='en_cours'?['En cours','var(--accent)']:d.statut==='termine'?['Terminé','var(--success)']
-    :d.a_placer?['À placer','var(--warn)']:['En attente','var(--text2)'];
+    :aPositionner?['En fin de file · à positionner','var(--warn)']:['En attente','var(--text2)'];
   return h('td',null,
-    h('a',{href:'/planning?machine='+encodeURIComponent(d.machine_id)+'&dossier='+encodeURIComponent(d.id),target:'_blank',rel:'noopener',
-      title:'Ouvrir le dossier au planning',style:{textDecoration:'none',color:'var(--text)',display:'block',minWidth:'0'}},
+    h('a',{href:'/planning?machine='+encodeURIComponent(d.machine_id)+(aPositionner?'&voir=':'&dossier=')+encodeURIComponent(d.id),target:'_blank',rel:'noopener',
+      title:aPositionner?'Montrer le dossier dans la file de sa machine, pour le glisser à sa place':'Ouvrir le dossier au planning',
+      style:{textDecoration:'none',color:'var(--text)',display:'block',minWidth:'0'}},
       h('div',{style:{fontSize:'13px',fontWeight:'600',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},d.reference||'#'+d.id),
       h('div',{style:{fontSize:'11px',color:'var(--muted)',whiteSpace:'nowrap'}},
         (d.machine?d.machine+' · ':''),h('span',{style:{color:etat[1],fontWeight:'600'}},etat[0])),
@@ -5038,7 +5489,34 @@ function ofCelluleDossier(row){
       (d.ecarts&&d.ecarts.length)?h('div',{
         title:d.ecarts.map(e=>e.libelle+' : dossier '+e.avant+' · OF '+e.apres).join('\n'),
         style:{fontSize:'11px',color:'var(--danger)',fontWeight:'700',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
-        'Écart : '+d.ecarts.map(e=>e.libelle).join(', ')):null));
+        'Écart : '+d.ecarts.map(e=>e.libelle).join(', ')):null),
+    ofLigneScan(row));
+}
+/* Référence : la fiche produit s'ouvre d'un clic quand c'en est une (le
+   bouton « Produit », grisé une ligne sur deux, est retiré), et la machine de
+   l'OF se lit dessous (la colonne Machine coupait tout en « COHE… »). */
+function ofCelluleReference(row){
+  const ref=String(row.reference||'').trim();
+  const pm=window.MySifaProduitMemoire;
+  const lien=ref&&pm&&pm.boutonFiche?pm.boutonFiche(ref,{label:ref,className:'of-ref-lien'}):null;
+  return h('td',null,
+    lien||h('div',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'},title:ref},escHtml(ref||'—')),
+    row.machine?h('div',{style:{fontSize:'11px',color:'var(--muted)',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'},title:row.machine},escHtml(row.machine)):null);
+}
+/* Dates : « 16/12/26 », quel que soit le format reçu (ISO du pont Access ou
+   JJ/MM/AAAA), la date complète au survol. Coupées, ni l'une ni l'autre ne
+   se lisait. */
+function ofDateCourte(v){
+  const t=String(v||'').trim();
+  let m=t.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if(m) return [m[3]+'/'+m[2]+'/'+m[1].slice(2), m[3]+'/'+m[2]+'/'+m[1]];
+  m=t.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if(m) return [m[1]+'/'+m[2]+'/'+m[3].slice(2), m[1]+'/'+m[2]+'/'+m[3]];
+  return [t||'—', t];
+}
+function ofCelluleDate(v){
+  const d=ofDateCourte(v);
+  return h('td',{title:d[1]||'',style:{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}},escHtml(d[0]));
 }
 function renderOfTab(){
   const PAGE_SIZE=50;
@@ -5114,7 +5592,6 @@ function renderOfTab(){
   );
 
   const rows=(S.ofImports||[]).map(row=>{
-    const dateCrea=(row.date_creation||'').slice(0,10)||'—';
     // Mêmes boutons, même ordre, sur chaque ligne (15/11/2026). Ils
     // dépendaient de l'origine de l'OF : Imprimer et Télécharger n'existaient
     // que pour un OF déposé en PDF, si bien qu'un OF créé dans MySifa ne
@@ -5131,57 +5608,14 @@ function renderOfTab(){
       // mis en cache lors du premier aperçu même après un ré-import.
       bouton('Aperçu OF','eye',()=>{window.open('/api/of/'+row.id+'/pdf-preview?v='+encodeURIComponent(row.date_import||Date.now()),'_blank');}),
       // Popup partagé (mysifa_print_modal.js) : imprimante, paramètres, envoi.
-      bouton('Imprimer','printer',()=>{
-        if(typeof openPrintModal!=='function'){toast('Modal impression indisponible.','error');return;}
-        openPrintModal({
-          entityType:'of',
-          entityId:row.id,
-          title:'Imprimer OF '+(row.of_numero||('#'+row.id)),
-          subtitle:(row.reference?('Ref '+row.reference+' — '):'')+(row.machine||''),
-        });
-      }),
+      bouton('Imprimer','printer',()=>ofImprimer(row.id,row.of_numero,row.reference,row.machine)),
       bouton('Télécharger PDF','download',()=>{window.open('/api/of/'+row.id+'/pdf','_blank');}),
-      // Le papier atelier annoté, une fois l'OF terminé et scanné (17/11/2026).
-      // Sans scan : signalé seulement quand l'OF est terminé au planning
-      // (19/11/2026). 1 100 icônes grises ne disaient rien ; une icône vide
-      // garde l'alignement de la colonne.
-      // Scan reçu : bouton plein (accent), il ouvre le PDF. Scan attendu :
-      // contour pointillé et grisé (retour du 26/11/2026 : en --warn, bleu
-      // dans Ambre, il ressemblait à un scan disponible), il cherche le scan
-      // de CET OF dans Scans d'OF au lieu d'ouvrir la page en général.
-      row.scan_id
-        ? h('button',{style:bStyle+';color:var(--accent);border-color:var(--accent);background:var(--accent-bg)',title:'Voir le scan de l\'OF terminé',
-            onClick:()=>{window.open('/api/produits/documents/'+row.scan_id+'/pdf','_blank');}},iconEl('file-text',13))
-        : row.termine
-          // Scan attendu : le clic dépose le PDF scanné sur CET OF, sans
-          // dépendre du nom du fichier (26/11/2026 : ouvrir Scans d'OF sur une
-          // recherche forcément vide n'apportait rien).
-          ? h('button',{style:bStyle+';color:var(--muted);border-style:dashed;background:transparent',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
-              onClick:()=>ofDeposerScan(row)},iconEl('file-text',13))
-          : h('span',{style:bStyle+';visibility:hidden;display:inline-flex','aria-hidden':'true'},iconEl('file-text',13)),
-      // Le geste qui suit l'OF : ouvrir le planning sur sa machine, modale
-      // dossier déjà remplie. Rien n'est créé ici — le placement se décide là-bas.
-      // Un OF qui a déjà son dossier à produire l'ouvre, il n'en crée pas un
-      // second (26/11/2026).
-      // Déjà au planning : icône cochée en couleur d'accent, pour lire d'un
-      // coup d'œil quels OF ont leur dossier (26/11/2026).
-      (row.dossier&&(row.dossier.statut==='attente'||row.dossier.statut==='en_cours'))
-        ? h('button',{style:bStyle+';color:var(--accent);border-color:var(--accent);background:var(--accent-bg)',
-            title:'Déjà au planning : ouvrir le dossier '+(row.dossier.reference||''),
-            onClick:()=>ofCreerDossierProd(row)},iconEl('calendar-check',13))
-        : bouton('Créer directement un dossier de prod','calendar',()=>ofCreerDossierProd(row)),
+      // Le scan de l'OF terminé vit dans la colonne Dossier (ofLigneScan,
+      // 28/11/2026) : ici, une case d'icône restait vide sur presque toutes
+      // les lignes.
+      // Planifier / ouvrir le dossier : dans la colonne Dossier (28/11/2026).
     ];
-    // Mémoire produit : of_imports.reference EST la clé produit normalisée.
-    // Quand Access a envoyé autre chose (le numéro d'OF), le bouton reste à sa
-    // place, grisé, pour que les colonnes restent alignées.
-    const bp=window.MySifaProduitMemoire?window.MySifaProduitMemoire.boutonFiche(row.reference,{label:'Produit'}):null;
-    // Même classe que le vrai bouton : grisé, il garde sa largeur, et les
-    // colonnes de boutons restent alignées d'une ligne à l'autre.
-    acts.push(bp||h('button',{
-      className:'pmem-btn pmem-btn-sm',
-      style:'opacity:.35;cursor:default',disabled:true,
-      title:'Référence produit inconnue — la référence de cet OF n\'est pas une clé produit (« 1164/0067 »).'
-    },'Produit'));
+    // La fiche produit s'ouvre depuis la référence elle-même (28/11/2026).
     if(S.user&&S.user.role==='superadmin'){
       acts.push(h('button',{
         style:'padding:4px 8px;border-radius:6px;border:1px solid rgba(248,113,113,.3);background:transparent;cursor:pointer;color:var(--danger)',
@@ -5202,19 +5636,18 @@ function renderOfTab(){
         h('div',null,escHtml(row.of_numero||'—')),
         row.imported_by?h('div',{style:{fontSize:'11px',color:'var(--muted)'}},escHtml(row.imported_by)):null,
       ),
-      h('td',null,escHtml(row.reference||'—')),
-      h('td',null,escHtml(row.machine||'—')),
+      ofCelluleReference(row),
       ofCelluleDossier(row),
-      h('td',null,escHtml(row.delai_client||'—')),
-      h('td',null,row.qte_etiquettes!=null?escHtml(String(row.qte_etiquettes)):'—'),
-      h('td',null,escHtml(dateCrea)),
+      ofCelluleDate(row.delai_client),
+      h('td',null,row.qte_etiquettes!=null?escHtml(Number(row.qte_etiquettes).toLocaleString('fr-FR')):'—'),
+      ofCelluleDate(row.date_creation),
       // v1.7 — className 'td-actions' pour override du clip global (cf. CSS)
       h('td',{className:'td-actions'},h('div',{style:{display:'flex',gap:'4px'}},...acts)),
     );
   });
 
   const empty=h('tr',null,
-    h('td',{colSpan:'9',style:{textAlign:'center',color:'var(--muted)',padding:'24px'}},
+    h('td',{colSpan:'8',style:{textAlign:'center',color:'var(--muted)',padding:'24px'}},
       S.ofImportsLoading?'Chargement…':(S.ofSearch?`Aucun résultat pour « ${escHtml(S.ofSearch)} »`:'Aucun OF importé')
     )
   );
@@ -5239,7 +5672,7 @@ function renderOfTab(){
               }
             })
           ),
-          h('th',null,'OF n°'),h('th',null,'Référence'),h('th',null,'Machine'),h('th',null,'Dossier'),
+          h('th',null,'OF n°'),h('th',null,'Référence'),h('th',null,'Dossier'),
           h('th',null,'Délai client'),h('th',null,'Qté étiquettes'),h('th',null,'Date création'),
           h('th',{className:'th-actions'},'Actions')
         )),
@@ -5587,6 +6020,8 @@ function renderFichesPage(){
 function renderOfPage(){
   // Sous-navigation OF harmonisée avec la barre d'onglets de /prod
   // (classe .nav-tabs partagée, badges centrés, icônes cohérentes).
+  // Ancienne adresse ?sous=pending : même écran, réécrite en sansof.
+  if(S.ofSubTab === 'pending') S.ofSubTab = 'sansof';
   const cur = (S.ofSubTab === 'fiche' ? 'of' : (S.ofSubTab || 'of'));
   const ambigusN = Number(S.pendingOfAmbigus || 0);
   const sansOfN  = Number(S.pendingOfSansOf  || 0);
@@ -5596,8 +6031,9 @@ function renderOfPage(){
   // deux finirait par diverger.
   const tabs = [
     {key:'of',      label:'Ordres de fabrication', icon:'clipboard',      load:null},
-    {key:'pending', label:'Mappings à valider',    icon:'alert-triangle', badge:mkBadge(ambigusN), load:async()=>{await loadPendingOfMappings();}},
-    {key:'sansof',  label:'Dossiers sans OF',      icon:'folder',         badge:mkBadge(sansOfN),  load:async()=>{await loadDossiersSansOf();}},
+    // « Mappings à valider » est devenu le premier groupe de « Dossiers sans
+    // OF » (29/11/2026) : les mêmes dossiers vus deux fois.
+    {key:'sansof',  label:'Dossiers sans OF',      icon:'folder',         badge:mkBadge(sansOfN),  load:async()=>{await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);}},
   ];
   // Widget d'accueil (app/services/blocs_registre.py) : même lecture dans
   // static/mysifa_blocs_sources.js (prod.of.a-traiter).
@@ -5620,8 +6056,7 @@ function renderOfPage(){
   );
   return h('div',{style:{paddingLeft:'12px',paddingRight:'4px'}},
     subNav,
-    cur==='pending' ? renderPendingOfMappingsTab()
-      : cur==='sansof'  ? renderDossiersSansOfTab()
+    cur==='sansof'  ? renderDossiersSansOfTab()
       : renderOfTab()
   );
 }
@@ -6045,6 +6480,22 @@ async function traceurOuvrir(type, id){
   }
 }
 
+// Export PDF : document de traçabilité à remettre (auditeur FSC, client),
+// mis en page par static/mysifa_traceur_pdf.js à partir de la chaîne déjà
+// affichée. Aucune requête : le PDF ne peut pas différer de l'écran.
+function traceurExportPdf(){
+  if(!S.traceurChaine) return;
+  if(!window.MySifaTraceurPdf){ showToast('Module PDF non chargé — recharger la page.', 'danger'); return; }
+  const win = window.open('', '_blank');
+  if(!win){ showToast('Fenêtre bloquée par le navigateur — autoriser les fenêtres surgissantes pour MySifa.', 'danger'); return; }
+  const now = new Date();
+  MySifaTraceurPdf.ecrire(win, S.traceurChaine, {
+    typeLabels: TRACEUR_TYPE_LABELS,
+    editeLe: now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
+    editePar: (S.user && S.user.nom) || '',
+  });
+}
+
 function traceurReset(){
   set({traceurChaine:null, traceurCandidats:null, traceurQ:''});
 }
@@ -6272,7 +6723,7 @@ function renderTraceur(){
     S.traceurChaine ? h('button',{className:'btn btn-sm btn-ghost', onClick: traceurReset},
       'Nouvelle recherche') : null,
     S.traceurChaine ? h('button',{className:'btn btn-sm btn-ghost trc-no-print',
-      onClick: () => window.print()}, iconEl('printer',14), ' Export PDF') : null
+      onClick: traceurExportPdf}, iconEl('printer',14), ' Export PDF') : null
   );
 
   const aide = h('div',{className:'trc-hint'},
@@ -17535,8 +17986,7 @@ function renderProdKpis(){
           if(S._tracDossierUrl){ const r=S._tracDossierUrl; S._tracDossierUrl=null; await loadTracabiliteDossier(r); }
         }else if(S.page === 'of' && canAccessOfTab()){
           await loadOfImports();
-          if(S.ofSubTab === 'pending') await loadPendingOfMappings();
-          else if(S.ofSubTab === 'sansof') await loadDossiersSansOf();
+          if(S.ofSubTab === 'pending' || S.ofSubTab === 'sansof') await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
         }else if(S.page === 'fiches' && canAccessOfTab()){
           // Arrivee directe par /prod?page=fiches (lien de la barre laterale
           // du Planning) : sans ce chargement la page s'ouvre vide.
@@ -17650,8 +18100,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
           if(S._tracDossierUrl){ const r=S._tracDossierUrl; S._tracDossierUrl=null; await loadTracabiliteDossier(r); }
         }else if(S.page === 'of' && canAccessOfTab()){
           await loadOfImports();
-          if(S.ofSubTab === 'pending') await loadPendingOfMappings();
-          else if(S.ofSubTab === 'sansof') await loadDossiersSansOf();
+          if(S.ofSubTab === 'pending' || S.ofSubTab === 'sansof') await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
         }else if(S.page === 'fiches' && canAccessOfTab()){
           // Arrivee directe par /prod?page=fiches (lien de la barre laterale
           // du Planning) : sans ce chargement la page s'ouvre vide.
@@ -17739,8 +18188,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       }else if(S.page === 'of' && canAccessOfTab()){
         await loadOfImports();
         if(S.ofSubTab === 'fiche') await loadFiches();
-        else if(S.ofSubTab === 'sansof' || S.ofSubTab === 'sans_of') await loadDossiersSansOf();
-        else if(S.ofSubTab === 'pending' || S.ofSubTab === 'mappings') await loadPendingOfMappings();
+        else if(['sansof','sans_of','pending','mappings'].indexOf(S.ofSubTab)>=0) await Promise.all([loadDossiersSansOf(),loadPendingOfMappings()]);
       }
     }catch(e){
       console.warn('[mysifa_prod_core] nav() erreur:', e && e.message);

@@ -17,6 +17,11 @@
 #
 # Usage :
 #  sudo ./scripts/promote_v2.sh ["Notes de release en HTML"]
+#  sudo ./scripts/promote_v2.sh --restaurer
+#      Retour arrière : remet v2 sur le code d'avant la dernière promotion
+#      réussie (lu dans promotion_history), restart, healthcheck. La base
+#      n'est PAS restaurée — les saisies faites depuis sont conservées.
+#      origin/main ne bouge pas : la prochaine promotion re-déploie.
 #
 # Le bouton /settings sur v1 appelle ce script via sudo.
 # Sudoers : sifa peut exécuter ce script sans mot de passe.
@@ -33,6 +38,13 @@ SERVICE_NAME="mysifa"
 APP_USER="sifa"
 
 NOTES="${1:-}"
+# Le mode passe par l'environnement dans l'unité détachée (elle ne reçoit
+# aucun argument), par $1 au premier passage.
+MODE="${PROMOTE_MODE:-promotion}"
+if [[ "$NOTES" == "--restaurer" ]]; then
+    MODE="restaurer"
+    NOTES=""
+fi
 
 # ─── Helpers ─────────────────────────────────────────────────────────
 log()  { printf "[%s] %s\n" "$(date '+%H:%M:%S')" "$*"; }
@@ -217,6 +229,7 @@ if [[ -z "${PROMOTE_DETACHE:-}" ]] && command -v systemd-run >/dev/null 2>&1; th
             --setenv=PROMOTE_DETACHE=1 \
             --setenv=PROMOTE_JOURNAL="$JOURNAL" \
             --setenv=PROMOTE_NOTES="$NOTES_FICHIER" \
+            --setenv=PROMOTE_MODE="$MODE" \
             /bin/bash "$COPIE"; then
         clore "systemd-run a refusé de lancer la promotion (unité ${UNITE})."
     fi
@@ -250,6 +263,100 @@ TIMESTAMP=$(date '+%Y%m%d_%H%M%S')
 BACKUP_FILE="${BACKUP_DIR}/promote_${TIMESTAMP}.db"
 STARTED_AT=$(date '+%Y-%m-%dT%H:%M:%S')
 COMMITS_RAW=""
+
+# ─── Santé de v2 ─────────────────────────────────────────────────────
+# verifier_sante : /healthz puis test de fumée. Pose HEALTHZ_OK=1 si tout
+# répond. Partagé par la promotion et la restauration.
+verifier_sante() {
+    HEALTHZ_OK=0
+    local i
+    for i in $(seq 1 $HEALTHZ_TIMEOUT); do
+        sleep 1
+        if curl -sf "$HEALTHZ_URL" 2>/dev/null | grep -q '"status":"ok"'; then
+            HEALTHZ_OK=1
+            log "    OK après ${i}s"
+            break
+        fi
+    done
+    # /healthz ne verifie que la base. Une erreur d'import dans un router ou
+    # une fonction de rendu qui leve laisse l'application demarrer, /healthz
+    # dire "ok", et chaque page renvoyer un 500 — sans que le rollback se
+    # declenche. D'ou le test de fumee.
+    if [[ "$HEALTHZ_OK" == "1" ]]; then
+        log "    Test de fumée sur les pages clés"
+        local fumee="${V2_PATH}/scripts/fumee.sh" sortie
+        if [[ -x "$fumee" ]]; then
+            if sortie=$(FUMEE_TIMEOUT=8 "$fumee" "http://localhost:8000" 2>&1); then
+                log "    OK — toutes les routes répondent"
+            else
+                log "    KO — une ou plusieurs pages renvoient une erreur serveur"
+                while IFS= read -r ligne; do log "      $ligne"; done <<< "$sortie"
+                HEALTHZ_OK=0
+            fi
+        else
+            log "    ignoré (scripts/fumee.sh absent ou non exécutable)"
+        fi
+    fi
+}
+
+# ─── Mode restaurer : retour à la version d'avant la dernière promotion ─
+if [[ "$MODE" == "restaurer" ]]; then
+    log "Retour à la version précédente"
+    log "1/4 Backup DB"
+    [[ -f "$DB_PATH" ]] || fail "DB introuvable : $DB_PATH"
+    cp "$DB_PATH" "$BACKUP_FILE" || fail "Backup DB échoué"
+    log "    OK : $(basename "$BACKUP_FILE")"
+
+    PREV_HEAD=$(gits rev-parse HEAD) || fail "git rev-parse HEAD KO"
+    VERSION_AVANT=$(grep -E '^APP_VERSION\s*=' config.py | head -1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "?")
+    # La cible : le HEAD d'avant la promotion réussie qui a posé le HEAD
+    # actuel. Après une restauration, le HEAD est celui d'une promotion plus
+    # ancienne : un second clic remonte donc d'un cran de plus.
+    CIBLE=$(PH_DB="$DB_PATH" PH_HEAD="$PREV_HEAD" python3 -c '
+import os, sqlite3
+con = sqlite3.connect(os.environ["PH_DB"], timeout=10)
+row = con.execute(
+    "SELECT head_avant FROM promotion_history WHERE statut = ? "
+    "AND head_apres = ? AND head_avant IS NOT NULL ORDER BY id DESC LIMIT 1",
+    ("success", os.environ["PH_HEAD"]),
+).fetchone()
+print(row[0] if row else "")
+' 2>/dev/null)
+    if [[ -z "$CIBLE" ]] || ! gits cat-file -e "${CIBLE}^{commit}" 2>/dev/null; then
+        record_promotion "failed" "Restauration impossible : aucune promotion connue pour ${PREV_HEAD:0:7}"
+        fail "Aucune promotion réussie n'a posé la version en place (${PREV_HEAD:0:7}) :
+       pas de version précédente connue à restaurer."
+    fi
+
+    log "2/4 git reset --hard ${CIBLE:0:7} (était ${PREV_HEAD:0:7}, v${VERSION_AVANT})"
+    COMMITS_RAW=$(gits log "${CIBLE}..${PREV_HEAD}" --no-merges \
+        --pretty=format:'%h|%an|%ad|%s' --date=format:'%Y-%m-%d %H:%M' 2>/dev/null || echo "")
+    gits reset --hard "$CIBLE" --quiet || fail "git reset KO"
+    NEW_HEAD="$CIBLE"
+    NEW_VERSION=$(grep -E '^APP_VERSION\s*=' config.py | head -1 | sed -E 's/.*"([^"]+)".*/\1/' || echo "?")
+    chown -R "${APP_USER}:${APP_USER}" "$V2_PATH" || log "    chown a échoué (non-bloquant)"
+
+    log "3/4 systemctl restart ${SERVICE_NAME}"
+    systemctl restart "$SERVICE_NAME" || fail "systemctl restart KO"
+
+    log "4/4 Healthcheck ${HEALTHZ_URL} (timeout ${HEALTHZ_TIMEOUT}s)"
+    verifier_sante
+    if [[ "$HEALTHZ_OK" != "1" ]]; then
+        log "    KO — on remet ${PREV_HEAD:0:7}"
+        gits reset --hard "$PREV_HEAD" --quiet
+        chown -R "${APP_USER}:${APP_USER}" "$V2_PATH"
+        systemctl restart "$SERVICE_NAME"
+        NEW_HEAD="$PREV_HEAD"; NEW_VERSION="$VERSION_AVANT"
+        record_promotion "failed" "Restauration de ${CIBLE:0:7} : healthcheck KO, ${PREV_HEAD:0:7} remis en place"
+        fail "La version ${CIBLE:0:7} ne démarre pas correctement : ${PREV_HEAD:0:7} est remis en place."
+    fi
+
+    record_promotion "restaure" "Retour de ${PREV_HEAD:0:7} (v${VERSION_AVANT}) a ${CIBLE:0:7} (v${NEW_VERSION}). Base non restauree."
+    log ""
+    log "==> Version précédente restaurée : ${PREV_HEAD:0:7} → ${CIBLE:0:7} (v${NEW_VERSION})"
+    log "    La base n'a pas été touchée. Une nouvelle promotion re-déploiera staging."
+    exit 0
+fi
 
 # ─── 1. Backup DB ────────────────────────────────────────────────────
 log "1/7 Backup DB"
@@ -322,8 +429,9 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
     # reponse est streamee vers le navigateur, un silence prolonge ferait
     # couper la connexion par le proxy.
     CI_ATTENTE_PAS=15
-    CI_ATTENTE_MAX=300
+    CI_ATTENTE_MAX=600
     attendu=0
+    SOMMET=$(gits rev-parse HEAD)
     while :; do
         PUSH_ERR=$(gits push origin main 2>&1)
         PUSH_RC=$?
@@ -334,6 +442,15 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
         sleep "$CI_ATTENTE_PAS"
         attendu=$((attendu + CI_ATTENTE_PAS))
         log "    ... ${attendu} s, nouvel essai"
+        # Un push sur staging pendant l'attente annule le run en cours
+        # (concurrency du workflow) : le commit attendu ne serait jamais vert.
+        # On suit donc le sommet de staging — c'est lui qui sera promu.
+        gits fetch origin staging --quiet 2>/dev/null || true
+        if gits merge --ff-only origin/staging --quiet 2>/dev/null \
+           && [[ "$(gits rev-parse HEAD)" != "$SOMMET" ]]; then
+            SOMMET=$(gits rev-parse HEAD)
+            log "    staging a avancé : on promeut le nouveau sommet ${SOMMET:0:7}"
+        fi
     done
     if [[ $PUSH_RC -ne 0 ]]; then
         log "    git push origin main KO — rollback"
@@ -418,38 +535,7 @@ systemctl restart "$SERVICE_NAME" || fail "systemctl restart KO"
 
 # ─── 6. Healthcheck + rollback auto si KO ────────────────────────────
 log "6/7 Healthcheck ${HEALTHZ_URL} (timeout ${HEALTHZ_TIMEOUT}s)"
-HEALTHZ_OK=0
-for i in $(seq 1 $HEALTHZ_TIMEOUT); do
-    sleep 1
-    if curl -sf "$HEALTHZ_URL" 2>/dev/null | grep -q '"status":"ok"'; then
-        HEALTHZ_OK=1
-        log "    OK après ${i}s"
-        break
-    fi
-done
-
-# ─── 6b. Test de fumée : les pages répondent-elles vraiment ? ─────────
-# /healthz ne verifie que la base. Une erreur d'import dans un router ou une
-# fonction de rendu qui leve laisse l'application demarrer, /healthz dire "ok",
-# et chaque page renvoyer un 500 — sans que le rollback se declenche.
-if [[ "$HEALTHZ_OK" == "1" ]]; then
-    log "6b/7 Test de fumée sur les pages clés"
-    FUMEE="${V2_PATH}/scripts/fumee.sh"
-    if [[ -x "$FUMEE" ]]; then
-        # `log` ecrit sur stdout, que l'appelant capture deja : on laisse
-        # donc le detail du test de fumee suivre le meme chemin, en le
-        # prefixant pour qu'il reste lisible dans le journal de promotion.
-        if FUMEE_SORTIE=$(FUMEE_TIMEOUT=8 "$FUMEE" "http://localhost:8000" 2>&1); then
-            log "    OK — toutes les routes répondent"
-        else
-            log "    KO — une ou plusieurs pages renvoient une erreur serveur"
-            while IFS= read -r ligne; do log "      $ligne"; done <<< "$FUMEE_SORTIE"
-            HEALTHZ_OK=0
-        fi
-    else
-        log "    ignoré (scripts/fumee.sh absent ou non exécutable)"
-    fi
-fi
+verifier_sante
 
 if [[ "$HEALTHZ_OK" != "1" ]]; then
     log "    KO — ROLLBACK AUTOMATIQUE"

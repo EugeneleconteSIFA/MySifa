@@ -161,9 +161,18 @@ _SQL_DATE_CREATION_ISO = (
 
 # Le scan de l'OF terminé (papier atelier annoté, MyProd › Scans d'OF) : relié
 # par l'identifiant de l'OF, sinon par son numéro. Le dernier en date.
+# Un scan écarté n'est plus celui de l'OF (29/11/2026 : il restait « Scan reçu »).
 _SQL_SCAN_DE_OF = (
-    "d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
-    "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero)))"
+    "d.statut != 'ecarte' AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
+    "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))))"
+)
+# Les dossiers d'un OF : `of_import_id` (premier OF) OU un lien de
+# `planning_of_links` (OF en second sur un dossier). Une seule définition
+# (29/11/2026) : « terminé », « scan attendu » et l'onglet Attendus ne
+# voyaient que le premier OF — 17 OF en prod n'étaient jamais terminés.
+_SQL_DOSSIER_DE_OF = (
+    "(pe.of_import_id = o.id OR pe.id IN "
+    "(SELECT l.planning_entry_id FROM planning_of_links l WHERE l.of_import_id = o.id))"
 )
 _SQL_DERNIER_SCAN = (
     "SELECT d.id FROM produit_documents d WHERE " + _SQL_SCAN_DE_OF +
@@ -612,7 +621,6 @@ def list_of_imports(request: Request):
         total = conn.execute(
             f"""SELECT COUNT(DISTINCT o.id)
                 FROM of_imports o
-                LEFT JOIN planning_entries pe ON pe.of_import_id = o.id
                 WHERE 1=1 {search_filter}""",
             params_count,
         ).fetchone()[0]
@@ -624,7 +632,7 @@ def list_of_imports(request: Request):
                     o.metrage, o.matiere, o.conditionnement, o.outil_1_numero,
                     o.nb_mandrins, o.nb_cartons, o.nb_tubes,
                     o.date_import, o.statut, o.pdf_filename, o.imported_by,
-                    CASE WHEN pe.of_import_id IS NOT NULL THEN 1 ELSE 0 END AS lie,
+                    CASE WHEN COUNT(pe.id) > 0 THEN 1 ELSE 0 END AS lie,
                     -- Terminé = TOUS ses dossiers le sont. Un OF repris par un
                     -- nouveau dossier à produire n'attend pas encore de scan
                     -- (Stock 1153/0027, 26/11/2026 : ancien dossier terminé,
@@ -634,7 +642,7 @@ def list_of_imports(request: Request):
                          THEN 1 ELSE 0 END AS termine,
                     ({_SQL_DERNIER_SCAN}) AS scan_id
                 FROM of_imports o
-                LEFT JOIN planning_entries pe ON pe.of_import_id = o.id
+                LEFT JOIN planning_entries pe ON {_SQL_DOSSIER_DE_OF}
                 WHERE 1=1 {search_filter}
                 GROUP BY o.id
                 ORDER BY {_SQL_DATE_CREATION_ISO} DESC, o.id DESC
@@ -821,6 +829,7 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
                             (entry_id, row["id"], _now_paris_iso()),
                         )
                         c2.commit()
+                    _invalidate_pending_count_cache()
                 except Exception:
                     pass
 
@@ -1900,7 +1909,11 @@ def _iter_pending_planning_rows(conn):
         "FROM planning_entries pe "
         "LEFT JOIN machines m ON m.id = pe.machine_id "
         "WHERE pe.numero_of IS NOT NULL AND TRIM(pe.numero_of) != '' "
-        "AND pe.of_import_id IS NULL"
+        "AND pe.of_import_id IS NULL "
+        # Seuls les dossiers à produire (28/11/2026) : un dossier terminé
+        # restait à arbitrer pour toujours, sans que le lien serve à rien.
+        "AND COALESCE(pe.statut, 'attente') IN ('attente', 'en_cours') "
+        "AND NOT EXISTS (SELECT 1 FROM planning_of_links l WHERE l.planning_entry_id = pe.id)"
     )
     for row in conn.execute(sql).fetchall():
         ref_norm = None
@@ -1955,7 +1968,9 @@ def admin_of_link_pending_count(request: Request):
         for _ in _iter_pending_planning_rows(conn):
             ambigus += 1
         sans_of = conn.execute(_DOSSIERS_SANS_OF_COUNT_SQL).fetchone()[0]
-    data = {"count": ambigus + sans_of, "ambigus": ambigus, "sans_of": sans_of}
+    # Les ambigus sont des dossiers sans OF : un seul onglet depuis le
+    # 29/11/2026, le total ne les compte plus deux fois.
+    data = {"count": sans_of, "ambigus": ambigus, "sans_of": sans_of}
     _pending_count_cache["data"] = data
     _pending_count_cache["at"] = now
     return data
@@ -1964,16 +1979,46 @@ def admin_of_link_pending_count(request: Request):
 @router.get("/api/admin/of-link-pending")
 def admin_of_link_pending(request: Request):
     _require_of_access(request)
+    # Candidats enrichis (28/11/2026) : produit de l'OF (lu dans la ligne RVGI
+    # pour un OF du pont Access) comparé à celui du dossier, état de
+    # réutilisation (un OF déjà produit ne se choisit pas), et aperçu du
+    # dossier. Le lien passe ensuite par /api/of/{id}/planning, comme partout.
+    from app.routers import of_planning as _op
     items: list = []
     with get_db() as conn:
         for row, ref_norm, candidates in _iter_pending_planning_rows(conn):
+            d = conn.execute("SELECT * FROM planning_entries WHERE id=?", (row["id"],)).fetchone()
+            d = dict(d) if d else {}
+            ids = [int(c["id"]) for c in candidates if c.get("id")]
+            etats = _op.etat_des_of(conn, ids, d) if ids else {}
+            cle_d = _op._cle_produit(row["ref_produit"] or "") or None
+            enrichis = []
+            for c in candidates:
+                c = dict(c)
+                full = conn.execute("SELECT * FROM of_imports WHERE id=?", (c["id"],)).fetchone()
+                p = _op.produit_de_l_of(conn, dict(full)) if full else None
+                c["produit"] = p
+                c["meme_produit"] = (p.lower() == cle_d.lower()) if (p and cle_d) else None
+                e = etats.get(int(c["id"])) or {}
+                c["etat"] = e.get("etat")
+                c["note"] = e.get("note")
+                c["selectionnable"] = e.get("selectionnable", True)
+                enrichis.append(c)
+            enrichis.sort(key=lambda c: ({True: 0, None: 1, False: 2}[c.get("meme_produit")],
+                                         0 if c.get("selectionnable") else 1))
             items.append({
                 "planning_id": row["id"],
                 "numero_of": row["numero_of"],
+                "reference": d.get("reference"),
                 "ref_produit": row["ref_produit"],
                 "ref_produit_norm": ref_norm,
                 "machine": row["machine_nom"],
-                "candidates": candidates,
+                "machine_id": d.get("machine_id"),
+                "statut": d.get("statut"),
+                "a_placer": bool(int(d.get("a_placer") or 0)),
+                "apercu": _op._apercu(d) if d else None,
+                "livraison": _op._jour(d.get("date_livraison")) or None,
+                "candidates": enrichis,
             })
     return {"total": len(items), "items": items}
 
@@ -2054,6 +2099,37 @@ _DOSSIERS_SANS_OF_COUNT_SQL = (
 )
 
 
+def _jour_fr(iso) -> Optional[str]:
+    s = str(iso or "")[:10]
+    return "%s/%s/%s" % (s[8:10], s[5:7], s[0:4]) if len(s) == 10 and s[4] == "-" else (s or None)
+
+
+def _passage(planned_start, a_placer, aujourd_hui) -> dict:
+    """Date de passage en machine d'un dossier placé, jours restants et
+    urgence (réservation à moins de RESERVATION_URGENCE_JOURS sans commande)."""
+    s = str(planned_start or "")[:10]
+    if bool(int(a_placer or 0)) or len(s) != 10:
+        return {"passage": None, "jours_avant_passage": None, "urgent": False}
+    try:
+        j = (datetime.strptime(s, "%Y-%m-%d").date() - aujourd_hui).days
+    except ValueError:
+        return {"passage": None, "jours_avant_passage": None, "urgent": False}
+    return {"passage": s, "jours_avant_passage": j, "urgent": j <= _urgence_jours()}
+
+
+def _urgence_jours() -> int:
+    from config import RESERVATION_URGENCE_JOURS
+    return int(RESERVATION_URGENCE_JOURS)
+
+
+def _reservation(reference) -> bool:
+    try:
+        from app.routers.of_planning import reference_a_venir
+        return bool(reference_a_venir(reference))
+    except Exception:
+        return False
+
+
 @router.get("/api/admin/dossiers-sans-of/count")
 def admin_dossiers_sans_of_count(request: Request):
     _require_of_access(request)
@@ -2071,13 +2147,16 @@ def admin_dossiers_sans_of(request: Request):
             "SELECT pe.id, pe.numero_of, pe.ref_produit, pe.ref_produit_norm, "
             "       pe.machine_id, m.nom AS machine_nom, "
             "       pe.created_at AS planning_created_at, "
-            "       pe.statut, pe.duree_heures, pe.format_l, pe.format_h "
+            "       pe.statut, pe.duree_heures, pe.format_l, pe.format_h, "
+            "       pe.reference, pe.client, pe.date_livraison, pe.a_placer, "
+            "       pe.laize, pe.planned_start, pe.exigences_production, pe.created_by "
             "FROM planning_entries pe "
             "LEFT JOIN machines m ON m.id = pe.machine_id "
             + _DOSSIERS_SANS_OF_WHERE
             + " ORDER BY pe.created_at DESC, pe.id DESC"
         ).fetchall()
     items = []
+    aujourd_hui = datetime.now(_PARIS).date()
     for r in rows:
         # « rapprochable » = il y a de quoi tenter un mapping automatique.
         # "Marché 761" n'a ni token numérique ni référence produit : aucun
@@ -2094,10 +2173,27 @@ def admin_dossiers_sans_of(request: Request):
             "duree_heures": r["duree_heures"],
             "created_at": r["planning_created_at"],
             "rapprochable": has_token or has_ref,
+            # Onglet unique « Dossiers sans OF » (29/11/2026) : de quoi
+            # reconnaître le dossier, et ranger les réservations « ???? » à part.
+            "reference": r["reference"],
+            "machine_id": r["machine_id"],
+            "client": r["client"],
+            "livraison": _jour_fr(r["date_livraison"]),
+            "a_placer": bool(int(r["a_placer"] or 0)),
+            "reservation": _reservation(r["reference"]),
+            # Réservations (29/11/2026) : sans référence produit, on les
+            # reconnaît au format et à la date de passage en machine.
+            "format_l": r["format_l"],
+            "format_h": r["format_h"],
+            "laize": r["laize"],
+            "exigences": (r["exigences_production"] or "").strip() or None,
+            "cree_par": r["created_by"],
+            **_passage(r["planned_start"], r["a_placer"], aujourd_hui),
         })
     return {
         "total": len(items),
         "rapprochables": sum(1 for i in items if i["rapprochable"]),
+        "urgence_jours": _urgence_jours(),
         "items": items,
     }
 
@@ -2950,6 +3046,7 @@ def of_dossier_prefill(of_id: int, request: Request):
             "ORDER BY pe.id DESC LIMIT 1", (of_id, of_id)).fetchone()
         etat = (_op.etat_des_of(conn, [of_id]) or {}).get(of_id) or {}
         correspondants = []
+        produit_of = None
         if not existant and etat.get("etat") != "produit":
             for d in _op.candidats(conn, None, of.get("of_numero"),
                                    [{"numero": l["numero"], "ligne": l["ligne"]} for l in lignes])[:5]:
@@ -2957,7 +3054,17 @@ def of_dossier_prefill(of_id: int, request: Request):
                     continue          # déjà relié à un autre OF : pas ce dossier-là
                 correspondants.append({"id": d["id"], "reference": d.get("reference"),
                                        "machine_id": d.get("machine_id"), "machine": d.get("machine_nom"),
-                                       "statut": d.get("statut"), "raison": d.get("_raison")})
+                                       "statut": d.get("statut"), "raison": d.get("_raison"),
+                                       "ref_produit": d.get("ref_produit")})
+            # Le produit de l'OF (lu dans la ligne RVGI pour un OF du pont
+            # Access) départage les dossiers d'une même commande : le bon en
+            # tête, les autres marqués (28/11/2026).
+            produit_of = _op.produit_de_l_of(conn, of)
+            if produit_of:
+                for c in correspondants:
+                    rp = str(c.get("ref_produit") or "").split(" - ")[0].strip()
+                    c["meme_produit"] = (rp.lower() == produit_of.lower()) if rp else None
+                correspondants.sort(key=lambda c: {True: 0, None: 1, False: 2}[c.get("meme_produit")])
 
     largeur, hauteur = _format_lh(of.get("format"))
     client = next((l["vu_client"] for l in lignes if l.get("vu_client")), None)
@@ -2979,6 +3086,7 @@ def of_dossier_prefill(of_id: int, request: Request):
         "dossier_existant": (dict(existant) if existant else None),
         "bloque": (etat.get("note") if etat.get("etat") == "produit" else None),
         "correspondants": correspondants,
+        "produit_of": (produit_of if not existant and etat.get("etat") != "produit" else None),
         "machine_id": machine_id,
         "machine": nom_machine or None,
         "fiche_id": (fiche.get("id") if fiche else None),

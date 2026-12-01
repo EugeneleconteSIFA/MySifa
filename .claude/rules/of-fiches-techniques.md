@@ -562,20 +562,74 @@ Plus de carte « Relier un OF existant » : il reste Créer, Importer, et un lie
 de recherche par numéro. L'onglet Fiche technique charge son PDF à la
 première ouverture (`data-src`) : chargé masqué, Safari l'affichait en vignette.
 
-**Scan d'un OF depuis sa ligne** (26/11/2026). Colonne scan de la liste des OF :
-plein (accent) = scan reçu, ouvre le PDF ; pointillé gris = OF terminé (tous ses
+**Scan d'un OF depuis sa ligne** (26/11/2026, dans la colonne Dossier depuis le 28/11/2026, `ofLigneScan`) :
+« Scan reçu ↗ » ouvre le PDF ; « Scan attendu · Déposer » = OF terminé (tous ses
 dossiers le sont) sans scan, le clic dépose un PDF rattaché à CET OF
 (`of_import_id` de `POST /api/produits/documents`, `of_impose` de
 `_enregistrer_scan` : dossier terminé de l'OF, référence de l'OF, nom du fichier
 ignoré). Un scan déjà reçu mais orphelin (« À rattacher ») redéposé ainsi est
 rattaché au lieu d'être refusé comme doublon. Test : `tests/test_of_scans.py`.
+Mauvais fichier (29/11/2026) : « Supprimer » (liste des OF, et Scans d'OF ›
+À rattacher) appelle `DELETE /api/produits/documents/{id}` : ligne et PDF local
+effacés, geste tracé au journal (OF, fichier). Le dossier de secours n'est jamais
+touché (sur v1, c'est celui de la prod). « Remplacer » dépose le nouveau PDF puis
+supprime l'ancien. Un scan légitime mais inexploitable s'écarte toujours ; un scan
+`ecarte` n'est plus celui de l'OF (`_SQL_SCAN_DE_OF`).
+
+**Scans d'OF : onglet « Attendus » et tri** (28/11/2026). L'onglet liste les OF
+terminés (tous leurs dossiers) sans scan, du plus récemment terminé au plus ancien,
+chacun avec « Déposer le scan » (`_of_attendus`, `GET /api/produits/documents/attendus`,
+adresse `?page=scans&sous=attendus`). Le tri des scans normalise `date_document`,
+qui mêle « 30/06/2026 » et l'ISO (`_SQL_DATE_TRI`) : trié comme du texte, l'ordre
+suivait le jour du mois.
+
+**Dépôt par nom de fichier : OF d'une ligne** (28/11/2026). Sans OF au numéro
+exact, `_of_par_ligne_ou_produit` cherche les OF dont le numéro contient celui du
+nom (« 9932957 » → « 9932957 - L1/L2/L3 ») et départage par la ligne lue dans le
+nom (`analyser_nom_scan` → `ligne`), sinon par le produit (référence de l'OF ou
+ligne RVGI). Un seul candidat, ou rien. Vaut pour la zone de dépôt et l'agent.
+
+**« Mappings à valider »** (28/11/2026). Dossiers À PRODUIRE sans OF dont le
+rapprochement automatique trouve plusieurs OF (`_iter_pending_planning_rows`,
+terminés exclus). Chaque candidat porte son produit (`produit_de_l_of`), le
+verdict même produit / autre produit, son état (`etat_des_of`, un OF produit
+n'est pas choisissable) ; le dossier a son aperçu. « Relier les OF cochés »
+passe par `/api/of/{id}/planning` (action `relier`), comme partout ailleurs.
+
+**Un seul onglet « Dossiers sans OF »** (29/11/2026). « Mappings à valider »
+en est devenu le premier groupe (les mêmes dossiers étaient comptés et montrés
+deux fois) : 1. OF trouvés, à confirmer (précochage du seul ✓, « Relier tous
+les ✓ ») ; 2. Aucun OF trouvé (« Créer l'OF » = `openOfDepuisDossier`, « Chercher
+un OF ») ; 3. Réservations « ???? ». Un groupe à la fois, choisi par une bascule
+(adresse `groupe=trouves|aucun|reservations`, défaut : le premier non vide).
+`?sous=pending` mène à `sansof`.
+Carte d'une réservation (29/11/2026, `carteReservation`) : client + étiquette
+« Réservation » (jamais les « ???? »), format, laize, machine, date de passage
+(`passage`, `jours_avant_passage`), livraison, auteur, exigence. Triées par
+passage. `urgent` = passe en machine dans `RESERVATION_URGENCE_JOURS` (config,
+7) jours ou moins : filet et mention « Commande attendue avant le… », pastille
+du groupe rouge. Boutons : « Relier son OF » (sobre), « Créer l'OF » en lien
+discret — rien ne pousse à créer l'OF avant la commande.
+Le compteur `count` de `/api/admin/of-link-pending/count` = dossiers sans OF.
 
 **« Créer directement un dossier de prod »** (liste des OF, 26/11/2026). Le
 préremplissage (`/api/of/{id}/dossier-prefill`) dit d'abord ce que l'OF a déjà :
 `dossier_existant` (dossier à produire relié) → le bouton l'ouvre au planning,
 jamais de second dossier ; `bloque` (OF produit) → refus ; `correspondants`
-(`candidats()` hors dossiers reliés à un autre OF) → proposés à relier avant
-« Créer quand même ». Machine reconnue par `cle_machine` (« COHESIO 1 » = « Cohésio 1 »).
+(`candidats()` hors dossiers reliés à un autre OF). Sinon, une fenêtre s'ouvre
+TOUJOURS avant de créer (28/11/2026) : dossiers qui correspondent, puis tous les
+dossiers à produire sans OF, chacun « Relier » d'un clic (action `relier`, les
+écarts se signalent ensuite par la concordance) ; « Créer un nouveau dossier »
+au pied. `candidats()` trouve aussi la commande lue dans le numéro (OF
+« 9932957 - L1 » → dossiers « 9932957 »), sauf une autre ligne citée des deux côtés.
+
+**Produit d'un OF du pont Access** (28/11/2026). Le pont range le numéro dans
+la référence (« 9932957 - L1 ») : `produit_de_l_of()` prend alors le produit des
+lignes de commande rattachées, sinon de la ligne RVGI que désigne le numéro
+(ligne 1 de 9932957 → 1013/0292), un seul article ou rien. `valeurs_completes()`
+l'utilise pour relier, la concordance et l'aperçu : un numéro n'est jamais
+écrit comme produit d'un dossier, et les dossiers d'une même commande se
+départagent (« même produit » en tête de la fenêtre « Relier ou créer »). Machine reconnue par `cle_machine` (« COHESIO 1 » = « Cohésio 1 »).
 
 **Concordance OF ↔ dossier en continu** (26/11/2026). Les écarts produit, délai,
 laize et format entre un dossier À PRODUIRE et son OF de tête sont contrôlés à
@@ -587,6 +641,14 @@ n'est pas une clé produit (« Stock 1153/0005 ») non plus. Affichage : pastill
 bandeau du panneau OF avec « Reporter les valeurs de l'OF sur le dossier »
 (route de l'étape Planning, action `relier`), mention « Écart : … » dans la
 colonne Dossier de la liste des OF. Tests : `TestConcordance`.
+
+**« À relire » : absents ≠ écarts** (28/11/2026). Une case VIDE de l'OF ne
+contredit pas la fiche : l'import (pont Access comme PDF) ne remplit jamais
+outil, palette, particularités (vides sur les 1 155 OF), souvent ni glassine ni
+adhésif, et l'aperçu les complète depuis la fiche. Elles se rangent sous
+« Absents de l'OF » (replié, hors du compte des points à relire) avec « Tout
+reprendre de la fiche » (`ofeReprendreAbsents`, une étape d'historique). Seules
+les valeurs présentes des deux côtés et différentes restent « Écarts avec la fiche ».
 
 **Numéros d'OF abrégés d'Access** (26/11/2026, `_of_tokens` de
 `of_import.py`). 387 OF de la prod portent plusieurs commandes dans leur

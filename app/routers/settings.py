@@ -3998,6 +3998,87 @@ def deploiement_sante(request: Request):
     }
 
 
+# ─── État de la CI de staging ─────────────────────────────────────────────────
+# La règle de branche sur main exige le check `verifier` vert sur le commit
+# promu. Sans cette lecture, le bouton se cliquait à l'aveugle : CI encore en
+# cours (attente de plusieurs minutes dans le script) ou rouge (échec garanti
+# après l'attente). On interroge l'API GitHub, avec un cache court par commit.
+_CI_CACHE: dict = {}
+_CI_CACHE_S = 20
+
+
+def _etat_ci(sha: str) -> dict:
+    """État des checks GitHub sur un commit : vert, en_cours, rouge, inconnu."""
+    import json as _json
+    import time as _time
+    import urllib.request as _ureq
+    from config import GITHUB_REPO, GITHUB_TOKEN
+
+    url_actions = f"https://github.com/{GITHUB_REPO}/actions?query=branch%3Astaging"
+    vide = {"etat": "inconnu", "url": url_actions, "depuis_s": None}
+    if not sha or not GITHUB_REPO:
+        return vide
+    deja = _CI_CACHE.get(sha)
+    if deja and _time.time() - deja[0] < _CI_CACHE_S:
+        return deja[1]
+    req = _ureq.Request(
+        f"https://api.github.com/repos/{GITHUB_REPO}/commits/{sha}/check-runs",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "mysifa-promote"},
+    )
+    if GITHUB_TOKEN:
+        req.add_header("Authorization", f"Bearer {GITHUB_TOKEN}")
+    try:
+        with _ureq.urlopen(req, timeout=4) as r:
+            runs = _json.loads(r.read().decode("utf-8")).get("check_runs") or []
+    except Exception:
+        return vide
+    if not runs:
+        res = {"etat": "en_cours", "url": url_actions, "depuis_s": 0}
+    else:
+        en_cours = [c for c in runs if c.get("status") != "completed"]
+        rouges = [c for c in runs if c.get("status") == "completed"
+                  and c.get("conclusion") not in ("success", "skipped", "neutral")]
+        depuis = None
+        debuts = [c.get("started_at") for c in runs if c.get("started_at")]
+        if debuts:
+            try:
+                d0 = _dt.datetime.fromisoformat(min(debuts).replace("Z", "+00:00"))
+                depuis = int((_dt.datetime.now(_dt.timezone.utc) - d0).total_seconds())
+            except Exception:
+                depuis = None
+        if en_cours:
+            etat = "en_cours"
+        elif rouges:
+            etat = "rouge"
+        else:
+            etat = "vert"
+        lien = (en_cours or rouges or runs)[0].get("html_url") or url_actions
+        res = {"etat": etat, "url": lien, "depuis_s": depuis}
+    _CI_CACHE[sha] = (_time.time(), res)
+    return res
+
+
+def _cible_restauration(v2_head: str) -> Optional[dict]:
+    """Version d'avant la promotion réussie qui a posé le HEAD actuel de v2."""
+    import sqlite3 as _sqlite3
+    try:
+        conn = _sqlite3.connect(f"file:{V2_DB_PATH}?mode=ro", uri=True, timeout=5)
+        try:
+            row = conn.execute(
+                "SELECT head_avant, version_avant, started_at FROM promotion_history "
+                "WHERE statut = 'success' AND head_apres = ? AND head_avant IS NOT NULL "
+                "ORDER BY id DESC LIMIT 1",
+                (v2_head,),
+            ).fetchone()
+        finally:
+            conn.close()
+    except Exception:
+        return None
+    if not row:
+        return None
+    return {"head": (row[0] or "")[:7], "version": row[1], "promu_le": row[2]}
+
+
 @router.get("/api/promote/status")
 def promote_status(request: Request):
     require_settings(request)
@@ -4052,12 +4133,18 @@ def promote_status(request: Request):
         except Exception:
             pass
 
+    ci = _etat_ci(origin_ref) if commits_ahead else None
     can_promote = (ENV_NAME == "v1") and len(commits_ahead) > 0
     reason: Optional[str] = None
     if ENV_NAME != "v1":
         reason = "La promotion doit être lancée depuis https://v1.mysifa.com."
     elif not commits_ahead:
         reason = "Rien à promouvoir — v2 est déjà à jour."
+    elif ci and ci["etat"] == "rouge":
+        # GitHub refuserait le push sur main : inutile de lancer backup et
+        # attente pour un échec certain.
+        can_promote = False
+        reason = "CI de staging en échec sur " + origin_ref[:7] + " — corriger et repousser sur staging."
 
     return {
         "env": ENV_NAME,
@@ -4069,6 +4156,8 @@ def promote_status(request: Request):
         "commits_ahead": commits_ahead,
         "can_promote": can_promote,
         "reason": reason,
+        "ci": ci,
+        "restauration": _cible_restauration(v2_head) if ENV_NAME == "v1" else None,
     }
 
 
@@ -4259,13 +4348,33 @@ async def promote_run(request: Request):
     except Exception:
         pass
     notes = (body.get("notes") or "").strip()
+    # « --restaurer » est le seul argument réservé du script : une note qui
+    # vaudrait exactement ça déclencherait un retour arrière.
+    if notes == "--restaurer":
+        raise HTTPException(400, "Notes invalides.")
+    return _lancer_script_promotion(notes)
 
+
+@router.post("/api/promote/restaurer")
+def promote_restaurer(request: Request):
+    """Remet v2 sur la version d'avant la dernière promotion réussie.
+
+    Le code seulement : la base n'est pas restaurée, les saisies faites depuis
+    la promotion restent. origin/main ne bouge pas, donc la prochaine
+    promotion re-déploie le sommet de staging."""
+    require_settings(request)
+    if ENV_NAME != "v1":
+        raise HTTPException(400, "Restauration uniquement disponible depuis v1.")
+    return _lancer_script_promotion("--restaurer")
+
+
+def _lancer_script_promotion(argument: str) -> StreamingResponse:
     async def stream():
         # Lance le script avec sudo (les droits sudo sans mot de passe sont
         # configurés côté système pour l'utilisateur sifa sur ce script précis).
         try:
             proc = await asyncio.create_subprocess_exec(
-                "sudo", "-n", PROMOTE_SCRIPT, notes,
+                "sudo", "-n", PROMOTE_SCRIPT, argument,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
             )

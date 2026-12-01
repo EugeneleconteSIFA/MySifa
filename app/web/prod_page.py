@@ -95,12 +95,12 @@ __ARRIVEE_PLANNING__
      intitules de section de la barre laterale. Sans suffixe, le navigateur
      ressert l'ancienne et la section s'affiche nue. -->
 <link rel="stylesheet" href="/static/mysifa_myprod_shell.css?v=__V_LABEL__-pmem13-mob1-msb1">
-<link rel="stylesheet" href="/static/mysifa_prod_core.css?v=__V_LABEL__-sais4-rent21-san3-sev1-opk2-ofl12">
+<link rel="stylesheet" href="/static/mysifa_prod_core.css?v=__V_LABEL__-sais4-rent21-san3-sev1-opk2-ofl13">
 <!-- Portrait telephone de MyProd > Production. Le socle mobile partage
      (prefixe .msf-) fournit les briques ; la feuille qui suit ne porte que
      ce qui appartient a MyProd (.mpm-) et quelques reprises du bureau. -->
 <link rel="stylesheet" href="/static/mysifa_mobile.css?v=3">
-<link rel="stylesheet" href="/static/mysifa_prod_mobile.css?v=__V_LABEL__-mpm5">
+<link rel="stylesheet" href="/static/mysifa_prod_mobile.css?v=__V_LABEL__-mpm6">
 <link rel="stylesheet" href="/static/mysifa_retour_prod.css?v=__V_LABEL__-reu14">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_reunions.css?v=__V_LABEL__-reu19">
@@ -131,7 +131,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_rvgi_picker.js?v=18"></script>
 <!-- Selecteur de reference matiere MyStock : c'est lui qui remplace le
      texte libre des champs carton / mandrin / palette / adhesif / support. -->
-<script src="/static/mysifa_ref_matiere.js?v=__V_LABEL__-rm2"></script>
+<script src="/static/mysifa_ref_matiere.js?v=__V_LABEL__-rm3"></script>
 <!-- Correction d'une bobine depuis l'onglet Tracabilite : la fenetre et
      son selecteur fournisseur, partages avec la saisie de production. -->
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
@@ -142,6 +142,8 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_bobine_edit.js?v=1.1"></script>
 <!-- Export PDF des saisies par operateur et par session (appele par le core) -->
 <script src="/static/mysifa_saisies_pdf.js?v=1"></script>
+<!-- Export PDF du Traceur de tracabilite (appele par le core) -->
+<script src="/static/mysifa_traceur_pdf.js?v=1"></script>
 <!-- Panneau « Données de prod » d'un dossier (partage avec le destockage) -->
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
 <!-- Adresse de la page : onglet, filtres, tri et objet ouvert (url-etat.md). -->
@@ -154,7 +156,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_rent_tableau.js?v=7"></script>
 <!-- Rentabilite > lecture d'un devis : resultat, chaine du classeur, sensibilite -->
 <script src="/static/mysifa_rent_devis.js?v=3"></script>
-<script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp72-rep2"></script>
+<script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp91-rep2-gl1-cmd1-imp2-ft1-trcpdf1"></script>
 <!-- Repartir une fin de production sur plusieurs dossiers de la commande -->
 <script src="/static/mysifa_repartition.js?v=2"></script>
 <script src="/static/mysifa_print_modal.js?v=__V_LABEL__"></script>
@@ -162,7 +164,7 @@ __ARRIVEE_PLANNING__
 <!-- v2.3.42 : viewer partagé du détail d'un ack d'alerte (identique à Maintenance) -->
 <script src="/static/mysifa_ack_viewer.js?v=__V_LABEL__-ack6"></script>
 <!-- Memoire produit : fiche par reference (partagee avec Saisieprod) -->
-<script src="/static/mysifa_produit_memoire.js?v=__V_LABEL__-pmem24"></script>
+<script src="/static/mysifa_produit_memoire.js?v=__V_LABEL__-pmem27"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 </body>
 </html>"""

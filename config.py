@@ -44,6 +44,15 @@ UPLOAD_SECOURS_DIR = os.getenv("UPLOAD_SECOURS_DIR", "")
 # vide au lieu de planter.
 ERP_MIRROR_DB = os.getenv("ERP_MIRROR_DB", os.path.join(DATA_DIR, "erp_mirror.db"))
 
+# Mise à jour du miroir à la demande (bouton « Mettre à jour » de l'ERP et de
+# l'ADV) : le poste SIFA relève les demandes toutes les N minutes, comptées
+# depuis minuit (tâche planifiée « MySifa - Synchro RVGI a la demande » de
+# scripts/sync_rvgi.ps1). La durée d'une synchro sert d'estimation tant que
+# l'historique des demandes n'en donne pas une meilleure (médiane des
+# dernières). À aligner sur le poste si sa tâche change.
+RVGI_RELEVE_MINUTES = int(os.getenv("RVGI_RELEVE_MINUTES", "2"))
+RVGI_SYNCHRO_DUREE_S = int(os.getenv("RVGI_SYNCHRO_DUREE_S", "120"))
+
 os.makedirs(DATA_DIR,   exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOADS_ROOT, exist_ok=True)
@@ -177,6 +186,12 @@ PORT        = int(os.getenv("PORT", 8000))
 #
 # Toute valeur autre que "v1" est traitée comme prod (sécurité par défaut).
 ENV_NAME = os.getenv("ENV_NAME", "v2").strip().lower()
+
+# Dépôt GitHub lu par Paramètres › Déploiement pour afficher l'état de la CI
+# de staging avant de promouvoir. GITHUB_TOKEN (lecture seule, facultatif)
+# évite la limite de 60 appels/heure de l'API anonyme.
+GITHUB_REPO = os.getenv("GITHUB_REPO", "EugeneleconteSIFA/MySifa").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 
 # SENTRY_DSN : remontee des erreurs de production. Vide = desactive, et le code
 # ne tente meme pas l'import de sentry_sdk. Voir app/core/monitoring.py.
@@ -716,6 +731,12 @@ RECEPTION_DOCUMENT_EXTENSIONS = (".pdf", ".jpg", ".jpeg", ".png")
 RECEPTION_DOCUMENT_TAILLE_MAX = int(os.getenv("RECEPTION_DOCUMENT_TAILLE_MAX", str(15 * 1024 * 1024)))
 RECEPTION_DOCUMENTS_DIR = os.path.join(UPLOADS_ROOT, "receptions")
 os.makedirs(RECEPTION_DOCUMENTS_DIR, exist_ok=True)
+# Pièces jointes à un départ MyExpé (programmé ou validé), pour archivage.
+DEPART_TYPES_DOCUMENT = {"bl": "BL", "facture": "Facture transporteur", "autre": "Autre"}
+DEPART_DOCUMENT_EXTENSIONS = (".pdf", ".jpg", ".jpeg", ".png")
+DEPART_DOCUMENT_TAILLE_MAX = int(os.getenv("DEPART_DOCUMENT_TAILLE_MAX", str(15 * 1024 * 1024)))
+DEPART_DOCUMENTS_DIR = os.path.join(UPLOADS_ROOT, "departs")
+os.makedirs(DEPART_DOCUMENTS_DIR, exist_ok=True)
 # Étiquette posée sur la bobine à la réception (règle d'identification SIFA).
 FSC_ETIQUETTES = {"verte": "Verte — matière FSC", "orange": "Orange — matière non FSC"}
 # Conservation réglementaire des enregistrements de chaîne de contrôle.
@@ -2315,6 +2336,11 @@ EUDR_CATEGORIES_BOBINES = ("frontal", "complexe", "glassine")
 # Délai indiqué au fournisseur dans l'email de demande.
 EUDR_REPONSE_AVANT = os.getenv("EUDR_REPONSE_AVANT", "2026-11-15")
 
+# Fiche du référentiel RSE (MyQualité) qui porte l'EUDR : affichée dans l'onglet
+# EUDR et liée aux PDF de réponses déposés dans Ressources fournisseurs.
+# Retrouvée par son acronyme, la fiche étant créée et éditée dans l'appli.
+EUDR_REF_ACRONYME = os.getenv("EUDR_REF_ACRONYME", "EUDR")
+
 
 def eudr_libelle(champ: str, cle: str | None, langue: str = "court") -> str:
     """Libellé d'un choix EUDR (« court » = MyQualité) ; la clé brute si inconnue."""
@@ -2434,3 +2460,58 @@ ACCORD_QAM_TOLERANCE = float(os.getenv("ACCORD_QAM_TOLERANCE", "0.01"))
 # Création d'OF : affichée « Réservation · numéro à venir », remplacée par le
 # numéro de l'OF quand on les relie.
 REFERENCE_A_VENIR_MOTIF = os.getenv("REFERENCE_A_VENIR_MOTIF", r"[\s?xX.*_#/\-]*")
+# Une réservation qui passe en machine dans ce nombre de jours sans commande
+# est signalée urgente (Dossiers sans OF › Réservations, 29/11/2026).
+RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))
+
+# ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
+# Recherche IA d'une société : Claude cherche sur le web, lit son site et
+# propose une fiche brouillon, validée à la main avant enregistrement.
+PROSPECTS_IA_MODELE = os.getenv("PROSPECTS_IA_MODELE", "claude-opus-5-5")
+PROSPECTS_IA_RECHERCHES_MAX = int(os.getenv("PROSPECTS_IA_RECHERCHES_MAX", "6"))
+PROSPECTS_IA_LECTURES_MAX = int(os.getenv("PROSPECTS_IA_LECTURES_MAX", "6"))
+# Ce que fait l'entreprise, donné à l'IA pour juger la pertinence d'un
+# prospect et rédiger l'email de premier contact.
+PROSPECTS_ACTIVITE_SOCIETE = os.getenv(
+    "PROSPECTS_ACTIVITE_SOCIETE",
+    "fabricant français d'étiquettes adhésives en bobines (impression flexo et numérique) ; "
+    "achète des complexes adhésifs, papiers et films, colles, encres, mandrins et machines de transformation",
+)
+# Les statuts d'un prospect (pipeline) sont un référentiel en base :
+# table `prospect_statuts`, éditable depuis la section Prospects.
+# Types d'échange du journal d'un prospect : (code, libellé).
+PROSPECT_TYPES_ECHANGE = (
+    ("email", "Email envoyé"),
+    ("appel", "Appel"),
+    ("note", "Note"),
+    ("rencontre", "Rencontre / salon"),
+    ("echantillon", "Échantillon reçu"),
+)
+# Objectif de l'email de contact : (code, libellé, consigne donnée à l'IA).
+PROSPECT_OBJECTIFS_EMAIL = (
+    ("presentation", "Présentation", "se présenter et demander le catalogue"),
+    ("echantillon", "Demande d'échantillon", "demander des échantillons des produits cités, pour essai sur nos machines"),
+    ("tarif", "Demande de tarif", "demander une offre de prix, les minimums de commande et les délais de livraison en France"),
+    ("fiche_technique", "Fiche technique", "demander les fiches techniques et les certificats (FSC, ISO) des produits cités"),
+)
+# Niveau de confiance d'une fiche (homonymies fréquentes).
+PROSPECT_CONFIANCES = (
+    ("haute", "Confiance haute"),
+    ("moyenne", "Confiance moyenne"),
+    ("basse", "Confiance basse"),
+)
+# Langues proposées pour l'email de premier contact : (code, libellé).
+PROSPECT_LANGUES = (
+    ("en", "Anglais"), ("fr", "Français"), ("es", "Espagnol"), ("it", "Italien"),
+    ("de", "Allemand"), ("pt", "Portugais"), ("tr", "Turc"), ("zh", "Chinois"),
+)
+
+
+def prospect_referentiels() -> dict:
+    """Confiances, langues et types d'échange des prospects, pour l'API et la page."""
+    return {
+        "types_echange": [{"code": c, "libelle": l} for c, l in PROSPECT_TYPES_ECHANGE],
+        "objectifs_email": [{"code": c, "libelle": l} for c, l, _ in PROSPECT_OBJECTIFS_EMAIL],
+        "confiances": [{"code": c, "libelle": l} for c, l in PROSPECT_CONFIANCES],
+        "langues": [{"code": c, "libelle": l} for c, l in PROSPECT_LANGUES],
+    }
