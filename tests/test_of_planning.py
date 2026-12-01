@@ -114,11 +114,15 @@ class TestPlanningDepuisOF(unittest.TestCase):
         self.assertEqual(ds[0]["_raison"], "Relié à cet OF")
 
     def test_suggestions_depuis_le_dossier(self):
+        # Dates relatives : « même produit » ne propose qu'un OF de moins de
+        # JOURS_RECENT jours. Une date figée faisait échouer le test un mois après.
+        from datetime import datetime, timedelta
+        il_y_a = lambda j: (datetime.now() - timedelta(days=j)).strftime("%Y-%m-%dT%H:%M:%S")
         with get_db() as conn:
             conn.execute("INSERT INTO of_imports (id, of_numero, reference, date_import) "
-                         "VALUES (11, 'AUTRE', '890/0017 - COHESIO1', '2026-11-01T10:00:00')")
+                         "VALUES (11, 'AUTRE', '890/0017 - COHESIO1', ?)", (il_y_a(5),))
             conn.execute("INSERT INTO of_imports (id, of_numero, reference, date_import) "
-                         "VALUES (12, 'SANS RAPPORT', '1315/0004', '2026-11-20T10:00:00')")
+                         "VALUES (12, 'SANS RAPPORT', '1315/0004', ?)", (il_y_a(2),))
             conn.commit()
             d = dict(conn.execute("SELECT * FROM planning_entries WHERE id=1").fetchone())
             s = op._ofs_suggeres(conn, d)
