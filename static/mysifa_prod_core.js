@@ -4306,6 +4306,9 @@ function ofeAfficherRecap(m,info){
   const carte=overlay&&overlay.firstElementChild;
   if(!carte){ closeOfEditModal(); render(); return; }
   m._recap=true;
+  // La carte garde la largeur de l'éditeur (1 400 px) : le récapitulatif
+  // flottait au milieu d'une bande vide. Elle se resserre sur son contenu.
+  carte.style.maxWidth='720px';
   carte.innerHTML=ofeRecapHtml(m,info);
   carte.scrollTop=0;
   const f=document.getElementById('ofe-recap-fermer');
