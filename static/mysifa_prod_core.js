@@ -2951,6 +2951,39 @@ async function ofeSignalerFicheManquante(m){
   }
 }
 
+/* La fiche technique d'où l'OF tire ses valeurs, consultée sans quitter la
+   création (01/12/2026). Même PDF que « Prévisualiser » de la liste des
+   fiches, dans une fenêtre posée au-dessus de l'OF : la fermer y ramène,
+   rien n'est perdu. Étape interne de la création : hors de l'adresse. */
+function ofeVoirFiche(){
+  const m=S.ofEditModal;
+  const f=m&&m._fiche;
+  if(!f||!f.id) return;
+  const ancien=document.getElementById('ofe-fiche-apercu');
+  if(ancien) ancien.remove();
+  const url='/api/fiches-techniques/'+encodeURIComponent(f.id)+'/pdf-preview'+(m.id?'?of_id='+encodeURIComponent(m.id):'');
+  const fond=document.createElement('div');
+  fond.id='ofe-fiche-apercu';
+  fond.style.cssText='position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box';
+  fond.innerHTML='<div role="dialog" aria-modal="true" aria-label="Fiche technique" style="width:min(1000px,100%);height:100%;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden">'+
+    '<div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border)">'+
+      '<div style="min-width:0;flex:1"><div style="font-size:15px;font-weight:700;color:var(--text)">Fiche technique '+escHtml(f.reference||'')+'</div>'+
+      '<div style="font-size:12px;color:var(--muted)">'+escHtml([f.machine,f.format].filter(Boolean).join(' · '))+'</div></div>'+
+      '<a href="'+escAttr(url)+'" target="_blank" rel="noopener" style="padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap">Ouvrir dans un onglet ↗</a>'+
+      '<button type="button" data-fermer aria-label="Fermer" style="width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;font-size:17px;line-height:1">×</button>'+
+    '</div>'+
+    '<iframe src="'+escAttr(url)+'" title="Fiche technique '+escAttr(f.reference||'')+'" style="flex:1;width:100%;border:none;background:var(--bg)"></iframe>'+
+  '</div>';
+  const fermer=function(){ document.removeEventListener('keydown',clavier,true); fond.remove(); };
+  // Échap ferme l'aperçu seul, pas la fenêtre de l'OF en dessous.
+  const clavier=function(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); fermer(); } };
+  fond.addEventListener('click',function(e){ if(e.target===fond) fermer(); });
+  fond.querySelector('[data-fermer]').addEventListener('click',fermer);
+  document.addEventListener('keydown',clavier,true);
+  document.body.appendChild(fond);
+}
+window.ofeVoirFiche = ofeVoirFiche;
+
 async function ofeVoirPdf(){
   const m=S.ofEditModal;
   if(!m) return;
@@ -4481,6 +4514,7 @@ function renderOfEditModal(){
     const choix=f?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <div style="flex:1;font-size:13px;color:var(--text)"><strong>${escHtml(f.reference||'')}</strong>
           <span style="color:var(--muted);margin-left:8px">${escHtml([f.machine,f.format].filter(Boolean).join(' · '))}</span></div>
+        <button type="button" onclick="ofeVoirFiche()" style="${bouton}">Voir la fiche</button>
         <button type="button" onclick="ofeChangerFiche()" style="${bouton}">Changer de fiche</button>
       </div>
       ${autres.length?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)">
