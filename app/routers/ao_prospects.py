@@ -21,13 +21,14 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
 from database import get_db
 from app.services import ia_usage
 from app.services import prospects_ia as pia
 from app.services import prospects_icones as picones
+from app.services import prospects_doublons as pdb
 from app.services.audit_service import log_action
 from app.services.auth_service import get_current_user
 from config import ROLE_DIRECTION, ROLE_SUPERADMIN, prospect_referentiels
@@ -141,14 +142,16 @@ def lister(request: Request):
     with get_db() as conn:
         rows = conn.execute(_SELECT + " ORDER BY p.nom COLLATE NOCASE", (user.get("id") or 0,)).fetchall()
         brouillons = conn.execute(
-            """SELECT id, requete, prospect_id, statut, erreur, created_by, created_at
+            """SELECT id, requete, prospect_id, statut, erreur, type, lot_id, created_by, created_at
                FROM prospect_brouillons WHERE statut IN ('en_cours','pret','erreur')
-               ORDER BY id DESC LIMIT 20""").fetchall()
+               ORDER BY id DESC LIMIT 80""").fetchall()
+        lot = conn.execute("SELECT id FROM prospect_lots WHERE statut='en_cours' ORDER BY id DESC LIMIT 1").fetchone()
         return {
             "prospects": [_prospect_api(r) for r in rows],
             "domaines": _domaines(conn, tous=True),
             "statuts": _statuts(conn),
             "brouillons": [dict(b) for b in brouillons],
+            "lot": _lot(lot["id"]) if lot else None,
             **prospect_referentiels(),
         }
 
@@ -224,28 +227,132 @@ def supprimer_domaine(did: int, request: Request):
     return out
 
 
-# ── Recherche IA → brouillon ───────────────────────────────────────────
+# ── Recherche IA, import, complément → brouillons ──────────────────────
 
-def _travail_recherche(bid: int, requete: str, indice: str, suivi_obj) -> None:
+# Brouillon resté « en cours » plus longtemps que ça : le serveur a redémarré
+# pendant la recherche, il ne finira jamais.
+_BROUILLON_PERIME_S = 15 * 60
+_LOTS_VIVANTS: set[int] = set()
+_IMPORT_MAX_OCTETS = 15 * 1024 * 1024
+_LOT_MAX = 50
+
+
+def _fiche_de(p: dict) -> dict:
+    """Prospect (format API) → fiche (format de normaliser_fiche)."""
+    return {k: p.get(k) for k in ("nom", "groupe", "entites_liees", "pays", "code_pays", "ville", "adresse", "lat", "lon",
+                                  "site_web", "domaine_code", "activite", "catalogue", "certifications", "salons",
+                                  "contacts", "pertinence_sifa", "confiance", "incertitudes", "langue", "sources")}
+
+
+def _finir_brouillon(conn, bid: int, fiche: dict, pid=None) -> None:
+    """Range une fiche proposée ; sur une fiche existante, la fusionne d'abord
+    (rien de ce qui est saisi n'est écrasé) et note les champs complétés."""
+    champs = None
+    if pid:
+        try:
+            base = _fiche_de(_lire(conn, pid))
+            fiche, champs = pdb.fusionner(base, fiche)
+        except HTTPException:
+            pass
+    conn.execute("UPDATE prospect_brouillons SET statut='pret', fiche=?, champs=?, erreur=NULL, updated_at=? WHERE id=?",
+                 (json.dumps(fiche, ensure_ascii=False), json.dumps(champs) if champs is not None else None, _maintenant(), bid))
+
+
+def _echec_brouillon(bid: int, e: Exception, quoi: str = "Recherche") -> None:
+    msg = str(e) if isinstance(e, pia.ErreurProspectIA) else f"{quoi} interrompue : {type(e).__name__}."
+    try:
+        with get_db() as conn:
+            conn.execute("UPDATE prospect_brouillons SET statut='erreur', erreur=?, updated_at=? WHERE id=?",
+                         (msg[:500], _maintenant(), bid))
+            conn.commit()
+    except Exception:
+        pass
+
+
+def _travail_recherche(bid: int, requete: str, indice: str, suivi_obj, pid=None, completer=None) -> None:
     """Tâche de fond : remplit le brouillon `bid`. N'échoue jamais en silence."""
     try:
         with get_db() as conn:
             domaines = _domaines(conn)
         with suivi_obj:
-            fiche = pia.rechercher_societe(requete, domaines, indice)
+            fiche = pia.rechercher_societe(requete, domaines, indice, completer)
         with get_db() as conn:
-            conn.execute("UPDATE prospect_brouillons SET statut='pret', fiche=?, updated_at=? WHERE id=?",
-                         (json.dumps(fiche, ensure_ascii=False), _maintenant(), bid))
+            _finir_brouillon(conn, bid, fiche, pid)
             conn.commit()
     except Exception as e:
-        msg = str(e) if isinstance(e, pia.ErreurProspectIA) else f"Recherche interrompue : {type(e).__name__}."
-        try:
-            with get_db() as conn:
-                conn.execute("UPDATE prospect_brouillons SET statut='erreur', erreur=?, updated_at=? WHERE id=?",
-                             (msg[:500], _maintenant(), bid))
-                conn.commit()
-        except Exception:
-            pass
+        _echec_brouillon(bid, e)
+
+
+def _travail_import(bid: int, octets: bytes, mime: str, nom_fichier: str, suivi_obj) -> None:
+    try:
+        with get_db() as conn:
+            domaines = _domaines(conn)
+        with suivi_obj:
+            fiche = pia.lire_document(octets, mime, domaines, nom_fichier)
+        with get_db() as conn:
+            _finir_brouillon(conn, bid, fiche)
+            conn.execute("UPDATE prospect_brouillons SET requete=? WHERE id=? AND ?<>''", (fiche.get("nom") or "", bid, fiche.get("nom") or ""))
+            conn.commit()
+    except Exception as e:
+        _echec_brouillon(bid, e, "Lecture")
+
+
+def _travail_lot(lot_id: int, suivi_obj) -> None:
+    """Complément en masse : un prospect après l'autre, chacun en brouillon."""
+    _LOTS_VIVANTS.add(lot_id)
+    try:
+        with get_db() as conn:
+            domaines = _domaines(conn)
+        with suivi_obj:
+            while True:
+                with get_db() as conn:
+                    lot = conn.execute("SELECT statut FROM prospect_lots WHERE id=?", (lot_id,)).fetchone()
+                    if not lot or lot["statut"] != "en_cours":
+                        return
+                    b = conn.execute("SELECT id, prospect_id, requete FROM prospect_brouillons WHERE lot_id=? AND statut='en_attente' "
+                                     "ORDER BY id LIMIT 1", (lot_id,)).fetchone()
+                    if not b:
+                        conn.execute("UPDATE prospect_lots SET statut='termine', updated_at=? WHERE id=?", (_maintenant(), lot_id))
+                        conn.commit()
+                        return
+                    conn.execute("UPDATE prospect_brouillons SET statut='en_cours', updated_at=? WHERE id=?", (_maintenant(), b["id"]))
+                    conn.commit()
+                    try:
+                        p = _lire(conn, b["prospect_id"])
+                    except HTTPException:
+                        p = None
+                ok = False
+                if p:
+                    indice = ", ".join(x for x in (p.get("ville"), p.get("pays"), p.get("site_web")) if x)
+                    try:
+                        fiche = pia.rechercher_societe(p["nom"], domaines, indice, pdb.incomplete(p) or None)
+                        with get_db() as conn:
+                            _finir_brouillon(conn, b["id"], fiche, p["id"])
+                            conn.commit()
+                        ok = True
+                    except Exception as e:
+                        _echec_brouillon(b["id"], e)
+                else:
+                    _echec_brouillon(b["id"], pia.ErreurProspectIA("Prospect supprimé entre-temps."))
+                with get_db() as conn:
+                    conn.execute(f"UPDATE prospect_lots SET faits=faits+1{'' if ok else ', erreurs=erreurs+1'}, updated_at=? WHERE id=?",
+                                 (_maintenant(), lot_id))
+                    conn.commit()
+    except Exception:
+        with get_db() as conn:
+            conn.execute("UPDATE prospect_lots SET statut='interrompu', updated_at=? WHERE id=?", (_maintenant(), lot_id))
+            conn.commit()
+    finally:
+        _LOTS_VIVANTS.discard(lot_id)
+
+
+def _nouveau_brouillon(conn, user: dict, requete: str, type_: str, pid=None, lot_id=None, statut="en_cours", fichier=None) -> int:
+    t = _maintenant()
+    cur = conn.execute(
+        """INSERT INTO prospect_brouillons (requete, prospect_id, statut, type, lot_id, fichier_nom, created_by, created_by_id, created_at, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (requete, pid, statut, type_, lot_id, fichier, user.get("nom") or user.get("email"), user.get("id"), t, t))
+    return cur.lastrowid
 
 
 @router.post("/recherche")
@@ -257,25 +364,121 @@ async def lancer_recherche(request: Request):
     if len(requete) < 2:
         raise HTTPException(400, "Nom de société trop court.")
     pid = body.get("prospect_id")
+    completer = None
     with get_db() as conn:
         if pid:
             p = _lire(conn, int(pid))
             indice = indice or ", ".join(x for x in (p.get("ville"), p.get("pays"), p.get("site_web")) if x)
             pid = p["id"]
-        t = _maintenant()
-        cur = conn.execute(
-            """INSERT INTO prospect_brouillons (requete, prospect_id, statut, created_by, created_by_id, created_at, updated_at)
-               VALUES (?,?, 'en_cours', ?,?,?,?)""",
-            (requete, pid or None, user.get("nom") or user.get("email"), user.get("id"), t, t))
+            completer = pdb.incomplete(p) or None
+        bid = _nouveau_brouillon(conn, user, requete, "complement" if pid else "recherche", pid or None)
         conn.commit()
-        bid = cur.lastrowid
     # Le suivi est ouvert ici (il lit la page et l'API de la requête), puis
     # activé dans le fil de la tâche.
     suivi_obj = ia_usage.suivi(user, "prospects", "ao")
-    threading.Thread(target=_travail_recherche, args=(bid, requete, indice, suivi_obj),
+    threading.Thread(target=_travail_recherche, args=(bid, requete, indice, suivi_obj, pid or None, completer),
                      name="prospect-recherche", daemon=True).start()
     log_action(user=user, action="CREATE", module="ao", objet=f"Recherche IA prospect · {requete}", ip=_ip(request))
     return {"id": bid, "statut": "en_cours"}
+
+
+def type_fichier(octets: bytes, annonce: str) -> str:
+    """Type réel d'un fichier importé (premiers octets), pas celui annoncé."""
+    if octets[:5] == b"%PDF-":
+        return "application/pdf"
+    from app.services.prospects_icones import type_image
+    t = type_image(octets)
+    return t if t in pia.TYPES_IMPORT else ""
+
+
+@router.post("/import")
+async def importer_document(request: Request, fichier: UploadFile = File(...)):
+    """Plaquette, carte de visite ou catalogue → brouillon lu par Claude (vision)."""
+    user = _require(request)
+    octets = await fichier.read(_IMPORT_MAX_OCTETS + 1)
+    if len(octets) > _IMPORT_MAX_OCTETS:
+        raise HTTPException(413, "Fichier trop lourd — 15 Mo au plus.")
+    mime = type_fichier(octets, fichier.content_type or "")
+    if not mime:
+        raise HTTPException(415, "Format non lu — photo (JPEG, PNG, WebP) ou PDF.")
+    nom = re.sub(r"[^\w .()\-]+", "_", fichier.filename or "document")[:120]
+    with get_db() as conn:
+        bid = _nouveau_brouillon(conn, user, re.sub(r"\.[a-z0-9]{2,4}$", "", nom, flags=re.I) or "Document", "import", fichier=nom)
+        conn.commit()
+    suivi_obj = ia_usage.suivi(user, "prospects", "ao")
+    threading.Thread(target=_travail_import, args=(bid, octets, mime, nom, suivi_obj),
+                     name="prospect-import", daemon=True).start()
+    log_action(user=user, action="IMPORT", module="ao", objet=f"Import prospect · {nom}", ip=_ip(request))
+    return {"id": bid, "statut": "en_cours"}
+
+
+@router.post("/enrichir")
+async def lancer_complement(request: Request):
+    """Complément en masse des fiches incomplètes (ou de celles désignées)."""
+    user = _require(request)
+    body = await request.json() if (request.headers.get("content-type") or "").startswith("application/json") else {}
+    ids = [int(x) for x in (body.get("ids") or []) if str(x).isdigit()]
+    with get_db() as conn:
+        if conn.execute("SELECT 1 FROM prospect_lots WHERE statut='en_cours'").fetchone():
+            raise HTTPException(409, "Un complément est déjà en cours.")
+        rows = conn.execute(_SELECT + (" WHERE p.id IN (%s)" % ",".join("?" * len(ids)) if ids else ""),
+                            (user.get("id") or 0, *ids)).fetchall()
+        cibles = [p for p in (_prospect_api(r) for r in rows) if ids or pdb.incomplete(p)]
+        # Les fiches déjà en attente de validation ne repartent pas.
+        attente = {r[0] for r in conn.execute(
+            "SELECT prospect_id FROM prospect_brouillons WHERE prospect_id IS NOT NULL AND statut IN ('en_attente','en_cours','pret')")}
+        cibles = [p for p in cibles if p["id"] not in attente][:_LOT_MAX]
+        if not cibles:
+            raise HTTPException(400, "Aucune fiche à compléter.")
+        t = _maintenant()
+        cur = conn.execute("INSERT INTO prospect_lots (libelle, total, statut, created_by, created_by_id, created_at, updated_at) "
+                           "VALUES (?,?, 'en_cours', ?,?,?,?)",
+                           ("Complément IA", len(cibles), user.get("nom") or user.get("email"), user.get("id"), t, t))
+        lot_id = cur.lastrowid
+        for p in cibles:
+            _nouveau_brouillon(conn, user, p["nom"], "complement", p["id"], lot_id, "en_attente")
+        conn.commit()
+    suivi_obj = ia_usage.suivi(user, "prospects", "ao")
+    threading.Thread(target=_travail_lot, args=(lot_id, suivi_obj), name="prospect-lot", daemon=True).start()
+    log_action(user=user, action="CREATE", module="ao", objet=f"Complément IA prospects · {len(cibles)} fiche(s)", ip=_ip(request))
+    return _lot(lot_id)
+
+
+def _lot(lot_id: int) -> dict:
+    with get_db() as conn:
+        lot = conn.execute("SELECT * FROM prospect_lots WHERE id=?", (lot_id,)).fetchone()
+        if not lot:
+            raise HTTPException(404, "Complément introuvable.")
+        d = dict(lot)
+        # Serveur redémarré pendant le lot : le fil n'existe plus.
+        if d["statut"] == "en_cours" and lot_id not in _LOTS_VIVANTS:
+            age = (datetime.now(_PARIS) - datetime.fromisoformat(d["updated_at"]).replace(tzinfo=_PARIS)).total_seconds()
+            if age > 120:
+                conn.execute("UPDATE prospect_lots SET statut='interrompu', updated_at=? WHERE id=?", (_maintenant(), lot_id))
+                conn.execute("UPDATE prospect_brouillons SET statut='erreur', erreur='Complément interrompu (redémarrage du serveur).', "
+                             "updated_at=? WHERE lot_id=? AND statut IN ('en_attente','en_cours')", (_maintenant(), lot_id))
+                conn.commit()
+                d["statut"] = "interrompu"
+        d["prets"] = conn.execute("SELECT COUNT(*) FROM prospect_brouillons WHERE lot_id=? AND statut='pret'", (lot_id,)).fetchone()[0]
+        return d
+
+
+@router.get("/lots/{lot_id}")
+def lire_lot(lot_id: int, request: Request):
+    _require(request)
+    return _lot(lot_id)
+
+
+@router.post("/lots/{lot_id}/annuler")
+def annuler_lot(lot_id: int, request: Request):
+    user = _require(request)
+    with get_db() as conn:
+        conn.execute("UPDATE prospect_lots SET statut='annule', updated_at=? WHERE id=? AND statut='en_cours'", (_maintenant(), lot_id))
+        conn.execute("UPDATE prospect_brouillons SET statut='abandonne', updated_at=? WHERE lot_id=? AND statut='en_attente'",
+                     (_maintenant(), lot_id))
+        conn.commit()
+    log_action(user=user, action="CANCEL", module="ao", objet="Complément IA prospects", ip=_ip(request))
+    return _lot(lot_id)
 
 
 @router.get("/brouillons/{bid}")
@@ -286,14 +489,30 @@ def lire_brouillon(bid: int, request: Request):
         if not row:
             raise HTTPException(404, "Brouillon introuvable.")
         d = dict(row)
+        if d["statut"] == "en_cours" and not d.get("lot_id") and d.get("updated_at"):
+            age = (datetime.now(_PARIS) - datetime.fromisoformat(d["updated_at"]).replace(tzinfo=_PARIS)).total_seconds()
+            if age > _BROUILLON_PERIME_S:
+                d["statut"], d["erreur"] = "erreur", "Recherche interrompue (redémarrage du serveur). Relancer."
+                conn.execute("UPDATE prospect_brouillons SET statut='erreur', erreur=? WHERE id=?", (d["erreur"], bid))
+                conn.commit()
         d["fiche"] = _charger_json(d.get("fiche"), {}) or None
-        # Homonymes déjà en base : à montrer avant de valider.
-        nom = (d["fiche"] or {}).get("nom") or d["requete"]
-        mot = (nom.split() or [""])[0]
-        d["proches"] = [dict(r) for r in conn.execute(
-            "SELECT id, nom, ville, pays FROM prospects WHERE nom LIKE ? AND id IS NOT ? ORDER BY nom LIMIT 8",
-            (f"%{mot}%", d.get("prospect_id")))] if len(mot) >= 3 else []
+        d["champs"] = _charger_json(d.get("champs"), [])
+        # Doublons et homonymes déjà en base : à trancher avant de valider.
+        d["doublons"] = []
+        if d["fiche"] and not d.get("prospect_id"):
+            existants = [dict(r) for r in conn.execute("SELECT id, nom, ville, pays, site_web, groupe FROM prospects")]
+            d["doublons"] = pdb.doublons(d["fiche"], existants)
         return d
+
+
+@router.post("/doublons")
+async def chercher_doublons(request: Request):
+    _require(request)
+    body = await request.json()
+    with get_db() as conn:
+        existants = [dict(r) for r in conn.execute("SELECT id, nom, ville, pays, site_web, groupe FROM prospects")]
+    ex = body.get("exclure")
+    return pdb.doublons(body.get("fiche") or {}, existants, int(ex) if str(ex or "").isdigit() else None)
 
 
 @router.post("/brouillons/{bid}/abandonner")
@@ -548,6 +767,26 @@ async def modifier(pid: int, request: Request):
         out = _lire(conn, pid, user.get("id"))
     log_action(user=user, action="UPDATE", module="ao", objet=f"Prospect · {fiche['nom']}", ip=_ip(request))
     return out
+
+
+@router.post("/{pid}/fusionner")
+async def fusionner(pid: int, request: Request):
+    """Complète une fiche existante par une fiche proposée (doublon détecté)."""
+    user = _require(request)
+    body = await request.json()
+    with get_db() as conn:
+        p = _lire(conn, pid)
+        propose = pia.normaliser_fiche(body.get("fiche") or {}, _codes_domaines(conn) + [p.get("domaine_code") or ""])
+        fiche, champs = pdb.fusionner(_fiche_de(p), propose)
+        fiche = pia.normaliser_fiche({**fiche, "contacts": fiche["contacts"]}, _codes_domaines(conn) + [p.get("domaine_code") or ""])
+        cols = _colonnes(fiche)
+        cols["updated_at"] = _maintenant()
+        conn.execute(f"UPDATE prospects SET {', '.join(k + '=?' for k in cols)} WHERE id=?", (*cols.values(), pid))
+        _fermer_brouillon(conn, body.get("brouillon_id"))
+        conn.commit()
+        out = _lire(conn, pid, user.get("id"))
+    log_action(user=user, action="MERGE", module="ao", objet=f"Prospect · {p['nom']} (fiche fusionnée)", ip=_ip(request))
+    return {"prospect": out, "champs": champs}
 
 
 @router.patch("/{pid}/statut")

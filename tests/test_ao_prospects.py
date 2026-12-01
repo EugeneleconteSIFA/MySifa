@@ -124,6 +124,22 @@ def test_recherche_reprend_apres_pause():
     assert {"web_search", "web_fetch", "proposer_fiche"} <= outils
 
 
+def test_lecture_document():
+    faux = _FauxClient()
+    with patch.object(pia, "_client", return_value=faux):
+        f = pia.lire_document(b"%PDF-1.4", "application/pdf", [{"code": "papier", "libelle": "Papier"}], "plaquette.pdf")
+    contenu = faux.appels[0]["messages"][0]["content"]
+    assert contenu[0]["type"] == "document" and contenu[0]["source"]["media_type"] == "application/pdf"
+    assert "plaquette.pdf" in contenu[1]["text"] and f["nom"] == "Acme Labels"
+    with patch.object(pia, "_client", return_value=faux):
+        try:
+            pia.lire_document(b"x", "text/html", [])
+        except pia.ErreurProspectIA:
+            pass
+        else:
+            raise AssertionError("format refusé attendu")
+
+
 def test_recherche_sans_cle():
     with patch.object(pia, "_client", return_value=None):
         try:
@@ -246,6 +262,85 @@ def test_api_suivi():
         audit = next(s for s in l if s["libelle"] == "Audit sur site")
         assert audit["code"] == "audit_sur_site" and audit["role"] is None
         assert cli.delete(f"/api/ao/prospects/statuts/{audit['id']}").status_code == 200
+
+
+def test_doublons_et_fusion():
+    from app.services import prospects_doublons as pdb
+    existants = [
+        {"id": 1, "nom": "Soontomax Taishan", "ville": "Taishan", "pays": "Chine", "site_web": "https://www.soontomax.com"},
+        {"id": 2, "nom": "Shenzhen Johnson", "ville": "Shenzhen", "pays": "Chine", "site_web": "https://szjohnson.com"},
+        {"id": 3, "nom": "Valco Melton France", "ville": "Lyon", "pays": "France", "groupe": "Graco"},
+    ]
+    c = pdb.doublons({"nom": "SOONTOMAX Paper Co., Ltd.", "site_web": "soontomax.com", "pays": "Chine", "ville": "Shanghai"}, existants)
+    assert c[0]["id"] == 1 and "même site web" in c[0]["raisons"] and c[0]["homonyme"] is True
+    assert not pdb.doublons({"nom": "Lecta", "site_web": "lecta.com"}, existants)
+    g = pdb.doublons({"nom": "Valco Melton Spain", "groupe": "graco", "pays": "Espagne"}, existants)
+    assert g and g[0]["id"] == 3 and "même groupe" in g[0]["raisons"]
+    assert pdb.doublons({"nom": "Soontomax"}, existants, exclure=1) == []
+    # Fusion : rien de saisi n'est écrasé, les listes s'unissent, la confiance ne baisse pas.
+    base = {"nom": "A", "activite": "Saisi à la main", "catalogue": ["Papier"], "confiance": "haute",
+            "contacts": {"emails": ["a@x.example"], "personnes": [{"nom": "Li"}]}, "sources": []}
+    prop = {"nom": "A", "activite": "Proposé", "ville": "Ningbo", "catalogue": ["papier", "Film PP"], "confiance": "basse",
+            "certifications": ["FSC"], "contacts": {"emails": ["b@x.example"], "personnes": [{"nom": "LI"}, {"nom": "Wu"}]},
+            "sources": [{"url": "https://x.example"}]}
+    f, champs = pdb.fusionner(base, prop)
+    assert f["activite"] == "Saisi à la main" and f["ville"] == "Ningbo" and f["confiance"] == "haute"
+    assert f["catalogue"] == ["Papier", "Film PP"] and f["certifications"] == ["FSC"]
+    assert f["contacts"]["emails"] == ["a@x.example", "b@x.example"] and [x["nom"] for x in f["contacts"]["personnes"]] == ["Li", "Wu"]
+    assert set(champs) >= {"ville", "catalogue", "certifications", "contacts", "sources"} and "activite" not in champs
+    assert pdb.incomplete({"catalogue": [], "contacts": {}, "certifications": ["FSC"], "sources": [{"url": "u"}]}) == ["catalogue", "contacts"]
+
+
+def _attendre(cond, s=8.0):
+    import time
+    fin = time.time() + s
+    while time.time() < fin:
+        if cond():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def test_api_import_et_complement():
+    cli = _client()
+    fiche = pia.normaliser_fiche({"nom": "X", "catalogue": ["Papier thermique"], "emails": ["ventes@x.example"],
+                                  "certifications": ["FSC"], "sources": [{"url": "https://x.example"}]}, ["papier"])
+    with patch("app.routers.ao_prospects.get_current_user", return_value=dict(USER)):
+        # Import : le type se lit aux premiers octets, pas à l'extension.
+        r = cli.post("/api/ao/prospects/import", files={"fichier": ("plaquette.png", b"<html>", "image/png")})
+        assert r.status_code == 415
+        with patch.object(pia, "lire_document", return_value={**fiche, "nom": "Plaquette SA"}):
+            r = cli.post("/api/ao/prospects/import", files={"fichier": ("carte.pdf", b"%PDF-1.4 essai", "application/pdf")})
+            assert r.status_code == 200, r.text
+            bid = r.json()["id"]
+            assert _attendre(lambda: cli.get(f"/api/ao/prospects/brouillons/{bid}").json()["statut"] == "pret")
+        b = cli.get(f"/api/ao/prospects/brouillons/{bid}").json()
+        assert b["type"] == "import" and b["fiche"]["nom"] == "Plaquette SA" and b["requete"] == "Plaquette SA"
+
+        # Complément en masse : chaque fiche complétée arrive en brouillon, fusionnée.
+        cibles = [p for p in cli.get("/api/ao/prospects").json()["prospects"] if p["nom"] in ("Lecta", "Sinosea")]
+        with patch.object(pia, "rechercher_societe", return_value=fiche):
+            lot = cli.post("/api/ao/prospects/enrichir", json={"ids": [p["id"] for p in cibles]}).json()
+            assert lot["total"] == 2
+            assert _attendre(lambda: cli.get(f"/api/ao/prospects/lots/{lot['id']}").json()["statut"] == "termine")
+        l = cli.get(f"/api/ao/prospects/lots/{lot['id']}").json()
+        assert l["faits"] == 2 and l["erreurs"] == 0 and l["prets"] == 2
+        prets = [x for x in cli.get("/api/ao/prospects").json()["brouillons"] if x["lot_id"] == lot["id"]]
+        b = cli.get(f"/api/ao/prospects/brouillons/{prets[0]['id']}").json()
+        cible = next(p for p in cibles if p["id"] == b["prospect_id"])
+        assert b["fiche"]["nom"] == cible["nom"]            # le nom saisi reste
+        assert "catalogue" in b["champs"] and "Papier thermique" in b["fiche"]["catalogue"]
+        # Une fiche déjà en attente de validation ne repart pas.
+        assert cli.post("/api/ao/prospects/enrichir", json={"ids": [cible["id"]]}).status_code == 400
+
+        # Fusion d'une fiche proposée dans une fiche existante.
+        r = cli.post(f"/api/ao/prospects/{cible['id']}/fusionner", json={"fiche": b["fiche"], "brouillon_id": b["id"]}).json()
+        assert "Papier thermique" in r["prospect"]["catalogue"]
+        assert cli.get(f"/api/ao/prospects/brouillons/{b['id']}").json()["statut"] == "valide"
+
+        # Doublons à la création.
+        d = cli.post("/api/ao/prospects/doublons", json={"fiche": {"nom": "Lecta S.A.", "pays": "Espagne"}}).json()
+        assert d and d[0]["nom"] == "Lecta"
 
 
 def test_icone_garde_fous():

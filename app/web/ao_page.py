@@ -463,10 +463,10 @@ margin-left:6px;cursor:help;vertical-align:middle}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/ao_url.js?v=3"></script>
 <!-- Section Prospects : carte du monde maison + module (état propre). -->
-<link rel="stylesheet" href="/static/mysifa_ao_prospects.css?v=3">
+<link rel="stylesheet" href="/static/mysifa_ao_prospects.css?v=4">
 <script src="/static/mysifa_carte_monde.js?v=2"></script>
-<script src="/static/mysifa_ao_prospects.js?v=3"></script>
-<script src="/static/mysifa_ao_prospects_fenetres.js?v=2"></script>
+<script src="/static/mysifa_ao_prospects.js?v=4"></script>
+<script src="/static/mysifa_ao_prospects_fenetres.js?v=3"></script>
 <script src="/static/mysifa_ao_prospects_fiche.js?v=1"></script>
 <script src="/static/mysifa_ao_prospects_vues.js?v=1"></script>
 <script>

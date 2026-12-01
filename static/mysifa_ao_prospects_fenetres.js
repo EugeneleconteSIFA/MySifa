@@ -57,7 +57,7 @@
   }
 
   // ── Fenêtres ───────────────────────────────────────────────────────
-  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes' };
+  const FENETRES = { brouillon: 'brouillon', email: 'email', modifier: 'modifier_prospect', nouveau: 'nouveau_prospect', domaines: 'domaines', statuts: 'etapes', importer: 'importer' };
 
   function cadre(titre, corps, large) {
     const m = $('mroot');
@@ -93,6 +93,7 @@
     if (type === 'nouveau') return fenFormulaire('Nouveau prospect', { confiance: 'moyenne', langue: 'en', domaine_code: (P.domaines.find(d => d.actif) || {}).code }, {});
     if (type === 'domaines') return fenDomaines();
     if (type === 'statuts') return fenStatuts();
+    if (type === 'importer') return fenImport();
   }
 
   // Brouillon IA : attente, échec, puis fiche à valider.
@@ -105,10 +106,13 @@
     const i = P.brouillons.findIndex(x => String(x.id) === String(id));
     if (i >= 0) P.brouillons[i] = Object.assign(P.brouillons[i], { statut: b.statut, erreur: b.erreur });
     PR.rendreBrouillons();
-    const titre = 'Recherche IA · ' + b.requete;
-    if (b.statut === 'en_cours') {
-      if (!$('pr-attente')) cadre(titre, '<div class="pr-attente" id="pr-attente"><span class="pr-roue"></span><div><strong>Recherche en cours</strong>' +
-        '<div class="pr-muted">Claude cherche la société sur le web et lit son site. Compter une à deux minutes. La fenêtre peut être fermée : la recherche continue et reste dans « Recherches IA ».</div></div></div>');
+    const titre = (b.type === 'import' ? 'Import · ' : b.type === 'complement' ? 'Complément IA · ' : 'Recherche IA · ') + b.requete;
+    if (b.statut === 'en_cours' || b.statut === 'en_attente') {
+      const quoi = b.type === 'import' ? 'Claude lit le document puis vérifie la société sur le web.'
+        : b.statut === 'en_attente' ? 'Fiche en file d\'attente du complément en masse.' : 'Claude cherche la société sur le web et lit son site.';
+      if (!$('pr-attente')) cadre(titre, '<div class="pr-attente" id="pr-attente"><span class="pr-roue"></span><div><strong>' +
+        (b.statut === 'en_attente' ? 'En attente' : 'Lecture en cours') + '</strong>' +
+        '<div class="pr-muted">' + esc(quoi) + ' Compter une à deux minutes. La fenêtre peut être fermée : le travail continue et reste dans la barre IA.</div></div></div>');
       P.sondage = setTimeout(() => { if (P.fen && P.fen.type === 'brouillon' && P.fen.id === String(id)) fenBrouillon(id); }, 3000);
       return;
     }
@@ -122,18 +126,60 @@
     }
     if (b.statut !== 'pret') { fermerFenetre(); showToast('Brouillon déjà traité.', 'info'); return; }
     const cible = b.prospect_id ? parId(b.prospect_id) : null;
+    const NOMS = { catalogue: 'catalogue', contacts: 'contacts', certifications: 'certifications', sources: 'sources', salons: 'salons',
+      entites_liees: 'entités liées', activite: 'activité', adresse: 'adresse', site_web: 'site web', coordonnees: 'position', confiance: 'confiance',
+      groupe: 'groupe', pertinence_sifa: 'pertinence', ville: 'ville', pays: 'pays', code_pays: 'code pays', incertitudes: 'incertitudes', domaine_code: 'domaine' };
     const entete =
-      '<div class="pr-info">Fiche proposée par l\'IA : vérifier chaque champ avant d\'enregistrer. ' +
-      (cible ? 'Elle remplacera la fiche « ' + esc(cible.nom) + ' » (les notes sont conservées).' : '') + '</div>' +
-      ((b.proches || []).length ? '<div class="pr-alerte">' + icon('alert-triangle', 14) + '<span>Déjà en base, noms proches : ' +
-        b.proches.map(x => esc(x.nom + (x.ville ? ' (' + x.ville + ')' : ''))).join(', ') + '</span></div>' : '');
+      '<div class="pr-info">' + (b.type === 'import' ? 'Fiche lue dans « ' + esc(b.fichier_nom || 'le document') + ' » puis vérifiée sur le web' : 'Fiche proposée par l\'IA') +
+      ' : vérifier chaque champ avant d\'enregistrer. ' +
+      (cible ? 'Elle complète la fiche « ' + esc(cible.nom) + ' » : rien de ce qui était saisi n\'est remplacé.' : '') + '</div>' +
+      (cible && b.champs ? '<div class="pr-champs">' + (b.champs.length ? 'Complété : ' + b.champs.map(c => '<span class="pr-puce">' + esc(NOMS[c] || c) + '</span>').join('')
+        : 'L\'IA n\'a rien trouvé de plus que la fiche actuelle.') + '</div>' : '') +
+      blocDoublons(b.doublons || []);
     fenFormulaire(titre, b.fiche, { pid: b.prospect_id, brouillon: b.id, entete });
+    brancherDoublons(b.id);
+  }
+
+  // Doublons et homonymes : fusionner dans une fiche existante, ou créer.
+  function blocDoublons(l) {
+    if (!l.length) return '';
+    return '<div class="pr-doublons"><div class="pr-doublons-t">' + icon('alert-triangle', 14) +
+      '<span>Fiches déjà en base qui ressemblent à celle-ci. Fusionner complète la fiche existante ; « Enregistrer » crée une nouvelle fiche.</span></div>' +
+      l.map(c => '<div class="pr-doublon"><div><b>' + esc(c.nom) + '</b><small>' + esc([c.ville, c.pays].filter(Boolean).join(' · ')) + ' — ' +
+        esc(c.raisons.join(', ')) + (c.homonyme ? ' · autre lieu : homonyme probable' : '') + '</small></div>' +
+        '<button type="button" class="pr-btn" data-fusion="' + escAttr(c.id) + '">Fusionner dans cette fiche</button></div>').join('') + '</div>';
+  }
+  function brancherDoublons(brouillonId) {
+    document.querySelectorAll('[data-fusion]').forEach(bt => {
+      bt.onclick = async () => {
+        const cible = parId(bt.dataset.fusion);
+        if (!confirm('Compléter « ' + (cible ? cible.nom : 'la fiche') + ' » avec cette fiche ? Les champs déjà saisis ne changent pas.')) return;
+        try {
+          const r = await api('/api/ao/prospects/' + bt.dataset.fusion + '/fusionner', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fiche: lireFormulaire(), brouillon_id: brouillonId || null }) });
+          PR.remplacer(r.prospect);
+          if (brouillonId) P.brouillons = P.brouillons.filter(x => String(x.id) !== String(brouillonId));
+          showToast(r.champs.length ? 'Fiche fusionnée.' : 'Rien de nouveau : fiche inchangée.', 'success');
+          apresBrouillon(brouillonId, r.prospect.id);
+        } catch (e) { showToast(e.message, 'danger'); }
+      };
+    });
+  }
+  // Après un brouillon traité : le suivant s'il en reste (validation en série).
+  function apresBrouillon(brouillonId, pid) {
+    const suivant = brouillonId ? PR.brouillonSuivant(brouillonId) : null;
+    fermerFenetre();
+    if (pid != null) P.sel = pid;
+    PR.rendreTout();
+    const p = parId(pid);
+    if (p && P.carte && p.lat != null) P.carte.centrer(p.lat, p.lon, 4);
+    if (suivant) ouvrirFenetre('brouillon', suivant.id);
   }
   async function abandonner(id, silencieux) {
     try { await api('/api/ao/prospects/brouillons/' + id + '/abandonner', { method: 'POST' }); } catch (e) { /* déjà retiré */ }
     P.brouillons = P.brouillons.filter(x => String(x.id) !== String(id));
     PR.rendreBrouillons();
-    if (!silencieux) { fermerFenetre(); showToast('Brouillon retiré.', 'info'); }
+    if (!silencieux) { showToast('Brouillon retiré.', 'info'); apresBrouillon(id, null); }
   }
 
   // Formulaire commun : nouveau, modification, validation d'un brouillon.
@@ -152,7 +198,7 @@
     const doms = P.domaines.filter(d => d.actif || d.code === f.domaine_code);
     const sourcesHtml = (f.sources || []).filter(s => urlSure(s.url)).map(s =>
       '<li><a href="' + escAttr(s.url) + '" target="_blank" rel="noopener">' + esc(s.titre || s.url) + '</a></li>').join('');
-    cadre(titre, (o.entete || '') +
+    cadre(titre, (o.entete || '') + '<div id="pf-doublons"></div>' +
       (o.brouillon ? '<div class="pr-badges pr-badges-g"><span class="pr-badge pr-conf-' + escAttr(f.confiance) + '">' + esc(lib(P.confiances, f.confiance)) + '</span></div>' : '') +
       (o.brouillon && sourcesHtml ? '<details class="pr-details" open><summary>Sources (' + (f.sources || []).length + ')</summary><ul class="pr-sources">' + sourcesHtml + '</ul></details>' : '') +
       '<div class="form-row">' + champ('pf-nom', 'Nom', f.nom, ' maxlength="200" required') + champ('pf-groupe', 'Groupe', f.groupe) + '</div>' +
@@ -202,16 +248,26 @@
     if ((corps.lat == null) !== (corps.lon == null)) { showToast('Latitude et longitude vont ensemble.', 'danger'); return; }
     if (o.brouillon) corps.brouillon_id = o.brouillon;
     const btn = $('pf-ok'); if (btn) btn.disabled = true;
+    // Création à la main : doublons et homonymes d'abord, une seule fois.
+    if (!o.pid && !o.brouillon && !o.doublonsVus) {
+      try {
+        const l = await api('/api/ao/prospects/doublons', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fiche: corps }) });
+        o.doublonsVus = true;
+        if (l.length) {
+          const z = $('pf-doublons');
+          if (z) { z.innerHTML = blocDoublons(l); brancherDoublons(null); z.scrollIntoView({ block: 'nearest' }); }
+          if (btn) { btn.disabled = false; btn.textContent = 'Créer quand même'; }
+          return;
+        }
+      } catch (e) { /* contrôle indisponible : on crée */ }
+    }
     try {
       const p = await api('/api/ao/prospects' + (o.pid ? '/' + o.pid : ''), {
         method: o.pid ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
       PR.remplacer(p);
       if (o.brouillon) { P.brouillons = P.brouillons.filter(x => String(x.id) !== String(o.brouillon)); }
-      fermerFenetre();
-      P.sel = p.id;
-      PR.rendreTout();
-      if (P.carte && p.lat != null) P.carte.centrer(p.lat, p.lon, 4);
       showToast('Prospect enregistré.', 'success');
+      apresBrouillon(o.brouillon, p.id);
     } catch (e) { showToast(e.message, 'danger'); if (btn) btn.disabled = false; }
   }
 
@@ -344,6 +400,45 @@
         showToast('Étape ajoutée.', 'success');
       } catch (e) { showToast(e.message, 'danger'); }
     };
+  }
+
+  // Import d'une plaquette, d'une carte de visite ou d'un catalogue : chaque
+  // fichier devient un brouillon lu par Claude, validé comme une recherche.
+  function fenImport() {
+    cadre('Importer une plaquette',
+      '<div class="pr-info">Photo ou PDF d\'une plaquette, d\'une carte de visite ou d\'un catalogue (15 Mo au plus par fichier). ' +
+      'Claude en tire une fiche brouillon, à vérifier avant l\'enregistrement.</div>' +
+      '<label class="pr-depot" id="pi-depot" for="pi-fichiers">' + icon('download', 22) + '<strong>Déposer les fichiers ici</strong>' +
+      '<span>ou cliquer pour choisir — sur téléphone, l\'appareil photo est proposé</span>' +
+      '<input type="file" id="pi-fichiers" accept="image/jpeg,image/png,image/webp,application/pdf" multiple hidden></label>' +
+      '<div id="pi-liste" class="pi-liste"></div>');
+    const envoyer = async fichiers => {
+      const l = [...fichiers].slice(0, 20);
+      if (!l.length) return;
+      const zone = $('pi-liste');
+      const ids = [];
+      for (const f of l) {
+        const ligne = document.createElement('div');
+        ligne.className = 'pi-ligne';
+        ligne.textContent = f.name + ' · envoi…';
+        zone.appendChild(ligne);
+        const fd = new FormData();
+        fd.append('fichier', f);
+        try {
+          const r = await api('/api/ao/prospects/import', { method: 'POST', body: fd });
+          ids.push(r.id);
+          P.brouillons.unshift({ id: r.id, requete: f.name.replace(/\.[a-z0-9]{2,4}$/i, ''), statut: 'en_cours', type: 'import' });
+          ligne.textContent = f.name + ' · lecture lancée';
+        } catch (e) { ligne.textContent = f.name + ' · ' + e.message; ligne.classList.add('ko'); }
+      }
+      PR.rendreBrouillons();
+      if (ids.length) { showToast(ids.length + ' document(s) en lecture.', 'success'); ouvrirFenetre('brouillon', ids[0]); }
+    };
+    const d = $('pi-depot');
+    $('pi-fichiers').onchange = e => envoyer(e.target.files);
+    d.addEventListener('dragover', e => { e.preventDefault(); d.classList.add('survol'); });
+    d.addEventListener('dragleave', () => d.classList.remove('survol'));
+    d.addEventListener('drop', e => { e.preventDefault(); d.classList.remove('survol'); envoyer(e.dataTransfer.files); });
   }
 
   // ── Adresse des fenêtres ───────────────────────────────────────────

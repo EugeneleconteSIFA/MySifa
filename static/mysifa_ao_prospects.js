@@ -65,7 +65,9 @@
     P.langues = d.langues || [];
     P.typesEchange = d.types_echange || [];
     P.brouillons = d.brouillons || [];
+    P.lot = d.lot || null;
     P.charge = true;
+    suivreLot();
   }
   function assurerCharge() {
     if (!P.pret) P.pret = charger().catch(e => { P.pret = null; throw e; });
@@ -128,7 +130,10 @@
       '<form class="pr-ia" id="pr-ia-form" autocomplete="off">' +
       '<input id="pr-ia-nom" type="text" maxlength="200" placeholder="Ajouter une société : nom, ville ou pays…" aria-label="Société à rechercher">' +
       '<button type="submit" class="btn btn-accent btn-sm">Chercher avec l\'IA</button></form>' +
-      '<div class="pr-hdr-actions" id="pr-hdr-actions"><button type="button" class="pr-btn" id="pr-btn-manuel">' + icon('plus', 14) + 'Ajout manuel</button>' +
+      '<div class="pr-hdr-actions" id="pr-hdr-actions">' +
+      '<button type="button" class="pr-btn" id="pr-btn-import">' + icon('download', 14) + 'Importer une plaquette</button>' +
+      '<button type="button" class="pr-btn" id="pr-btn-completer">' + icon('activity', 14) + 'Compléter les fiches</button>' +
+      '<button type="button" class="pr-btn" id="pr-btn-manuel">' + icon('plus', 14) + 'Ajout manuel</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-domaines">' + icon('tag', 14) + 'Domaines</button>' +
       '<button type="button" class="pr-btn" id="pr-btn-etapes">' + icon('clipboard', 14) + 'Étapes</button></div></div>' +
       '<div id="pr-brouillons" class="pr-brouillons"></div>' +
@@ -159,6 +164,8 @@
 
     $('pr-ia-form').addEventListener('submit', e => { e.preventDefault(); PR.lancerRecherche($('pr-ia-nom').value); });
     $('pr-btn-manuel').onclick = () => PR.ouvrirFenetre('nouveau', 'manuel');
+    $('pr-btn-import').onclick = () => PR.ouvrirFenetre('importer', 'documents');
+    $('pr-btn-completer').onclick = lancerComplement;
     $('pr-btn-domaines').onclick = () => PR.ouvrirFenetre('domaines', 'reglages');
     $('pr-btn-etapes').onclick = () => PR.ouvrirFenetre('statuts', 'reglages');
     $('pr-zone').onclick = () => {
@@ -275,14 +282,71 @@
     if ($('pr-tout-effacer')) $('pr-tout-effacer').onclick = effacerTout;
   }
 
+  // Brouillons IA en attente (recherche, import, complément) et avancement
+  // d'un complément en masse.
   function rendreBrouillons() {
     const z = $('pr-brouillons');
     if (!z) return;
-    const b = P.brouillons.filter(x => x.statut !== 'valide' && x.statut !== 'abandonne');
-    z.innerHTML = b.length ? '<span class="pr-lab-inline">Recherches IA</span>' + b.map(x =>
-      '<button type="button" class="pr-brouillon pr-b-' + escAttr(x.statut) + '" data-id="' + escAttr(x.id) + '">' +
-      esc(x.requete) + ' · ' + esc(x.statut === 'en_cours' ? 'en cours' : x.statut === 'pret' ? 'à valider' : 'échec') + '</button>').join('') : '';
-    z.querySelectorAll('.pr-brouillon').forEach(el => { el.onclick = () => PR.ouvrirFenetre('brouillon', el.dataset.id); });
+    const actifs = P.brouillons.filter(x => ['en_cours', 'pret', 'erreur'].includes(x.statut));
+    const seuls = actifs.filter(x => !x.lot_id || x.statut === 'pret');
+    const prets = actifs.filter(x => x.statut === 'pret');
+    const libelle = x => (x.type === 'import' ? 'Import · ' : x.type === 'complement' ? 'Complément · ' : '') + x.requete;
+    const etat = x => (x.statut === 'en_cours' ? 'en cours' : x.statut === 'pret' ? 'à valider' : 'échec');
+    let h = '';
+    if (P.lot) {
+      const l = P.lot, pc = l.total ? Math.round(100 * l.faits / l.total) : 0;
+      h += '<div class="pr-lot"><span class="pr-lot-t">Complément IA · ' + l.faits + ' / ' + l.total + (l.erreurs ? ' · ' + l.erreurs + ' échec' + (l.erreurs > 1 ? 's' : '') : '') +
+        (l.statut === 'en_cours' ? '' : ' · ' + esc(l.statut === 'termine' ? 'terminé' : l.statut === 'annule' ? 'annulé' : 'interrompu')) + '</span>' +
+        '<span class="pr-lot-barre"><span style="width:' + pc + '%"></span></span>' +
+        (l.statut === 'en_cours' ? '<button type="button" class="pr-lien" id="pr-lot-annuler">Arrêter</button>' : '') + '</div>';
+    }
+    if (prets.length > 1) h += '<button type="button" class="pr-brouillon pr-b-pret" id="pr-valider-serie">' + prets.length + ' fiches à valider</button>';
+    const pastilles = (prets.length > 1 ? seuls.filter(x => x.statut !== 'pret') : seuls).slice(0, 8);
+    h += pastilles.map(x => '<button type="button" class="pr-brouillon pr-b-' + escAttr(x.statut) + '" data-id="' + escAttr(x.id) + '">' +
+      esc(libelle(x)) + ' · ' + esc(etat(x)) + '</button>').join('');
+    z.innerHTML = h ? '<span class="pr-lab-inline">IA</span>' + h : '';
+    z.querySelectorAll('.pr-brouillon[data-id]').forEach(el => { el.onclick = () => PR.ouvrirFenetre('brouillon', el.dataset.id); });
+    if ($('pr-valider-serie')) $('pr-valider-serie').onclick = () => PR.ouvrirFenetre('brouillon', prets[prets.length - 1].id);
+    if ($('pr-lot-annuler')) $('pr-lot-annuler').onclick = async () => {
+      try { P.lot = await api('/api/ao/prospects/lots/' + P.lot.id + '/annuler', { method: 'POST' }); rendreBrouillons(); }
+      catch (e) { showToast(e.message, 'danger'); }
+    };
+  }
+  // Prochain brouillon prêt (validation en série), ou null.
+  PR.brouillonSuivant = sauf => {
+    const l = P.brouillons.filter(x => x.statut === 'pret' && String(x.id) !== String(sauf));
+    return l.length ? l[l.length - 1] : null;
+  };
+
+  // ── Complément en masse ────────────────────────────────────────────
+  async function lancerComplement() {
+    const n = P.liste.filter(p => incomplete(p)).length;
+    if (!n) { showToast('Toutes les fiches ont catalogue, contacts, certifications et sources.', 'info'); return; }
+    if (!confirm('Compléter ' + Math.min(n, 50) + ' fiche(s) incomplète(s) par l\'IA ? Chaque résultat arrivera en brouillon à valider.')) return;
+    try {
+      P.lot = await api('/api/ao/prospects/enrichir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      rendreBrouillons(); suivreLot();
+      showToast('Complément lancé.', 'success');
+    } catch (e) { showToast(e.message, 'danger'); }
+  }
+  const incomplete = p => { const c = p.contacts || {}; return !(p.catalogue || []).length || !((c.emails || []).length || (c.telephones || []).length || (c.personnes || []).length) || !(p.certifications || []).length || !(p.sources || []).length; };
+  PR.incomplete = incomplete;
+  let minuteurLot = 0;
+  function suivreLot() {
+    clearTimeout(minuteurLot);
+    if (!P.lot || P.lot.statut !== 'en_cours') return;
+    minuteurLot = setTimeout(async () => {
+      try {
+        const avant = P.lot.faits;
+        P.lot = await api('/api/ao/prospects/lots/' + P.lot.id);
+        if (P.lot.faits !== avant || P.lot.statut !== 'en_cours') {
+          const d = await api('/api/ao/prospects');
+          P.brouillons = d.brouillons || [];
+        }
+        rendreBrouillons();
+      } catch (e) { /* réessai au prochain tour */ }
+      suivreLot();
+    }, 4000);
   }
 
   // ── Vignettes ──────────────────────────────────────────────────────
