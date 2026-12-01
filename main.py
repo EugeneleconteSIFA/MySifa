@@ -76,6 +76,7 @@ from app.web.planning_rh_page import router as planning_rh_page_router
 from app.routers.paie import router as paie_api_router
 from app.routers.rh_outil import router as rh_outil_api_router
 from app.routers.rh_outil_contrat import router as rh_outil_contrat_api_router
+from app.routers.rh_outil_comptes import router as rh_outil_comptes_api_router
 from app.routers.rh_outil_formations import router as rh_outil_formations_api_router
 from app.routers.rh_outil_pieces import router as rh_outil_pieces_api_router
 from app.routers.rh_outil_postes import router as rh_outil_postes_api_router
@@ -973,6 +974,7 @@ app.include_router(planning_rh_page_router)
 app.include_router(paie_api_router)
 app.include_router(rh_outil_api_router)
 app.include_router(rh_outil_contrat_api_router)
+app.include_router(rh_outil_comptes_api_router)
 app.include_router(rh_outil_formations_api_router)
 app.include_router(rh_outil_pieces_api_router)
 app.include_router(rh_outil_postes_api_router)
