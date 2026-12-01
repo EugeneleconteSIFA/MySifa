@@ -58,7 +58,32 @@ function prhCongeChamp(cle, val) {
   if (cle === 'nb_manuel' && val) f.nb_jours = prhJoursOuvres(f.date_debut, f.date_fin) || '';
   f[cle] = val;
   if (cle === 'date_debut' && (!f.date_fin || f.date_fin < val)) f.date_fin = val;
-  if (['date_debut', 'date_fin', 'type_conge', 'nb_manuel'].includes(cle)) render();
+  if (cle === 'date_debut' || cle === 'date_fin') { prhCongeDatesMaj(); return; }
+  if (['type_conge', 'nb_manuel'].includes(cle)) render();
+}
+
+// Une date se met à jour sur place, sans redessiner le formulaire : le champ
+// date émet « change » à chaque chiffre de l'année, et un rendu complet lui
+// ôtait le focus au premier chiffre (année 0002, 0020…).
+function prhCongeDatesMaj() {
+  const f = S.congeForm;
+  const fin = document.getElementById('prh-cg-fin');
+  if (fin && document.activeElement !== fin) fin.value = f.date_fin || '';
+  const cell = document.getElementById('prh-cg-jours');
+  if (cell && !f.nb_manuel) cell.innerHTML = prhCongeJoursCellule(f);
+}
+
+function prhCongeJoursCellule(f) {
+  const ouvres = prhJoursOuvres(f.date_debut, f.date_fin);
+  return f.nb_manuel
+    ? `<div class="rh-cg-jours">
+         <input type="number" min="0.5" step="0.5" value="${escHtml(String(f.nb_jours))}" onchange="prhCongeChamp('nb_jours',this.value)">
+         <button type="button" class="rh-cg-lien" onclick="prhCongeChamp('nb_manuel',false)" title="Revenir aux jours ouvrés de la période">Recalculer</button>
+       </div>`
+    : `<div class="rh-cg-jours">
+         <span><strong>${ouvres == null ? '—' : ouvres}</strong> jour${ouvres > 1 ? 's' : ''} ouvré${ouvres > 1 ? 's' : ''}</span>
+         <button type="button" class="rh-cg-lien" onclick="prhCongeChamp('nb_manuel',true)" title="Demi-journée ou cas particulier">Ajuster</button>
+       </div>`;
 }
 
 // Corps envoyé à l'API : sans ajustement, le serveur compte les jours ouvrés.
@@ -74,17 +99,8 @@ function prhCongeFormHtml() {
   const f = S.congeForm;
   const optionsMotifHtml = prhMotifsOptions(f.type_conge || 'CP');   // déjà échappées
   const personnesHtml = S.personnel.map(p => `<option value="${Number(p.id)}"${f.user_id == p.id ? ' selected' : ''}>${S.view === 'rh' && p.role ? '[' + escHtml(p.role) + '] ' : ''}${escHtml(p.nom)}</option>`).join('');
-  const ouvres = prhJoursOuvres(f.date_debut, f.date_fin);
   const dec = prhMotifDecompte(f.type_conge);
-  const joursHtml = f.nb_manuel
-    ? `<div class="rh-cg-jours">
-         <input type="number" min="0.5" step="0.5" value="${escHtml(String(f.nb_jours))}" onchange="prhCongeChamp('nb_jours',this.value)">
-         <button type="button" class="rh-cg-lien" onclick="prhCongeChamp('nb_manuel',false)" title="Revenir aux jours ouvrés de la période">Recalculer</button>
-       </div>`
-    : `<div class="rh-cg-jours">
-         <span><strong>${ouvres == null ? '—' : ouvres}</strong> jour${ouvres > 1 ? 's' : ''} ouvré${ouvres > 1 ? 's' : ''}</span>
-         <button type="button" class="rh-cg-lien" onclick="prhCongeChamp('nb_manuel',true)" title="Demi-journée ou cas particulier">Ajuster</button>
-       </div>`;
+  const joursHtml = `<div id="prh-cg-jours">${prhCongeJoursCellule(f)}</div>`;
   const decompteLib = dec === 'cp' ? 'Décompté des CP' : dec === 'rtt' ? 'Décompté des RTT' : 'Absence justifiée';
   const cpHtml = dec === 'cp' || dec === 'rtt' ? '' : `
         <div class="rh-field" style="margin:0">
@@ -115,7 +131,7 @@ function prhCongeFormHtml() {
         </div>
         <div class="rh-field" style="margin:0">
           <label>Au *</label>
-          <input type="date" value="${escHtml(f.date_fin)}" onchange="prhCongeChamp('date_fin',this.value)">
+          <input type="date" id="prh-cg-fin" value="${escHtml(f.date_fin)}" onchange="prhCongeChamp('date_fin',this.value)">
         </div>
         <div class="rh-field" style="margin:0">
           <label>Jours</label>${joursHtml}
