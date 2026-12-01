@@ -3,9 +3,10 @@
 from app.web.compta_rh_outil_assets import RH_OUTIL_CSS, RH_OUTIL_JS
 from app.web.compta_rh_outil_catalogues_assets import RH_OUTIL_CATALOGUES_CSS, RH_OUTIL_CATALOGUES_JS
 from app.web.compta_rh_outil_postes_assets import RH_OUTIL_POSTES_CSS, RH_OUTIL_POSTES_JS
+from app.web.myrh_employes_assets import MYRH_EMPLOYES_CSS, MYRH_EMPLOYES_JS
 from app.web.compta_comparaison_assets import COMPTA_COMPARAISON_JS
 
-COMPTA_MAIN_CSS = RH_OUTIL_CSS + RH_OUTIL_CATALOGUES_CSS + RH_OUTIL_POSTES_CSS + r"""
+COMPTA_MAIN_CSS = RH_OUTIL_CSS + RH_OUTIL_CATALOGUES_CSS + RH_OUTIL_POSTES_CSS + MYRH_EMPLOYES_CSS + r"""
 /* MyCompta — barre d'ajout (acheteurs / comptes) */
 .compta-add-bar{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
 .compta-add-bar h3{font-size:15px;font-weight:700;color:var(--text);margin:0 0 14px}
@@ -19,7 +20,7 @@ body.light .compta-add-bar-fields input:focus{box-shadow:0 0 0 3px color-mix(in 
 .compta-add-bar-actions{display:flex;gap:10px;margin-top:14px;align-items:center}
 """
 
-COMPTA_MAIN_JS = RH_OUTIL_JS + RH_OUTIL_CATALOGUES_JS + RH_OUTIL_POSTES_JS + COMPTA_COMPARAISON_JS + r"""
+COMPTA_MAIN_JS = RH_OUTIL_JS + RH_OUTIL_CATALOGUES_JS + RH_OUTIL_POSTES_JS + MYRH_EMPLOYES_JS + COMPTA_COMPARAISON_JS + r"""
 // ── MyCompta (placeholder v0) ─────────────────────────────────────
 // ══════════════════════════════════════════════════════════════════
 // ── PAIE (onglet MyCompta) ────────────────────────────────────────

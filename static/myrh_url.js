@@ -15,6 +15,10 @@
  * documents administratifs par défaut, premier sous-onglet), qui remplace la fenêtre du catalogue. L'ancien
  * `catalogue=<liste>` mène à l'onglet. Fenêtre `postes=<membre>` : postes
  * occupés par un employé.
+ * 01/12/2026 : vue maître-détail. `onglet=archives`, `employe=<membre>` (fiche
+ * ouverte ; passer d'une fiche à l'autre remplace), `compte=desactive|actif`
+ * (filtre) ; fenêtres `archiver`, `restaurer` (<membre>), `importer=comptes`,
+ * `renommer=<liste>:<élément>`. La recherche de la liste n'y va pas.
  * Hors adresse : les confirmations et le petit sélecteur d'ajout (sous-étape
  * d'un geste).
  *
@@ -57,6 +61,10 @@ const _MYRH_OUVREURS = [
   ['rhOutilGererCategories', 'categories',     () => 'formations'],
   ['rhOutilJustificatifs',   'justificatifs',  a => a[0] && a[0].id],
   ['rhOutilExigePour',       'exigee_pour',    a => (a[0] && a[1]) ? a[0].cle + ':' + a[1].id : null],
+  ['rheArchiver',            'archiver',       a => a[0] && a[0].id],
+  ['rheRestaurer',           'restaurer',      a => a[0] && a[0].id],
+  ['rheImporter',            'importer',       () => 'comptes'],
+  ['rhOutilRenommerElement', 'renommer',       a => (a[0] && a[1]) ? a[0].cle + ':' + a[1].element_id : null],
 ];
 function myrhEnvelopper() {
   _MYRH_OUVREURS.forEach(([nom, cle, valeur]) => {
@@ -73,7 +81,7 @@ function myrhEnvelopper() {
   });
 }
 
-const _MYRH_ONGLETS = ['employes', 'catalogues'];
+const _MYRH_ONGLETS = ['employes', 'archives', 'catalogues'];
 // Sous-onglets de Catalogues, dans l'ordre de l'écran (RHO_CATALOGUES_ORDRE) :
 // le premier est le défaut, jamais écrit dans l'adresse.
 const _myrhListes = () => (typeof RHO_CATALOGUES_ORDRE !== 'undefined' ? RHO_CATALOGUES_ORDRE : ['documents', 'formations', 'postes']);
@@ -87,10 +95,16 @@ function myrhParams() {
     const liste = S.rhCatalogue || _myrhListes()[0];
     if (liste !== _myrhListes()[0]) p.liste = liste;
     nav = 'catalogues:' + liste;
+  } else if (S.rhOnglet === 'archives') {
+    p.onglet = 'archives';
+    nav = 'archives';
+    if (S.rhSel) { p.employe = S.rhSel; nav += '/fiche'; }
   } else {
     if (S.rhOutilFiltre && S.rhOutilFiltre !== 'tous') p.dossier = S.rhOutilFiltre;
     if (S.rhOutilFiltreService) p.service = S.rhOutilFiltreService;
     if (S.rhOutilFiltreContrat) p.contrat_type = S.rhOutilFiltreContrat;
+    if (S.rhCompte) p.compte = S.rhCompte;
+    if (S.rhSel) { p.employe = S.rhSel; nav += '/fiche'; }
   }
   const f = _myrhDessus();
   if (f) { p[f.cle] = f.id; nav += '/' + f.cle + ':' + f.id; }
@@ -114,7 +128,7 @@ function _myrhAttendre(cond) {
   return new Promise(ok => { let n = 0; const t = setInterval(() => { let v = false; try { v = !!cond(); } catch (e) {} if (v || ++n > 40) { clearInterval(t); ok(v); } }, 250); });
 }
 const _myrhListe = cle => (typeof RH_OUTIL_LISTES !== 'undefined' ? RH_OUTIL_LISTES : []).find(L => L.cle === cle);
-const _myrhMembre = id => (S.rhOutilMembres || []).find(m => String(m.id) === String(id));
+const _myrhMembre = id => (S.rhOutilMembres || []).concat(S.rhOutilArchives || []).find(m => String(m.id) === String(id));
 async function _myrhElementCatalogue(L, id) {
   try { const d = await api('/api/rh-outil/' + L.cle + '/catalogue'); return (d.elements || []).find(x => String(x.id) === String(id)) || null; }
   catch (e) { return null; }
@@ -140,6 +154,14 @@ const _MYRH_REOUVRIR = {
     const [cle, xid] = v.split(':'); const L = _myrhListe(cle); const x = L && await _myrhElementCatalogue(L, xid);
     if (x) rhOutilExigePour(L, x, _myrhRafraichir);
   },
+  archiver: v => { const m = _myrhMembre(v); if (m && !m.archive_le) rheArchiver(m); },
+  restaurer: v => { const m = _myrhMembre(v); if (m && m.archive_le) rheRestaurer(m); },
+  importer: () => rheImporter(),
+  renommer: v => {
+    const [cle, eid] = v.split(':'); const L = _myrhListe(cle);
+    const x = L && (S.rhOutilMembres || []).concat(S.rhOutilArchives || []).flatMap(m => m[cle] || []).find(i => String(i.element_id) === eid);
+    if (L && x) rhOutilRenommerElement(L, x);
+  },
 };
 
 async function myrhAllerUrl(complet) {
@@ -157,7 +179,11 @@ async function myrhAllerUrl(complet) {
     const d = ou('dossier', 'tous'); if (d !== undefined && ['tous', 'complet', 'incomplet'].indexOf(d) !== -1 && d !== (S.rhOutilFiltre || 'tous')) patch.rhOutilFiltre = d;
     const s = ou('service', ''); if (s !== undefined && s !== (S.rhOutilFiltreService || '')) patch.rhOutilFiltreService = s;
     const c = ou('contrat_type', ''); if (c !== undefined && c !== (S.rhOutilFiltreContrat || '')) patch.rhOutilFiltreContrat = c;
+    const cp = ou('compte', ''); if (cp !== undefined && ['', 'actif', 'desactive'].indexOf(cp) !== -1 && cp !== (S.rhCompte || '')) patch.rhCompte = cp;
   }
+  // Fiche ouverte : identifiant numérique seulement.
+  const e = ou('employe', '');
+  if (e !== undefined) { const v = /^\d{1,9}$/.test(e) ? e : null; if (v !== (S.rhSel || null)) patch.rhSel = v; }
   if (Object.keys(patch).length) set(patch);
   if (patch.rhOnglet === 'catalogues' && typeof rhOutilCataloguesRafraichir === 'function') rhOutilCataloguesRafraichir();
   // Fenêtre : celle du dessus seulement.

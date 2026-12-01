@@ -260,8 +260,10 @@ function rhOutilBadge(m){
 // bouge pas, même si l'employé ne correspond plus au filtre actif (il en
 // sortira au prochain rechargement).
 function rhOutilMajStatut(m){
-  const cell=document.querySelector('td[data-rho-statut="'+m.id+'"]');
+  const cell=document.querySelector('[data-rho-statut="'+m.id+'"]');
   if(cell)cell.replaceChildren(rhOutilBadge(m));
+  // MyRH : barres d'avancement de la fiche et pourcentage de la liste.
+  if(S.app==='myrh')render();
 }
 
 // Attributs qui empêchent Safari et les gestionnaires de mots de passe de
@@ -281,9 +283,11 @@ function rhOutilCase(checked,label){
 
 async function rhOutilLoad(){
   try{
-    const [d,sv,ca]=await Promise.all([api('/api/rh-outil/membres'),api('/api/rh-outil/services'),api('/api/rh-outil/formations/categories')]);
+    const [d,sv,ca,ar,ra,co]=await Promise.all([api('/api/rh-outil/membres'),api('/api/rh-outil/services'),api('/api/rh-outil/formations/categories'),
+      api('/api/rh-outil/membres?archives=true'),api('/api/rh-outil/archives/resume'),api('/api/rh-outil/employes')]);
     if(!d||!sv||!ca)return;
-    set({rhOutilMembres:d.membres||[],rhOutilServices:sv.services||[],rhOutilPostes:sv.postes||[],
+    set({rhOutilMembres:d.membres||[],rhOutilArchives:(ar&&ar.membres)||[],rhMotifs:(ra&&ra.motifs)||[],
+         rhPeutComptes:!!(ra&&ra.peut_gerer_comptes),rhOutilComptes:(co&&co.employes)||[],rhOutilServices:sv.services||[],rhOutilPostes:sv.postes||[],
          rhOutilCategories:ca.categories||[],rhOutilContrats:sv.contrats||[],rhOutilContratsSansFin:sv.contrats_sans_fin||[],
          rhOutilAlerteJours:Number(sv.alerte_fin_contrat_jours)||15,rhOutilPeutCreer:!!sv.peut_creer,rhOutilServicesCreables:sv.services_creables||[],rhOutilLoaded:true});
   }catch(e){toast(e.message,'error');}
@@ -352,6 +356,12 @@ function rhOutilChoisir(opts){
   const remplir=q=>{
     const n=String(q||'').trim().toLowerCase();
     const vis=items.filter(it=>!n||String(it.label||'').toLowerCase().includes(n)||String(it.sub||'').toLowerCase().includes(n));
+    // opts.creer(libelle) : proposé quand le texte saisi n'est pas au catalogue.
+    const brut=String(q||'').trim();
+    const creer=opts.creer&&brut&&!items.some(it=>String(it.label||'').toLowerCase()===n)
+      ?h('button',{type:'button',className:'rho-opt creer',onClick:async()=>{try{await opts.creer(brut);fermer();}catch(_){}}},
+        iconEl('plus',13),h('div',{style:{flex:1}},'Créer « '+brut+' »',h('div',{className:'rho-sub'},opts.creerSous||'Ajouté au catalogue et attribué')))
+      :null;
     listEl.replaceChildren(...(vis.length?vis.map(it=>h('button',{type:'button',className:'rho-opt',disabled:!!it.disabled,onClick:async()=>{
         if(it.disabled)return;
         try{await opts.onPick(it.valeur);fermer();}catch(_){}
@@ -360,7 +370,7 @@ function rhOutilChoisir(opts){
         h('div',null,it.label||'—',...(it.tags||[]).map(t=>h('span',{className:'rho-tag'},t))),
         it.sub?h('div',{className:'rho-sub'},it.sub):null
       )
-    )):[h('div',{className:'rho-empty'},items.length?'Aucun résultat.':(opts.vide||'Liste vide.'))]));
+    )):(creer?[]:[h('div',{className:'rho-empty'},items.length?'Aucun résultat.':(opts.vide||'Liste vide.'))])),...(creer?[creer]:[]));
   };
   // type=search, pas de « email » / « utilisateur » autour du champ : sinon
   // Safari le prend pour un identifiant et propose les mots de passe.
@@ -674,13 +684,14 @@ function rhOutilArrivee(m){
 }
 function rhOutilRetirerEmploye(m){
   rhOutilConfirmer({
-    titre:'Retirer cet employé ?',nom:m.nom,sous:m.email,label:'Retirer',
-    texte:'L’employé sort de la liste de l’Outil RH, avec toute sa checklist et les pièces jointes de ses documents. Son compte MySifa n’est pas touché.',
+    titre:'Retirer du suivi ?',nom:m.nom,sous:m.email,label:'Retirer',
+    texte:'Le dossier RH est supprimé : formations, documents et pièces jointes. Son compte MySifa n’est pas touché. Pour un départ de l’entreprise, préférez Archiver : le dossier reste consultable.',
     onConfirm:async()=>{
       try{await api('/api/rh-outil/membres/'+m.id,{method:'DELETE'});}
       catch(e){toast(e.message,'error');throw e;}
+      S.rhSel=null;
       await rhOutilLoad();
-      toast('Employé retiré.');
+      toast('Employé retiré du suivi.');
     },
   });
 }
@@ -692,13 +703,22 @@ async function rhOutilAttribuer(L,m){
   try{d=await api('/api/rh-outil/'+L.cle+'/catalogue');}catch(e){toast(e.message,'error');return;}
   if(!d)return;
   const cat=d.elements||[];
-  if(!cat.length){toast(L.vide,'error');return;}
   const deja=new Set((m[L.cle]||[]).map(x=>x.element_id));
   rhOutilChoisir({
     titre:L.pour+(m.nom||'cet employé'),
     placeholder:L.rechercher,
     items:cat.map(x=>({valeur:x.id,label:x.libelle,sub:L.categories?rhOutilNomCategorie(x.categorie_id):'',
       disabled:deja.has(x.id),tags:deja.has(x.id)?[L.deja]:[]})),
+    vide:L.catVide+' Tapez un intitulé pour le créer.',
+    creerSous:'Ajouté'+(L.cle==='formations'?'e':'')+' au catalogue et attribué'+(L.cle==='formations'?'e':'')+' à '+(m.nom||'cet employé'),
+    creer:async libelle=>{
+      let c;
+      try{c=await api('/api/rh-outil/'+L.cle+'/catalogue',rhOutilJson('POST',{libelle}));
+        await api('/api/rh-outil/membres/'+m.id+'/'+L.cle,rhOutilJson('POST',{element_id:c.id}));}
+      catch(e){toast(e.message,'error');throw e;}
+      await rhOutilLoad();
+      toast('« '+libelle+' » '+L.ajoute+' au catalogue.');
+    },
     onPick:async elementId=>{
       let r;
       try{r=await api('/api/rh-outil/membres/'+m.id+'/'+L.cle,rhOutilJson('POST',{element_id:elementId}));}
@@ -840,11 +860,13 @@ function rhOutilPieces(L,m,x,baseCible){
 function renderMyRH(){
   // Premier rendu : l'adresse (onglet, filtres, fenêtre) est lue par static/myrh_url.js.
   if(typeof myrhDemarrerUrl==='function') myrhDemarrerUrl();
-  const cats=S.rhOnglet==='catalogues';
+  const cats=S.rhOnglet==='catalogues',arch=S.rhOnglet==='archives';
   const aller=onglet=>{
-    set({rhOnglet:onglet,sidebarOpen:false});
+    if(onglet===(S.rhOnglet||'employes')){set({sidebarOpen:false});return;}
+    set({rhOnglet:onglet,rhSel:null,sidebarOpen:false});
     if(onglet==='catalogues')rhOutilCataloguesRafraichir();else rhOutilLoad();
   };
+  const badge=n=>n?h('span',{className:'nav-badge',style:{background:'var(--bg)',color:'var(--muted)'}},String(n)):null;
   const sidebar=h('nav',{className:'sidebar'},
     h('div',{className:'logo'},
       h('div',{className:'logo-row'},h('div',{className:'logo-brand'},'My',h('span',null,'RH'))),
@@ -852,7 +874,8 @@ function renderMyRH(){
     ),
     h('div',{className:'nav-scroll tabs msb-nav',style:{width:'100%',margin:0}},
       h('div',{className:'nav-group-label msb-section'},h('span',null,'Suivi')),
-      h('button',{className:'nav-btn'+(cats?'':' active'),onClick:()=>aller('employes')},iconEl('users',15),'  Employés'),
+      h('button',{className:'nav-btn'+(cats||arch?'':' active'),onClick:()=>aller('employes')},iconEl('users',15),'  Employés',S.rhOutilLoaded?badge((S.rhOutilMembres||[]).length):null),
+      h('button',{className:'nav-btn'+(arch?' active':''),onClick:()=>aller('archives')},iconEl('archive',15),'  Archives',S.rhOutilLoaded?badge((S.rhOutilArchives||[]).length):null),
       h('div',{className:'nav-group-label msb-section'},h('span',null,'Paramétrage')),
       h('button',{className:'nav-btn'+(cats?' active':''),onClick:()=>aller('catalogues')},iconEl('sliders',15),'  Catalogues')
     ),
@@ -869,7 +892,7 @@ function renderMyRH(){
     h('button',{type:'button',className:'mobile-menu-btn',onClick:toggleSidebar,'aria-label':'Menu'},iconEl('menu',20)),
     h('div',null,
       h('div',{className:'mobile-topbar-title'},'MyRH'),
-      h('div',{className:'mobile-topbar-sub'},cats?'Catalogues':'Suivi des nouveaux employés')
+      h('div',{className:'mobile-topbar-sub'},cats?'Catalogues':arch?'Archives':'Employés')
     ),
     h('button',{type:'button',className:'mobile-home-btn',onClick:()=>{window.location.href='/'},'aria-label':'Accueil'},iconEl('home',20))
   );
@@ -884,9 +907,13 @@ function renderMyRH(){
             h('h1',null,'Catalogues'),
             h('div',{className:'subtitle'},'Formations et documents administratifs attendus des employés · catégories, justificatifs, « exigé pour »'),
             renderRhOutilCatalogues()
+          ]:arch?[
+            h('h1',null,'Archives'),
+            h('div',{className:'subtitle'},'Employés sortis de l’entreprise · dossier conservé, restaurable'),
+            renderRhOutilTab()
           ]:[
-            h('h1',null,'Outil RH'),
-            h('div',{className:'subtitle'},'Suivi des nouveaux employés · formations, documents administratifs, contrats'),
+            h('h1',null,'Employés'),
+            h('div',{className:'subtitle'},'Comptes, contrats, formations et documents administratifs'),
             renderRhOutilTab()
           ])
         )
@@ -905,6 +932,7 @@ function rhOutilCelluleListe(L,m){
       const ligne=h('div',{className:'rho-item'+(x.fait?' done':'')},
         box,lbl,
         L.pieces?rhOutilBoutonPieces(L,m,x):null,
+        h('button',{type:'button',className:'rho-item-ed',title:'Modifier l’intitulé','aria-label':'Modifier '+x.libelle,onClick:()=>rhOutilRenommerElement(L,x)},iconEl('pencil',12)),
         h('button',{type:'button',className:'rho-item-x',title:'Retirer',onClick:()=>rhOutilRetirerElement(L,m,x)},'×')
       );
       box.addEventListener('change',()=>rhOutilCocherElement(L,m,x,box,ligne));
@@ -945,87 +973,5 @@ function rhOutilCelluleListe(L,m){
   );
 }
 
-function renderRhOutilTab(){
-  const list=S.rhOutilMembres||[];
-  // Filtre par service : seulement les services présents dans la liste.
-  const fs=S.rhOutilFiltreService||'';
-  const presents=new Set(list.map(m=>m.service));
-  const selFiltre=h('select',{className:'rho-select'+(fs?' on':''),'aria-label':'Filtrer par service'},
-    h('option',{value:''},'Tous les services'),
-    ...(S.rhOutilServices||[]).filter(sv=>presents.has(sv.code)).map(sv=>h('option',{value:sv.code},sv.label))
-  );
-  selFiltre.value=fs;
-  if(selFiltre.value!==fs)selFiltre.value='';
-  selFiltre.addEventListener('change',()=>set({rhOutilFiltreService:selFiltre.value}));
-  const fc=S.rhOutilFiltreContrat||'';
-  const selContrat=h('select',{className:'rho-select'+(fc?' on':''),'aria-label':'Filtrer par contrat'},
-    h('option',{value:''},'Tous les contrats'),
-    ...(S.rhOutilContrats||[]).map(c=>h('option',{value:c},c)),
-    h('option',{value:'_proche'},'Fin proche ou dépassée'),
-    h('option',{value:'_vide'},'Statut à renseigner'));
-  selContrat.value=fc;
-  if(selContrat.value!==fc)selContrat.value='';
-  selContrat.addEventListener('change',()=>set({rhOutilFiltreContrat:selContrat.value}));
-  const bar=h('div',{className:'rho-bar'},
-    list.length?selFiltre:null,
-    list.length?selContrat:null,
-    h('div',{className:'rho-bar-spacer'}),
-    h('button',{type:'button',className:'rho-btn accent',onClick:()=>rhOutilNouvelEmploye()},iconEl('plus',13),'Ajouter un employé')
-  );
-  // Première ouverture de MyRH (/rh) : les données se chargent une fois ici.
-  if(!S.rhOutilLoaded&&!S._rhOutilAutoLoad){S._rhOutilAutoLoad=true;rhOutilLoad();}
-  if(!S.rhOutilLoaded)return h('div',null,bar,h('div',{className:'card-empty'},'Chargement…'));
-  if(!list.length)return h('div',null,bar,h('div',{className:'card-empty'},'Aucun employé suivi — utilisez « Ajouter un employé ».'));
-  const iF=Math.max(0,RHO_FILTRES.findIndex(f=>f.cle===(S.rhOutilFiltre||'tous')));
-  const filtre=RHO_FILTRES[iF],suivant=RHO_FILTRES[(iF+1)%RHO_FILTRES.length];
-  const fsVal=selFiltre.value,fcVal=selContrat.value;
-  const okContrat=m=>!fcVal||(fcVal.startsWith('_')?rhOutilEtatContrat(m).cle===fcVal:m.contrat_type===fcVal);
-  const vis=list.filter(m=>(!fsVal||m.service===fsVal)&&okContrat(m)&&(filtre.cle==='tous'||rhOutilComplet(m)===(filtre.cle==='complet')));
-  const filtre_actif=filtre.cle!=='tous'||!!fsVal||!!fcVal;
-  const nbCol=2+RH_OUTIL_LISTES.length+2;
-  const thDossier=h('th',{className:'rho-c'},
-    h('button',{type:'button',className:'rho-th-btn',title:'Filtre : '+filtre.label+' — cliquer pour afficher « '+suivant.label+' »',
-      'aria-label':'Dossier, filtre '+filtre.label+'. Cliquer pour afficher '+suivant.label,
-      onClick:()=>set({rhOutilFiltre:suivant.cle})},
-      'Dossier',h('span',{className:'rho-th-filtre'+(filtre.cle==='tous'?'':' on')},filtre.court)
-    )
-  );
-  // Widget d'accueil (app/services/blocs_registre.py) : totaux sur toute la
-  // liste, jamais sur la vue filtrée. Même calcul dans
-  // static/mysifa_blocs_sources.js (compta.rh.contrats).
-  return h('div',null,bar,h('div',{className:'card','data-bloc':'compta.rh.contrats',
-      'data-bloc-valeur-fin-proche':String(list.filter(m=>rhOutilEtatContrat(m).cle==='_proche').length),
-      'data-bloc-valeur-a-renseigner':String(list.filter(m=>!m.contrat_type).length),
-      'data-bloc-valeur-incomplets':String(list.filter(m=>!rhOutilComplet(m)).length)},
-    h('div',{className:'card-header','data-bloc-entete':''},h('h3',null,'Employés ('+(filtre_actif?vis.length+' sur '+list.length:list.length)+')')),
-    h('div',{style:{overflowX:'auto'}},h('table',{className:'table-std rho-table'},
-      h('thead',null,h('tr',null,
-        h('th',null,'Employé'),
-        h('th',null,'Service, postes et contrat'),
-        ...RH_OUTIL_LISTES.map(L=>h('th',null,L.titre)),
-        thDossier,
-        h('th',{className:'rho-c'},'')
-      )),
-      h('tbody',null,...(vis.length?[]:[h('tr',null,h('td',{colspan:String(nbCol),className:'rho-empty'},
-        (fsVal||fcVal)?'Aucun employé ne correspond aux filtres.':filtre.cle==='complet'?'Aucun dossier complet.':'Aucun dossier incomplet.'))]),...vis.map(m=>h('tr',null,
-        h('td',null,h('div',{className:'rho-emp-cell'},
-          h('div',{className:'rho-avatar','aria-hidden':'true'},rhOutilInitiales(m.nom)),
-          h('div',null,
-            h('div',{className:'rho-emp-nom'},m.nom||'—',m.actif?null:h('span',{className:'rho-tag'},'Désactivé')),
-            h('div',{className:'rho-sub'},m.email||''),
-            rhOutilArrivee(m)
-          )
-        )),
-        h('td',null,h('div',{className:'rho-svc-cell'},
-          h('span',{className:'rho-svc'+(m.service_label?'':' vide')},m.service_label||'Non renseigné'),
-          rhOutilCellulePostes(m),
-          rhOutilPastilleContrat(m))),
-        ...RH_OUTIL_LISTES.map(L=>h('td',null,rhOutilCelluleListe(L,m))),
-        h('td',{className:'rho-c','data-rho-statut':String(m.id)},rhOutilBadge(m)),
-        h('td',{className:'rho-c'},h('button',{type:'button',className:'rho-del',title:'Retirer de la liste',onClick:()=>rhOutilRetirerEmploye(m)},iconEl('trash',13)))
-      )))
-    ))
-  ));
-}
-
+// renderRhOutilTab : liste + fiche, app/web/myrh_employes_assets.py.
 """

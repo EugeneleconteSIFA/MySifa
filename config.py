@@ -1868,6 +1868,11 @@ CONTRATS_TYPES = ("CDI", "CDD", "Intérim", "Stage", "Apprentissage")
 CONTRATS_DUREE_INDETERMINEE = frozenset({"CDI"})
 # Outil RH : la fin d'un contrat est signalée ce nombre de jours avant l'échéance.
 RH_OUTIL_ALERTE_FIN_CONTRAT_JOURS = int(os.getenv("RH_OUTIL_ALERTE_FIN_CONTRAT_JOURS", "15"))
+# MyRH : motifs proposés à l'archivage d'un employé (départ de l'entreprise).
+RH_OUTIL_MOTIFS_SORTIE = (
+    "Fin de contrat", "Démission", "Rupture conventionnelle", "Licenciement",
+    "Retraite", "Fin de mission", "Autre",
+)
 
 # Colonnes du Kanban. `final=True` marque les statuts qui clôturent une tâche
 # (horodatage done_at, exclusion des compteurs « ouvert »).
