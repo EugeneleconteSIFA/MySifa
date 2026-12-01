@@ -2148,6 +2148,19 @@ function ofeChoisirRef(famille, colId, domId, colTxt){
       if(colId==='mandrin_ref_id'||colId==='adhesif_ref_id') ofeRecalculer();
       if(r.brouillon) toast('Référence créée en brouillon — à compléter dans MyStock.','info');
     },
+    // Glassine ponctuelle : texte libre sur l'OF, rien n'est créé ni relié.
+    // Le serveur garde le texte quand l'id est vide (_appliquer_references).
+    onLibre: famille==='glassine' ? function(texte){
+      ofeMemoriser(m);
+      ofeNoterModif(m,domId,(m._dom&&m._dom[domId]!==undefined)?m._dom[domId]:(m[colTxt]||''),texte,m[colId]||null);
+      m[colId]=null;
+      m[colTxt]=texte;
+      m._dom=m._dom||{};
+      m._dom[domId]=texte;
+      m._modifie=true;
+      set({ofEditModal:m});
+      renderOfEditModal();
+    } : null,
   });
 }
 window.ofeChoisirRef = ofeChoisirRef;
