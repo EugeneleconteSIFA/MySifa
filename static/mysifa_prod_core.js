@@ -5133,10 +5133,17 @@ function fceFeuilleHtml(m){
     }
     const cadenas=FCE_CALC_IDS.indexOf(id)<0?'':
       '<button type="button" class="ofe-cadenas" data-fce-cadenas="'+id+'" tabindex="-1" style="left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%"></button>';
+    // Encre d'une tête : la pastille est au bord droit de la case Couleur,
+    // comme sur le PDF, et non dans la case (elle mangeait la place du nom).
+    const encre=/^fce-t[123]-(pantone|couleur)$/.test(id);
+    const teinte=!/^fce-t[123]-couleur$/.test(id)?'':
+      '<span class="fce-teinte" id="'+id.replace('-couleur','-teinte')+'" style="position:absolute;display:none;pointer-events:none;box-sizing:border-box;border:1px solid #000;transform:translate(-100%,-50%);'+
+      'left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%;width:'+(FCE_TEINTE_PT/P.l*100)+'cqw;height:'+(FCE_TEINTE_PT/P.l*100)+'cqw"></span>';
     return '<input id="'+id+'" class="ofe-case fce-case" type="text" autocomplete="off" data-libelle="'+lib+'"'+
       (type==='num'?' inputmode="decimal"':type==='int'?' inputmode="numeric"':'')+
       (type==='lect'?' readonly tabindex="-1" title="Date de la fiche, non modifiable ici"':'')+
-      ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+'">'+cadenas;
+      (encre?' title="'+escAttr(val(id,c.cle))+'"':'')+
+      ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+((FCE_TEINTE_PT+3)/P.l*100)+'cqw':'')+'">'+cadenas+teinte;
   }).join('');
   return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url(/api/fiches-techniques/modele.png)">'+cases+'</div>';
 }
@@ -5424,6 +5431,43 @@ function fceToutRevenir(m){
   m._forces={}; m._ouverts={};
   m._articles=null;
   fceRedessiner(m);
+}
+/* Pastille d'encre de la feuille (02/12/2026). mysifa_encre_picker.js peint
+   la teinte en fond de la case, avec 32 px de marge : dans la case Pantone,
+   large de quelques millimètres, il ne restait que « Roug » ou « P. BL. ».
+   Sur la feuille, ce fond est neutralisé et la teinte part dans une
+   pastille au bord droit de la case Couleur, comme sur le PDF : celle du
+   Pantone d'abord, sinon celle de la couleur (fiche_pdf._teinte). Le nom
+   complet s'affiche au survol. */
+const FCE_TEINTE_PT=3.2*72/25.4;
+function fceStyleTeintes(){
+  if(document.getElementById('fce-teinte-style')) return;
+  const st=document.createElement('style');
+  st.id='fce-teinte-style';
+  st.textContent='.fce-feuille input.fce-case[id$="-pantone"],.fce-feuille input.fce-case[id$="-couleur"]{background-image:none!important;padding-left:2px!important}';
+  document.head.appendChild(st);
+}
+function fceSuivreTeintes(overlay){
+  fceStyleTeintes();
+  [1,2,3].forEach(function(i){
+    const pan=document.getElementById('fce-t'+i+'-pantone');
+    const cou=document.getElementById('fce-t'+i+'-couleur');
+    const pas=document.getElementById('fce-t'+i+'-teinte');
+    if(!pas||!overlay.contains(pas)) return;
+    const maj=function(){
+      [pan,cou].forEach(function(el){ if(el&&el.title!==el.value) el.title=el.value; });
+      const fond=[pan,cou].map(el=>el&&String(el.value||'').trim()?el.style.backgroundImage:'').find(Boolean)||'';
+      pas.style.backgroundImage=fond;
+      pas.style.display=fond?'block':'none';
+    };
+    const obs=new MutationObserver(maj);
+    [pan,cou].forEach(function(el){
+      if(!el) return;
+      obs.observe(el,{attributes:true,attributeFilter:['style']});
+      el.addEventListener('input',maj);
+    });
+    maj();
+  });
 }
 function fceBrancherHisto(overlay,m){
   // L'original : chaque case telle qu'elle apparaît la première fois. La
@@ -6056,6 +6100,7 @@ function renderFicheEditModal(){
   overlay.querySelector('#fce-cancel-btn').onclick=()=>fceDemanderFermeture();
   overlay.querySelector('#fce-save-btn').onclick=saveFicheEdit;
   fceBrancherHisto(overlay,m);
+  fceSuivreTeintes(overlay);
 }
 function openOfImportModal(){
   set({ofImportModal:{step:1,file:null,parsed:null,parsing:false}});
