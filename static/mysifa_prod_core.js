@@ -3896,6 +3896,36 @@ function ofeBrancherFiche(overlay,m){
   });
 }
 
+/* Une saisie est en cours si un geste l'a marquée, si le journal porte une
+   case, ou si ce qui partirait à l'enregistrement diffère de l'état de
+   départ — ce dernier contrôle rattrape tout geste qui oublierait de
+   marquer l'OF. Un OF en création avec une fiche ou une commande compte. */
+function ofeInstantane(m){
+  if(!m||m._payloadDepart!==undefined) return;
+  try{ m._payloadDepart=JSON.stringify(ofeLirePayload(m)); }catch(e){ m._payloadDepart=null; }
+}
+function ofeSaisieEnCours(m){
+  if(!m) return false;
+  if(m._recap) return false;
+  if(m._modifie||Object.keys(m._journal||{}).length) return true;
+  if(!m.id&&((m._commandes||[]).length||m._fiche)) return true;
+  if(m._payloadDepart){
+    try{ return JSON.stringify(ofeLirePayload(m))!==m._payloadDepart; }catch(e){ return false; }
+  }
+  return false;
+}
+async function ofeDemanderFermeture(){
+  const m=S.ofEditModal;
+  if(!m||!document.getElementById('of-edit-overlay')){ closeOfEditModal(); return; }
+  if(!ofeSaisieEnCours(m)){ closeOfEditModal(); return; }
+  const choix=await prodQuitterSaisie({
+    message:m.id?'Les modifications de cet OF ne sont pas enregistrées.':'Cet OF n\'est pas encore créé : la saisie n\'est pas enregistrée.',
+    enregistrer:m.id?'Enregistrer et fermer':'Créer l\'OF',
+  });
+  if(choix==='quitter') closeOfEditModal();
+  else if(choix==='enregistrer') saveOfEdit();
+}
+window.ofeDemanderFermeture=ofeDemanderFermeture;
 function closeOfEditModal(){
   const existing=document.getElementById('of-edit-overlay');
   if(existing) existing.remove();
@@ -4553,22 +4583,26 @@ function renderOfEditModal(){
   const _hautBandeau=_bandeau&&_bandeau.offsetHeight?_bandeau.offsetHeight:0;
   const _sousBandeau=(16+_hautBandeau)+'px';
   overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:'+_sousBandeau+' 16px '+_sousDock+';box-sizing:border-box';
-  // Un clic à côté ne jette plus une saisie en cours : il demande d'abord.
-  overlay.onclick=async e=>{
-    if(e.target!==overlay) return;
-    const enCours=m._modifie||(!m.id&&((m._commandes||[]).length||m._fiche));
-    if(enCours&&!(await prodConfirmer({
-      title:'Fermer sans enregistrer',
-      message:m.id?'Les modifications de cet OF seront perdues.':'Cet OF n\'est pas encore créé : la saisie sera perdue.',
-      confirmLabel:'Fermer sans enregistrer', cancelLabel:'Continuer la saisie', danger:true,
-    }))) return;
-    closeOfEditModal();
+  // Un clic à côté ne jette plus une saisie en cours : il demande d'abord
+  // (ofeDemanderFermeture). Le clic ne compte que s'il a COMMENCÉ sur le
+  // fond : une sélection de texte partie d'une case et relâchée à côté
+  // fermait la fenêtre.
+  let _ofeAppuiFond=false;
+  overlay.addEventListener('mousedown',function(e){ _ofeAppuiFond=(e.target===overlay); });
+  overlay.onclick=e=>{
+    if(e.target!==overlay||!_ofeAppuiFond) return;
+    ofeDemanderFermeture();
   };
+  // L'état de départ se prend au premier geste dans la fenêtre : les calculs
+  // de l'ouverture sont faits, rien n'a encore été touché.
+  ['pointerdown','focusin','keydown'].forEach(function(t){
+    overlay.addEventListener(t,function(){ ofeInstantane(m); },true);
+  });
   overlay.innerHTML=`
     <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:1400px;width:100%;max-height:calc(100vh - ${_sousBandeau} - ${_sousDock});overflow-y:auto;box-sizing:border-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
         <div style="font-size:15px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px">${creation?"Nouvel OF":"Modifier l'OF"}${window.MySifaGuides?MySifaGuides.bookBtn('myprod-of'):''}</div>
-        <button onclick="closeOfEditModal()" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
+        <button onclick="ofeDemanderFermeture()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
       </div>
       ${_sec("1 · Commandes",`
         <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -4744,7 +4778,7 @@ function renderOfEditModal(){
       chev.style.transform=open?'':'rotate(180deg)';
     });
   });
-  overlay.querySelector('#ofe-cancel-btn').onclick=closeOfEditModal;
+  overlay.querySelector('#ofe-cancel-btn').onclick=()=>ofeDemanderFermeture();
   overlay.querySelector('#ofe-save-btn').onclick=saveOfEdit;
   const bDossier=overlay.querySelector('#ofe-dossier-btn');
   if(bDossier) bDossier.onclick=()=>ofCreerDossierProd(m);
@@ -5620,6 +5654,19 @@ function fceControles(m){
   if(lopt&&lout&&lopt<lout) l.push({message:'Laize optimale ('+lopt+') plus étroite que l\'outil 1 ('+lout+')'});
   return l;
 }
+async function fceDemanderFermeture(){
+  const m=S.ficheEditModal;
+  if(!m||!document.getElementById('fiche-edit-overlay')){ closeFicheEditModal(); return; }
+  const n=fceModifs(m).length;
+  if(!n){ closeFicheEditModal(); return; }
+  const choix=await prodQuitterSaisie({
+    message:n+(n>1?' modifications de cette fiche ne sont pas enregistrées.':' modification de cette fiche n\'est pas enregistrée.'),
+    enregistrer:m.id?'Enregistrer et fermer':'Créer la fiche',
+  });
+  if(choix==='quitter') closeFicheEditModal();
+  else if(choix==='enregistrer') saveFicheEdit();
+}
+window.fceDemanderFermeture=fceDemanderFermeture;
 function closeFicheEditModal(){
   const existing=document.getElementById('fiche-edit-overlay');
   if(existing) existing.remove();
@@ -5808,12 +5855,16 @@ function renderFicheEditModal(){
   const overlay=document.createElement('div');
   overlay.id='fiche-edit-overlay';
   overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
-  overlay.onclick=e=>{if(e.target===overlay)closeFicheEditModal();};
+  // Même garde que l'OF : un clic qui commence sur le fond, et une question
+  // s'il y a des modifications.
+  let _fceAppuiFond=false;
+  overlay.addEventListener('mousedown',function(e){ _fceAppuiFond=(e.target===overlay); });
+  overlay.onclick=e=>{ if(e.target===overlay&&_fceAppuiFond) fceDemanderFermeture(); };
   overlay.innerHTML=`
     <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:${surFeuille?1100:900}px;width:100%;max-height:92vh;overflow-y:auto;box-sizing:border-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
         <div style="font-size:15px;font-weight:700;color:var(--text)">${creation?'Nouvelle fiche technique':'Modifier la fiche technique'}</div>
-        <button onclick="closeFicheEditModal()" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
+        <button onclick="fceDemanderFermeture()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
       </div>
       <div class="fce-entete" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 14px;background:var(--card)">
         <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -6002,7 +6053,7 @@ function renderFicheEditModal(){
       chev.style.transform=open?'':'rotate(180deg)';
     });
   });
-  overlay.querySelector('#fce-cancel-btn').onclick=closeFicheEditModal;
+  overlay.querySelector('#fce-cancel-btn').onclick=()=>fceDemanderFermeture();
   overlay.querySelector('#fce-save-btn').onclick=saveFicheEdit;
   fceBrancherHisto(overlay,m);
 }
@@ -6070,6 +6121,47 @@ async function ofValidateImport(){
 async function prodConfirmer(opts){
   if(typeof window.mysifaConfirm==='function') return !!(await window.mysifaConfirm(opts));
   return confirm([opts.title,opts.message].filter(Boolean).join('\n\n'));
+}
+
+/* Quitter une fenêtre de saisie modifiée (02/12/2026) : trois choix —
+   enregistrer et fermer, quitter sans enregistrer, continuer. Échap et un
+   clic sur le fond valent « Continuer » : un geste machinal ne doit jamais
+   jeter une saisie. Rend 'enregistrer', 'quitter' ou 'continuer'. */
+function prodQuitterSaisie(opts){
+  const o=opts||{};
+  return new Promise(function(resolve){
+    const ov=document.createElement('div');
+    ov.setAttribute('role','dialog');
+    ov.setAttribute('aria-modal','true');
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:3000;display:flex;align-items:center;justify-content:center;padding:20px';
+    const b='padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer';
+    ov.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden">'+
+      '<div style="padding:18px 22px;border-bottom:1px solid var(--border);font-size:14px;font-weight:700;color:var(--text);text-transform:uppercase;letter-spacing:.5px">'+escHtml(o.titre||'Modifications non enregistrées')+'</div>'+
+      '<div style="padding:20px 22px;font-size:13px;line-height:1.55;color:var(--text)">'+escHtml(o.message||'Les modifications en cours ne sont pas enregistrées.')+'</div>'+
+      '<div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:14px 22px;border-top:1px solid var(--border);background:var(--bg)">'+
+        '<button type="button" data-q="continuer" style="'+b+';border:1px solid var(--border);background:var(--card);color:var(--text2)">Continuer la modification</button>'+
+        '<button type="button" data-q="quitter" style="'+b+';border:1px solid var(--danger);background:transparent;color:var(--danger)">Quitter sans enregistrer</button>'+
+        '<button type="button" data-q="enregistrer" style="'+b+';border:none;background:var(--accent);color:var(--accent-fg,#fff);font-weight:700">'+escHtml(o.enregistrer||'Enregistrer et fermer')+'</button>'+
+      '</div></div>';
+    let clos=false;
+    function fermer(v){
+      if(clos) return;
+      clos=true;
+      document.removeEventListener('keydown',clavier,true);
+      ov.remove();
+      resolve(v);
+    }
+    function clavier(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); fermer('continuer'); } }
+    ov.addEventListener('click',function(e){
+      const x=e.target.closest&&e.target.closest('[data-q]');
+      if(x) fermer(x.getAttribute('data-q'));
+      else if(e.target===ov) fermer('continuer');
+    });
+    document.addEventListener('keydown',clavier,true);
+    document.body.appendChild(ov);
+    const ok=ov.querySelector('[data-q="enregistrer"]');
+    if(ok) ok.focus();
+  });
 }
 
 /* Même fenêtre pour un texte de confirmation déjà rédigé : la première
