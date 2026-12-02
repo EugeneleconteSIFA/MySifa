@@ -4877,6 +4877,9 @@ function openFicheEditModal(row){
   set({ficheEditModal:m});
   renderFicheEditModal();
   fceProposerArticle();
+  // Les règles de calcul arrivent avec le modèle de la feuille : le
+  // formulaire (< 900 px) en a besoin aussi.
+  if(!fceSurFeuille()) fceChargerModele();
 }
 function openFicheCreateModal(){
   openFicheEditModal({});
@@ -5094,10 +5097,12 @@ function fceFeuilleHtml(m){
       return '<select id="'+id+'" class="ofe-case fce-case" data-libelle="'+lib+'" style="'+pos(c)+'">'+
         '<option value="0"'+(v==='1'?'':' selected')+'>Non</option><option value="1"'+(v==='1'?' selected':'')+'>Oui</option></select>';
     }
+    const cadenas=FCE_CALC_IDS.indexOf(id)<0?'':
+      '<button type="button" class="ofe-cadenas" data-fce-cadenas="'+id+'" tabindex="-1" style="left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%"></button>';
     return '<input id="'+id+'" class="ofe-case fce-case" type="text" autocomplete="off" data-libelle="'+lib+'"'+
       (type==='num'?' inputmode="decimal"':type==='int'?' inputmode="numeric"':'')+
       (type==='lect'?' readonly tabindex="-1" title="Date de la fiche, non modifiable ici"':'')+
-      ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+'">';
+      ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+'">'+cadenas;
   }).join('');
   return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url(/api/fiches-techniques/modele.png)">'+cases+'</div>';
 }
@@ -5213,7 +5218,7 @@ function fceEtat(m){
     refs[FCE_REF_TXT[c]]=m[FCE_REF_TXT[c]]==null?null:m[FCE_REF_TXT[c]];
   });
   FCE_ARTICLE.forEach(function(c){ refs[c]=m[c]==null?null:m[c]; });
-  return {dom:dom, refs:refs};
+  return {dom:dom, refs:refs, forces:Object.assign({},m._forces||{})};
 }
 function fceMemoriser(m,etat){
   if(!m) return;
@@ -5245,6 +5250,7 @@ function fceRedessiner(m){
 function fceRestaurer(m,e){
   m._dom=Object.assign({},e.dom);
   Object.keys(e.refs).forEach(function(c){ m[c]=e.refs[c]; });
+  m._forces=Object.assign({},e.forces||{}); m._ouverts={};
   m._articles=null;
   fceRedessiner(m);
 }
@@ -5326,14 +5332,19 @@ function fcePeindreModifs(m){
     if(el&&el.type==='hidden') el=el.previousElementSibling;
     if(el&&el.classList&&el.classList.contains('fce-case')){ el.classList.add('fce-modifiee'); el.style.backgroundColor='rgba(8,145,178,.18)'; }
   });
+  const rel=fceControles(m);
   if(pied){
-    pied.style.display=l.length?'inline-flex':'none';
-    pied.textContent=l.length+(l.length>1?' modifications':' modification');
+    const bouts=[];
+    if(l.length) bouts.push(l.length+(l.length>1?' modifications':' modification'));
+    if(rel.length) bouts.push(rel.length+(rel.length>1?' points à relire':' point à relire'));
+    pied.style.display=bouts.length?'inline-flex':'none';
+    pied.style.borderColor=pied.style.color=rel.length?'var(--warn)':'var(--accent)';
+    pied.textContent=bouts.join(' · ');
   }
-  if(!l.length){ z.style.display='none'; z.innerHTML=''; return; }
+  if(!l.length&&!rel.length){ z.style.display='none'; z.innerHTML=''; return; }
   const bouton='padding:4px 9px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:12px;white-space:nowrap';
   const ligne='display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)';
-  let h='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px">'+
+  let h=!l.length?'':'<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px">'+
     '<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent)">Modifications · '+l.length+'</span>'+
     '<button type="button" data-fce-tout style="'+bouton+'">Tout revenir à l\'original</button></div>';
   l.forEach(function(x){
@@ -5342,6 +5353,13 @@ function fcePeindreModifs(m){
         :('<span style="color:var(--muted)">'+escHtml(x.avant)+'</span> → <strong>'+escHtml(x.apres)+'</strong>'))+'</span>'+
       '<button type="button" data-fce-revenir="'+escAttr(x.id)+'" style="'+bouton+'">Revenir à l\'original</button></div>';
   });
+  if(rel.length){
+    h+='<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--warn);margin:'+(l.length?'12px':'0')+' 0 6px">À relire · '+rel.length+'</div>';
+    rel.forEach(function(x){
+      h+='<div style="'+ligne+'"><span>'+escHtml(x.message)+'</span>'+
+        (x.calcul?'<button type="button" data-fce-calcul="'+escAttr(x.calcul)+'" style="'+bouton+'">'+escHtml(x.bouton)+'</button>':'')+'</div>';
+    });
+  }
   z.style.display='block';
   z.innerHTML=h;
 }
@@ -5356,6 +5374,7 @@ function fceRevenir(m,id){
     m._articles=null;
   }else{
     m._dom[id]=o.dom[id];
+    if(m._forces) delete m._forces[id];
     const rc=_fceRefDeId(id);
     if(rc){ m[rc]=o.refs[rc]; m[FCE_REF_TXT[rc]]=o.refs[FCE_REF_TXT[rc]]; }
   }
@@ -5368,6 +5387,7 @@ function fceToutRevenir(m){
   fceMemoriser(m);
   m._dom=Object.assign({},o.dom);
   Object.keys(o.refs).forEach(function(c){ m[c]=o.refs[c]; });
+  m._forces={}; m._ouverts={};
   m._articles=null;
   fceRedessiner(m);
 }
@@ -5393,9 +5413,18 @@ function fceBrancherHisto(overlay,m){
     if(estCase(t)&&t.tagName==='SELECT'&&m._sessionHisto!==t.id){ fceMemoriser(m,m._etatEntree); m._sessionHisto=t.id; }
     fcePeindreModifs(m);
   });
-  overlay.addEventListener('input',function(){ fcePeindreModifs(m); });
+  overlay.addEventListener('input',function(ev){
+    const t=ev.target;
+    if(t&&t.id&&FCE_CALC_IDS.indexOf(t.id)>=0){ m._forces=m._forces||{}; m._forces[t.id]=true; }
+    if(t&&t.id) fcePropager(m,[t.id]);
+    fcePeindreCalculs(m);
+    fcePeindreModifs(m);
+  });
   overlay.addEventListener('focusout',function(ev){
     if(ev.target&&ev.target.id===m._sessionHisto){ m._sessionHisto=null; m._etatEntree=null; }
+    // Cadenas ouvert puis case quittée sans saisie : il se referme.
+    const id=ev.target&&ev.target.id;
+    if(id&&(m._ouverts||{})[id]&&!(m._forces||{})[id]){ delete m._ouverts[id]; fcePeindreCalculs(m); }
   });
   // Cmd/Ctrl+Z hors d'une case : l'annulation de la fiche. Dans une case, le
   // navigateur garde son annulation de frappe.
@@ -5406,9 +5435,11 @@ function fceBrancherHisto(overlay,m){
     if(ev.shiftKey) fceRetablir(); else fceAnnulerDernier();
   });
   overlay.addEventListener('click',function(ev){
-    const b=ev.target.closest&&ev.target.closest('[data-fce-revenir],[data-fce-tout],[data-fce-hors],#fce-modifs-pied');
+    const b=ev.target.closest&&ev.target.closest('[data-fce-revenir],[data-fce-tout],[data-fce-hors],[data-fce-cadenas],[data-fce-calcul],#fce-modifs-pied');
     if(!b) return;
-    if(b.hasAttribute('data-fce-revenir')) fceRevenir(m,b.getAttribute('data-fce-revenir'));
+    if(b.hasAttribute('data-fce-cadenas')) fceBasculerCadenas(m,b.getAttribute('data-fce-cadenas'));
+    else if(b.hasAttribute('data-fce-calcul')) fceReprendreCalcul(m,b.getAttribute('data-fce-calcul'));
+    else if(b.hasAttribute('data-fce-revenir')) fceRevenir(m,b.getAttribute('data-fce-revenir'));
     else if(b.hasAttribute('data-fce-tout')) fceToutRevenir(m);
     else if(b.hasAttribute('data-fce-hors')){
       m._horsOuvert=!m._horsOuvert;
@@ -5422,7 +5453,172 @@ function fceBrancherHisto(overlay,m){
     }
   });
   fceMajBoutonsHisto(m);
+  fcePeindreCalculs(m);
   fcePeindreModifs(m);
+}
+/* Calculs de la fiche (02/12/2026).
+
+   Une partie de la fiche découle du reste :
+     module      = étiquette + échenillage (laize + latéral int., longueur + horizontal)
+     latéral ext = latéral int ÷ 2
+     nb avance   = nb dents × pas d'une dent ÷ longueur du module (outils 1 à 3)
+     qté au mille= longueur du module ÷ nb de fronts de l'outil 1, arrondie au
+                   centième supérieur (mètres pour 1 000 étiquettes)
+     bob./carton = nb au sol × nb d'étages
+   Ces cases sont verrouillées sur la feuille et suivent leurs entrées, comme
+   les cases calculées de l'OF. Le cadenas les ouvre pour forcer une valeur.
+   À l'ouverture, rien n'est recalculé : une fiche qui ne boucle pas le dit
+   dans « À relire », et c'est l'ADV qui reprend le calcul ou non. Le pas de
+   dent et les tolérances viennent du serveur (/api/fiches-techniques/modele). */
+const FCE_CALCULS=[
+  {id:'fce-lat-ext', deps:['fce-lat-int'], f:g=>g('fce-lat-int')==null?null:_fceArr(g('fce-lat-int')/2)},
+  {id:'fce-mod-laize', deps:['fce-eti-laize','fce-lat-int'],
+   f:g=>(g('fce-eti-laize')==null||g('fce-lat-int')==null)?null:_fceArr(g('fce-eti-laize')+g('fce-lat-int'))},
+  {id:'fce-mod-longueur', deps:['fce-eti-longueur','fce-horizontal'],
+   f:g=>(g('fce-eti-longueur')==null||g('fce-horizontal')==null)?null:_fceArr(g('fce-eti-longueur')+g('fce-horizontal'))},
+  {id:'fce-o1-avance', deps:['fce-o1-dents','fce-mod-longueur'], f:g=>_fceAvance(g,'fce-o1-dents')},
+  {id:'fce-o2-avance', deps:['fce-o2-dents','fce-mod-longueur'], f:g=>_fceAvance(g,'fce-o2-dents')},
+  {id:'fce-o3-avance', deps:['fce-o3-dents','fce-mod-longueur'], f:g=>_fceAvance(g,'fce-o3-dents')},
+  {id:'fce-qte-mille', deps:['fce-mod-longueur','fce-o1-front','fce-mod-front'], f:function(g){
+    const fronts=g('fce-o1-front')||((g('fce-mod-front')||0)>1?g('fce-mod-front'):null);
+    if(!g('fce-mod-longueur')||!fronts) return null;
+    return String(Math.ceil(g('fce-mod-longueur')/fronts*100-1e-6)/100);
+  }},
+  {id:'fce-nb-bob-carton', deps:['fce-nb-sol','fce-nb-etage'],
+   f:g=>(g('fce-nb-sol')==null||g('fce-nb-etage')==null)?null:String(Math.round(g('fce-nb-sol')*g('fce-nb-etage')))},
+];
+const FCE_CALC_IDS=FCE_CALCULS.map(c=>c.id);
+function _fceArr(x){ return String(Math.round(x*1000)/1000); }
+function _fceRegles(){ return (_fceModele&&_fceModele.regles)||null; }
+function _fceAvance(g,dents){
+  const r=_fceRegles();
+  if(!r||!r.pas_dent_mm||!g(dents)||!g('fce-mod-longueur')) return null;
+  return String(Math.round(g(dents)*r.pas_dent_mm/g('fce-mod-longueur')));
+}
+// Valeur numérique d'une case, virgule acceptée ; null si vide ou illisible.
+function _fceNum(id){
+  const el=document.getElementById(id);
+  if(!el) return null;
+  const t=String(el.value).trim().replace(/\s+/g,'').replace(',','.');
+  if(t==='') return null;
+  const n=Number(t);
+  return isFinite(n)?n:null;
+}
+function fceValeurCalcul(id){
+  const c=FCE_CALCULS.find(x=>x.id===id);
+  return c?c.f(_fceNum):null;
+}
+/* Une entrée a changé : les cases qui en découlent suivent, de proche en
+   proche (étiquette → module → avance et qté au mille). Une case forcée
+   garde sa valeur et arrête la chaîne de son côté. */
+function fcePropager(m,depuis){
+  const file=depuis.slice(), vus={};
+  let garde=0;
+  while(file.length&&garde++<50){
+    const x=file.shift();
+    FCE_CALCULS.forEach(function(c){
+      if(c.deps.indexOf(x)<0||(m._forces||{})[c.id]) return;
+      const el=document.getElementById(c.id), v=c.f(_fceNum);
+      if(!el||v==null) return;
+      if(el.value!==v){
+        el.value=v;
+        m._dom=m._dom||{}; m._dom[c.id]=v;
+      }
+      if(!vus[c.id]){ vus[c.id]=1; file.push(c.id); }
+    });
+  }
+}
+function fceLibreCalc(m,id){ return !!((m._forces||{})[id]||(m._ouverts||{})[id]); }
+function fcePeindreCalculs(m){
+  FCE_CALC_IDS.forEach(function(id){
+    const el=document.getElementById(id);
+    if(!el||!el.classList.contains('fce-case')) return;
+    const libre=fceLibreCalc(m,id);
+    el.readOnly=!libre;
+    el.classList.toggle('ofe-verrou',!libre);
+    el.title=libre?'':'Calculé. Le cadenas permet de forcer la valeur.';
+    const b=el.nextElementSibling;
+    if(b&&b.classList.contains('ofe-cadenas')){
+      b.classList.toggle('ouvert',libre);
+      b.innerHTML=libre?OFE_SVG_OUVERT:OFE_SVG_CADENAS;
+      b.title=libre?'Revenir au calcul':'Forcer la valeur';
+      b.setAttribute('aria-label',b.title);
+    }
+  });
+}
+function fceBasculerCadenas(m,id){
+  const el=document.getElementById(id);
+  if(!el) return;
+  m._ouverts=m._ouverts||{}; m._forces=m._forces||{};
+  if(!fceLibreCalc(m,id)){
+    m._ouverts[id]=true;
+    fcePeindreCalculs(m);
+    el.focus();
+    try{ el.select(); }catch(e){}
+    return;
+  }
+  delete m._ouverts[id];
+  if(!m._forces[id]){ fcePeindreCalculs(m); return; }
+  fceReprendreCalcul(m,id);
+}
+/* Rend une case au calcul (une étape d'historique) : elle se referme, prend
+   la valeur calculée, et ce qui en découle suit. */
+function fceReprendreCalcul(m,id){
+  const v=fceValeurCalcul(id), el=document.getElementById(id);
+  fceMemoriser(m);
+  if(m._forces) delete m._forces[id];
+  if(m._ouverts) delete m._ouverts[id];
+  if(el&&v!=null){
+    el.value=v;
+    m._dom=m._dom||{}; m._dom[id]=v;
+    fcePropager(m,[id]);
+  }
+  fcePeindreCalculs(m);
+  fcePeindreModifs(m);
+}
+// Nombres comparés au millième : 22.86 et « 22,860 » sont la même valeur.
+function _fceEgal(a,b){
+  const x=Number(String(a).replace(',','.')), y=Number(String(b).replace(',','.'));
+  return isFinite(x)&&isFinite(y)?Math.abs(x-y)<0.0005:String(a).trim()===String(b).trim();
+}
+/* Ce que la fiche contredit. Rien ne bloque l'enregistrement. */
+function fceControles(m){
+  const l=[], n=_fceNum, r=_fceRegles()||{};
+  const txt=id=>{ const el=document.getElementById(id); return el?String(el.value).trim():''; };
+  FCE_CALC_IDS.forEach(function(id){
+    const el=document.getElementById(id), calc=fceValeurCalcul(id);
+    if(!el||calc==null) return;
+    const v=String(el.value).trim();
+    if(v!==''&&_fceEgal(v,calc)) return;
+    if((m._forces||{})[id]) l.push({message:fceLibelle(id)+' forcé à '+(v||'vide')+' (calcul : '+calc+')',calcul:id,bouton:'Revenir au calcul'});
+    else l.push({message:fceLibelle(id)+' : '+(v||'vide')+' sur la fiche, '+calc+' par le calcul',calcul:id,bouton:'Reprendre le calcul'});
+  });
+  // Nombre de fronts : même règle que coherence_fiche.controler côté serveur.
+  const laize=n('fce-laize-opt')||n('fce-o1-laize'), mod=n('fce-mod-laize'), fronts=n('fce-o1-front');
+  if(laize&&mod){
+    const geo=Math.floor(laize/mod+1e-9);
+    if(geo<1) l.push({message:'Le module ('+mod+' mm) est plus large que la bobine ('+laize+' mm).'});
+    else if(fronts&&Math.abs(fronts-geo)>Math.max(1,geo*(r.tolerance_fronts_rel||0.2)))
+      l.push({message:'Outil 1 — Nb de fronts : '+fronts+', la géométrie en donne '+geo+' ('+laize+' ÷ '+mod+' mm)'});
+  }
+  // Format imprimé et dimensions de l'étiquette.
+  const nums=(txt('fce-format').match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>Number(x.replace(',','.')));
+  const el_=n('fce-eti-laize'), lo=n('fce-eti-longueur'), tol=r.tolerance_format_mm;
+  if(tol!=null&&nums.length&&nums.length<=2&&el_&&lo){
+    const f=nums.length===1?[nums[0],nums[0]]:nums;
+    const ok=(Math.abs(f[0]-el_)<=tol&&Math.abs(f[1]-lo)<=tol)||(Math.abs(f[0]-lo)<=tol&&Math.abs(f[1]-el_)<=tol);
+    if(!ok) l.push({message:'Format « '+txt('fce-format')+' » et étiquette '+el_+' x '+lo+' mm ne correspondent pas'});
+  }
+  // Couleurs annoncées et têtes renseignées (une tête sans pantone ni couleur
+  // sert souvent de suite à la composition de la précédente).
+  const nb=n('fce-nb-couleurs');
+  if(nb!=null&&nb<=3){
+    const tetes=[1,2,3].filter(i=>txt('fce-t'+i+'-pantone')||txt('fce-t'+i+'-couleur')).length;
+    if(tetes!==nb) l.push({message:nb+' couleur'+(nb>1?'s':'')+' annoncée'+(nb>1?'s':'')+', '+tetes+' tête'+(tetes>1?'s':'')+' renseignée'+(tetes>1?'s':'')});
+  }
+  const lopt=n('fce-laize-opt'), lout=n('fce-o1-laize');
+  if(lopt&&lout&&lopt<lout) l.push({message:'Laize optimale ('+lopt+') plus étroite que l\'outil 1 ('+lout+')'});
+  return l;
 }
 function closeFicheEditModal(){
   const existing=document.getElementById('fiche-edit-overlay');

@@ -1226,8 +1226,16 @@ def fiche_modele(request: Request):
     dessus (même principe que /api/of/modele). Relevées par le générateur
     du PDF lui-même : app/services/fiche_pdf.cases_du_modele."""
     get_current_user(request)
+    from config import ACCORD_FORMAT_TOLERANCE_MM, FICHE_PAS_DENT_MM
+    from app.services.coherence_fiche import _TOLERANCE_REL
     from app.services.fiche_pdf import cases_du_modele
-    return cases_du_modele()
+    # Les règles de calcul et de contrôle de l'éditeur viennent d'ici : la
+    # page n'en garde aucune valeur en dur.
+    return {**cases_du_modele(), "regles": {
+        "pas_dent_mm": FICHE_PAS_DENT_MM,
+        "tolerance_format_mm": ACCORD_FORMAT_TOLERANCE_MM,
+        "tolerance_fronts_rel": _TOLERANCE_REL,
+    }}
 
 
 @router.get("/api/fiches-techniques/modele.png")
