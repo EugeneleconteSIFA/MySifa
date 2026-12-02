@@ -4945,6 +4945,114 @@ const FCE_CHAMPS = {
   remarque:'fce-remarque', conditionnement:'fce-cond',
 };
 
+/* La fiche modifiée sur sa feuille (01/12/2026), comme l'OF.
+
+   Les positions viennent du générateur du PDF lui-même
+   (`GET /api/fiches-techniques/modele`, fiche_pdf.cases_du_modele) : une
+   case déplacée dans le PDF bouge aussi ici. Colonne -> case :
+     'id'                       texte libre
+     'id:num' / 'id:int'        nombre (virgule acceptée, contrôlé à l'enregistrement)
+     'id:oui'                   Oui / Non (recto, verso)
+     'id:lect'                  lecture seule (date de modification)
+     'ref:colId:domId:famille'  référence MyStock, choisie dans le sélecteur
+   Les cases gardent les identifiants du formulaire : l'enregistrement est
+   le même dans les deux affichages. */
+const FCE_FEUILLE = {
+  reference:'fce-ref', date_modif:'fce-date-modif:lect', format:'fce-format', machine:'fce-machine',
+  eti_laize:'fce-eti-laize:num', eti_longueur:'fce-eti-longueur:num', eti_rayons:'fce-eti-rayons:num',
+  eti_perforations:'fce-eti-perforations',
+  mod_laize:'fce-mod-laize:num', mod_longueur:'fce-mod-longueur:num', mod_nb_front:'fce-mod-front:int',
+  lateral_ext:'fce-lat-ext:num', horizontal:'fce-horizontal:num', lateral_int:'fce-lat-int:num',
+  outil1_forme:'fce-o1-forme', outil1_numero_sifa:'fce-o1-numero', outil1_laize:'fce-o1-laize:num',
+  outil1_epaisseur:'fce-o1-epaisseur:num', outil1_nb_dents:'fce-o1-dents:int',
+  outil1_nb_front:'fce-o1-front:int', outil1_nb_avance:'fce-o1-avance:int',
+  outil2_forme:'fce-o2-forme', outil2_numero_sifa:'fce-o2-numero', outil2_epaisseur:'fce-o2-epaisseur:num',
+  outil2_nb_dents:'fce-o2-dents:int', outil2_nb_front:'fce-o2-front:int', outil2_nb_avance:'fce-o2-avance:int',
+  outil3_forme:'fce-o3-forme', outil3_numero_sifa:'fce-o3-numero', outil3_epaisseur:'fce-o3-epaisseur:num',
+  outil3_nb_dents:'fce-o3-dents:int', outil3_nb_front:'fce-o3-front:int', outil3_nb_avance:'fce-o3-avance:int',
+  support:'ref:support_ref_id:fce-support:support', glassine:'ref:glassine_ref_id:fce-glassine:glassine',
+  adhesif:'ref:adhesif_ref_id:fce-adhesif:adhesif',
+  laize_optimale:'fce-laize-opt:num', laize_optionnelle:'fce-laize-optn:num',
+  epaisseur:'fce-epaisseur:num', qte_au_mille:'fce-qte-mille:num', grammage:'fce-grammage:num',
+  nb_couleurs:'fce-nb-couleurs:int', recto:'fce-recto:oui', verso:'fce-verso:oui',
+  tete1_pantone:'fce-t1-pantone', tete1_couleur:'fce-t1-couleur', tete1_anilox:'fce-t1-anilox', tete1_composition:'fce-t1-compo',
+  tete2_pantone:'fce-t2-pantone', tete2_couleur:'fce-t2-couleur', tete2_anilox:'fce-t2-anilox', tete2_composition:'fce-t2-compo',
+  tete3_pantone:'fce-t3-pantone', tete3_couleur:'fce-t3-couleur', tete3_anilox:'fce-t3-anilox', tete3_composition:'fce-t3-compo',
+  remarque:'fce-remarque',
+  mandrin_dia:'ref:mandrin_ref_id:fce-mandrin-dia:mandrin', mandrin_longueur:'fce-mandrin-longueur:num',
+  enroulement:'fce-enroulement', nb_etiq_bobin:'fce-nb-etiq-bobin:int',
+  dia_ext:'fce-dia-ext:num', poids:'fce-poids:num', conditionnement:'fce-cond',
+  cales_sachets:'fce-cales-sachets', cartons:'ref:carton_ref_id:fce-cartons:carton',
+  nb_au_sol:'fce-nb-sol:int', nb_etage:'fce-nb-etage:int', nb_bobines_carton:'fce-nb-bob-carton:int',
+  palette_type:'ref:palette_ref_id:fce-palette-type:palette',
+  palette_nb_cartons_sol:'fce-palette-sol:int', palette_nb_cartons_hauteur:'fce-palette-hauteur:int',
+  palette_hauteur_max:'fce-palette-hmax:num', particularite:'fce-particularite',
+};
+let _fceModele=null, _fceModeleEnCours=false;
+// Feuille au-delà de 900 px, et tant que le modèle se charge ; le
+// formulaire reste le repli (téléphone, modèle indisponible).
+function fceSurFeuille(){ return window.innerWidth>=900&&_fceModele!==false; }
+function fceChargerModele(){
+  if(_fceModele||_fceModeleEnCours) return;
+  _fceModeleEnCours=true;
+  // Le fond est chargé AVANT d'afficher la feuille : sans lui, les cases
+  // flotteraient sur du blanc. Indisponible, c'est le formulaire.
+  const fond=new Promise(function(ok,ko){
+    const img=new Image();
+    img.onload=ok;
+    img.onerror=function(){ ko(new Error('Fond de la fiche indisponible.')); };
+    img.src='/api/fiches-techniques/modele.png';
+  });
+  Promise.all([api('/api/fiches-techniques/modele'),fond]).then(function(r){
+    _fceModele=r[0];
+  }).catch(function(e){
+    _fceModele=false;
+    toast((e.message||'Feuille de la fiche indisponible.')+' Formulaire affiché.','error');
+  }).finally(function(){
+    _fceModeleEnCours=false;
+    const m=S.ficheEditModal;
+    if(m){ captureSaisie('fce-',m); renderFicheEditModal(); }
+  });
+}
+function fceFeuilleHtml(m){
+  if(!_fceModele){
+    fceChargerModele();
+    return '<div style="padding:28px 16px;text-align:center;font-size:13px;color:var(--muted)">Chargement de la fiche…</div>';
+  }
+  const P=_fceModele.page;
+  const pos=c=>'left:'+(c.x/P.l*100)+'%;top:'+(c.y/P.h*100)+'%;width:'+(c.l/P.l*100)+'%;height:'+(c.h/P.h*100)+'%;font-size:'+(c.taille/P.l*100)+'cqw;font-weight:'+(c.gras?700:400);
+  const val=(id,col)=>{
+    const v=(m._dom&&m._dom[id]!==undefined)?m._dom[id]:m[col];
+    return v==null?'':String(v);
+  };
+  const cases=(_fceModele.cases||[]).map(function(c){
+    const d=FCE_FEUILLE[c.cle];
+    if(!d) return '';
+    const lib=escAttr(c.libelle||c.cle);
+    if(d.indexOf('ref:')===0){
+      const r=d.split(':'), txt=val(r[2],c.cle);
+      return '<button type="button" class="ofe-case fce-case" style="'+pos(c)+'" title="'+lib+' — choisir dans MyStock" '+
+        'onclick="fceChoisirRef(\''+r[3]+'\',\''+r[1]+'\',\''+r[2]+'\',\''+c.cle+'\')">'+escHtml(txt)+
+        (txt&&!m[r[1]]?'<span class="fce-non-lie">non rattaché au stock</span>':'')+'</button>'+
+        '<input type="hidden" id="'+r[2]+'" value="'+escAttr(txt)+'">';
+    }
+    const b=d.split(':'), id=b[0], type=b[1]||'';
+    if(c.multi){
+      return '<textarea id="'+id+'" class="ofe-case fce-case" data-libelle="'+lib+'" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
+    }
+    if(type==='oui'){
+      const v=val(id,c.cle);
+      return '<select id="'+id+'" class="ofe-case fce-case" data-libelle="'+lib+'" style="'+pos(c)+'">'+
+        '<option value="0"'+(v==='1'?'':' selected')+'>Non</option><option value="1"'+(v==='1'?' selected':'')+'>Oui</option></select>';
+    }
+    return '<input id="'+id+'" class="ofe-case fce-case" type="text" autocomplete="off" data-libelle="'+lib+'"'+
+      (type==='num'?' inputmode="decimal"':type==='int'?' inputmode="numeric"':'')+
+      (type==='lect'?' readonly tabindex="-1" title="Date de la fiche, non modifiable ici"':'')+
+      ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+'">';
+  }).join('');
+  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url(/api/fiches-techniques/modele.png)">'+cases+'</div>';
+}
+
 async function fceChoisirArticle(code1,code2){
   const m=S.ficheEditModal;
   if(!m) return;
@@ -4994,8 +5102,21 @@ async function saveFicheEdit(){
   const m=S.ficheEditModal;
   if(!m) return;
   const tv=id=>{const el=document.getElementById(id);return el?el.value.trim()||null:null;};
-  const nv=id=>{const el=document.getElementById(id);return el&&el.value!==''?parseFloat(el.value)||null:null;};
-  const iv=id=>{const el=document.getElementById(id);return el&&el.value!==''?parseInt(el.value)||null:null;};
+  // Sur la feuille, les cases sont du texte : « 67,54 » s'accepte, « 67 mm »
+  // non. Une valeur illisible n'est plus tronquée en silence (parseFloat
+  // lisait « 3,38 » comme 3) : l'enregistrement s'arrête et nomme la case.
+  const illisibles=[];
+  const lire=(id,entier)=>{
+    const el=document.getElementById(id);
+    if(!el) return null;
+    const t=String(el.value).trim().replace(/\s+/g,'').replace(',','.');
+    if(t==='') return null;
+    const n=Number(t);
+    if(!isFinite(n)||(entier&&!Number.isInteger(n))){ illisibles.push(el); return null; }
+    return n||null;
+  };
+  const nv=id=>lire(id,false);
+  const iv=id=>lire(id,true);
   const bv=id=>{const el=document.getElementById(id);return el?parseInt(el.value)||0:0;};
   const payload={
     reference:                  tv('fce-ref'),
@@ -5086,6 +5207,13 @@ async function saveFicheEdit(){
     article_code2:              m.article_code2||null,
     article_libelle:            m.article_libelle||null,
   };
+  if(illisibles.length){
+    const el=illisibles[0];
+    const lbl=el.getAttribute('data-libelle')||((el.parentElement&&el.parentElement.querySelector('label'))||{}).textContent||'Une case';
+    toast(lbl+' : nombre attendu (ex. 67,54).','error');
+    el.focus();
+    return;
+  }
   try{
     if(m.id){
       await api('/api/fiches-techniques/'+m.id,{method:'PATCH',body:JSON.stringify(payload)});
@@ -5107,6 +5235,7 @@ function renderFicheEditModal(){
   const m=S.ficheEditModal;
   if(!m) return;
   const creation=!m.id;
+  const surFeuille=fceSurFeuille();
   const _v=(id,val)=>(m._dom&&m._dom[id]!==undefined)?m._dom[id]:val;
   const _ref=(colId,domId,colTxt,famille,lbl)=>
     champRefMatiere('fce-',m,colId,domId,colTxt,famille,lbl);
@@ -5137,7 +5266,7 @@ function renderFicheEditModal(){
   overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
   overlay.onclick=e=>{if(e.target===overlay)closeFicheEditModal();};
   overlay.innerHTML=`
-    <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:900px;width:100%;max-height:92vh;overflow-y:auto;box-sizing:border-box">
+    <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:${surFeuille?1100:900}px;width:100%;max-height:92vh;overflow-y:auto;box-sizing:border-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
         <div style="font-size:15px;font-weight:700;color:var(--text)">${creation?'Nouvelle fiche technique':'Modifier la fiche technique'}</div>
         <button onclick="closeFicheEditModal()" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
@@ -5180,6 +5309,21 @@ function renderFicheEditModal(){
           })(m._rvgi)}
           ${(m._rvgi.manques||[]).map(x=>'<div style="color:var(--danger)">• '+escHtml(x)+'</div>').join('')}
         </div>`:''}`,true)}
+      ${surFeuille?`
+      ${_sec('Hors fiche imprimée',[
+        _f('fce-desig','Désignation',m.designation),
+        _f('fce-client','Client',m.client),
+        _f('fce-matiere','Matière (libellé libre)',m.matiere),
+        `<div style="grid-column:1/-1"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Notes</label>
+        <textarea id="fce-notes" rows="2" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical">${escHtml(String(_v('fce-notes',m.notes)||''))}</textarea></div>`,
+      ].join(''),false)}
+      <div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:var(--accent-bg);border-bottom:1px solid var(--border)">
+          <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent)">Fiche technique</span>
+          <span style="font-size:12px;color:var(--muted)">Cliquez dans une case pour la modifier. Les matières se choisissent dans MyStock.</span>
+        </div>
+        ${fceFeuilleHtml(m)}
+      </div>`:`
       ${_sec('Identification',[
         _f('fce-ref','Référence',m.reference),
         _f('fce-desig','Désignation',m.designation),
@@ -5282,7 +5426,7 @@ function renderFicheEditModal(){
       ${_sec('Notes',[
         `<div style="grid-column:1/-1"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Notes</label>
         <textarea id="fce-notes" rows="3" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical">${String(m.notes||'').replace(/</g,'&lt;')}</textarea></div>`,
-      ].join(''))}
+      ].join(''))}`}
       <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         <button id="fce-cancel-btn" style="padding:9px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer;font-family:inherit;font-size:13px">Annuler</button>
         <button id="fce-save-btn" style="padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700">${creation?'Créer':'Enregistrer'}</button>

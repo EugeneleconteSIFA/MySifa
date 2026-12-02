@@ -49,6 +49,10 @@ CHAMPS_CALCUL_FT = frozenset({
     "reference", "ref_produit_norm", "machine",
     "support", "matiere", "glassine", "adhesif", "qte_au_mille",
     "eti_laize", "eti_longueur", "mod_laize", "mod_longueur", "mod_nb_front",
+    # Le vrai nombre de fronts, au dénominateur du métrage (coherence_fiche.
+    # nb_fronts). Modifiable dans MySifa depuis le 01/12/2026 : le corriger
+    # doit périmer la validation comme les autres champs de calcul.
+    "outil1_nb_front",
     "laize", "laize_optimale", "mandrin_dia", "nb_etiq_bobin",
     "nb_bobines_carton", "cartons", "conditionnement",
     "palette_type", "palette_nb_cartons_sol", "palette_nb_cartons_hauteur",

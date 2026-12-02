@@ -1167,6 +1167,16 @@ async def update_fiche(fiche_id: int, request: Request):
         "reference","designation","client","format",
         "eti_laize","eti_longueur","eti_rayons","eti_perforations",
         "mod_laize","mod_longueur","mod_nb_front",
+        # Échenillage et outils : acceptés à la création mais absents d'ici,
+        # leurs corrections étaient ignorées sans message (constat du
+        # 01/12/2026, en passant la fiche en feuille modifiable).
+        "lateral_ext","horizontal","lateral_int",
+        "outil1_forme","outil1_numero_sifa","outil1_laize","outil1_epaisseur",
+        "outil1_nb_dents","outil1_nb_front","outil1_nb_avance",
+        "outil2_forme","outil2_numero_sifa","outil2_epaisseur",
+        "outil2_nb_dents","outil2_nb_front","outil2_nb_avance",
+        "outil3_forme","outil3_numero_sifa","outil3_epaisseur",
+        "outil3_nb_dents","outil3_nb_front","outil3_nb_avance",
         "support","matiere","glassine","laize_optimale","laize_optionnelle",
         "epaisseur","adhesif","qte_au_mille",
         "machine","nb_couleurs","recto","verso",
@@ -1208,6 +1218,30 @@ async def update_fiche(fiche_id: int, request: Request):
             "updated_fields": maj["ecrits"],
             "validation_retiree": maj["invalide"],
             "motif_validation": maj["motif"]}
+
+
+@router.get("/api/fiches-techniques/modele")
+def fiche_modele(request: Request):
+    """Les positions des cases de la fiche, pour la modifier directement
+    dessus (même principe que /api/of/modele). Relevées par le générateur
+    du PDF lui-même : app/services/fiche_pdf.cases_du_modele."""
+    get_current_user(request)
+    from app.services.fiche_pdf import cases_du_modele
+    return cases_du_modele()
+
+
+@router.get("/api/fiches-techniques/modele.png")
+def fiche_modele_image(request: Request):
+    """La fiche vierge en image, fond de la feuille à l'écran."""
+    get_current_user(request)
+    from app.services.fiche_pdf import fond_png
+    try:
+        png = fond_png()
+    except Exception as exc:
+        # Sans fond, l'écran garde le formulaire (repli prévu côté client).
+        raise HTTPException(status_code=503, detail="Fond de la fiche indisponible : %s" % exc) from exc
+    return Response(content=png, media_type="image/png",
+                    headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get("/api/fiches-techniques/{fiche_id}/pdf-preview")
