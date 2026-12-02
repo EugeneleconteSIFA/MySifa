@@ -213,9 +213,10 @@ def _sumatra_print_settings(options: dict) -> str:
         parts.append("duplexshort")
     # simplex = default, rien a ajouter
     color = str(options.get("color") or "color").strip().lower()
-    if color == "monochrome":
-        parts.append("monochrome")
-    # color = default, rien a ajouter
+    # La couleur se demande explicitement : sans le mot-cle, SumatraPDF laisse
+    # le pilote decider, et une Brother couleur reglee en « Mono » par defaut
+    # sortait les OF en noir et blanc alors que MySifa demandait la couleur.
+    parts.append("monochrome" if color == "monochrome" else "color")
     bin_name = options.get("bin")
     if bin_name:
         parts.append(f"bin={bin_name}")

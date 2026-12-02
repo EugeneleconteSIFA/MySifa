@@ -159,7 +159,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp91-rep2-gl1-cmd1-imp2-ft1-trcpdf1-fscl1-fce2-gof2"></script>
 <!-- Repartir une fin de production sur plusieurs dossiers de la commande -->
 <script src="/static/mysifa_repartition.js?v=2"></script>
-<script src="/static/mysifa_print_modal.js?v=__V_LABEL__"></script>
+<script src="/static/mysifa_print_modal.js?v=__V_LABEL__-lien1"></script>
 <script src="/static/mysifa_impersonate.js?v=__V_LABEL__"></script>
 <!-- v2.3.42 : viewer partagé du détail d'un ack d'alerte (identique à Maintenance) -->
 <script src="/static/mysifa_ack_viewer.js?v=__V_LABEL__-ack6"></script>
