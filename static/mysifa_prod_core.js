@@ -2185,6 +2185,17 @@ function fceChoisirRef(famille, colId, domId, colTxt){
       renderFicheEditModal();
       if(r.brouillon) toast('Référence créée en brouillon — à compléter dans MyStock.','info');
     },
+    // Glassine ponctuelle, comme sur l'OF : texte libre sur la fiche, rien
+    // n'est créé ni relié (le serveur garde le texte quand l'id est vide).
+    onLibre: famille==='glassine' ? function(texte){
+      fceMemoriser(m);
+      m[colId]=null;
+      m[colTxt]=texte;
+      m._dom=m._dom||{};
+      m._dom[domId]=texte;
+      set({ficheEditModal:m});
+      renderFicheEditModal();
+    } : null,
   });
 }
 window.fceChoisirRef = fceChoisirRef;
