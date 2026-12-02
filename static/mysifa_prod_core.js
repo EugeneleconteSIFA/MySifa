@@ -18923,7 +18923,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             <rect x="8" y="120" width="324" height="24" rx="6" fill="var(--card)" stroke="var(--border)"/><text x="18" y="135" fill="var(--muted)" font-weight="700">4 · PLANNING</text><text x="120" y="135" fill="var(--text2)">Relier ou créer le dossier de prod</text>
           </g>
         </svg>`,
-        extra: `<div class="mguide-tasks"><div class="mguide-svc"><div class="mguide-svc-hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Ce que vous avez à faire</div><ul class="mguide-svc-list"><li>Choisir la ou les lignes de commande du produit.</li><li>Vérifier la fiche technique proposée et le délai.</li><li>Relire l'OF, corriger les paramètres si besoin.</li><li>Relier l'OF à son dossier de prod, ou en ajouter un au planning, puis cliquer <strong>Créer</strong>.</li></ul></div></div>`
+        extra: `<div class="mguide-tasks"><div class="mguide-svc"><div class="mguide-svc-hd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>Ce que vous avez à faire</div><ul class="mguide-svc-list"><li>Choisir la ou les lignes de commande du produit.</li><li>Vérifier la fiche technique proposée et le délai.</li><li>Relire l'OF, corriger les paramètres si besoin.</li><li>Relier l'OF à son dossier de prod, ou en ajouter un au planning, puis cliquer <strong>Créer</strong>.</li><li>Imprimer l'OF depuis le récapitulatif, en couleur.</li></ul></div></div>`
       },
       {
         title: 'Choisir les commandes',
@@ -18941,10 +18941,11 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       },
       {
         title: 'Fiche technique et délai',
-        body: `La fiche du produit est trouvée seule. Si le produit en a plusieurs (autre machine, autre laize, autre outil), <span class="mguide-tag">Choisir la fiche technique</span> les compare : le choix change les quantités. Aucune fiche ? <span class="mguide-tag">Signaler</span> crée une tâche pour la faire ajouter. Le délai reprend la date de la commande, ou une date libre.`,
+        body: `La fiche du produit est trouvée seule, et <span class="mguide-tag">Voir la fiche</span> l'affiche sans quitter l'OF. Si le produit en a plusieurs (autre machine, autre laize, autre outil), <span class="mguide-tag">Choisir la fiche technique</span> les compare : le choix change les quantités. Aucune fiche ? <span class="mguide-tag">Signaler</span> crée une tâche pour la faire ajouter. Le délai reprend la date de la commande, ou une date libre.`,
         illu: `<svg viewBox="0 0 340 150" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, system-ui, 'Segoe UI', sans-serif">
           <rect x="8" y="8" width="324" height="134" rx="8" fill="var(--card)" stroke="var(--border)"/>
           <text x="18" y="26" font-size="9" fill="var(--muted)" font-weight="700">2 · FICHE ET DÉLAI</text>
+          <rect x="262" y="14" width="62" height="18" rx="6" fill="var(--bg)" stroke="var(--border)"/><text x="293" y="27" font-size="8.5" fill="var(--text)" text-anchor="middle">Voir la fiche</text>
           <text x="18" y="50" font-size="8.5" fill="var(--muted)" font-weight="700">FICHE</text>
           <rect x="62" y="38" width="150" height="20" rx="6" fill="var(--accent)"/><text x="137" y="52" font-size="8" fill="#fff" font-weight="700" text-anchor="middle">890/0017 – COHESIO2 – L440</text>
           <text x="218" y="52" font-size="8" fill="var(--muted)">Autre :</text><rect x="246" y="40" width="78" height="16" rx="5" fill="var(--bg)" stroke="var(--border)"/><text x="285" y="51" font-size="7.5" fill="var(--text2)" text-anchor="middle">COHESIO2 – L530</text>
@@ -18978,14 +18979,14 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       },
       {
         title: 'À relire et retour en arrière',
-        body: `<span class="mguide-tag">À relire</span> liste ce qui s'écarte de la fiche, les valeurs forcées et les incohérences, chacune avec son bouton de retour. Rien ne bloque : c'est à vous de juger. Les <strong>flèches</strong> annulent et rétablissent chaque modification, comme dans un traitement de texte (Cmd/Ctrl + Z hors d'une case).`,
+        body: `<span class="mguide-tag">À relire</span> liste ce qui s'écarte de la fiche, les valeurs forcées et les incohérences, chacune avec son bouton de retour. Les cases restées vides sont rangées à part sous <span class="mguide-tag">Absents de l'OF</span> : <span class="mguide-tag">Tout reprendre de la fiche</span> les remplit d'un clic. Rien ne bloque. Les <strong>flèches</strong> annulent et rétablissent chaque modification, comme dans un traitement de texte (Cmd/Ctrl + Z hors d'une case).`,
         illu: `<svg viewBox="0 0 340 150" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, system-ui, 'Segoe UI', sans-serif">
           <rect x="8" y="8" width="324" height="104" rx="8" fill="var(--card)" stroke="var(--border)"/>
           <text x="18" y="26" font-size="9" fill="var(--muted)" font-weight="700">À RELIRE</text>
           <g font-size="8.5">
             <line x1="18" y1="34" x2="322" y2="34" stroke="var(--border)"/><text x="18" y="50" fill="var(--warn)">Cartons : le calcul donne 250, l'OF indique 260.</text><rect x="246" y="39" width="76" height="17" rx="5" fill="none" stroke="var(--border)"/><text x="284" y="51" fill="var(--text)" text-anchor="middle">Revenir au calcul</text>
             <line x1="18" y1="62" x2="322" y2="62" stroke="var(--border)"/><text x="18" y="78" fill="var(--text)">Laize : <tspan fill="var(--muted)">440</tspan> → <tspan font-weight="700">450</tspan></text><rect x="246" y="67" width="76" height="17" rx="5" fill="none" stroke="var(--border)"/><text x="284" y="79" fill="var(--text)" text-anchor="middle">Revenir à la fiche</text>
-            <line x1="18" y1="90" x2="322" y2="90" stroke="var(--border)"/><text x="18" y="104" fill="var(--text)">Délai : <tspan fill="var(--muted)">05/10/2026</tspan> → <tspan font-weight="700">02/10/2026</tspan></text>
+            <line x1="18" y1="90" x2="322" y2="90" stroke="var(--border)"/><text x="18" y="104" fill="var(--muted)">▸ <tspan fill="var(--text2)" font-weight="700">Absents de l'OF</tspan> · 3 cases vides</text><rect x="196" y="93" width="126" height="17" rx="5" fill="none" stroke="var(--border)"/><text x="259" y="105" fill="var(--text)" text-anchor="middle">Tout reprendre de la fiche</text>
           </g>
           <rect x="8" y="122" width="34" height="22" rx="6" fill="var(--card)" stroke="var(--border)"/><path d="M20 137l-4-4 4-4M16 133h9a4 4 0 0 1 0 8h-2" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,-3)"/>
           <rect x="46" y="122" width="34" height="22" rx="6" fill="var(--card)" stroke="var(--border)"/><path d="M66 137l4-4-4-4M70 133h-9a4 4 0 0 0 0 8h2" fill="none" stroke="var(--text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0,-3)"/>
@@ -18993,17 +18994,19 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
         </svg>`
       },
       {
-        title: 'Vérifier et créer',
-        body: `<span class="mguide-tag">Voir le PDF</span> montre l'OF exactement tel que l'atelier le recevra. <span class="mguide-tag">Créer</span> l'enregistre, puis relie ou ajoute son dossier au planning selon le choix du bloc 4 (« à placer » par défaut). Changer de commande ou de fiche remet l'OF à zéro, après confirmation.`,
+        title: 'Créer et imprimer',
+        body: `<span class="mguide-tag">Voir le PDF</span> montre l'OF tel que l'atelier le recevra. <span class="mguide-tag">Créer</span> l'enregistre et applique le choix du bloc 4. Le récapitulatif indique le dossier relié ou ajouté, et propose <span class="mguide-tag">Voir l'OF</span> et <span class="mguide-tag">Imprimer</span>. L'OF est en couleur : dans la fenêtre d'impression, choisir <strong>Couleur</strong>, sinon l'imprimante applique son réglage par défaut.`,
         illu: `<svg viewBox="0 0 340 150" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, system-ui, 'Segoe UI', sans-serif">
-          <rect x="8" y="8" width="324" height="96" rx="8" fill="var(--card)" stroke="var(--border)"/>
-          <text x="18" y="26" font-size="9" fill="var(--muted)" font-weight="700">3 · OF</text>
-          <rect x="246" y="15" width="76" height="18" rx="6" fill="none" stroke="var(--border)"/><text x="284" y="28" font-size="8.5" fill="var(--text)" text-anchor="middle">Voir le PDF</text>
-          <rect x="18" y="40" width="304" height="56" rx="2" fill="var(--bg)" stroke="var(--text)"/>
-          <g stroke="var(--border)"><line x1="28" y1="54" x2="140" y2="54"/><line x1="28" y1="66" x2="120" y2="66"/><line x1="28" y1="78" x2="150" y2="78"/><line x1="190" y1="54" x2="310" y2="54"/><line x1="190" y1="66" x2="290" y2="66"/><line x1="190" y1="78" x2="300" y2="78"/></g>
-          <rect x="8" y="114" width="96" height="26" rx="7" fill="none" stroke="var(--warn)"/><text x="56" y="131" font-size="8.5" fill="var(--warn)" text-anchor="middle">2 points à relire</text>
-          <rect x="204" y="114" width="60" height="26" rx="7" fill="var(--card)" stroke="var(--border)"/><text x="234" y="131" font-size="9" fill="var(--text)" text-anchor="middle">Annuler</text>
-          <rect x="272" y="114" width="60" height="26" rx="7" fill="var(--accent)"/><text x="302" y="131" font-size="9.5" fill="#fff" font-weight="700" text-anchor="middle">Créer</text>
+          <circle cx="18" cy="18" r="9" fill="var(--success)"/><path d="M13.5 18l3 3 6-6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="34" y="22" font-size="11" fill="var(--text)" font-weight="800">OF 9932501 créé</text>
+          <text x="8" y="46" font-size="8.5" fill="var(--muted)" font-weight="700">PLANNING</text>
+          <rect x="8" y="52" width="324" height="48" rx="8" fill="var(--bg)" stroke="var(--border)"/>
+          <text x="20" y="71" font-size="9.5" fill="var(--text)" font-weight="700">Relié au dossier 9932501</text>
+          <text x="20" y="88" font-size="8.5" fill="var(--muted)">Cohésio 2 · 1er dans la file · livraison 05/10/2026</text>
+          <rect x="8" y="114" width="92" height="26" rx="7" fill="var(--accent-bg)" stroke="var(--accent)"/><text x="54" y="131" font-size="8.5" fill="var(--accent)" text-anchor="middle">Ouvrir au planning</text>
+          <rect x="106" y="114" width="70" height="26" rx="7" fill="var(--bg)" stroke="var(--border)"/><text x="141" y="131" font-size="8.5" fill="var(--text)" text-anchor="middle">Voir l'OF</text>
+          <rect x="182" y="114" width="70" height="26" rx="7" fill="var(--bg)" stroke="var(--accent)" stroke-width="1.5"/><text x="217" y="131" font-size="8.5" fill="var(--text)" font-weight="700" text-anchor="middle">Imprimer</text>
+          <rect x="258" y="114" width="74" height="26" rx="7" fill="var(--accent)"/><text x="295" y="131" font-size="9" fill="#fff" font-weight="700" text-anchor="middle">Fermer</text>
         </svg>`
       }
     ]},
