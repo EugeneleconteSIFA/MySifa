@@ -4,6 +4,7 @@ Reproduit fidèlement le modèle sifa_pdf_gpr_ff.pdf avec les données remplies.
 """
 from __future__ import annotations
 
+import re
 from io import BytesIO
 from typing import Any, Optional
 
@@ -80,7 +81,91 @@ def _draw_cell(
         val_x = x + pad + (c.stringWidth(label, "Helvetica-Bold" if bold_label else "Helvetica", font_size - 0.5) + 1 * mm if label else 0)
         if align_value == "right":
             val_x = x + w - pad - c.stringWidth(value, "Helvetica-Bold" if bold_value else "Helvetica", font_size)
+        _relever(c, value, val_x, x + w - pad, y, h, label, font_size, bold_value)
         c.drawString(val_x, text_y, value)
+
+
+# ── Relevé des cases pour la feuille modifiable à l'écran ──────────────
+#
+# La fiche n'a pas de modèle figé comme l'OF : chaque case est dessinée par
+# le code ci-dessus. Plutôt que de recopier ses positions à la main (et de
+# les voir diverger au premier réglage), on fait dessiner une fiche dont
+# chaque valeur est un marqueur « §colonne§ », et _draw_cell note où il
+# l'écrit. Une case déplacée dans le PDF bouge donc aussi à l'écran.
+_MARQUEUR = re.compile(r"§([a-z0-9_]+)§")
+
+
+def _relever(c, value: str, x0: float, x1: float, y: float, h: float,
+             label: str, taille: float, gras: bool) -> None:
+    releve = getattr(c, "_mysifa_releve", None)
+    if releve is None:
+        return
+    m = _MARQUEUR.search(value or "")
+    if not m:
+        return
+    releve.append({
+        "cle": m.group(1),
+        # Coordonnées de l'écran : origine en haut à gauche, comme l'OF.
+        "x": round(x0 - 1, 1), "y": round(H - (y + h) + 0.6, 1),
+        "l": round(max(12.0, x1 - x0 + 1), 1), "h": round(h - 1.2, 1),
+        "taille": taille, "gras": bool(gras),
+        "libelle": (label or "").strip().rstrip(":").strip(),
+    })
+
+
+class _FicheMarqueurs(dict):
+    """Fiche dont chaque colonne vaut son marqueur. Les clés internes
+    (`_substitutions`) restent vides."""
+    def get(self, cle, defaut=None):
+        return None if str(cle).startswith("_") else "§%s§" % cle
+
+
+def cases_du_modele() -> dict:
+    """Où poser les cases modifiables de la fiche à l'écran.
+
+    Mêmes conventions que `of_pdf_generator.cases_du_modele` : points PDF,
+    origine en haut à gauche. `multi` = zone de texte sur plusieurs lignes.
+    """
+    releve: list = []
+    generate_fiche_pdf(_FicheMarqueurs(), _releve=releve)
+    vus = set()
+    cases = []
+    for r in releve:
+        if r["cle"] in vus:
+            continue
+        vus.add(r["cle"])
+        cases.append(r)
+    # La fiche n'occupe que le haut de l'A4 : la feuille à l'écran s'arrête
+    # sous la dernière case, sans le blanc du bas de page.
+    bas = max((r["y"] + r["h"] for r in cases), default=H)
+    return {"page": {"l": round(W, 2), "h": round(min(H, bas + 24), 1)}, "cases": cases}
+
+
+_FOND_CACHE: dict = {}
+
+
+def fond_png(echelle: float = 2.0) -> bytes:
+    """La fiche vierge en image : le fond de la feuille à l'écran.
+
+    Générée à la demande depuis ce même fichier, et gardée en mémoire tant
+    qu'il ne change pas : aucun modèle à refaire à la main."""
+    import os
+    cle = (os.path.getmtime(__file__), echelle)
+    if cle in _FOND_CACHE:
+        return _FOND_CACHE[cle]
+    import pypdfium2  # dépendance de pdfplumber, déjà installée
+    doc = pypdfium2.PdfDocument(generate_fiche_pdf({}))
+    try:
+        image = doc[0].render(scale=echelle).to_pil()
+    finally:
+        doc.close()
+    hauteur = cases_du_modele()["page"]["h"]
+    image = image.crop((0, 0, image.width, int(round(hauteur * echelle))))
+    out = BytesIO()
+    image.save(out, format="PNG", optimize=True)
+    _FOND_CACHE.clear()
+    _FOND_CACHE[cle] = out.getvalue()
+    return _FOND_CACHE[cle]
 
 
 def _hline(c: canvas.Canvas, x: float, y: float, w: float) -> None:
@@ -125,7 +210,8 @@ def _bandeau(c: canvas.Canvas, x: float, y: float, w: float, texte: str) -> floa
 
 
 def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
-                       avertissement: Optional[str] = None) -> bytes:
+                       avertissement: Optional[str] = None,
+                       _releve: Optional[list] = None) -> bytes:
     """
     Génère le PDF d'une fiche technique à partir d'un dict de données.
     Retourne les bytes du PDF.
@@ -139,6 +225,7 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     """
     buf = BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
+    c._mysifa_releve = _releve  # cases_du_modele()
 
     # Marges
     ml = 10 * mm   # left
@@ -420,6 +507,12 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     c.rect(ml, y - part_h, pw, part_h, fill=0, stroke=1)
 
     part_text = _f("particularite") or _f("notes")
+    if _releve is not None:
+        _releve.append({"cle": "particularite", "x": round(ml + 1.5 * mm, 1),
+                        "y": round(H - y + 1.5 * mm, 1), "l": round(pw - 3 * mm, 1),
+                        "h": round(part_h - 3 * mm, 1), "taille": 7, "gras": False,
+                        "libelle": "Particularité", "multi": True})
+        part_text = ""
     if part_text:
         style = ParagraphStyle("pt", fontName="Helvetica", fontSize=7, leading=9)
         p = Paragraph(part_text.replace("\n", "<br/>"), style)
