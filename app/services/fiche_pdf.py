@@ -144,8 +144,13 @@ def cases_du_modele() -> dict:
 _FOND_CACHE: dict = {}
 
 
-def fond_png(echelle: float = 2.0) -> bytes:
+def fond_png(echelle: float = 4.0) -> bytes:
     """La fiche vierge en image : le fond de la feuille à l'écran.
+
+    Échelle 4 (2 380 px de large, 02/12/2026) : à l'échelle 2, l'image était
+    étirée sur un écran Retina et les libellés paraissaient flous à côté des
+    valeurs, qui sont du vrai texte. L'écran demande l'image avec ?e=<échelle>
+    pour ne pas garder l'ancienne en cache.
 
     Générée à la demande depuis ce même fichier, et gardée en mémoire tant
     qu'il ne change pas : aucun modèle à refaire à la main."""
