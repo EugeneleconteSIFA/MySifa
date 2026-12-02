@@ -827,7 +827,7 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
 <link rel="stylesheet" href="/static/mysifa_cmdk.css">
 <script src="/static/mysifa_dock.js?v=5"></script>
-<script src="/static/mysifa_postit.js?v=15"></script>
+<script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_guides.js"></script>
 <!-- Adresse de la page : vue, onglet, semaine, horizon, fenêtre ouverte (url-etat.md). -->
@@ -835,9 +835,9 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <script src="/static/planning_rh_url.js?v=5"></script>
 <script src="/static/planning_rh_impression.js?v=1"></script>
 <!-- Demandes des employés et motifs d'absence (onglet Demandes). -->
-<script src="/static/planning_rh_demandes.js?v=5"></script>
+<script src="/static/planning_rh_demandes.js?v=6"></script>
 <!-- Formulaire de congé (jours tirés des dates) et calendrier des absences. -->
-<script src="/static/planning_rh_conges.js?v=1"></script>
+<script src="/static/planning_rh_conges.js?v=2"></script>
 <!-- Fermetures collectives (fermeture annuelle, pont) : un congé posé à chacun. -->
 <script src="/static/planning_rh_fermetures.js?v=1"></script>
 <!-- Outils du responsable (génération, publication, notes, équité) et vue employé. -->

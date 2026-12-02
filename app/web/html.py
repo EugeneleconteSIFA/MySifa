@@ -1704,7 +1704,7 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
 <script src="/static/mysifa_portail_tour.js?v=__V_LABEL__"></script>
 <script src="/static/mysifa_dock.js?v=5"></script>
 <script src="/static/mysifa_resize.js"></script>
-<script src="/static/mysifa_postit.js?v=15"></script>
+<script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
@@ -1712,7 +1712,7 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
      Parametres > Fabrication > Impression). Autonome : aucun appel a faire. -->
 <link rel="stylesheet" href="/static/mysifa_encre_picker.css?v=__V_LABEL__">
 <script src="/static/mysifa_encre_picker.js?v=__V_LABEL__"></script>
-<script src="/static/mysifa_bobine_edit.js?v=1.1"></script>
+<script src="/static/mysifa_bobine_edit.js?v=1.3"></script>
 <script src="/static/mysifa_expe_carte.js"></script>
 <script src="/static/mysifa_rvgi_picker.js?v=18"></script>
 <script src="/static/chat_mentions.js"></script>
@@ -1727,7 +1727,7 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
 <script src="/static/portail_url.js?v=3"></script>
 <script src="/static/expe_url.js?v=4"></script>
 <script src="/static/compta_url.js?v=4"></script>
-<script src="/static/myrh_url.js?v=5"></script>
+<script src="/static/myrh_url.js?v=7"></script>
 <script src="/static/motion.js" defer></script>
 <script>
 const API=window.location.origin;
@@ -2108,6 +2108,10 @@ function icon(name,size=16){
     'trending-up': '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
     'users': '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     'user': '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    'user-x': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/>',
+    'user-check': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>',
+    'more-horizontal': '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+    'archive': '<rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9"/><line x1="10" y1="13" x2="14" y2="13"/>',
     'pencil': '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
     'alert-triangle': '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     'alert-circle': '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>',
@@ -5324,7 +5328,7 @@ function openFscRapportModal(data, ref){
             )),
             h('tbody',null,
               ...(bobines.length ? bobines.map(b=>{
-                const claim = b.fsc_type_claim || 'Non FSC';
+                const claim = b.fsc_claim_label || b.fsc_type_claim || 'Non FSC';
                 const conf = b.fsc_conforme;
                 const confCell = conf === true
                   ? h('span',{style:{color:'var(--success)',fontWeight:'800'}},'\u2713')
@@ -5962,7 +5966,7 @@ function renderTracabiliteDossierDetail(){
   const matiereRows = matieres.map(m=>{
     const dt = m.scanned_at ? new Date(m.scanned_at) : null;
     const dateStr = dt&&!isNaN(dt) ? dt.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
-    const claim = m.fsc_type_claim || 'Non FSC';
+    const claim = m.fsc_claim_label || m.fsc_type_claim || 'Non FSC';
     const conf = m.fsc_conforme;
     const confCell = conf === true
       ? h('span',{style:{color:'var(--success)',fontWeight:'800'}},'\u2713')

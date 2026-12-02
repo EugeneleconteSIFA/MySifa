@@ -97,7 +97,8 @@ const GED_CHEVRON_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="n
 
 function gedLinkBadge(t){
   if(!t) return '';
-  const lbl = {client:'Client', fournisseur:'Fournisseur', norme:'Norme'}[t] || t;
+  // machine / aide_machine : dossiers « Documentation machines » (onglet Aide machine).
+  const lbl = {client:'Client', fournisseur:'Fournisseur', norme:'Norme', machine:'Machine', aide_machine:'Aide machine'}[t] || t;
   return `<span class="ged-link-badge">${escHtml(lbl)}</span>`;
 }
 
@@ -194,6 +195,16 @@ async function gedRefresh(){
 function gedRender(){
   const root = document.getElementById('content');
   if(!root) return;
+  gedSelNettoyer();
+  gedMenuFermer();
+
+  // Defilement des colonnes : un simple changement de selection ne doit pas
+  // renvoyer chaque colonne en haut, ni l'ensemble tout a droite.
+  const garder = S.ged._garderScroll;
+  S.ged._garderScroll = false;
+  const avant = document.getElementById('ged-cols');
+  const sx = avant ? avant.scrollLeft : 0;
+  const sy = avant ? Array.from(avant.querySelectorAll('.ged-col-bd')).map(b => b.scrollTop) : [];
 
   let main = '';
   if(S.ged.mode === 'trash')       main = gedTrashHtml();
@@ -214,7 +225,7 @@ function gedRender(){
     ${S.ged.detail ? `<div class="ged-drawer-backdrop" onclick="gedCloseDetail()"></div>
                       <aside class="ged-drawer">${gedDetailHtml()}</aside>` : ''}
     <input type="file" id="ged-file-input" multiple style="display:none"
-           onchange="gedUpload(this.files, gedCwd()); this.value='';">
+           onchange="gedUpload(this.files, gedCibleEnvoi()); this.value='';">
     <input type="file" id="ged-version-input" style="display:none"
            onchange="gedUploadVersion(this.files); this.value='';">
   `;
@@ -223,7 +234,14 @@ function gedRender(){
   // ramene dans le champ de vision plutot que de laisser l'utilisateur
   // chercher ou son clic a atterri.
   const wrap = document.getElementById('ged-cols');
-  if(wrap) wrap.scrollLeft = wrap.scrollWidth;
+  if(wrap){
+    const bds = wrap.querySelectorAll('.ged-col-bd');
+    // Toutes les colonnes gardent leur position, sauf la derniere quand on
+    // vient d'en ouvrir une nouvelle.
+    const n = garder ? bds.length : bds.length - 1;
+    for(let k = 0; k < n && k < sy.length; k++) bds[k].scrollTop = sy[k];
+    wrap.scrollLeft = garder ? sx : wrap.scrollWidth;
+  }
 
   if(S.ged._focusQ){
     const inp = document.getElementById('ged-q');
@@ -243,6 +261,7 @@ function gedRender(){
     });
     S.ged._escBound = true;
   }
+  gedApresRendu();
 }
 
 // ─── Vue navigation : colonnes horizontales ──────────────────────────
@@ -281,7 +300,7 @@ function gedBrowseHtml(){
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Nouveau dossier
       </button>
-      <button class="btn btn-accent ged-btn" onclick="document.getElementById('ged-file-input').click()">
+      <button class="btn btn-accent ged-btn" onclick="gedEnvoyerDans(gedCwd())">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         Envoyer des fichiers
       </button>
@@ -293,8 +312,8 @@ function gedBrowseHtml(){
         Corbeille${S.ged.trashCount ? ` <span class="ged-count">${S.ged.trashCount}</span>` : ''}
       </button>
     </div>
-    <div class="ged-cols" id="ged-cols">${cols}</div>
-    <div class="ged-hint-bar">Glisser-deposer des fichiers dans une colonne pour les ajouter - glisser une ligne sur un dossier pour la deplacer</div>
+    <div class="ged-cols${S.ged.sel.keys.length ? ' ged-sel-active' : ''}" id="ged-cols">${cols}</div>
+    ${gedBarreSelHtml()}
   `;
 }
 
@@ -311,11 +330,13 @@ function gedColumnHtml(c, i){
       <span class="ged-perso-badge">Perso</span>
       <span class="ged-row-chev">${GED_CHEVRON_SVG}</span>
     </div>` : `
-    <div class="ged-row ged-row-folder${nextId===f.id?' open':''}"
+    <div class="ged-row ged-row-folder${nextId===f.id?' open':''}${gedEstSel(i,'d',f.id)}${gedEstCoupe('d',f.id)}"
+         data-k="d:${f.id}"
          draggable="true" ondragstart="gedDragStart(event,'folder',${f.id})"
          ondragover="gedDragOver(event,this)" ondragleave="gedDragLeave(this)"
          ondrop="gedDrop(event, ${f.id}, this)"
-         onclick="gedSelectFolder(${i}, ${f.id})">
+         onclick="gedClicLigne(event, ${i}, 'd', ${f.id})">
+      ${gedCaseHtml(i,'d',f.id)}
       <span class="ged-row-ico folder">${GED_FOLDER_SVG}</span>
       <span class="ged-row-name" title="${escAttr(f.nom)}">${escHtml(f.nom)}</span>
       ${f.link_type ? gedLinkBadge(f.link_type) : ''}
@@ -342,9 +363,11 @@ function gedColumnHtml(c, i){
         <span class="ged-row-meta">${f.description ? escHtml(f.description) : 'Note vide'}</span>
       </span>
     </a>` : `
-    <div class="ged-row ged-row-file${S.ged.selFile===f.id?' sel':''}"
+    <div class="ged-row ged-row-file${gedEstSel(i,'f',f.id)}${gedEstCoupe('f',f.id)}"
+         data-k="f:${f.id}"
          draggable="true" ondragstart="gedDragStart(event,'file',${f.id})"
-         onclick="gedOpenFile(${f.id})">
+         onclick="gedClicLigne(event, ${i}, 'f', ${f.id})" ondblclick="gedOpenFile(${f.id})">
+      ${gedCaseHtml(i,'f',f.id)}
       <span class="ged-row-ico">${gedFileIco(f.ext)}</span>
       <span class="ged-row-body">
         <span class="ged-row-name" title="${escAttr(f.nom)}">${escHtml(f.nom)}</span>
@@ -380,14 +403,14 @@ function gedColumnHtml(c, i){
     </div>`;
   }
   return `
-    <div class="ged-col${i === S.ged.cols.length-1 ? ' last' : ''}"
+    <div class="ged-col${i === S.ged.cols.length-1 ? ' last' : ''}" data-col="${i}"
          ondragover="gedDragOver(event,this)" ondragleave="gedDragLeave(this)"
          ondrop="gedDrop(event, ${fid}, this)">
       <div class="ged-col-hd">
         <span class="ged-col-title" title="${escAttr(titre)}">${escHtml(titre)}</span>
         <span class="ged-col-n">${n}</span>
       </div>
-      <div class="ged-col-bd">
+      <div class="ged-col-bd" onclick="gedClicVide(event)">
         ${folders}${files}
         ${n ? '' : '<div class="ged-col-empty">Dossier vide<br><span>Deposez des fichiers ici</span></div>'}
       </div>
@@ -850,7 +873,9 @@ async function gedSaveFolderProps(id){
 
 // ─── Glisser-deposer : fichiers du bureau ET deplacement interne ─────
 function gedDragStart(ev, kind, id){
-  S.ged._drag = {kind, id};
+  const k = (kind === 'folder' ? 'd' : 'f') + ':' + id;
+  S.ged._drag = (S.ged.sel.keys.length > 1 && S.ged.sel.keys.indexOf(k) !== -1)
+    ? {lot: gedSelItems()} : {kind, id};
   try{ ev.dataTransfer.setData('text/plain', kind + ':' + id); }catch(e){}
   ev.dataTransfer.effectAllowed = 'move';
 }
@@ -874,6 +899,7 @@ async function gedDrop(ev, targetFolderId, el){
   const d = S.ged._drag;
   S.ged._drag = null;
   if(!d) return;
+  if(d.lot) return gedDeplacerLot(d.lot, targetFolderId || 0);
   const tgt = targetFolderId || null;
   try{
     if(d.kind === 'folder'){

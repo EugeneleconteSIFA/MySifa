@@ -33,6 +33,7 @@ from app.services import fsc_registre as _registre
 from app.services.fsc_certificat import evaluer_certificat
 from config import (
     FSC_CLAIM_LABELS,
+    FSC_DECLARATION_MANUELLE_ROLES,
     RECEPTION_DOCUMENT_EXTENSIONS,
     RECEPTION_DOCUMENT_TAILLE_MAX,
     RECEPTION_DOCUMENTS_DIR,
@@ -4061,8 +4062,12 @@ def receptions_registre(request: Request, fournisseur_id: int = 0, limite: int =
     Les lignes déjà rattachées à une réception ne sont pas proposées : elles
     sont entrées. `verrou` à False dit à l'écran de garder son sélecteur
     d'avant, tant que la date d'entrée n'est pas renseignée.
+
+    `declaration_manuelle` dit si l'utilisateur peut déclarer l'allégation
+    d'après les documents quand aucune ligne ne la porte (voir
+    `_declaration_manuelle_fsc`). Le serveur refait le contrôle à l'envoi.
     """
-    require_stock(request)
+    user = require_stock(request)
     with get_db() as conn:
         depuis = _registre.date_entree(conn)
         verrou = bool(depuis) and _now_paris().date().isoformat() >= depuis
@@ -4099,7 +4104,8 @@ def receptions_registre(request: Request, fournisseur_id: int = 0, limite: int =
         d["motif_court"] = (None if claim != "non_fsc"
                             else _registre.MOTIFS_ELIGIBLE.get(d.get("eligible") or "", None))
         lignes.append(d)
-    return {"verrou": True, "depuis": depuis, "lignes": lignes}
+    return {"verrou": True, "depuis": depuis, "lignes": lignes,
+            "declaration_manuelle": (user or {}).get("role") in FSC_DECLARATION_MANUELLE_ROLES}
 
 
 @router.get("/api/stock/receptions")
@@ -4575,6 +4581,100 @@ def _verdict_certificat_reception(fournisseur: Optional[dict], date_reception) -
     return evaluer_certificat(fournisseur, date_reception)
 
 
+def _date_reception_corrigee(valeur, reception: dict, aujourdhui) -> Optional[str]:
+    """Nouvelle valeur de `created_at` quand la date de réception change.
+
+    `valeur` est la date saisie (AAAA-MM-JJ). Rend None si elle est absente ou
+    identique au jour actuel de la réception. L'heure d'origine est conservée.
+
+    Refus :
+    - date mal formée, future, ou avant 2020 (faute de frappe sur l'année) ;
+    - réception rattachée au registre FSC : sa date est celle de la ligne de
+      livraison RVGI, elle se corrige là-bas.
+    """
+    v = str(valeur or "").strip()[:10]
+    if not v:
+        return None
+    try:
+        jour = datetime.strptime(v, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(status_code=400,
+                            detail="Date de réception invalide — format AAAA-MM-JJ.") from None
+    if jour > aujourdhui:
+        raise HTTPException(status_code=400,
+                            detail="Date de réception dans le futur.")
+    if jour.year < 2020:
+        raise HTTPException(status_code=400,
+                            detail="Date de réception invalide — antérieure à 2020.")
+    actuel = str(reception.get("created_at") or "")
+    if actuel[:10] == v:
+        return None
+    if (reception.get("fsc_source") or "") == "registre":
+        raise HTTPException(
+            status_code=409,
+            detail="Réception rattachée au registre FSC — sa date est celle du "
+                   "bon de livraison RVGI et ne se modifie pas ici.",
+        )
+    heure = actuel[10:] if len(actuel) > 10 else "T00:00:00"
+    return v + heure
+
+
+def _declaration_manuelle_fsc(fsc: dict, body: dict, user: dict, *,
+                              claim_demande: str, certificat_demande) -> dict:
+    """Allégation DÉCLARÉE à la main quand le registre ne la porte pas.
+
+    Cas d'usage : une livraison antérieure à la chaîne de contrôle (le registre
+    n'importe RVGI qu'à partir de sa date d'entrée), saisie après coup. Les
+    documents du fournisseur (BL, facture) établissent l'allégation ; le
+    registre ne peut pas la constater.
+
+    Conditions, toutes vérifiées ici et non à l'écran :
+    - la demande est explicite (`fsc_declaration_manuelle`) ;
+    - le rôle est dans `FSC_DECLARATION_MANUELLE_ROLES` ;
+    - un justificatif écrit est fourni (références du BL, de la facture) ;
+    - une allégation FSC et un certificat sont donnés.
+
+    La réception garde `fsc_source = 'declaration_manuelle'` et le justificatif
+    dans `fsc_motif`, avec l'auteur : elle reste distinguable d'une allégation
+    constatée. Si le registre établit déjà l'allégation demandée, il fait foi
+    et la déclaration est ignorée.
+    """
+    if not body.get("fsc_declaration_manuelle"):
+        return fsc
+    if fsc.get("source") == "registre" and fsc.get("claim") == claim_demande:
+        return fsc
+    role = (user or {}).get("role")
+    if role not in FSC_DECLARATION_MANUELLE_ROLES:
+        raise HTTPException(
+            status_code=403,
+            detail="Déclaration manuelle de l'allégation FSC réservée à la "
+                   "direction et à l'administration.",
+        )
+    if (claim_demande or "non_fsc") == "non_fsc":
+        raise HTTPException(
+            status_code=400,
+            detail="Déclaration manuelle : choisir l'allégation FSC du document.",
+        )
+    if not certificat_demande:
+        raise HTTPException(
+            status_code=400,
+            detail="Déclaration manuelle : certificat FSC du fournisseur requis.",
+        )
+    justificatif = str(body.get("fsc_justificatif") or "").strip()
+    if len(justificatif) < 5:
+        raise HTTPException(
+            status_code=400,
+            detail="Déclaration manuelle : indiquer les documents qui la "
+                   "justifient (n° de BL, n° de facture).",
+        )
+    auteur = ((user or {}).get("nom") or (user or {}).get("email") or "").strip()
+    motif = "Déclaration manuelle — %s" % justificatif[:300]
+    if auteur:
+        motif += " (%s)" % auteur
+    return {"claim": claim_demande, "certificat": certificat_demande,
+            "source": "declaration_manuelle", "motif": motif, "lignes": []}
+
+
 def _claim_reception(conn, *, date_reception, fournisseur_id, num_bl, lif_id,
                      claim_demande: str, certificat_demande):
     """Ce que la réception porte réellement comme allégation FSC.
@@ -4765,6 +4865,9 @@ async def create_reception(request: Request):
             conn, date_reception=now_dt.date().isoformat(),
             fournisseur_id=fournisseur_id, num_bl=rvgi_bl, lif_id=rvgi_lif_id,
             claim_demande=fsc_type_claim, certificat_demande=certificat_fsc)
+        fsc = _declaration_manuelle_fsc(
+            fsc, body, user, claim_demande=fsc_type_claim,
+            certificat_demande=certificat_fsc)
         fsc_type_claim = fsc["claim"]
         certificat_fsc = fsc["certificat"] or (
             certificat_fsc if fsc["source"] != "registre" else None)
@@ -5036,7 +5139,9 @@ async def create_reception(request: Request):
         # tel quel, parce qu'un « Non FSC » sans raison n'appelle aucun geste.
         "fsc_type_claim": fsc_type_claim,
         "fsc_source": fsc["source"],
-        "fsc_motif": fsc["motif"],
+        # Une déclaration manuelle n'est pas un écart : son motif est le
+        # justificatif, gardé en base, pas un avertissement à afficher.
+        "fsc_motif": None if fsc["source"] == "declaration_manuelle" else fsc["motif"],
         "fsc_lignes_registre": fsc["lignes"],
     }
 
@@ -5112,7 +5217,19 @@ async def patch_reception(reception_id: int, request: Request):
                        "sur la ligne du bon de livraison.",
             )
 
+        # ── Date de réception : celle du bon de livraison ──────────────────
+        # `created_at` est lue partout comme LA date de réception. Une
+        # livraison saisie après coup doit pouvoir porter sa vraie date ;
+        # l'horodatage réel de la saisie est gardé dans `saisie_le`.
+        nouvelle_date = _date_reception_corrigee(body.get("date_reception"),
+                                                 exd, _now_paris().date())
+
         audit_detail: dict = {}
+        if nouvelle_date:
+            audit_detail["date_reception"] = {
+                "avant": str(exd.get("created_at") or "")[:10],
+                "apres": nouvelle_date[:10],
+            }
         if fournisseur != exd.get("fournisseur"):
             audit_detail["fournisseur"] = fournisseur
         if note != exd.get("note"):
@@ -5128,6 +5245,26 @@ async def patch_reception(reception_id: int, request: Request):
                WHERE id=?""",
             (fournisseur, certificat_fsc, fsc_type_claim, note, reception_id),
         )
+        if nouvelle_date:
+            # Le verdict du certificat est figé à la date de réception : il
+            # suit la date corrigée.
+            _fid, frow = _resoudre_fournisseur_reception(
+                conn, fournisseur, exd.get("fournisseur_id"))
+            verdict = _verdict_certificat_reception(
+                frow, datetime.strptime(nouvelle_date[:10], "%Y-%m-%d").date())
+            conn.execute(
+                """UPDATE stock_receptions
+                   SET created_at = ?,
+                       saisie_le = COALESCE(saisie_le, ?),
+                       date_corrigee_par = ?,
+                       certificat_valide = ?, certificat_expiration = ?,
+                       certificat_note = ?
+                   WHERE id = ?""",
+                (nouvelle_date, exd.get("created_at"),
+                 (user.get("nom") or user.get("email") or "").strip() or None,
+                 verdict.get("statut"), verdict.get("expiration"),
+                 verdict.get("libelle"), reception_id),
+            )
         conn.commit()
 
     if audit_detail:
@@ -6275,6 +6412,7 @@ def appliquer_mouvement_mp(
     of_import_id: Optional[int] = None,
     fiche_id: Optional[int] = None,
     autoriser_negatif: bool = False,
+    rendre_au_plus: Optional[float] = None,
 ) -> dict:
     """Applique une entrée ou une sortie sur une matière et journalise.
 
@@ -6290,6 +6428,15 @@ def appliquer_mouvement_mp(
     d'OF et une fiche est modifiable : sans ces deux clés, un stock faux ne
     remonte à rien. Avec elles, le journal des valeurs
     (`documents_valeurs_historique`) raconte le reste.
+
+    `rendre_au_plus` borne ce qu'une ENTRÉE de retour remet en stock. Une
+    sortie de production écrite au-delà du stock s'arrête à zéro : elle n'a
+    retiré du rayon que ce qui s'y trouvait. La corriger ou l'annuler ne doit
+    rendre que cette part-là — rendre la quantité déclarée faisait apparaître
+    du stock qui n'a jamais existé (fiche 262, +2,92 bobines, 30/11/2026). Le
+    mouvement garde la quantité déclarée, pour que le net du dossier tombe
+    juste ; `quantite_avant` / `quantite_apres` disent ce que le stock a
+    réellement fait.
     """
     if type_mvt not in ("entree", "sortie"):
         raise HTTPException(400, "Type de mouvement non géré ici.")
@@ -6318,9 +6465,12 @@ def appliquer_mouvement_mp(
             "SELECT quantite FROM mp_stock WHERE matiere_id=?", (matiere_id,)
         ).fetchone()
     avant = float(ligne["quantite"]) if ligne else 0.0
+    effet = quantite
+    if type_mvt == "entree" and rendre_au_plus is not None:
+        effet = min(quantite, max(0.0, float(rendre_au_plus)))
     # Arrondi à 6 décimales : sans lui, sortir puis rendre 0,672 laisse un
     # reliquat de 1e-16 qui fait passer un stock nul pour négatif.
-    apres = round(avant + quantite if type_mvt == "entree" else avant - quantite, 6)
+    apres = round(avant + effet if type_mvt == "entree" else avant - quantite, 6)
     # Seule une SORTIE peut être refusée pour stock insuffisant. Une entrée
     # rapproche toujours le stock de zéro : la refuser parce que le stock reste
     # négatif après elle bloquait l'annulation d'un déstockage de production

@@ -939,6 +939,26 @@ def erp_prendre_demande(x_api_key: Optional[str] = Header(None)):
     return {"demande": d}
 
 
+class EchecDemandeIn(BaseModel):
+    detail: str = ""
+
+
+@router.post("/erp/demande/echec")
+def erp_echec_demande(body: EchecDemandeIn, x_api_key: Optional[str] = Header(None)):
+    """Le poste SIFA n'a pas pu envoyer l'export à cette instance.
+
+    Appelé par `sync_rvgi.ps1` après ses nouveaux essais, seulement pour une
+    instance dont il avait relevé la demande : elle passe en échec tout de
+    suite, et le bandeau le dit au lieu de tourner jusqu'au délai de 45 min.
+    Même clé que l'envoi du miroir (portée erp:write).
+    """
+    _require_scope(x_api_key, "erp:write")
+    from app.services import erp_synchro
+    with get_db() as conn:
+        n = erp_synchro.signaler_echec(conn, body.detail)
+    return {"closes": n}
+
+
 @router.get("/erp/miroir")
 def erp_etat_miroir(x_api_key: Optional[str] = Header(None)):
     """Où en est le miroir : dernier import, fraîcheur, volumes."""

@@ -466,7 +466,8 @@ def list_employes(request: Request):
     with get_db() as conn:
         rows = conn.execute(
             """SELECT u.id, u.nom, u.email, u.role, u.actif,
-                      (m.id IS NOT NULL) AS deja_ajoute,
+                      (m.id IS NOT NULL) AS deja_ajoute, (m.archive_le IS NOT NULL) AS archive,
+                      u.created_at,
                       pe.contrat_type, pe.date_debut AS contrat_debut, pe.date_fin AS contrat_fin
                  FROM users u
                  LEFT JOIN rh_outil_membres m ON m.user_id = u.id
@@ -478,6 +479,7 @@ def list_employes(request: Request):
         {"user_id": r["id"], "nom": r["nom"], "email": r["email"], "role": r["role"],
          "service_label": role_label(r["role"] or ""),
          "actif": bool(r["actif"]), "deja_ajoute": bool(r["deja_ajoute"]),
+         "archive": bool(r["archive"]), "cree_le": r["created_at"],
          "contrat_type": r["contrat_type"] or None,
          "contrat_debut": r["contrat_debut"], "contrat_fin": r["contrat_fin"]}
         for r in rows
@@ -564,17 +566,23 @@ def create_employe(payload: NouvelEmployeIn, request: Request):
 
 
 @router.get("/membres")
-def list_membres(request: Request):
+def list_membres(request: Request, archives: bool = False):
+    """Employés suivis. Par défaut la liste active seulement : les compteurs
+    du widget d'accueil (compta.rh.contrats) et leur relevé ne comptent pas
+    les archives. `?archives=true` rend les seuls archivés."""
     _require(request)
     with get_db() as conn:
         rows = conn.execute(
             """SELECT m.id, m.user_id, m.ajoute_le, m.ajoute_par, m.date_arrivee,
+                      m.archive_le, m.archive_par, m.date_sortie, m.motif_sortie,
                       u.nom, u.email, u.role, u.actif,
                       pe.contrat_type, pe.date_debut AS contrat_debut, pe.date_fin AS contrat_fin
                  FROM rh_outil_membres m
                  JOIN users u ON u.id = m.user_id
                  LEFT JOIN paie_employes pe ON pe.user_id = u.id
-                ORDER BY u.nom COLLATE NOCASE"""
+                WHERE (m.archive_le IS NOT NULL) = ?
+                ORDER BY u.nom COLLATE NOCASE""",
+            (1 if archives else 0,),
         ).fetchall()
         # {liste: {membre_id: [éléments]}}
         par_liste: dict = {}
@@ -633,6 +641,8 @@ def list_membres(request: Request):
              "service": r["role"] or "", "service_label": role_label(r["role"] or ""),
              "ajoute_le": r["ajoute_le"], "ajoute_par": r["ajoute_par"],
              "date_arrivee": r["date_arrivee"],
+             "archive_le": r["archive_le"], "archive_par": r["archive_par"],
+             "date_sortie": r["date_sortie"], "motif_sortie": r["motif_sortie"],
              # Pas de fiche Paie ou type vide : « à renseigner », jamais « CDI » supposé.
              "contrat_type": r["contrat_type"] or None,
              "contrat_debut": r["contrat_debut"], "contrat_fin": r["contrat_fin"],

@@ -14,12 +14,12 @@ logger = logging.getLogger(__name__)
 
 from app.services.audit_service import log_action
 from app.services import machines_type as _mtype
-from config import PROD_VITESSE_MAX_M_MIN
+from config import PROD_VITESSE_MAX_M_MIN, FAB_RELAIS_VALIDITE_HEURES
 from app.services import origine_bobine
 from app.services import poste_bobine, bobines_montees
 from database import get_db, parse_datetime
 from config import classify_operation, FSC_CLAIM_LABELS, STOCK_UNITE_VENTE_DEFAUT
-from app.services.auth_service import get_current_user, is_fabrication, is_admin, effective_machine_id
+from app.services.auth_service import get_current_user, is_fabrication, is_admin, is_superadmin, effective_machine_id
 from app.routers.planning import _planned_end_iso_for_machine
 from app.routers.stock import (
     _apply_stock_mouvement as _pf_apply_mouvement,
@@ -484,6 +484,69 @@ def _saisies_non_annulees(saisies: list) -> list:
     return [s for s in saisies if not int(s.get("est_annule") or 0)]
 
 
+def _date_op_tri(val) -> str:
+    """Clé de tri ISO d'un date_operation, ISO ou historique « JJ/MM/AAAA… »."""
+    s = str(val or "").strip()
+    if len(s) >= 10 and s[2] == "/" and s[5] == "/":
+        return s[6:10] + "-" + s[3:5] + "-" + s[0:2] + "T" + s[11:].strip()
+    return s
+
+
+def _saisies_autres_conducteurs(conn, ref: Optional[str], machine_nom: Optional[str],
+                                operateurs: tuple) -> list:
+    """Saisies faites par d'autres conducteurs sur le dossier en cours, même machine.
+
+    Le conducteur qui reprend une machine doit voir ce que son collègue a déjà
+    fait sur le dossier (calage, production, arrêts). Périmètre : le cycle en
+    cours, c'est-à-dire tout ce qui suit la dernière fin de production avec
+    dossier clôturé sur cette machine. Lecture seule : ces lignes ne pilotent
+    ni l'état machine ni le dossier actif.
+    """
+    ref = (ref or "").strip()
+    machine_nom = (machine_nom or "").strip()
+    if not ref or not machine_nom:
+        return []
+    ops = {(o or "").strip().lower() for o in operateurs if (o or "").strip()}
+    try:
+        rows = conn.execute(
+            """SELECT pd.*, COALESCE(u.nom, pd.operateur) AS operateur_nom
+               FROM production_data pd
+               LEFT JOIN users u ON (
+                 trim(lower(u.operateur_lie)) = trim(lower(pd.operateur))
+                 OR trim(lower(u.nom)) = trim(lower(pd.operateur)))
+               WHERE trim(pd.no_dossier) = ?
+                 AND trim(lower(COALESCE(pd.machine,''))) = trim(lower(?))""",
+            (ref, machine_nom),
+        ).fetchall()
+    except Exception:
+        logger.exception("[fabrication] saisies autres conducteurs")
+        return []
+    tout, vus = [], set()
+    for r in rows:
+        d = dict(r)
+        if d.get("id") in vus:
+            continue
+        vus.add(d.get("id"))
+        tout.append(d)
+    tout.sort(key=lambda s: (_date_op_tri(s.get("date_operation")), s.get("id") or 0))
+    # Début du cycle en cours : après la dernière clôture du dossier.
+    debut = 0
+    for i, s in enumerate(tout):
+        if (str(s.get("operation_code") or "").strip() == "89"
+                and int(s.get("fin_dossier") or 0)):
+            debut = i + 1
+    autres = []
+    for s in tout[debut:]:
+        if (s.get("operateur") or "").strip().lower() in ops:
+            continue
+        if int(s.get("est_annule") or 0):
+            continue
+        s["kind"] = "prod"
+        s["autre_conducteur"] = True
+        autres.append(s)
+    return autres
+
+
 def _is_fictif_dossier(no_dossier: Optional[str]) -> bool:
     ref = (no_dossier or "").strip()
     return ref.upper().startswith(_FICTIF_PREFIX)
@@ -615,6 +678,28 @@ def _suggest_rh_machine_id(machines: list, now: datetime) -> Optional[int]:
     return machines[0]["machine_id"]
 
 
+def _machine_relais_recente(conn, user_id, now: datetime) -> Optional[int]:
+    """Machine reprise par ce conducteur via « Passer la main », si le relais
+    date de moins de `FAB_RELAIS_VALIDITE_HEURES`. None sinon."""
+    try:
+        uid = int(user_id) if user_id is not None else None
+    except (TypeError, ValueError):
+        return None
+    if not uid:
+        return None
+    depuis = (now.replace(tzinfo=None) - timedelta(hours=FAB_RELAIS_VALIDITE_HEURES)).strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        row = conn.execute(
+            """SELECT machine_id FROM fab_relais
+                WHERE vers_user_id = ? AND created_at >= ?
+             ORDER BY created_at DESC, id DESC LIMIT 1""",
+            (uid, depuis),
+        ).fetchone()
+    except Exception:
+        return None  # base pas encore migrée
+    return int(row["machine_id"]) if row and row["machine_id"] else None
+
+
 def _machine_du_jour(
     user: dict, conn, *,
     wanted_id: Optional[int] = None,
@@ -624,6 +709,12 @@ def _machine_du_jour(
     Voir docstring du bloc pour l'ordre de priorité. Retourne None si rien trouvable.
     """
     now = now or datetime.now(_PARIS)
+    # Un relais (« Passer la main ») récent sur une machine fait foi avant le
+    # Planning RH : le conducteur a repris CETTE machine, même s'il était
+    # planifié ailleurs. Son sélecteur de machine du jour reste utilisable.
+    relais = _machine_relais_recente(conn, user.get("id"), now)
+    if relais and (not wanted_id or int(wanted_id) == relais):
+        return relais
     machines = _rh_machines_du_jour(conn, user.get("id"), now)
     if machines:
         allowed = {m["machine_id"] for m in machines}
@@ -1085,6 +1176,24 @@ def get_session(request: Request, machine_id: int = None):
             dossier["machine_nom"] = machine.get("nom")
             dossier["machine_code"] = machine.get("code")
 
+        # Relais : ce que les autres conducteurs ont saisi sur ce dossier et
+        # cette machine. La machine de la dernière saisie fait foi (c'est là
+        # que le conducteur travaille), puis celle du planning.
+        saisies_autres = []
+        if active_ref:
+            _mach_nom = None
+            for _s in reversed(saisies_actives):
+                if (_s.get("no_dossier") or "").strip() == active_ref.strip():
+                    _mach_nom = (_s.get("machine") or "").strip() or None
+                    break
+            if not _mach_nom:
+                _mach_nom = ((dossier or {}).get("machine_nom")
+                             or (machine or {}).get("nom"))
+            saisies_autres = _saisies_autres_conducteurs(
+                conn, active_ref, _mach_nom, (operateur, user.get("nom") or ""))
+            if saisies_autres:
+                _enrich_saisies_client(conn, saisies_autres)
+
         # Mémoire produit : l'aperçu commande l'existence du bouton « Historique »
         # dans Saisieprod. `None` quand la référence n'a jamais été produite —
         # le bouton n'est alors pas rendu du tout.
@@ -1101,6 +1210,7 @@ def get_session(request: Request, machine_id: int = None):
 
         return {
             "saisies": saisies,
+            "saisies_autres": saisies_autres,
             "etat": etat,
             "dossier": dossier,
             "historique_produit": historique_produit,
@@ -3014,6 +3124,9 @@ def get_tracabilite_dossier(no_dossier: str, request: Request):
     nb_conformes = 0
     for r in rows:
         d = dict(r)
+        # Libellé lisible (« FSC Mix Credit »), pas le code (« fsc_mix_credit »).
+        d["fsc_claim_label"] = (_fsc_type_label(d["fsc_type_claim"])
+                                if d.get("fsc_type_claim") else None)
         if fsc_requis:
             bobine_claim = d.get("fsc_type_claim")
             conforme = _check_fsc_compatibility(fsc_type_requis, bobine_claim)
@@ -3643,9 +3756,68 @@ def _apprendre_origine(conn, code_barre: str, fournisseur_nom) -> None:
         logger.warning("Apprentissage signature bobine ignoré", exc_info=True)
 
 
+def _scanned_at_corrige(valeur, actuel: str, maintenant: datetime):
+    """Nouvel horodatage de scan, ou None s'il ne change pas.
+
+    `valeur` : « AAAA-MM-JJTHH:MM » (champ datetime-local) ou avec secondes.
+    Sert aux bobines ajoutées après coup à un dossier déjà produit : l'heure
+    de scan doit dire quand la bobine a été passée, pas quand on l'a saisie.
+    Refus : format invalide, date future, année avant 2020.
+    """
+    v = str(valeur or "").strip().replace(" ", "T")
+    if not v:
+        return None
+    dt = None
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+        try:
+            dt = datetime.strptime(v[:19] if fmt.endswith("%S") else v[:16], fmt)
+            break
+        except ValueError:
+            continue
+    if dt is None:
+        raise HTTPException(status_code=400,
+                            detail="Heure de scan invalide — format AAAA-MM-JJ HH:MM.")
+    if dt > maintenant:
+        raise HTTPException(status_code=400, detail="Heure de scan dans le futur.")
+    if dt.year < 2020:
+        raise HTTPException(status_code=400,
+                            detail="Heure de scan invalide — antérieure à 2020.")
+    nouveau = dt.strftime("%Y-%m-%dT%H:%M:%S")
+    if str(actuel or "")[:16] == nouveau[:16]:
+        return None
+    return nouveau
+
+
+@router.get("/api/fabrication/matieres/operateurs")
+def matieres_operateurs(request: Request):
+    """Noms proposés pour corriger l'auteur d'un scan matière (superadmin).
+
+    Les noms sous lesquels un scan s'enregistre : `operateur_lie` ou `nom` des
+    comptes actifs, plus ceux déjà présents sur des scans (anciens comptes).
+    Un refus (403) dit aussi à la fenêtre de ne pas montrer le champ.
+    """
+    user = get_current_user(request)
+    if not is_superadmin(user):
+        raise HTTPException(status_code=403, detail="Réservé au superadmin.")
+    noms = set()
+    with get_db() as conn:
+        for r in conn.execute(
+            "SELECT COALESCE(NULLIF(trim(operateur_lie),''), trim(nom)) AS n "
+            "FROM users WHERE actif=1"
+        ):
+            if r["n"]:
+                noms.add(r["n"])
+        for r in conn.execute(
+            "SELECT DISTINCT trim(operateur) AS n FROM fab_matieres_utilisees "
+            "WHERE operateur IS NOT NULL AND trim(operateur) <> ''"
+        ):
+            noms.add(r["n"])
+    return {"operateurs": sorted(noms, key=str.lower)}
+
+
 @router.patch("/api/fabrication/matieres/{matiere_id}")
 async def patch_matiere(matiere_id: int, request: Request):
-    """Modifie le code barre d'un scan matière."""
+    """Modifie le code barre d'un scan matière (et, au besoin, son heure de scan)."""
     user = get_current_user(request)
     _check_fab_access(user)
 
@@ -3701,11 +3873,38 @@ async def patch_matiere(matiere_id: int, request: Request):
                 ),
             )
 
-        if prev_code == code_barre and fid is None:
+        scanned_at = _scanned_at_corrige(
+            body.get("scanned_at"), exd.get("scanned_at"), datetime.now())
+
+        # Auteur du scan : correction réservée au superadmin.
+        nouvel_operateur = None
+        if "operateur" in body:
+            v = str(body.get("operateur") or "").strip()[:120]
+            if v != (exd.get("operateur") or "").strip():
+                if not is_superadmin(user):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Seul le superadmin corrige l'auteur d'un scan.")
+                if not v:
+                    raise HTTPException(status_code=400,
+                                        detail="Auteur du scan obligatoire.")
+                nouvel_operateur = v
+
+        if prev_code == code_barre and fid is None and not scanned_at and not nouvel_operateur:
             return {"success": True, "matiere": exd}
 
         try:
             conn.execute("BEGIN")
+            if scanned_at:
+                conn.execute(
+                    "UPDATE fab_matieres_utilisees SET scanned_at=? WHERE id=?",
+                    (scanned_at, matiere_id),
+                )
+            if nouvel_operateur:
+                conn.execute(
+                    "UPDATE fab_matieres_utilisees SET operateur=? WHERE id=?",
+                    (nouvel_operateur, matiere_id),
+                )
             if prev_code != code_barre:
                 conn.execute(
                     "UPDATE fab_matieres_utilisees SET code_barre=? WHERE id=?",
@@ -3715,10 +3914,13 @@ async def patch_matiere(matiere_id: int, request: Request):
                     bobines_montees.changer_code(conn, matiere_id, code_barre)
                 except Exception:
                     logger.warning("Code de la bobine montée non suivi", exc_info=True)
-            _link_matiere_to_reception(
-                conn, matiere_id, code_barre, fid,
-                origine=origine_det, confiance=origine_conf,
-            )
+            # Seule l'heure change : l'origine de la bobine n'a pas à être
+            # recalculée (elle repasserait en « saisie »).
+            if prev_code != code_barre or fid is not None:
+                _link_matiere_to_reception(
+                    conn, matiere_id, code_barre, fid,
+                    origine=origine_det, confiance=origine_conf,
+                )
             conn.commit()
         except HTTPException:
             conn.rollback()
@@ -3736,7 +3938,12 @@ async def patch_matiere(matiere_id: int, request: Request):
         action="UPDATE",
         module="fabrication",
         objet=f"Matière #{matiere_id} modifiée",
-        detail={"no_dossier": ex["no_dossier"], "code_barre": code_barre},
+        detail=dict(
+            {"no_dossier": ex["no_dossier"], "code_barre": code_barre},
+            **({"scanned_at": {"avant": ex["scanned_at"], "apres": scanned_at}}
+               if scanned_at else {}),
+            **({"operateur": {"avant": ex["operateur"], "apres": nouvel_operateur}}
+               if nouvel_operateur else {})),
         ip=request.client.host if request.client else None,
     )
     return {"success": True, "matiere": dict(row) if row else {}}

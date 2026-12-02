@@ -57,6 +57,7 @@ from app.routers.prod_ecarts import router as prod_ecarts_router
 from app.routers.clients import router as clients_api_router
 from app.web.settings_page import router as settings_page_router
 from app.routers.fabrication import router as fabrication_api_router
+from app.routers.fab_relais import router as fab_relais_router
 from app.routers.arret_seuils import router as arret_seuils_router
 from app.routers.encres import router as encres_router
 # Traceur de traçabilité FSC (MyProd → Traçabilité → Traceur) : reconstitue la
@@ -75,6 +76,7 @@ from app.web.planning_rh_page import router as planning_rh_page_router
 from app.routers.paie import router as paie_api_router
 from app.routers.rh_outil import router as rh_outil_api_router
 from app.routers.rh_outil_contrat import router as rh_outil_contrat_api_router
+from app.routers.rh_outil_comptes import router as rh_outil_comptes_api_router
 from app.routers.rh_outil_formations import router as rh_outil_formations_api_router
 from app.routers.rh_outil_pieces import router as rh_outil_pieces_api_router
 from app.routers.rh_outil_postes import router as rh_outil_postes_api_router
@@ -95,9 +97,11 @@ from app.routers.alerts import router as alerts_router
 from app.routers.perf import router as perf_router
 from app.routers.portail import router as portail_router
 from app.routers.notes_outils import router as notes_outils_router
+from app.routers.notes_fichiers import router as notes_fichiers_router
 from app.routers.postit import router as postit_router
 from app.routers.accueil_widgets import router as accueil_widgets_router
 from app.routers.ao import router as ao_router
+from app.routers.ao_prospects import router as ao_prospects_router
 from app.routers.ao_portail import router_api as ao_portail_api_router
 from app.routers.ao_portail import router_html as ao_portail_html_router
 from app.routers.expe_portail import router_api as expe_portail_api_router
@@ -111,10 +115,13 @@ from app.routers.bat import router as bat_api_router
 from app.web.bat_page import router as bat_page_router
 from app.routers.qualite import router as qualite_api_router
 from app.routers.qualite_ged import router as qualite_ged_router
+from app.routers.qualite_ged_lot import router as qualite_ged_lot_router
 from app.routers.qualite_fsc import router as qualite_fsc_router
 from app.routers.qualite_eudr import router as qualite_eudr_router
 from app.routers.qualite_formulaires import router as qualite_formulaires_router
 from app.routers.maintenance_alertes_ia import router as maintenance_alertes_ia_router
+# Aide machine : onglet de la Saisie Production (documentation, diagnostic IA, fiches).
+from app.routers.aide_machine import router as aide_machine_router
 from app.routers.maintenance_alertes_stats import router as maintenance_alertes_stats_router
 from app.routers.poids_colle import router as poids_colle_router
 from app.routers.portail_espace import router_api as portail_espace_api_router
@@ -771,7 +778,7 @@ _VERSION_ASSET = {
     b"/static/mysifa_dock_fenetres.js": b"?v=2",
     b"/static/mysifa_outils_mobile.js": b"?v=4",
     b"/static/mysifa_postit.css": b"?v=12",
-    b"/static/mysifa_postit.js": b"?v=12",
+    b"/static/mysifa_postit.js": b"?v=16",
 }
 
 
@@ -948,6 +955,7 @@ app.include_router(settings_api_router)
 app.include_router(clients_api_router)
 app.include_router(settings_page_router)
 app.include_router(fabrication_api_router)
+app.include_router(fab_relais_router)
 app.include_router(traca_api_router)
 app.include_router(fsc_negoce_router)
 app.include_router(of_import_router, prefix="")
@@ -966,6 +974,7 @@ app.include_router(planning_rh_page_router)
 app.include_router(paie_api_router)
 app.include_router(rh_outil_api_router)
 app.include_router(rh_outil_contrat_api_router)
+app.include_router(rh_outil_comptes_api_router)
 app.include_router(rh_outil_formations_api_router)
 app.include_router(rh_outil_pieces_api_router)
 app.include_router(rh_outil_postes_api_router)
@@ -987,8 +996,11 @@ app.include_router(perf_router)
 app.include_router(portail_router)
 # Avant postit_router : /api/postits/modeles serait lu comme /api/postits/{postit_id}.
 app.include_router(notes_outils_router)
+app.include_router(notes_fichiers_router)
 app.include_router(postit_router)
 app.include_router(accueil_widgets_router)
+# Avant ao_router : /api/ao/prospects ne doit pas tomber sur une route /api/ao/{id}.
+app.include_router(ao_prospects_router)
 app.include_router(ao_router)
 app.include_router(ao_portail_html_router)
 app.include_router(ao_portail_api_router)
@@ -1003,10 +1015,12 @@ app.include_router(bat_api_router)
 app.include_router(bat_page_router)
 app.include_router(qualite_api_router)
 app.include_router(qualite_ged_router)
+app.include_router(qualite_ged_lot_router)
 app.include_router(qualite_fsc_router)
 app.include_router(qualite_eudr_router)
 app.include_router(qualite_formulaires_router)
 app.include_router(maintenance_alertes_ia_router)
+app.include_router(aide_machine_router)
 app.include_router(maintenance_alertes_stats_router)
 app.include_router(poids_colle_router)
 app.include_router(portail_espace_api_router)

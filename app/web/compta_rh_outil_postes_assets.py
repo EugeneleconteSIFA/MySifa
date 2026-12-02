@@ -92,7 +92,10 @@ function rhOutilPostesEmploye(m){
     fermer();
     await rhOutilLoad();
     const n=(r&&r.attribues)||0;
-    toast('Postes enregistrés'+(n?' — '+n+' formation'+(n>1?'s ajoutées':' ajoutée'):'')+'.');
+    // Annuler remet les postes ; les formations ajoutées restent (un poste
+    // retiré ne retire jamais de formation).
+    rheFait('Postes de '+(m.nom||'l’employé')+' enregistrés'+(n?' · '+n+' formation'+(n>1?'s ajoutées':' ajoutée'):''),
+      ()=>api('/api/rh-outil/membres/'+m.id+'/postes',rhOutilJson('PUT',{postes:[...avant]})));
   });
   ov.appendChild(rhOutilDialogue('Postes',fermer,
     h('div',{className:'rho-cat-legend'},(m.nom||'')+' · '+(m.service_label||'sans service')+'. Ajouter un poste attribue les formations exigées pour lui ; en retirer un ne retire aucune formation.'),

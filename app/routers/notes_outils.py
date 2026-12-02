@@ -447,14 +447,46 @@ def _note_export(conn, uid: int, postit_id: int):
     return note, lire_blocs(note.get("contenu")), (auteur[0] if auteur else ""), date
 
 
+def _sous_pages(conn, uid: int, blocs: list, vues: set, profondeur: int = 0) -> list:
+    """Sous-pages lisibles d'une note, dans l'ordre de leurs liens, puis les
+    leurs (trois niveaux au plus) : [(titre, blocs)]."""
+    out = []
+    if profondeur >= 3:
+        return out
+    for b in blocs:
+        ref = int(b.get("ref") or 0) if b.get("type") == "page" else 0
+        if not ref or ref in vues:
+            continue
+        vues.add(ref)
+        droit, enfant = droit_sur(conn, uid, ref)
+        if not droit or not enfant or enfant.get("supprime_le"):
+            continue
+        s_blocs = lire_blocs(enfant.get("contenu"))
+        out.append((enfant.get("title") or "Sans titre", s_blocs))
+        out += _sous_pages(conn, uid, s_blocs, vues, profondeur + 1)
+    return out
+
+
+def _pdf(conn, uid: int, postit_id: int, options: dict | None):
+    note, blocs, auteur, date = _note_export(conn, uid, postit_id)
+    o = notes_export.options_pdf(options)
+    sections = _sous_pages(conn, uid, blocs, {postit_id}) if o["sous_pages"] else None
+    o["_valide"] = True
+    return note, notes_export.pdf_note(conn, note.get("title"), blocs, auteur, date, o, sections)
+
+
 @router.get("/api/postits/{postit_id}/export.pdf")
-def export_pdf(postit_id: int, request: Request):
+def export_pdf(postit_id: int, request: Request, apercu: int = 0):
+    """PDF mis en page. Options en paramètres d'adresse (voir
+    notes_export.OPTIONS_PDF) ; `apercu=1` l'affiche dans la page au lieu de le télécharger."""
     user = _user(request)
     with get_db() as conn:
-        note, blocs, auteur, date = _note_export(conn, int(user["id"]), postit_id)
-        pdf = notes_export.pdf_note(conn, note.get("title"), blocs, auteur, date)
+        note, pdf = _pdf(conn, int(user["id"]), postit_id, dict(request.query_params))
     nom = notes_export.nom_fichier(note.get("title"), "pdf")
-    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": _disposition(nom)})
+    dispo = _disposition(nom)
+    if apercu:
+        dispo = "inline" + dispo[len("attachment"):]
+    return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": dispo, "Cache-Control": "no-store"})
 
 
 @router.get("/api/postits/{postit_id}/export.docx")
@@ -471,6 +503,5 @@ def export_docx(postit_id: int, request: Request):
 def pdf_pour_impression(user: dict, postit_id: int) -> tuple[bytes, str]:
     """PDF d'une note pour l'impression réseau (app/routers/print.py, entity_type « note »)."""
     with get_db() as conn:
-        note, blocs, auteur, date = _note_export(conn, int(user["id"]), postit_id)
-        pdf = notes_export.pdf_note(conn, note.get("title"), blocs, auteur, date)
+        note, pdf = _pdf(conn, int(user["id"]), postit_id, None)
     return pdf, notes_export.nom_fichier(note.get("title"), "pdf")

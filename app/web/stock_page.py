@@ -2687,7 +2687,7 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
 <script src="/static/mysifa_destockage.js?v=13"></script>
 <script src="/static/mysifa_dock.js?v=5"></script>
-<script src="/static/mysifa_postit.js?v=15"></script>
+<script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
 <!-- Reprendre une réception de RVGI : fournisseur, BL, matière, laize.
@@ -21005,7 +21005,7 @@ function receptionAnnulee(lot) {
  * `verrou` à false (date d'entrée non renseignée, ou pas encore atteinte) :
  * l'écran garde exactement son comportement d'avant.
  */
-let REGISTRE_FSC = { verrou: false, depuis: null, lignes: [], charge: false };
+let REGISTRE_FSC = { verrou: false, depuis: null, lignes: [], charge: false, declaration: false };
 
 async function loadRegistreFSC(force) {
   if (REGISTRE_FSC.charge && !force) return REGISTRE_FSC;
@@ -21016,11 +21016,14 @@ async function loadRegistreFSC(force) {
       depuis: (d && d.depuis) || null,
       lignes: (d && d.lignes) || [],
       charge: true,
+      // Le serveur dit si ce rôle peut déclarer l'allégation d'après les
+      // documents quand aucune ligne du registre ne la porte.
+      declaration: !!(d && d.declaration_manuelle),
     };
   } catch (e) {
     // Registre injoignable : on ne bloque pas une réception pour ça, l'écran
     // reprend son sélecteur d'avant et le serveur reste seul juge.
-    REGISTRE_FSC = { verrou: false, depuis: null, lignes: [], charge: true };
+    REGISTRE_FSC = { verrou: false, depuis: null, lignes: [], charge: true, declaration: false };
   }
   return REGISTRE_FSC;
 }
@@ -21043,7 +21046,68 @@ function registreLigneChoisie() {
 function recepClaimRetenu() {
   if (!REGISTRE_FSC.verrou) return S.recepFscTypeClaim || 'fsc_mix';
   const l = registreLigneChoisie();
+  if (!l && recepDeclarationActive()) return S.recepDeclClaim || 'non_fsc';
   return (l && l.claim) || 'non_fsc';
+}
+
+/* Déclaration manuelle : la livraison n'est pas au registre (antérieure à la
+ * chaîne de contrôle, ligne RVGI absente) mais ses documents établissent
+ * l'allégation. Réservée aux rôles que le serveur autorise, avec un
+ * justificatif écrit ; le serveur refait tous les contrôles. */
+function recepDeclarationActive() {
+  return !!(REGISTRE_FSC.verrou && REGISTRE_FSC.declaration && S.recepDeclManuelle
+            && !registreLigneChoisie());
+}
+
+function buildDeclarationManuelleBloc(onChange) {
+  const wrap = el('div', { style: { marginTop: '10px' } });
+  const lab = document.createElement('label');
+  lab.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--text)';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.checked = !!S.recepDeclManuelle;
+  cb.addEventListener('change', (e) => {
+    S.recepDeclManuelle = !!e.target.checked;
+    if (typeof onChange === 'function') onChange();
+  });
+  lab.appendChild(cb);
+  lab.appendChild(document.createTextNode('Déclarer l’allégation d’après les documents (BL, facture)'));
+  wrap.appendChild(lab);
+  if (!S.recepDeclManuelle) return wrap;
+
+  const sel = document.createElement('select');
+  sel.className = 'recep-fourn-sel';
+  sel.id = 'fsc-declaration-claim';
+  sel.style.marginTop = '6px';
+  [['', '— Allégation portée par le document —'], ['fsc_100', 'FSC 100%'],
+   ['fsc_mix_credit', 'FSC Mix Credit'], ['fsc_mix', 'FSC Mix'],
+   ['fsc_recycled', 'FSC Recycled']].forEach(([v, lbl]) => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = lbl;
+    if ((S.recepDeclClaim || '') === v) o.selected = true;
+    sel.appendChild(o);
+  });
+  sel.addEventListener('change', (e) => {
+    S.recepDeclClaim = e.target.value || '';
+    if (typeof onChange === 'function') onChange();
+  });
+  wrap.appendChild(sel);
+
+  const inp = document.createElement('input');
+  inp.type = 'text';
+  inp.id = 'fsc-declaration-justif';
+  inp.className = 'recep-fourn-sel';
+  inp.style.marginTop = '6px';
+  inp.maxLength = 300;
+  inp.placeholder = 'Justificatif : n° de BL, n° de facture';
+  inp.value = S.recepDeclJustif || '';
+  // Pas de rendu à la frappe : le champ garderait mal son focus.
+  inp.addEventListener('input', (e) => { S.recepDeclJustif = e.target.value; });
+  wrap.appendChild(inp);
+
+  wrap.appendChild(el('div', { cls: 'recep-fourn-fsc', style: { marginTop: '4px' } },
+    'La réception sera marquée « déclaration manuelle », avec ce justificatif et votre nom.'));
+  return wrap;
 }
 
 function registreLigneLibelle(l) {
@@ -21099,9 +21163,13 @@ function buildRegistreBloc(onChange) {
   // Ce que la livraison choisie démontre. Affiché, jamais choisi.
   const l = registreLigneChoisie();
   const claim = recepClaimRetenu();
+  if (!l && REGISTRE_FSC.declaration) wrap.appendChild(buildDeclarationManuelleBloc(onChange));
+  const declare = recepDeclarationActive();
   const constat = el('div', { cls: 'recep-fourn-fsc', style: { marginTop: '6px' } },
-    'Allégation constatée : ',
-    el('strong', null, (l && l.claim_label) || 'Non FSC'));
+    declare ? 'Allégation déclarée : ' : 'Allégation constatée : ',
+    el('strong', null, declare
+      ? (recepFscTypeRequiresCert(claim) ? (FSC_CLAIM_LABELS[claim] || claim) : 'à choisir')
+      : ((l && l.claim_label) || 'Non FSC')));
   wrap.appendChild(constat);
   if (l && claim === 'non_fsc' && l.motif_court) {
     wrap.appendChild(el('div', {
@@ -21435,6 +21503,21 @@ async function recepValider() {
     showToast('Certificat FSC requis pour une réception certifiée FSC.', 'error');
     return;
   }
+  const declaration = recepDeclarationActive();
+  if (declaration) {
+    if (!recepFscTypeRequiresCert(claim)) {
+      showToast('Déclaration manuelle : choisir l’allégation portée par le document.', 'error');
+      return;
+    }
+    if (!cert) {
+      showToast('Déclaration manuelle : la fiche fournisseur n’a pas de certificat FSC.', 'error');
+      return;
+    }
+    if (String(S.recepDeclJustif || '').trim().length < 5) {
+      showToast('Déclaration manuelle : indiquer le n° de BL et le n° de facture.', 'error');
+      return;
+    }
+  }
   try {
     const codes = S.recepItems.map(i => i.code);
     const items = S.recepItems.map(i => {
@@ -21461,6 +21544,8 @@ async function recepValider() {
         // La ligne de livraison RVGI désignée à l'écran : c'est la clé exacte
         // vers le registre, et c'est elle qui décide de l'allégation.
         rvgi_lif_id: ligneRegistre ? ligneRegistre.lif_id : null,
+        fsc_declaration_manuelle: declaration || undefined,
+        fsc_justificatif: declaration ? String(S.recepDeclJustif || '').trim() : undefined,
         // La réception RVGI reprise, si elle l'a été : n° de commande, BL et
         // quantité annoncée par l'ERP, gardée à côté du comptage réel. Le BL
         // de la ligne du registre, quand il y en a une, passe en premier.
@@ -21517,6 +21602,7 @@ async function recepValider() {
       S.recepItems = []; S.recepNote = ''; S.recepFournisseur = ''; S.recepFournisseurId = null;
       // La livraison vient d'entrer : elle ne doit plus être proposée.
       S.recepLigneRegistreId = null;
+      S.recepDeclManuelle = false; S.recepDeclClaim = ''; S.recepDeclJustif = '';
       if (REGISTRE_FSC.verrou) loadRegistreFSC(true).then(() => renderContent());
       recepOublierBrouillon();
       S.recepFournisseurSearch = ''; S.recepFournisseurOpen = false;
@@ -24250,6 +24336,14 @@ function buildReceptionHistorique() {
           editCert.value = lot.certificat_fsc || '';
           const editNote = el('input', { cls: 'recep-note-inp', attrs: { type: 'text', placeholder: 'Note' }, style: { maxWidth: '400px' } });
           editNote.value = lot.note || '';
+          // Date de réception = date du bon de livraison. Une livraison saisie
+          // après coup doit porter sa vraie date ; la date de saisie est
+          // gardée côté serveur. Verrouillée quand elle vient du registre.
+          const dateInitiale = String(lot.created_at || '').slice(0, 10);
+          const editDate = el('input', { cls: 'recep-note-inp', attrs: { type: 'date', title: 'Date de réception (bon de livraison)' }, style: { maxWidth: '200px' } });
+          editDate.value = dateInitiale;
+          editDate.max = new Date().toISOString().slice(0, 10);
+          if (claimVerrouille) editDate.disabled = true;
           const saveBtn = el('button', {
             cls: 'btn-recep btn-recep-ghost',
             style: { alignSelf: 'flex-start' },
@@ -24271,6 +24365,8 @@ function buildReceptionHistorique() {
                       certificat_fsc: recepFscTypeRequiresCert(claim) ? cert : '',
                       fsc_type_claim: claim,
                       note: editNote.value.trim() || null,
+                      date_reception: (!claimVerrouille && editDate.value && editDate.value !== dateInitiale)
+                        ? editDate.value : undefined,
                     }),
                   });
                   showToast('Réception mise à jour.', 'success');
@@ -24290,6 +24386,13 @@ function buildReceptionHistorique() {
           }
           detail.appendChild(editFourNode);
           detail.appendChild(editCert);
+          detail.appendChild(el('div', { style: { fontSize: '11px', color: 'var(--muted)', fontWeight: '700', textTransform: 'uppercase' } }, 'Date de réception'));
+          detail.appendChild(editDate);
+          if (lot.saisie_le) {
+            detail.appendChild(el('div', { style: { fontSize: '12px', color: 'var(--muted)' } },
+              'Saisie le ' + String(lot.saisie_le).slice(0, 16).replace('T', ' ')
+              + (lot.date_corrigee_par ? ' · date corrigée par ' + lot.date_corrigee_par : '')));
+          }
           detail.appendChild(editNote);
           detail.appendChild(saveBtn);
           // Annulation tracée, en bas du bloc. Rien n'est effacé.

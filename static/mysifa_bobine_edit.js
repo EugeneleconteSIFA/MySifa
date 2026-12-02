@@ -9,7 +9,11 @@
  * Ce que la fenetre corrige, et pourquoi dans cet ordre :
  *   1. le fournisseur — le motif d'ouverture dans la quasi-totalite des cas ;
  *   2. le code barre — la faute de frappe d'une saisie manuelle ;
- *   3. le commentaire — la note libre laissee sur la bobine.
+ *   3. l'heure de scan — une bobine ajoutee apres coup a un dossier deja
+ *      produit doit dire quand elle a ete passee, pas quand on l'a saisie ;
+ *   4. l'auteur du scan — superadmin seulement : le champ n'apparait que si
+ *      /api/fabrication/matieres/operateurs repond (403 sinon) ;
+ *   5. le commentaire — la note libre laissee sur la bobine.
  *
  * Ce qu'elle ne corrige PAS : le fournisseur d'une bobine deja rattachee a une
  * reception stock. Ce fournisseur-la n'a pas ete saisi, il a ete demontre par
@@ -147,6 +151,9 @@
     var fournInit = txt(m.fournisseur || m.fournisseur_manual).trim();
     var fournIdInit = m.fournisseur_id != null && m.fournisseur_id !== '' ? Number(m.fournisseur_id) : null;
     var commInit = txt(m.commentaire);
+    // « AAAA-MM-JJTHH:MM », la forme du champ datetime-local.
+    var scanInit = txt(m.scanned_at).trim().replace(' ', 'T').slice(0, 16);
+    var opInit = txt(m.operateur).trim();
 
     var overlay = document.createElement('div');
     overlay.id = ID;
@@ -256,6 +263,49 @@
     cField.append(cLbl, cInp);
     body.appendChild(cField);
 
+    /* ── Heure de scan ── */
+    var hField = document.createElement('div');
+    hField.className = 'mbe-field';
+    var hLbl = document.createElement('span');
+    hLbl.className = 'mbe-lbl';
+    hLbl.textContent = 'Heure de scan';
+    var hInp = document.createElement('input');
+    hInp.type = 'datetime-local';
+    hInp.className = 'mbe-inp';
+    hInp.value = scanInit;
+    hField.append(hLbl, hInp);
+    body.appendChild(hField);
+
+    /* ── Saisi par (superadmin) ── */
+    var oField = document.createElement('div');
+    oField.className = 'mbe-field';
+    oField.style.display = 'none';
+    var oLbl = document.createElement('span');
+    oLbl.className = 'mbe-lbl';
+    oLbl.textContent = 'Saisi par';
+    var oInp = document.createElement('input');
+    oInp.type = 'text';
+    oInp.className = 'mbe-inp';
+    oInp.value = opInit;
+    oInp.maxLength = 120;
+    oInp.placeholder = 'Operateur';
+    oInp.setAttribute('autocomplete', 'off');
+    var oList = document.createElement('datalist');
+    oList.id = 'mbe-operateurs';
+    oInp.setAttribute('list', oList.id);
+    oField.append(oLbl, oInp, oList);
+    body.appendChild(oField);
+    var opActif = false;
+    appel('/api/fabrication/matieres/operateurs').then(function (d) {
+      (d && d.operateurs || []).forEach(function (n) {
+        var o = document.createElement('option');
+        o.value = n;
+        oList.appendChild(o);
+      });
+      opActif = true;
+      oField.style.display = '';
+    }).catch(function () { /* pas superadmin : champ masque */ });
+
     /* ── Commentaire ── */
     var kField = document.createElement('div');
     kField.className = 'mbe-field';
@@ -297,8 +347,13 @@
       var codeChange = code !== codeInit;
       var fournChange = !lieReception && fid !== null && fid !== fournIdInit;
       var commChange = kTa.value.trim() !== commInit.trim();
+      var scanVal = (hInp.value || '').slice(0, 16);
+      var scanChange = !!scanVal && scanVal !== scanInit;
+      var opVal = oInp.value.trim();
+      var opChange = opActif && opVal !== opInit;
+      if (opChange && !opVal) { toast('Auteur du scan obligatoire.', 'danger'); oInp.focus(); return; }
 
-      if (!codeChange && !fournChange && !commChange) {
+      if (!codeChange && !fournChange && !commChange && !scanChange && !opChange) {
         toast('Aucune modification.', 'info');
         fermer();
         return;
@@ -308,9 +363,11 @@
       cancel.disabled = true;
       save.textContent = 'Enregistrement…';
       try {
-        if (codeChange || fournChange) {
+        if (codeChange || fournChange || scanChange || opChange) {
           var payload = { code_barre: code, tracabilite: fromTraca };
           if (fournChange) payload.fournisseur_fsc_id = fid;
+          if (scanChange) payload.scanned_at = scanVal;
+          if (opChange) payload.operateur = opVal;
           await appel('/api/fabrication/matieres/' + id, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },

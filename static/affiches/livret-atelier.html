@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Livret atelier Cohésio</title>
+<style>
+:root{
+  --bg:#ffffff; --border:#cbd5e1; --line:#e2e8f0; --zebra:#f8fafc; /* hex-ok : thème livret imprimé */
+  --text:#0f172a; --text2:#475569; --muted:#64748b; /* hex-ok : thème livret imprimé */
+  --accent:#0891b2; --accent-bg:rgba(8,145,178,.09); /* hex-ok : thème livret imprimé */
+  --danger:#dc2626; --danger-bg:rgba(220,38,38,.06); /* hex-ok : thème livret imprimé */
+  --warn:#c2410c; /* hex-ok : thème livret imprimé */
+}
+@page{ size:A4; margin:16mm 16mm 16mm 16mm;
+  @bottom-left{ content:"Livret atelier Cohésio"; font:600 8pt 'Segoe UI',system-ui,sans-serif; color:#64748b; letter-spacing:1px; text-transform:uppercase } /* hex-ok */
+  @bottom-right{ content:counter(page); font:700 9pt 'Segoe UI',system-ui,sans-serif; color:#64748b } /* hex-ok */
+}
+@page :first{ @bottom-left{content:none} @bottom-right{content:none} }
+*{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact }
+body{ margin:0; color:var(--text); font:10.5pt/1.45 'Segoe UI',system-ui,-apple-system,sans-serif }
+h1,h2,h3{ margin:0; letter-spacing:-.3px }
+.chap{ break-before:page }
+.chap.suite{ break-before:auto; margin-top:12mm }
+.chap > header{ display:flex; align-items:baseline; gap:12px; padding-bottom:3mm; margin-bottom:5mm; border-bottom:2px solid var(--text) }
+.chap > header .n{ font-size:30pt; font-weight:800; color:var(--accent); line-height:1 }
+.chap > header h1{ font-size:22pt; font-weight:800; line-height:1.1 }
+.chap > header p{ margin:1mm 0 0; color:var(--text2); font-size:10pt }
+h2{ font-size:12.5pt; font-weight:800; margin:6mm 0 2.5mm; display:flex; align-items:center; gap:8px; break-after:avoid }
+h2::after{ content:""; flex:1; height:1px; background:var(--border) }
+h3{ font-size:10.5pt; font-weight:800; margin:3mm 0 1mm; break-after:avoid }
+p{ margin:0 0 2mm }
+em{ font-style:normal; color:var(--accent); font-weight:700 }
+b{ font-weight:700 }
+ul,ol{ margin:0 0 2mm; padding-left:5mm }
+li{ margin:0 0 1mm }
+ol.st{ list-style:none; padding:0; counter-reset:s }
+ol.st > li{ counter-increment:s; position:relative; padding-left:8mm; break-inside:avoid }
+ol.st > li::before{ content:counter(s); position:absolute; left:0; top:.5px; width:5.2mm; height:5.2mm; border-radius:50%;
+  background:var(--accent); color:white; font-size:8pt; font-weight:800; display:flex; align-items:center; justify-content:center }
+ol.st > li.al::before{ background:var(--danger) }
+.why{ color:var(--text2); font-size:9.5pt }
+.f{ font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:9.5pt; font-weight:600; background:var(--accent-bg); border-radius:4px; padding:0 5px }
+.box{ border-left:3px solid var(--accent); padding:1.5mm 0 1.5mm 4mm; margin:3mm 0; break-inside:avoid }
+.box.d{ border-left-color:var(--danger) } .box.d > b:first-child{ color:var(--danger) }
+.box > b:first-child{ color:var(--accent) }
+table{ width:100%; border-collapse:collapse; margin:1mm 0 3mm; font-variant-numeric:tabular-nums; break-inside:auto }
+tr{ break-inside:avoid }
+th,td{ border:1px solid var(--border); padding:1.4mm 2mm; vertical-align:top; text-align:left; font-size:9.5pt }
+thead th{ background:var(--text); color:white; font-weight:700 }
+td.c, th.c{ text-align:center; white-space:nowrap }
+tr.g td{ background:var(--accent-bg); color:var(--accent); font-size:7.5pt; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; padding:1mm 2mm }
+td.k{ font-weight:600 }
+td small, .sm{ display:block; color:var(--muted); font-size:8pt; font-weight:500 }
+td.imp{ color:var(--danger); font-weight:700 }
+td.doute{ outline:1.5px dashed var(--warn); outline-offset:-3px; color:var(--warn) }
+.cols{ display:grid; grid-template-columns:1fr 1fr; gap:6mm }
+.cols > *{ min-width:0 }
+.shots{ display:grid; grid-template-columns:1fr 1fr; gap:4mm; margin:2mm 0 3mm; break-inside:avoid }
+figure{ margin:0; break-inside:avoid }
+figure .img{ position:relative; border:1px solid var(--border); border-radius:6px; overflow:hidden }
+figure img{ display:block; width:100% }
+figure .hl{ position:absolute; border:2.5px solid var(--danger); border-radius:5px; box-shadow:0 0 0 1.5px white }
+figure .tag{ position:absolute; transform:translate(-50%,-50%); width:18px; height:18px; border-radius:50%; background:var(--danger);
+  color:white; font-size:9pt; font-weight:800; display:flex; align-items:center; justify-content:center; box-shadow:0 0 0 1.5px white }
+figcaption{ font-size:8.5pt; color:var(--text2); margin-top:1mm }
+.chk{ list-style:none; padding:0 }
+.chk li{ position:relative; padding-left:6.5mm }
+.chk li::before{ content:""; position:absolute; left:0; top:1.2mm; width:3.4mm; height:3.4mm; border:1.5px solid var(--text); border-radius:2px }
+.pill{ display:inline-block; border:1px solid var(--border); border-radius:999px; padding:0 8px; margin:0 3px 3px 0; font-size:9pt; font-weight:600 }
+
+/* Couverture */
+.cover{ height:265mm; display:flex; flex-direction:column; justify-content:space-between }
+.cover .brand{ font-size:15pt; font-weight:800 } .cover .brand i{ font-style:normal; color:var(--accent) }
+.cover h1{ font-size:44pt; line-height:1; font-weight:800; letter-spacing:-1.5px }
+.cover h1 em{ font-weight:800 }
+.cover .sub{ font-size:13pt; color:var(--text2); margin-top:5mm; max-width:140mm }
+.toc{ columns:2; column-gap:10mm; font-size:10pt; list-style:none; padding:0 }
+.toc li{ display:flex; gap:3mm; break-inside:avoid; padding:1.2mm 0; border-bottom:1px solid var(--line) }
+.toc li span{ color:var(--accent); font-weight:800; width:7mm }
+.legend{ font-size:8.5pt; color:var(--muted) }
+
+@media screen{ body{ max-width:178mm; margin:10mm auto; } .chap{ margin-top:14mm } }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="brand">My<i>Sifa</i> <span style="font-weight:600;color:var(--muted);font-size:10pt;letter-spacing:2px;text-transform:uppercase;margin-left:6px">Formation atelier</span></div>
+  <div>
+    <h1>Livret atelier<br><em>Cohésio</em></h1>
+    <p class="sub">Tout ce qu'il faut savoir pour conduire la ligne, aider le conducteur et former ceux qui arrivent. Une seule fois chaque chose, à l'essentiel.</p>
+  </div>
+  <ol class="toc">
+    <li><span>1</span>Les règles qui passent avant tout</li>
+    <li><span>2</span>Qui fait quoi</li>
+    <li><span>3</span>Démarrer le matin</li>
+    <li><span>4</span>Préparer le dossier suivant</li>
+    <li><span>5</span>Poste par poste</li>
+    <li><span>6</span>Contrôler et tracer</li>
+    <li><span>7</span>Tensions et turrets</li>
+    <li><span>8</span>Découpe rotative</li>
+    <li><span>9</span>Colle et fondoir</li>
+    <li><span>10</span>Racles</li>
+    <li><span>11</span>Errepi</li>
+    <li><span>12</span>Bunch</li>
+    <li><span>13</span>Fin de journée</li>
+    <li><span>14</span>Former</li>
+  </ol>
+  <p class="legend">Rouge : valeur impérative ou point de sécurité. Cadre pointillé orange : valeur à confirmer au poste.</p>
+</section>
+
+<!-- 1 -->
+<section class="chap">
+  <header><span class="n">1</span><div><h1>Les règles qui passent avant tout</h1></div></header>
+  <ol class="st">
+    <li class="al"><b>Jamais la main dans un élément en mouvement.</b> Arrêt machine avant toute intervention ; pour l'aide, toujours avec l'accord du conducteur.</li>
+    <li class="al"><b>Au passage d'un raccord, présence au poste d'échenillage.</b> Le bouton de ralentissement permet d'arrêter sans dégât en cas de casse.</li>
+    <li><b>Dans le doute, on arrête et on demande.</b> Une question coûte moins qu'une casse papier ou un accident.</li>
+    <li><b>Un problème se remonte tout de suite</b>, même réglé, même s'il ne concerne pas la machine (réseau, matière, outil). Il se note sur la feuille de production.</li>
+    <li><b>Un seul réglage à la fois.</b> Sinon on ne sait plus lequel a corrigé ou causé le défaut.</li>
+    <li><b>Tout test se note.</b> Un test non tracé n'existe pas pour l'équipe suivante.</li>
+    <li><b>L'aide ne touche à aucun réglage machine</b> sans demande du conducteur.</li>
+  </ol>
+  <div class="box"><b>Pourquoi tant d'exigence.</b> Le but n'est pas de produire plus, mais de mieux produire ce qu'on fait déjà : dossiers mieux préparés, réglages plus précis. Comme une équipe de foot, chacun tient son poste et tire les autres vers le haut.</div>
+</section>
+
+<!-- 2 -->
+<section class="chap suite">
+  <header><span class="n">2</span><div><h1>Qui fait quoi</h1></div></header>
+  <table>
+    <thead><tr><th style="width:33%">Conducteur</th><th style="width:33%">Aide conducteur</th><th>Chef d'atelier</th></tr></thead>
+    <tbody><tr>
+      <td>Responsable de la ligne et de son aide<br>Tous les réglages machine<br>Calage et démarrage<br>Décide de produire ou d'arrêter<br>Feuille de production<br>Fait monter l'aide d'un niveau</td>
+      <td>Prépare le dossier suivant<br>Prépare le conditionnement<br>Alimente la ligne avec le conducteur<br>Fait les contrôles avec lui<br>Nettoie et range</td>
+      <td>Épaule le conducteur, ne le remplace pas<br>Donne un coup de main s'il est disponible, sans préparer les dossiers à sa place<br>Reçoit les remontées de formation</td>
+    </tr></tbody>
+  </table>
+  <h2>La règle des 7 heures</h2>
+  <p>Pendant qu'un dossier tourne, tout doit être prêt pour les dossiers des <b>7 heures suivantes</b> : clichés, plaques, magnétiques, encres et encriers, colles, mandrins, cartons, matière. Rien de tout cela ne se fait pendant le calage.</p>
+  <h2>Temps libre en production stable</h2>
+  <ul>
+    <li>Ranger la salle des clichés et des plaques. Un objet sans place connue : on le signale.</li>
+    <li>Remplacer les aides pendant leur pause.</li>
+    <li>Consommer en priorité les fins de bobines stockées devant ; retirer celles qui ne servent plus.</li>
+    <li>Emmener l'aide sur ces missions, par exemple la découpe des mandrins.</li>
+  </ul>
+</section>
+
+<!-- 3 -->
+<section class="chap">
+  <header><span class="n">3</span><div><h1>Démarrer le matin</h1><p>La nuit, la colle refroidit et la pression retombe dans le fondoir : des bulles d'air se forment. On les chasse avant de produire, sinon l'enduction est irrégulière.</p></div></header>
+  <h2>Machine à l'arrêt</h2>
+  <ol class="st">
+    <li>Allumer l'aspiration des déchets (compacteur) et le coupeur Lundberg.</li>
+    <li>Sélectionner : hydraulique, refroidisseur, rotation de l'encollage des mandrins, UV 1 (UV 2 si deux impressions, UV 3 seulement avec le poste silicone). Selon le dossier : corona, azote, pompes du bac, chauffe marmite.</li>
+    <li>Turret : le bac à colle monte et descend correctement, paramètres vérifiés, voyant mandrin fonctionnel.</li>
+    <li>Changer le bac de colle. Clinquants ni usés ni craqués.</li>
+    <li>Couteaux de conditionnement propres. <span class="why">Un dépôt de papier dessus signale qu'ils déchirent au lieu de cisailler.</span></li>
+    <li>Tour de ligne : rouleaux sales, points de colle ou de silicone, papier détendu ou déchiré.</li>
+  </ol>
+  <h2>Chasser l'air du fondoir</h2>
+  <ol class="st" style="counter-reset:s 6">
+    <li>Tension turret aux 3/4, knife delay entre 100 et 200, un aller-retour sur la pression de sortie.</li>
+    <li>Relever découpe, rives, perfo, couteaux Mario et guide laize turret ; reculer légèrement les couteaux.</li>
+    <li>Appuyer la tête d'enduction : glassine centrée, clinquants tendus.</li>
+    <li>Démarrer à <b>35 m/min maximum</b>, en restant au poste d'enduction, sur environ 50 m.</li>
+    <li>Tension turret à 5, un aller-retour sur toute la ligne.</li>
+    <li>Monter progressivement à 50 m/min sans quitter le poste d'enduction. Écouter la machine.</li>
+    <li>Reset de la caméra d'enduction jusqu'à ce que les bulles soient passées.</li>
+  </ol>
+  <h2>Mettre en température et produire</h2>
+  <ol class="st" style="counter-reset:s 13">
+    <li>Redescendre à 20 m/min, activer la découpe, tourner environ 40 s pour chauffer les outils.</li>
+    <li>Arrêter, mettre l'échenillage : il ne doit ni coller ni s'arracher.</li>
+    <li>Remettre en pression tous les éléments selon l'OF : échenillage, perfo, Mario, guide laize turret.</li>
+    <li class="al">Quelques minutes seulement, surtout le lundi : adhésif <b>+2 g/m²</b> (évite les flammes au départ) et pression de découpe <b>+100 à 150</b>. <b>Puis redescendre</b> : l'oubli est une erreur fréquente.</li>
+    <li>Passer en vitesse de croisière et vérifier la ligne des débobineurs à l'enrouleur.</li>
+  </ol>
+</section>
+
+<!-- 4 -->
+<section class="chap">
+  <header><span class="n">4</span><div><h1>Préparer le dossier suivant</h1><p>Rôle de l'aide conducteur, OF en main, pendant que le conducteur produit ou cale.</p></div></header>
+  <div class="cols">
+    <div>
+      <h2>Le dossier</h2>
+      <ol class="st">
+        <li>Lire l'OF en entier avant de sortir quoi que ce soit : outil, colle, laize, mandrins, matières, étiquettes par rouleau, BAT validé client.</li>
+        <li>Bobines mères conformes à l'OF (référence, laize, quantité, sens d'enroulement). <b>Refuser une bobine avec défaut</b> et le dire : c'est la première cause de casse papier.</li>
+        <li>Clichés : pas de gras de doigt, alcool au dos, rangés dans l'ordre des postes flexo.</li>
+        <li>Outil de découpe, magnétique, sheeter et, si besoin, couteaux de perfo <b>3/1</b> lisses à l'ongle. Cylindre d'enduction.</li>
+        <li>Bac de colle, encres, alcool, chiffons, ruban de raccord.</li>
+        <li>Tout regrouper au pied de la ligne et prévenir le conducteur.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Le conditionnement</h2>
+      <ol class="st">
+        <li>Lire sur l'OF : diamètre et largeur de mandrin, étiquettes par rouleau, rouleaux par carton, cartons par palette, étiquetage colis.</li>
+        <li>Mandrins au bon diamètre et à la bonne largeur, axes du turret chargés, bac à colle mandrins rempli. Ou Bunch pour un produit plié (chapitre 12).</li>
+        <li>Cartons montés, intercalaires, étiquettes colis : bon client, bonne référence, bon nombre.</li>
+        <li>Palette propre et en bon état.</li>
+        <li class="al">Premier carton vérifié par le conducteur : étiquettes, nombre, sens de sortie.</li>
+      </ol>
+      <p class="why">Pour l'Errepi, la préparation est détaillée au chapitre 11.</p>
+    </div>
+  </div>
+  <h2>Pendant le calage de la Cohésio</h2>
+  <p>L'aide prépare l'Errepi, les mandrins, cartons, étiquettes, la scotcheuse si besoin, et les bacs (cartons, gâches, plastique, poubelles). Il reste ensuite disponible pour vidanger le fondoir et ranger autour de la machine : encres, poubelles, bouteilles de diluant et d'alcool sur les bacs.</p>
+</section>
+
+<!-- 5 -->
+<section class="chap">
+  <header><span class="n">5</span><div><h1>Poste par poste</h1><p>Dans le sens où le papier traverse la ligne. Ce qu'il faut savoir faire, ce qui a coûté cher aux anciens, et l'erreur du débutant.</p></div></header>
+  <table>
+    <thead><tr><th style="width:17%">Poste</th><th style="width:30%">Savoir faire</th><th style="width:31%">À retenir</th><th>Erreur fréquente</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Dossier de fabrication</td><td>Lire l'OF : outil, colle, laize, mandrins, matières, BAT</td><td>Le BAT est la référence. La flèche côté débobineur donne le sens du cliché.</td><td>Sortir les matières sans avoir lu l'OF ni le BAT</td></tr>
+      <tr><td class="k">Doubles débobineurs</td><td>Monter les bobines dans le bon sens, préparer un raccord, comprendre l'accumulateur, lire le panel</td><td>Inspecter chaque bobine au montage. Raccord à <b>25 m/min minimum</b>. Scotch de raccord <b>plus large que la laize</b>, recoupé au cutter : 1 mm d'adhésif à nu encrasse les cylindres et casse le papier.</td><td>Ne pas voir un défaut de bobine ; passer le raccord trop vite ; bobine à l'envers</td></tr>
+      <tr><td class="k">Guides laize</td><td>Guider le papier sur toute la ligne, frontal et dorsal</td><td>Au changement de laize : alignement frontal / dorsal en servo center pendant le calage, puis auto.</td><td>Poser le guide laize turret avant d'avoir réglé le papier au niveau 0</td></tr>
+      <tr><td class="k">Flexo 1 / 2 / 3</td><td>Nettoyer encriers, anilox, feutrines, racles ; monter un cliché ; caler sur la cellule ; lancer les UV</td><td>Cliché sans gras, alcool au dos, contrepartie propre, démarrage en pression douce. Un support à plat se desserre en roulant. Spot sur glassine : corona obligatoire, anilox 800 ou 900. <b>Anilox du dossier, sans exception</b> : trop d'encre sur un thermique bloque l'impression thermique. Feutrines : ne pas laisser de doute.</td><td>Trop de pression cliché au départ, qui abîme les bandes de roulement ; contrepartie sale</td></tr>
+      <tr><td class="k">Repérage</td><td>Régler la cellule</td><td>Sick fixé par 4 vis, vertical, papier en appui sur un cylindre. Un papier plissé ou bosselé fausse la détection.</td><td></td></tr>
+      <tr><td class="k">Silicone</td><td>Monter le rouleau de dépose selon la laize ; lancer pompes, azote, UV, corona, chauffe cuve</td><td></td><td></td></tr>
+      <tr><td class="k">Tête d'enduction</td><td>Changer le cylindre selon la laize, clinquants et rullons ; régler grammage et pression</td><td>Grammage vérifié régulièrement et reporté sur la feuille. Cohésio 2 : tête réglée à 30 m/min, sans excès de pression, pour passer les raccords. Bac de rétention changé au moindre débordement, un de rechange toujours prêt. Étiquette qui se soulève : moins de colle. Resserrer la tête côté conducteur libère côté pignon.</td><td>Oublier de redescendre l'adhésif ajouté le matin</td></tr>
+      <tr><td class="k">Tête partiel</td><td>Changer laize, clinquants, rullon, cylindre caoutchouc ; régler pression et caméra de grammage</td><td></td><td></td></tr>
+      <tr><td class="k">Découpe</td><td>Monter magnétique et sheeter, régler la pression, contrôler sur le BAT</td><td>La découpe marque à peine la glassine. Méthode complète au chapitre 8. Petites bobines : faire passer l'échenillage dès la sortie de découpe, elles collent moins.</td><td>Pression trop forte, glassine coupée ; oublier de redescendre la surpression du matin</td></tr>
+      <tr><td class="k">Perforation</td><td>Monter le sheeter de perfo inter-étiquette, régler cellule et pression</td><td>Couteaux <b>3/1</b> uniquement, lisses à l'ongle. Un seul rouleau en sortie du groupe perfo. Lames coupe à fond : jetées après usage ; mi-chair : réutilisables. Couteau Mario : ni trop près ni trop loin du contre-couteau.</td><td>Couteaux 2/1 ; papier sur deux rouleaux ; trop de pression perfo ou Mario, d'où casse</td></tr>
+      <tr><td class="k">Turret</td><td>Changer les axes, régler lame et bac à colle, régler les tensions, mettre en cartons</td><td>Bumper parallèle à l'axe mandrin à chaque lancement. Papier au niveau 0 avec la bonne largeur de mandrin, ensuite le guide laize. Perfo qui casse : propreté des 3 derniers rouleaux avant la coupe. Valeurs au chapitre 7.</td><td>Bumper non parallèle ; poussoir au-delà de 3 mm ; tension de production hors 6 à 8 kg</td></tr>
+      <tr><td class="k">Bunch</td><td>Accoupler, régler selon le produit, mettre en cartons</td><td>Chapitre 12.</td><td></td></tr>
+    </tbody>
+  </table>
+  <div class="box"><b>Papier thermique.</b> Contrôle au stylo obligatoire, attention au sens de sortie. Pour les supports particuliers (Foliset, PP, thermique), voir le classeur « Paramètre de lancement et de tirage sur les Cohésio ».</div>
+</section>
+
+<!-- 6 -->
+<section class="chap">
+  <header><span class="n">6</span><div><h1>Contrôler et tracer</h1></div></header>
+  <h2>Toutes les heures</h2>
+  <ul class="chk">
+    <li>Release et découpe</li><li>Poids de colle</li><li>Perfo</li><li>Stenne test</li>
+    <li>Bonnes matières, bons cartons, bonnes étiquettes</li><li>Feuille de production remplie</li>
+  </ul>
+  <h2>Faire un test qui sert</h2>
+  <ul>
+    <li><b>Pesée de colle</b> : augmenter le nombre d'étiquettes pesées selon leur taille, sinon le test n'est pas assez précis.</li>
+    <li><b>Après tout changement de grammage</b>, refaire une pesée pour valider la correction.</li>
+    <li><b>Test release sur petites étiquettes</b> : faire une grande étiquette d'essai.</li>
+    <li><b>Test de traction</b> (découpe) : chapitre 8.</li>
+    <li>Savoir pourquoi on fait chaque test, et <b>noter le résultat</b>, bon ou mauvais.</li>
+  </ul>
+  <h2>Saisir dans MySifa</h2>
+  <p>Saisir le passage du calage à la production au moment où il a lieu. Quelques minutes d'écart allongent le calage dans MySifa et faussent la vitesse affichée.</p>
+  <p>Noter dans le retour de prod du dossier ce qui servira au prochain passage : plaque, contre-partie, pression, tension, et la station de découpe utilisée sur la Cohésio 2.</p>
+</section>
+
+<!-- 7 -->
+<section class="chap">
+  <header><span class="n">7</span><div><h1>Tensions et turrets</h1><p>Valeurs en rouge impératives.</p></div></header>
+  <h2>Cohésio 1 · écran Tension</h2>
+  <div class="cols" style="grid-template-columns:1fr 1.05fr">
+    <figure><div class="img">
+      <img src="img/cohesio1-ecran-tension.jpg" alt="Écran Tension de la Cohésio 1">
+      <span class="hl" style="left:7.4%;top:8.8%;width:13.6%;height:16%"></span><span class="tag" style="left:7.4%;top:8.8%">1</span>
+      <span class="hl" style="left:36.6%;top:9.8%;width:13.6%;height:15%"></span><span class="tag" style="left:36.6%;top:9.8%">2</span>
+      <span class="hl" style="left:75%;top:9.8%;width:13.6%;height:15%"></span><span class="tag" style="left:75%;top:9.8%">3</span>
+    </div></figure>
+    <table style="margin:0">
+      <thead><tr><th>Réglage</th><th class="c">Valeur</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Coater Parameter Draw</td><td class="c imp">toujours 0</td></tr>
+        <tr><td class="k">1 · Frontal (affiché)<small>par le groupe d'appel 1 ; au besoin Flexo Draw en négatif · synthétiques : 4 kg ou moins</small></td><td class="c imp">5 à 10 kg</td></tr>
+        <tr><td class="k">2 · Glassine<small>par le groupe d'appel 2 · papier tendu à l'enduction par Coater Cylinder Draw</small></td><td class="c imp">15 à 20 kg</td></tr>
+        <tr><td class="k">3 · Groupe d'appel de sortie<small>avec perfo : 8 à 12 kg, à valider</small></td><td class="c imp">15 kg</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="margin-top:2mm"><span class="pill">Découpe : 1 impulsion = 0,5 mm</span><span class="pill">Molette papier : 1 tour = 1,3 mm · ¾ tour = 1 mm</span><span class="pill">Homing : remet la Cohésio 1 en configuration initiale</span></p>
+
+  <h2>Cohésio 2 · turret, tensions de conduite</h2>
+  <table>
+    <thead><tr><th>Moment</th><th class="c">Tension</th></tr></thead>
+    <tbody>
+      <tr><td>Mise en place de la bande à la main</td><td class="c">2 kg</td></tr>
+      <tr><td>Mise en tension du papier de production, main en appui sur la bande</td><td class="c">3 kg</td></tr>
+      <tr><td>Redémarrage et accélération longue</td><td class="c">5 kg</td></tr>
+      <tr><td>Production <span class="sm">bande qui casse et bobine trop serrée : descendre d'un cran, par exemple de 7 à 6</span></td><td class="c imp">6 à 8 kg</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Cohésio 2 · paramètres turret par mandrin</h2>
+  <table>
+    <thead><tr><th style="width:34%">Mandrin · épaisseur 4 / 7 mm</th><th class="c">25 ext.</th><th class="c">40 ext.</th><th class="c">76 ext.</th><th class="c">76 int.</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Diamètre à saisir</td><td class="c">33</td><td class="c">48</td><td class="c">84 / 91</td><td class="c">84 / 91</td></tr>
+      <tr><td class="k">Colle sur queue et mandrin (mm)</td><td class="c imp">70</td><td class="c imp">120</td><td class="c imp">180 / 220</td><td class="c imp">180 / 220</td></tr>
+      <tr><td class="k">Knife application delay (ms)<small>seul réglage de la longueur du trait de colle</small></td><td class="c imp">300</td><td class="c imp">500</td><td class="c imp">850</td><td class="c imp">850</td></tr>
+      <tr><td class="k">Wrapping turn delay (ms)</td><td class="c" colspan="4">850</td></tr>
+      <tr><td class="k">Tension bande sans perfo (kg)</td><td class="c imp">6</td><td class="c imp">8</td><td class="c imp">9 / 13</td><td class="c imp">8 / 13</td></tr>
+      <tr><td class="k">Tension coupe avec perfo (kg)</td><td class="c imp">5</td><td class="c imp">7</td><td class="c imp">8 / 13</td><td class="c imp">8 / 13</td></tr>
+      <tr><td class="k">Tension coupe (kg)<small>plus la laize est grande, plus on l'augmente</small></td><td class="c imp" colspan="4">8</td></tr>
+      <tr><td class="k">Dégressivité</td><td class="c imp">5 %</td><td class="c imp">5 %</td><td class="c imp">5 à 30 %</td><td class="c imp">5 à 30 %</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Cohésio 2 · turret Serame</h2>
+  <table>
+    <thead><tr><th style="width:34%">Mandrin int. / ext.</th><th class="c">ø 25 / 33</th><th class="c">ø 40 / 48</th><th class="c">ø 76 / 84</th><th class="c">ø 76 âme 7 / 90</th></tr></thead>
+    <tbody>
+      <tr class="g"><td colspan="5">Enroulement extérieur · intérieur</td></tr>
+      <tr><td class="k">Distance colle / coupe (mm)</td><td class="c">1 150 · 1 480</td><td class="c">1 150 · 1 480</td><td class="c">1 180 · 1 510</td><td class="c">1 180 · 1 510</td></tr>
+      <tr><td class="k">Longueur trait de colle (mm)</td><td class="c">60</td><td class="c">80</td><td class="c">120</td><td class="c">120</td></tr>
+      <tr><td class="k">Longueur colle fermeture (mm)</td><td class="c">20</td><td class="c">30</td><td class="c">30</td><td class="c">30</td></tr>
+      <tr><td class="k">Tension minimale des bobines</td><td class="c imp">50 N</td><td class="c imp">90 N</td><td class="c imp">60 N</td><td class="c imp">60 N</td></tr>
+    </tbody>
+  </table>
+  <p><span class="pill">Pression colle fondoir : 1,5 bar job solde · 4 bar job normal</span><span class="pill">Pression de coupe 4,5 bar</span><span class="pill">Pente pression 30 %</span><span class="pill">Pertes tension bande et dégressivité 0 %</span></p>
+</section>
+
+<!-- 8 -->
+<section class="chap">
+  <header><span class="n">8</span><div><h1>Découpe rotative</h1><p>La plus petite pression qui coupe le frontal et l'adhésif sans marquer la glassine.</p></div></header>
+  <div class="box"><b>Profondeur = contre-partie. Pression = stabilité.</b> Jamais l'un pour l'autre. La pression ne sert qu'à plaquer les bagues du magnétique sur la contre-partie, sans rebond ni flèche au centre.</div>
+  <div class="cols">
+    <div>
+      <h2>Lire la glassine</h2>
+      <p class="why">Décoller les étiquettes sur toute la laize et un développement complet.</p>
+      <table>
+        <thead><tr><th>Ce qu'on voit</th><th>Contre-partie</th></tr></thead>
+        <tbody>
+          <tr><td>Pas d'empreinte, ou empreinte trouée</td><td>Monter vers CP+</td></tr>
+          <tr><td>Empreinte nette, continue, sans relief</td><td><b>Ne rien toucher</b>, noter le CP</td></tr>
+          <tr><td>Glassine embouti, en relief</td><td>Descendre vers CP−</td></tr>
+          <tr><td>Glassine percé, casse au test de traction</td><td>Descendre nettement</td></tr>
+        </tbody>
+      </table>
+      <p>Plage <b>CP−20 à CP+13 µm</b>. CP+ rapproche l'enclume de la lame et coupe plus profond. Une glassine varie de 10 µm d'un lot à l'autre : un tiers de la plage.</p>
+    </div>
+    <div>
+      <h2>Où et quand est le défaut</h2>
+      <table>
+        <thead><tr><th>Défaut</th><th>Levier</th></tr></thead>
+        <tbody>
+          <tr><td>Partout sur la laize</td><td>Contre-partie, un cran</td></tr>
+          <tr><td>Au centre seulement</td><td>Pression + par petits pas ; Cohésio 2 : Pellicut</td></tr>
+          <tr><td>D'un seul côté</td><td>Nettoyer les bagues, équilibrer opérateur / moteur</td></tr>
+          <tr><td>Par à-coups</td><td>Rebond : un peu plus de pression</td></tr>
+          <tr><td>Se dégrade au fil du tirage</td><td>Bagues qui chauffent : graisser, essuyer. Si ça revient : plaque usée</td></tr>
+          <tr><td>D'un coup</td><td>Arrêt : lame abîmée, plaque déplacée, corps étranger</td></tr>
+          <tr><td>Bon puis mauvais d'un lot à l'autre</td><td>Épaisseur de glassine : reprendre le CP</td></tr>
+          <tr><td>Bavures sur le bord</td><td>Lame émoussée ou plaque papier sur un film</td></tr>
+          <tr><td>Étiquettes parties avec l'échenillage</td><td>Vérifier l'empreinte ; si bonne, baisser la tension d'échenillage</td></tr>
+          <tr><td>Échenillage qui casse</td><td>Baisser la tension, vérifier que le CP ne perce pas, ralentir sur formes en étoile</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <h2>Démarrer un dossier</h2>
+  <ol class="st">
+    <li>Plaque du dossier, prévue pour ce support, lames intactes.</li>
+    <li>Nettoyer magnétique, dos de plaque, contre-partie. Plaque calée sur ses repères, parfaitement plaquée. Bagues graissées, essuyeurs vérifiés.</li>
+    <li>Contre-partie notée au dernier passage ; à défaut, CP moyen pour ce support.</li>
+    <li>Pression basse, la même des deux côtés. Tension bande au minimum qui tient le repère.</li>
+    <li>Tirer quelques mètres, lire la glassine, corriger un réglage à la fois : nettoyer, puis contre-partie, puis pression, puis plaque.</li>
+    <li>Test de traction : deux développements découpés par piste, chaque piste tirée en sens opposé. Si elle casse, la glassine est percée.</li>
+    <li>Recontrôler machine chaude, puis à chaque bobine. Tout noter dans le retour de prod.</li>
+  </ol>
+  <div class="box d"><b>Le piège : toujours monter la pression.</b> Elle ne répare pas une lame usée, elle chauffe et use les bagues, et c'est le cylindre qui finit par mal couper. Une seule plaque coupe mal : la plaque. Toutes les plaques coupent mal sur le même cylindre : le cylindre ou la contre-partie. La même plaque demande toujours plus de pression : la changer. CP+13 et pression haute sans coupe : changer la plaque et redescendre la pression.</div>
+  <div class="cols">
+    <div>
+      <h2>Cohésio 1 et Cohésio 2</h2>
+      <p><b>Cohésio 1</b> : magnétique seul. <b>Cohésio 2</b> : magnétique puis Pellicut, tension mieux répartie. Le Pellicut garde la même pression sur toute la laize, rattrape les écarts d'épaisseur de plaque et coupe les supports fins. <b>Sur la Cohésio 2, savoir d'abord quelle station coupe</b> : régler l'autre ne change rien.</p>
+      <p class="why">Un magnétique abîmé peut encore perforer mais plus découper : 148M1 a été échangé entre les deux lignes pour cette raison.</p>
+    </div>
+    <div>
+      <h2>Entretien</h2>
+      <ul>
+        <li>Plaques : adhésif nettoyé après chaque tirage sans outil métallique, lames inspectées avant chaque dossier, stockage à plat et au sec. Thermique abrasif : plaques durcies.</li>
+        <li>Bagues : graissées au démarrage et pendant le tirage.</li>
+        <li>Magnétique : faux-rond sous 5 µm ; une plaque qui glisse à vitesse signale un aimant faible.</li>
+        <li>Contre-partie marquée : elle reproduit son défaut sur chaque dossier.</li>
+      </ul>
+    </div>
+  </div>
+  <h2>Exemple vécu : un seul changement à la fois</h2>
+  <table>
+    <thead><tr><th class="c">Essai</th><th>Ce qui a été fait</th><th>Ce qu'il fallait faire</th></tr></thead>
+    <tbody>
+      <tr><td class="c">1</td><td>CP+13 · 148M2</td><td>CP+13 · 148M2</td></tr>
+      <tr><td class="c">2</td><td>CP+6 · 148M2</td><td>CP+6 · 148M2</td></tr>
+      <tr><td class="c">3</td><td class="imp">CP0 · 148M1 : deux changements d'un coup</td><td>CP+6 · 148M1</td></tr>
+      <tr><td class="c">4</td><td>Retour à CP+6 · 148M2</td><td></td></tr>
+    </tbody>
+  </table>
+  <h2>Les modes de coupe</h2>
+  <table>
+    <thead><tr><th>Mode</th><th>Principe</th><th>Bord</th><th>Usage</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Lame rasoir</td><td>Lame fixe qui tranche la bande</td><td>Très propre, lame vite usée</td><td>Films fins</td></tr>
+      <tr><td class="k">Cisaillement</td><td>Deux lames qui se croisent, comme des ciseaux</td><td>Net, sans poussière ; réglage délicat</td><td>Adhésifs, papiers, étiquettes</td></tr>
+      <tr><td class="k">Écrasement</td><td>Molette pressée contre un cylindre trempé</td><td>Écrasé, poussière</td><td>Épais, non-tissés</td></tr>
+      <tr><td class="k">Déchirement</td><td>Prédécoupe puis traction</td><td>Irrégulier</td><td>Détachables, perfo</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 9 -->
+<section class="chap">
+  <header><span class="n">9</span><div><h1>Colle et fondoir</h1></div></header>
+  <h2>Fondoir Robatech · Cohésio 1 · températures de base</h2>
+  <table>
+    <thead><tr><th style="width:44%">Famille · références MySifa</th><th class="c">Fondoir</th><th class="c">Tuyau</th><th class="c">Têtes 1 à 4</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Permanent <small>2028Y Jaour · 1225 Meltavis · P1203 Focus</small></td><td class="c">175 °C</td><td class="c">175 °C</td><td class="c">175 °C</td></tr>
+      <tr><td class="k">Enlevable <small>2355 léger Jaour · 1408 fort Meltavis</small></td><td class="c">160 °C</td><td class="c">160 °C</td><td class="c">160 °C</td></tr>
+      <tr><td class="k">Congélation <small>2030 Jaour · P1503 Focus · TLH-2259E Bostik</small></td><td class="c">200 °C</td><td class="c">185 °C</td><td class="c">185 °C</td></tr>
+      <tr><td class="k">Pneu <small>2288M Jaour · P1401 Focus</small></td><td class="c">160 °C</td><td class="c">160 °C</td><td class="c">160 °C</td></tr>
+    </tbody>
+  </table>
+  <p class="why">Ne pas ouvrir le couvercle du réservoir sans raison : la colle s'oxyde et forme des grumeaux.</p>
+  <h2>Dépannage</h2>
+  <table>
+    <thead><tr><th style="width:30%">Défaut</th><th>À faire</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Colle qui saute ou éclabousse</td><td>Baisser la température, puis la pression de pompe ; buse plus fine</td></tr>
+      <tr><td class="k">Grumeaux dans le réservoir</td><td>Baisser la température, remplir le réservoir, vérifier la sonde</td></tr>
+      <tr><td class="k">Colle qui fume</td><td>Baisser la température du réservoir, dans la plage du fabricant</td></tr>
+      <tr><td class="k">Colle gélifiée</td><td>Surchauffe ou colles mélangées : vider et nettoyer, machine hors service</td></tr>
+      <tr><td class="k">Trop peu de colle</td><td>Nettoyer ou changer la buse ; air de la vanne de tête au moins 5,5 bar ; pression de pompe, filtre</td></tr>
+      <tr><td class="k">La colle ne pénètre pas</td><td>Monter un peu la température, vérifier le côté d'application, buse plus grosse</td></tr>
+      <tr><td class="k">Cordon trop froid</td><td>Vérifier la température, buse à 1 à 5 mm du produit, à l'abri des courants d'air</td></tr>
+      <tr><td class="k">Fils de colle</td><td>Rapprocher la tête, monter un peu la température ; tête qui ferme mal : changer l'élément de projection ; colle vieille : la remplacer</td></tr>
+      <tr><td class="k">Air ou bulles</td><td>Remplir et purger par la tête ; colle humide : colle neuve stockée au sec ; support humide : le sécher</td></tr>
+      <tr><td class="k">Tête qui goutte</td><td>Nettoyer aiguille et siège, sinon changer l'élément de projection</td></tr>
+      <tr><td class="k">Dépose irrégulière entre têtes</td><td>Nettoyer les buses, augmenter la pression de pompe</td></tr>
+      <tr><td class="k">Collage qui s'ouvre après dépose</td><td>Colle qui reste molle : moins de colle ou de température, plus de pression sur le support. Colle qui fige trop vite : plus de température ou de colle</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 10 -->
+<section class="chap">
+  <header><span class="n">10</span><div><h1>Racles</h1><p>Au poste d'impression flexo.</p></div></header>
+  <h2>À quoi sert la racle</h2>
+  <p>L'<b>anilox</b> est le rouleau gravé de petites alvéoles qui transporte l'encre de l'encrier jusqu'au cliché. En sortant de l'encre, il en est couvert. La <b>racle</b> est une lame souple qui l'essuie : il ne reste de l'encre que dans les alvéoles. C'est elle qui garantit que le cliché reçoit toujours la même quantité d'encre.</p>
+  <p>Racle usée ou mal montée : trop ou pas assez d'encre, traînées, teinte qui varie. Racle trop appuyée : l'anilox s'use et se raye, et c'est une pièce chère.</p>
+  <h2>Monter une racle</h2>
+  <ol class="st">
+    <li><b>Racles neuves à chaque dossier.</b> En principe le responsable impression les change, à appeler en fin de dossier ; sinon les changer soi-même. La chambre à racles en a deux : même matériau des deux côtés.</li>
+    <li>Nettoyer le support avant de monter la lame. La lame doit être bien droite, sans vague.</li>
+    <li>Serrer les boulons du support <b>en partant du centre vers les bords</b> : les vagues sont chassées vers l'extérieur.</li>
+    <li>La lame touche l'anilox avec un angle de 30 à 35°. Sur une chambre à racles, cet angle est déjà donné par le support : rien à régler.</li>
+    <li class="al">Appuyer <b>le moins possible</b> : juste assez pour que l'anilox sorte propre.</li>
+  </ol>
+  <div class="box d"><b>Signe d'une racle trop appuyée</b> : elle se plie et essuie avec son dos au lieu de sa pointe. Elle s'use vite, des copeaux de métal se coincent dessous et rayent l'anilox tout autour.</div>
+</section>
+
+<!-- 11 -->
+<section class="chap">
+  <header><span class="n">11</span><div><h1>Errepi</h1><p>Préparée par l'aide pendant le calage de la Cohésio.</p></div></header>
+  <div class="cols" style="grid-template-columns:1.1fr 1fr">
+    <div>
+      <h2>Préparer le dossier suivant</h2>
+      <ol class="st">
+        <li>Palette d'éjection en stand-by.</li>
+        <li>Offset, écran <b>Charge</b> : <span class="f">(valeur actuelle − laize outil) ÷ 2</span></li>
+        <li>Métrage par bobine, écran <b>Home</b>, longueur de rouleau : <span class="f">longueur module × nombre d'étiquettes</span></li>
+        <li class="al">Coupe mandrin : <span class="f">laize étiquette × fronts &lt; longueur mandrin</span></li>
+        <li>Broche au diamètre extérieur de la bobine.</li>
+        <li>Grand nettoyage, puis changer broches et format.</li>
+        <li>Vérifier les paramétrages auto (tableau ci-dessous) et la colle mandrin (Core Glue CG400).</li>
+      </ol>
+    </div>
+    <div class="shots" style="grid-template-columns:1fr;margin:0">
+      <figure><div class="img"><img src="img/errepi-ecran-charge.jpg" alt="Écran Charge">
+        <span class="hl" style="left:37.6%;top:0.6%;width:12.4%;height:11%"></span><span class="hl" style="left:24.6%;top:66.6%;width:11%;height:9.4%"></span><span class="tag" style="left:30%;top:86%">2</span></div>
+        <figcaption><b>Charge</b> → Offset</figcaption></figure>
+      <figure><div class="img"><img src="img/errepi-ecran-home.jpg" alt="Écran Home">
+        <span class="hl" style="left:5%;top:40%;width:24.2%;height:10.6%"></span><span class="hl" style="left:86.6%;top:91.6%;width:10%;height:8%"></span><span class="tag" style="left:33%;top:45.5%">3</span></div>
+        <figcaption><b>Home</b> → Longueur de rouleau</figcaption></figure>
+    </div>
+  </div>
+  <h2>Valeurs de collage</h2>
+  <p class="why">Sans dépôt de colle sur les premières spires. Valeurs dans Paramètres 1 (durée de la coupe) et Paramètres 2 (configuration générale), puis Sauve : elles sont gardées pour le format en cours.</p>
+  <p><span class="pill">Température mandrin 105 °C</span><span class="pill">Température fermeture 130 °C</span><span class="pill">Seuil d'alerte avant défaut de charge 0,500 m</span></p>
+  <table>
+    <thead><tr><th style="width:30%">Mandrin</th><th class="c">76 · âme 7</th><th class="c">76</th><th class="c">40</th><th class="c">25</th><th class="c">19</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Avance début de cycle (s)</td><td class="c">3,000</td><td class="c">3,000</td><td class="c">3,500</td><td class="c">4,000 <small>ou 3,000</small></td><td class="c">3,000</td></tr>
+      <tr><td class="k">Correction de vitesse</td><td class="c">120 %</td><td class="c">120 %</td><td class="c">120 %</td><td class="c">115 % <small>ou 120 %</small></td><td class="c">125 %</td></tr>
+      <tr><td class="k">Temps d'application (s)</td><td class="c">1,500</td><td class="c">1,500</td><td class="c">0,500</td><td class="c">0,500</td><td class="c">0,350</td></tr>
+      <tr><td class="k">Vitesse collage âme (rpm)</td><td class="c">120</td><td class="c">120</td><td class="c">200</td><td class="c">200</td><td class="c">120</td></tr>
+      <tr><td class="k">Temps de coupe (s)</td><td class="c">0,100</td><td class="c">0,100</td><td class="c">0,100</td><td class="c">0,100</td><td class="c">0,080</td></tr>
+      <tr><td class="k">Retard pression rouleau (s)</td><td class="c">0,040</td><td class="c">0,040</td><td class="c">0,060</td><td class="c">0,020 <small>ou 0,060</small></td><td class="c">0,050</td></tr>
+      <tr><td class="k">Lancement rouleau et tir d'attaque</td><td class="c" colspan="5">= tension de travail · compensation Std, Max au besoin</td></tr>
+      <tr><td class="k">Tir pendant rotation <small>avec perfo : 0 à 5 %</small></td><td class="c">10 %</td><td class="c">10 %</td><td class="c">10 %</td><td class="c">0 %</td><td class="c">10 %</td></tr>
+      <tr><td class="k">Position de la coupe</td><td class="c">894</td><td class="c doute">8</td><td class="c">57</td><td class="c">77</td><td class="c">83</td></tr>
+      <tr><td class="k">Position de la colle</td><td class="c">898</td><td class="c">890</td><td class="c">838</td><td class="c">809</td><td class="c">794</td></tr>
+    </tbody>
+  </table>
+  <h2>Menus utiles</h2>
+  <p class="why">Onglets du haut : Commandes générales, puis Général 1 à 5 en bas. Home : page de travail.</p>
+  <table>
+    <thead><tr><th style="width:24%">Besoin</th><th style="width:32%">Chemin</th><th>À savoir</th></tr></thead>
+    <tbody>
+      <tr><td class="k">Changer de format</td><td>Général 4 → Changement de format</td><td>Choisir le mandrin, <b>vérifier la position de la cuve de colle</b>, puis Sauve.</td></tr>
+      <tr><td class="k">Positions coupe et colle</td><td>Général 4 → Réglage de la coupe ou de la colle</td><td>+ et −, puis Position valide, puis Position de travail.</td></tr>
+      <tr><td class="k">Fermer la bobine</td><td>Général 3 → Fermeture du rouleau</td><td>Avec colle : bac et brosse. Par étiquette : <b>à activer, sinon l'étiquette ne ferme pas</b>.</td></tr>
+      <tr><td class="k">Moteurs de colle</td><td>Général 1</td><td>Colle fermeture éteinte si fermeture par étiquette. Colle sur âme éteinte pour un papier sans support siliconé.</td></tr>
+      <tr><td class="k">Compacité de la bobine</td><td>Général 3 → Réglages moteurs</td><td>M standard · L grosses bobines fermées par étiquette · S enroulement souple.</td></tr>
+      <tr><td class="k">Tension, tirs, températures</td><td>Home → Configuration du rouleau → Avancées · Home → Temp. colle</td><td>Modifier, puis Sauve.</td></tr>
+      <tr><td class="k">Chauffe programmée</td><td>Général 3 → Régulateurs de température → Minuterie</td><td>Jours et heures d'allumage des bacs, panneau laissé allumé.</td></tr>
+      <tr><td class="k">Commandes manuelles</td><td>Commandes manuels → Manuels 1 à 4</td><td>Sélecteur aut/man sur manuel (voyant éteint).</td></tr>
+      <tr><td class="k">Étiquette de fermeture</td><td>Labels applicator</td><td>Exécuter : appui &gt; 3 s repérage, &lt; 3 s cycle auto · largeur, décalage, nombre d'étiquettes.</td></tr>
+      <tr><td class="k">Compteur à zéro</td><td>Home → Reset compteur</td><td>Appui de quelques secondes, machine arrêtée.</td></tr>
+      <tr><td class="k">Ralentissement</td><td>Général 2</td><td>L'Errepi demande à la Cohésio de ralentir.</td></tr>
+      <tr><td class="k">Homing</td><td>Général 3 → Homing</td><td class="imp">Seulement si la machine ne répond plus. Dégager tout obstacle avant de confirmer.</td></tr>
+    </tbody>
+  </table>
+  <h2>Lire une alarme</h2>
+  <p class="why">Corriger la cause, puis bouton bleu RESET ; si l'alarme revient, revérifier et RESET à nouveau.</p>
+  <table>
+    <thead><tr><th style="width:12%">Code</th><th style="width:40%">Cause</th><th>Faire</th></tr></thead>
+    <tbody>
+      <tr><td class="k">4</td><td>Arrêt d'urgence enfoncé</td><td>Réarmer l'arrêt d'urgence, puis RESET.</td></tr>
+      <tr><td class="k">5 · 16</td><td>Protections ouvertes ou exclues</td><td>Fermer les protections, sélecteur sur <b>Protections insérées</b>, puis RESET.</td></tr>
+      <tr><td class="k">6 · 10</td><td>Module de sécurité non armé, exclusion de sécurité active</td><td>Désactiver l'exclusion, puis RESET.</td></tr>
+      <tr><td class="k">12</td><td>Commandes manuelles actives</td><td>Remettre les commandes manuelles sur OFF, vérins en position de départ, puis RESET.</td></tr>
+      <tr><td class="k">24</td><td>Rotation demandée, vérins hors position</td><td>Vérifier la position des vérins, puis RESET.</td></tr>
+      <tr><td class="k">27 · 31</td><td>Arbre d'enroulement tourné à la main au démarrage</td><td>RESET.</td></tr>
+      <tr><td class="k">28</td><td>Chariot du réservoir de colle hors position</td><td>Remettre le chariot en place, puis RESET.</td></tr>
+      <tr><td class="k">33 à 39</td><td>Un vérin n'atteint pas sa fin de course</td><td>Chercher l'obstacle qui bloque le piston, puis RESET.</td></tr>
+      <tr><td class="k">65 · 66</td><td>Colle d'âme ou de fermeture pas en température</td><td>Contrôler la consigne dans Home → Temp. colle.</td></tr>
+      <tr><td class="k">106 · 107</td><td>Niveau bas dans le bac de colle d'âme ou de fermeture</td><td>Remettre de la colle.</td></tr>
+      <tr><td class="k">47 · 48</td><td>Chargeur pas prêt, obstacle au chargement des âmes</td><td>Dégager, puis RESET.</td></tr>
+      <tr><td class="k">49 · 53</td><td>Âmes non chargées</td><td>Charger les âmes à la main, puis RESET.</td></tr>
+      <tr><td class="k">50 à 52</td><td>Contre-pointes hors position ou non insérées</td><td>Remettre les contre-pointes (Général 3 → Contre-pointes insérées), puis RESET.</td></tr>
+      <tr><td class="k">54</td><td>Métrage enroulé supérieur au métrage réglé</td><td>Vérifier la longueur de rouleau, puis RESET.</td></tr>
+      <tr><td class="k">70 à 102</td><td>Capteur de fin de course</td><td>Vérifier le capteur indiqué : avant, arrière ou les deux.</td></tr>
+      <tr><td class="k">103 · 108</td><td>Déchirure papier · drain complet</td><td>Repasser la bande · dégager la zone de drainage.</td></tr>
+      <tr><td class="k">202 à 210</td><td>Chargeur : erreur, cycle interrompu, bloc d'âmes trop long, décalage de centrage</td><td>Réinitialiser le chargeur · vérifier longueur et nombre d'âmes · corriger le décalage.</td></tr>
+      <tr><td class="k">401 à 410</td><td>Applicateur d'étiquette</td><td>Éteindre et rallumer · vérifier les fins de course · mettre l'applicateur en Run ou l'activer.</td></tr>
+      <tr><td class="k">Autre code</td><td>Communication, encodeur, axe, alimentation</td><td class="imp">Arrêter et prévenir le chef d'atelier : intervention Errepi.</td></tr>
+    </tbody>
+  </table>
+  <h2>Nettoyer l'Errepi · à l'arrêt, en début ou fin de poste</h2>
+  <ol class="st">
+    <li>Chiffon et diluant : lame guillotine, contre-lame, brosse, broches et rouleau contre-pression. <b>Pas de diluant sur le tapis.</b></li>
+    <li>Bac de colle de fermeture et de mandrin : aucune étiquette dedans (sinon à la lame), surplus retirés à la spatule autour du réservoir, colle à <b>mi-hauteur maximum</b>.</li>
+    <li>Air comprimé sur tout le module et le boîtier, puis nettoyer autour de l'Errepi.</li>
+  </ol>
+</section>
+
+<!-- 12 -->
+<section class="chap">
+  <header><span class="n">12</span><div><h1>Bunch</h1><p>Pliage paravent en sortie de Cohésio.</p></div></header>
+  <div class="cols">
+    <div>
+      <h2>Régler avant accouplement</h2>
+      <ol class="st">
+        <li>Pignon selon le développé (tableau). Timing mark aligné sur le timing collar.</li>
+        <li>Bras de pli selon le tableau, balancier équilibré gauche / droite autour du point 0 (vis adjustment lock screw).</li>
+        <li>Développé en pouces ; déplacer le tapis de réception.</li>
+        <li>Laize papier entre les 2 escargots ; demi-lunes aux extrémités, à <b>20 mm</b> du bord des escargots ; caoutchoucs rouges <b>centrés</b> sur leurs axes ; galets presseurs.</li>
+        <li class="al">Sous tension : <b>transfo d'abord</b>, puis compteur. Nombre de plis : Preset → nombre → Enter → Count.</li>
+      </ol>
+      <h2>Accoupler et démarrer</h2>
+      <ol class="st" style="counter-reset:s 5">
+        <li class="al">Courroie bien tendue, <b>Cohésio à l'arrêt</b> ; 4 pieds vissés au sol sans excès.</li>
+        <li>Conditionnement prêt : cartons, cales, palette, étiquettes conformes à l'OF.</li>
+        <li>Passer la bande, serrer légèrement les caoutchoucs rouges (rouleau entraîneur).</li>
+        <li>À vitesse ralentie : demi-lunes qui plient 1 cm au-dessus de la perfo, escargots qui l'attrapent ; sinon vis de retard ou d'avance. Tiges coulissantes contre le glissement en escalier.</li>
+      </ol>
+    </div>
+    <div>
+      <h2>Tableau des réglages</h2>
+      <table>
+        <thead><tr><th class="c">Pouces</th><th class="c">Timing</th><th class="c">Pignon</th><th class="c">Bras</th></tr></thead>
+        <tbody>
+          <tr><td class="c">14</td><td class="c">11</td><td class="c">112</td><td class="c">D-2</td></tr>
+          <tr><td class="c">12</td><td class="c">11</td><td class="c">96</td><td class="c">D-4</td></tr>
+          <tr><td class="c">11</td><td class="c">11</td><td class="c">88</td><td class="c">D-6</td></tr>
+          <tr><td class="c">10,5</td><td class="c">11</td><td class="c">84</td><td class="c">D-7</td></tr>
+          <tr><td class="c">10</td><td class="c">8,5</td><td class="c">80</td><td class="c">C-2</td></tr>
+          <tr><td class="c">9</td><td class="c">8,5</td><td class="c">72</td><td class="c">C-3</td></tr>
+          <tr><td class="c">8,5</td><td class="c">8,5</td><td class="c">68</td><td class="c">C-4</td></tr>
+          <tr><td class="c">8,375</td><td class="c">8,5</td><td class="c">67</td><td class="c">C-4</td></tr>
+          <tr><td class="c">8</td><td class="c">8,5</td><td class="c">64</td><td class="c">B-1</td></tr>
+          <tr><td class="c">7,5</td><td class="c">7</td><td class="c">—</td><td class="c">B-2</td></tr>
+          <tr><td class="c">7</td><td class="c">7</td><td class="c">56</td><td class="c">B-4</td></tr>
+          <tr><td class="c">6</td><td class="c">7</td><td class="c">48</td><td class="c">B-4</td></tr>
+        </tbody>
+      </table>
+      <p><b>Pignon</b> = <span class="f">longueur module × étiquettes par pli ÷ 3,175</span><br><span class="why">2 étiquettes par pli, module 152,4 mm : 96 dents.</span></p>
+      <h2>Check-up avant chaque dossier</h2>
+      <ul class="chk">
+        <li>Démonter et nettoyer les 2 plaques amovibles et le revêtement anti-adhérent ; le remplacer s'il est abîmé.</li>
+        <li>Angle des demi-lunes, timing collar sur le T : la demi-lune côté Cohésio est décalée d'une dent de pignon.</li>
+        <li>Pression des caoutchoucs rouges ; feutre rouge neuf.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="chap">
+  <header><span class="n">13</span><div><h1>Fin de journée</h1></div></header>
+  <div class="cols">
+    <div>
+      <h2>Chaque soir</h2>
+      <ul class="chk">
+        <li><b>Rouleaux</b> : aucune étiquette collée, elle ajoute de la pression</li>
+        <li>Établis</li>
+        <li>Bacs de colle</li>
+        <li>Bac d'encre vidé et rangé</li>
+        <li>Sol de l'atelier et abords de la déchiqueteuse</li>
+        <li>Poubelles vidées et sacs neufs : cartons, plastiques, poste Cohésio</li>
+        <li>Palettes rangées pour la logistique</li>
+        <li>Clichés, outils et matières entamées à leur place</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Le vendredi, 15 minutes tous ensemble</h2>
+      <p>Conducteurs et aides :</p>
+      <ul class="chk">
+        <li>Affaires personnelles qui traînent</li>
+        <li>Établis</li>
+        <li>Balai de fermeture du conditionnement</li>
+        <li>Colle séchée dans les recoins</li>
+      </ul>
+      <h2>Outillage du poste</h2>
+      <p>Chaque outil a son emplacement peint sur la planche du poste. Un emplacement vide se voit de loin : l'outil manque, on le cherche ou on le signale.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="chap">
+  <header><span class="n">14</span><div><h1>Former</h1><p>Pour le conducteur qui forme un aide, et le formateur d'un futur conducteur. Les carnets de suivi gardent la trace ; ce chapitre dit comment s'y prendre.</p></div></header>
+  <div class="cols">
+    <div>
+      <h2>Conducteur · 12 semaines</h2>
+      <p class="why">Un nouveau poste par semaine, dans le sens du papier, sans lâcher les précédents.</p>
+      <table>
+        <tbody>
+          <tr><td class="c">1</td><td>Entreprise, OF, plans de processus, sécurité</td></tr>
+          <tr><td class="c">2</td><td>OF et doubles débobineurs</td></tr>
+          <tr><td class="c">3</td><td>Guides laize, postes flexo</td></tr>
+          <tr><td class="c">4 à 10</td><td>Silicone, enduction, partiel, découpe, perfo, turret, Bunch</td></tr>
+          <tr><td class="c">11</td><td>Binôme : dossiers suivants, contrôles, alimentation</td></tr>
+          <tr><td class="c">12</td><td>Ligne tenue seul, puis validation avec la direction</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h2>Aide conducteur · 6 semaines</h2>
+      <p class="why">Du hors machine vers la ligne.</p>
+      <table>
+        <tbody>
+          <tr><td class="c">1</td><td>Atelier, OF, sécurité, vocabulaire</td></tr>
+          <tr><td class="c">2</td><td>Préparation du dossier</td></tr>
+          <tr><td class="c">3</td><td>Conditionnement : mandrins, turret, Bunch, cartons</td></tr>
+          <tr><td class="c">4</td><td>Alimentation : bobines, raccords, déchets</td></tr>
+          <tr><td class="c">5</td><td>Contrôles horaires et nettoyage</td></tr>
+          <tr><td class="c">6</td><td>Prépare seul la suite pendant la production</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>Quatre temps pour chaque tâche</h2>
+  <ol class="st">
+    <li><b>Expliquer</b> le pourquoi avant le comment : un réglage dont on connaît la raison se retient.</li>
+    <li><b>Montrer</b> une fois, lentement, en nommant chaque pièce du doigt (rullon, clinquant, Mario, bumper, sheeter) jusqu'à ce qu'il emploie le mot.</li>
+    <li><b>Faire faire</b> : il a les mains sur la machine, vous regardez. Vous n'intervenez d'autorité que pour la sécurité.</li>
+    <li><b>Valider</b> : il refait seul, sur des dossiers différents.</li>
+  </ol>
+
+  <div class="cols">
+    <div>
+      <h2>Quatre niveaux</h2>
+      <table>
+        <tbody>
+          <tr><td class="k">1 · Découvre</td><td>Il regarde. Monte quand il nomme les pièces et sait dire pourquoi.</td></tr>
+          <tr><td class="k">2 · Fait avec vous</td><td>Vous corrigez. Monte quand il suit l'ordre sans rappel.</td></tr>
+          <tr><td class="k">3 · Fait seul</td><td>Vous vérifiez à la fin. Monte après 3 fois sans erreur, sur 3 dossiers.</td></tr>
+          <tr><td class="k">4 · Autonome</td><td>Il anticipe et sait montrer à un nouveau.</td></tr>
+        </tbody>
+      </table>
+      <p class="why">Une erreur de sécurité : retour au niveau 2 sur la tâche. Un doute : on ne valide pas ; une semaine de plus coûte moins qu'une casse ou un lot mal étiqueté.</p>
+    </div>
+    <div>
+      <h2>Quand former</h2>
+      <table>
+        <tbody>
+          <tr><td class="k">Production stable</td><td>Il prépare la suite ; vous vérifiez à la fin</td></tr>
+          <tr><td class="k">Calage</td><td>Il regarde et passe ce qui est prêt ; explications courtes</td></tr>
+          <tr><td class="k">Raccord, incident</td><td>Consignes de sécurité seulement ; on explique après, au calme</td></tr>
+          <tr><td class="k">Fin de dossier</td><td>Nettoyer ensemble : le meilleur moment pour expliquer</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>Se faire comprendre</h2>
+  <ul>
+    <li>Deux ou trois consignes nouvelles par jour, pas plus.</li>
+    <li>« Montre-moi » ou « explique-moi ce que tu vas faire », jamais « t'as compris ? ».</li>
+    <li>Les explications importantes se donnent face à face, loin du bruit ou machine arrêtée.</li>
+    <li>Corriger le geste, jamais la personne. Ne pas refaire à sa place : montrer l'écart et le faire reprendre.</li>
+    <li>Une erreur sans danger est un outil : la laisser arriver, puis faire chercher la cause.</li>
+    <li>Accueillir chaque question ; dire « je ne sais pas, on cherche » quand c'est le cas.</li>
+    <li>Si vous avez les mains sur la machine plus que lui, la journée est perdue pour la formation.</li>
+  </ul>
+
+  <h2>Le point de fin de semaine</h2>
+  <p>Dix à quinze minutes, au calme. Il lit sa page sans être corrigé, puis réexplique une tâche comme à un nouvel arrivant. Vous répondez à ses questions, validez ce qui est acquis en disant pourquoi le reste ne l'est pas, et fixez un seul objectif. Partir d'un fait : « au raccord de mardi, tu n'étais pas à l'échenillage », plutôt que « tu n'es jamais là ».</p>
+
+  <h2>Prévenir le chef d'atelier</h2>
+  <p>À chaque jalon franchi : ce qui avance, ce qui bloque. <b>Tout de suite</b> : un écart de sécurité, un jalon qui n'avance plus, une difficulté qui dure.</p>
+
+  <h2>Exercices à glisser dans la journée</h2>
+  <table>
+    <tbody>
+      <tr><td class="k c">N1</td><td><b>Un mot par jour</b> : une pièce montrée le matin, nommée par lui le lendemain. <b>Tour de ligne</b> : il dit ce qu'il voit d'anormal.</td></tr>
+      <tr><td class="k c">N2</td><td><b>Il commente</b> chaque étape à voix haute. <b>Dossier d'entraînement</b> : pendant un arrêt, il prépare un dossier déjà produit.</td></tr>
+      <tr><td class="k c">N3</td><td><b>Trouver les erreurs</b> : un dossier préparé avec trois erreurs (laize, couteaux, étiquettes colis). <b>Il présente le premier carton.</b> <b>Photo du dossier prêt</b> affichée au poste pour comparer.</td></tr>
+      <tr><td class="k c">N4</td><td><b>Il forme un nouveau</b> : s'il sait montrer, il maîtrise.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+</body>
+</html>

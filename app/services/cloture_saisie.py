@@ -38,6 +38,19 @@ def _planning_entry(conn, row: dict) -> Optional[dict]:
     return dict(pe) if pe else None
 
 
+def _cloture_posterieure(conn, ref: str, machine: str, date_iso: str, row_id: int) -> bool:
+    """Une fin « Dossier terminé » non annulée suit-elle cette saisie sur la machine ?"""
+    return conn.execute(
+        """SELECT 1 FROM production_data
+            WHERE trim(no_dossier) = ? AND trim(machine) = trim(?)
+              AND operation_code = '89' AND fin_dossier = 1
+              AND COALESCE(est_annule, 0) = 0 AND id <> ?
+              AND (date_operation > ? OR (date_operation = ? AND id > ?))
+            LIMIT 1""",
+        (ref, machine, row_id, date_iso, date_iso, row_id),
+    ).fetchone() is not None
+
+
 def changer(conn, row_id: int, cloture: bool, auteur: str) -> dict:
     """Passe la fin de production `row_id` en clôture (True) ou en reprise (False)."""
     cols = {r[1] for r in conn.execute("PRAGMA table_info(production_data)").fetchall()}
@@ -90,6 +103,12 @@ def changer(conn, row_id: int, cloture: bool, auteur: str) -> dict:
                 (date_op, now_iso, pe["id"]),
             )
             planning = "termine"
+        elif nouveau == 0 and pe["statut"] == "termine" and _cloture_posterieure(
+                conn, ref, machine, date_op, row_id):
+            # Une fin plus récente a clôturé le dossier : celle-ci, plus
+            # ancienne, ne le rouvre pas (9932907, 01/12/2026 : fin de calage
+            # du 30/11 ajoutée après coup, dossier clôturé le 01/12 à 11:04).
+            planning = "inchange"
         elif nouveau == 0 and pe["statut"] == "termine":
             # Démarré, pas fini : il revient dans la file de la machine.
             conn.execute(

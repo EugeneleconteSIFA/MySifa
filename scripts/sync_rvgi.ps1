@@ -150,6 +150,31 @@ if ($brut) {
     }
 }
 
+# Instances dont ce passage a releve une demande de mise a jour : si l'envoi
+# vers l'une d'elles echoue pour de bon, on le lui dit (sinon son bandeau
+# tournerait jusqu'au delai de 45 minutes alors que rien n'arrivera).
+$demandesPrises = @{}
+$echecsSignales = @{}
+
+function Signaler-Echec {
+    param($Cible, [string]$Detail)
+    if (-not $demandesPrises.ContainsKey($Cible.Url)) { return }
+    if ($echecsSignales.ContainsKey($Cible.Url)) { return }
+    $echecsSignales[$Cible.Url] = $true
+    try {
+        $json = @{ detail = $Detail } | ConvertTo-Json -Compress
+        # Octets UTF-8 explicites : PowerShell 5.1 enverrait une chaine en
+        # ISO-8859-1, et le message (souvent accentue, en francais) arriverait
+        # illisible.
+        Invoke-RestMethod -Uri "$($Cible.Url)/api/bridge/erp/demande/echec" -Method Post `
+            -Body ([Text.Encoding]::UTF8.GetBytes($json)) -ContentType 'application/json; charset=utf-8' `
+            -Headers @{ 'X-Api-Key' = $Cible.Cle } -TimeoutSec 20 | Out-Null
+        Ecrire ("{0} : echec signale a l'instance" -f $Cible.Url) 'ALERTE'
+    } catch {
+        Ecrire ("{0} : echec non signale ({1})" -f $Cible.Url, $_.Exception.Message) 'ALERTE'
+    }
+}
+
 # -- Installation des taches planifiees ---------------------------------------
 # Cmdlets ScheduledTasks plutot que schtasks.exe : passer un chemin entre
 # guillemets dans /TR depuis PowerShell 5.1 est fragile, et les cmdlets disent
@@ -216,6 +241,7 @@ if ($SiDemande) {
                     -Headers @{ 'X-Api-Key' = $c.Cle } -TimeoutSec 20
             if ($rep.demande) {
                 $demandee = $true
+                $demandesPrises[$c.Url] = $true
                 Ecrire ("Demande de mise a jour sur {0} (par {1}, {2})" -f $c.Url, $rep.demande.demande_par, $rep.demande.demande_le)
             }
         } catch {
@@ -313,26 +339,49 @@ try {
 
     Ecrire ("Cle API : source {0}, {1}" -f $sourceCle, (Empreinte-Cle $cle))
 
+    # Un envoi qui casse en route (le 30/11/2026 : "connexion sous-jacente
+    # fermee" vers la prod, alors que v1 avait recu l'archive) est souvent
+    # passager : deux nouveaux essais, apres 5 puis 15 secondes. Un renvoi
+    # reconstruit le miroir une seconde fois, sans autre effet.
+    $pauses = @(5, 15)
     foreach ($c in $cibles) {
         $adresse = "$($c.Url)/api/bridge/erp/miroir"
-        try {
-            $t = [Diagnostics.Stopwatch]::StartNew()
-            $reponse = Invoke-RestMethod -Uri $adresse -Method Post -InFile $archive `
-                        -ContentType 'application/zip' `
-                        -Headers @{ 'X-Api-Key' = $c.Cle } -TimeoutSec $TimeoutSec
-            Ecrire ("{0} : {1} fichiers recus, {2:N1} Mo, en {3:N0} s" -f `
-                    $c.Url, $reponse.fichiers, ($reponse.recu_octets / 1MB), $t.Elapsed.TotalSeconds)
-        } catch {
+        $envoye = $false
+        $detail = ''
+        for ($essai = 1; $essai -le ($pauses.Count + 1); $essai++) {
+            try {
+                $t = [Diagnostics.Stopwatch]::StartNew()
+                $reponse = Invoke-RestMethod -Uri $adresse -Method Post -InFile $archive `
+                            -ContentType 'application/zip' `
+                            -Headers @{ 'X-Api-Key' = $c.Cle } -TimeoutSec $TimeoutSec
+                Ecrire ("{0} : {1} fichiers recus, {2:N1} Mo, en {3:N0} s" -f `
+                        $c.Url, $reponse.fichiers, ($reponse.recu_octets / 1MB), $t.Elapsed.TotalSeconds)
+                $envoye = $true
+                break
+            } catch {
+                $detail = $_.Exception.Message
+                if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message }
+                if ($essai -le $pauses.Count) {
+                    Ecrire ("{0} : essai {1} en echec - {2} ; nouvel essai dans {3} s" -f `
+                            $c.Url, $essai, $detail, $pauses[$essai - 1]) 'ALERTE'
+                    Start-Sleep -Seconds $pauses[$essai - 1]
+                }
+            }
+        }
+        if (-not $envoye) {
             $codeSortie = 1
-            $detail = $_.Exception.Message
-            if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $detail = $_.ErrorDetails.Message }
             Ecrire ("{0} : ECHEC - {1}" -f $c.Url, $detail) 'ERREUR'
+            Signaler-Echec $c $detail
         }
     }
 }
 catch {
     $codeSortie = 1
-    Ecrire ("Interruption : {0}" -f $_.Exception.Message) 'ERREUR'
+    $raison = $_.Exception.Message
+    Ecrire ("Interruption : {0}" -f $raison) 'ERREUR'
+    # Export en echec, archive impossible... : les instances qui attendent
+    # cette synchro le savent tout de suite.
+    foreach ($c in $cibles) { Signaler-Echec $c $raison }
 }
 finally {
     # -- 4. Menage : les CSV portent des donnees clients, ils ne restent pas --

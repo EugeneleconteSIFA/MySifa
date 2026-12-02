@@ -95,6 +95,37 @@ check("second passage : rien de plus", cloturer(conn, depuis), [])
 conn.execute("UPDATE production_data SET est_annule=1")
 check("saisie annulée : le dossier redevient clôturable", cloturer(conn, depuis), [5])
 
+print("Statut manuel (migration machines_statut_manuel)")
+spec2 = importlib.util.spec_from_file_location(
+    "mig_sm", "app/core/migrations/2026_11_30_machines_statut_manuel.py")
+mig2 = importlib.util.module_from_spec(spec2)
+spec2.loader.exec_module(mig2)
+mig2.appliquer(conn)
+mig2.appliquer(conn)
+r = conn.execute("SELECT statut_manuel, cloture_fin_prevue FROM machines WHERE code='DSI'").fetchone()
+check("DSI au statut manuel, clôture à la fin prévue retirée",
+      (r["statut_manuel"], r["cloture_fin_prevue"]), (1, 0))
+conn.execute("UPDATE machines SET cloture_fin_prevue=1 WHERE code='DSI'")
+conn.execute(
+    "INSERT INTO planning_entries(id, machine_id, reference, statut, planned_end) "
+    "VALUES (9, 4, 'D-manuel', 'attente', ?)", (hier,))
+check("poste au statut manuel : rien n'est clos, même coché", cloturer(conn, depuis), [])
+
+print("compute_statut")
+psrc = open("app/routers/planning.py", encoding="utf-8").read()
+cbloc = psrc[psrc.index("def compute_statut("):psrc.index("def _statut_manuel(")]
+pns = {"datetime": datetime, "Optional": None}
+exec(compile("from typing import Optional\n" + cbloc, "cs", "exec"), pns)
+pns["_parse_planned_dt"] = lambda v: datetime.fromisoformat(v) if v else None
+cs = pns["compute_statut"]
+passe = {"statut": "attente", "statut_force": 0,
+         "planned_start": (maintenant - timedelta(hours=2)).strftime(fmt),
+         "planned_end": (maintenant + timedelta(hours=2)).strftime(fmt)}
+check("poste ordinaire : début passé → en cours", cs(passe), "en_cours")
+check("statut manuel : reste en attente", cs(passe, True), "attente")
+echu = {**passe, "statut": "en_cours", "planned_end": hier}
+check("statut manuel : en cours échu reste en cours", cs(echu, True), "en_cours")
+
 print()
 print("Tout est vert." if not ko else f"{ko} échec(s).")
 sys.exit(1 if ko else 0)

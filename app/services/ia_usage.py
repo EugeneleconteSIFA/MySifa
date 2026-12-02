@@ -41,6 +41,8 @@ FONCTIONS = {
     "alertes": "Alertes maintenance",
     "pdf": "Éditeur PDF",
     "reunion": "Brief de réunion",
+    "aide_machine": "Aide machine",
+    "prospects": "Fiche prospect fournisseur",
 }
 
 _suivi_courant: ContextVar[Optional["Suivi"]] = ContextVar("ia_suivi_courant", default=None)
@@ -53,6 +55,7 @@ _APPLI_PAR_API = (
     ("/api/qualite", "MyQualité"), ("/api/maintenance", "Maintenance"),
     ("/api/expe", "MyExpé"), ("/api/rentabilite", "MyProd"),
     ("/api/db", "Base de données"), ("/api/ai", "Assistant IA"),
+    ("/api/aide-machine", "Saisie Production"),
 )
 # Paramètre d'adresse qui désigne l'écran, par page (url-etat.md : chaque appli
 # garde le nom de clé déjà en usage dans ses liens).
@@ -64,6 +67,7 @@ _LIBELLES_ECRAN = {
     "image": "Image", "calculs": "Calculs bobine", "traduction": "Traducteur",
     "specifiques": "Étiquettes spécifiques", "fsc": "FSC", "eudr": "EUDR",
     "rentabilite": "Rentabilité", "retour": "Retour de prod",
+    "aide": "Aide machine",
 }
 
 

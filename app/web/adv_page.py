@@ -138,7 +138,7 @@ PAGE_HTML = (r"""<!DOCTYPE html>
 <div id="mroot"></div>
 <div class="toast-wrap" id="toast-wrap"></div>
 <script src="/static/mysifa_url.js?v=5"></script>
-<script src="/static/mysifa_rvgi_synchro.js?v=1"></script>
+<script src="/static/mysifa_rvgi_synchro.js?v=2"></script>
 <script src="/static/mysifa_adv.js?v=30"></script>
 </body>
 </html>

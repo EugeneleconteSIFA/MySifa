@@ -7,8 +7,8 @@ Page standalone (architecture identique à stock_page.py).
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from config import APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, STOCK_UNITE_VENTE_DEFAUT
-from app.services.auth_service import get_current_user, is_fabrication, is_admin
+from config import APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, ROLES_AIDE_MACHINE, STOCK_UNITE_VENTE_DEFAUT
+from app.services.auth_service import get_current_user, is_fabrication, is_admin, effective_role
 from app.web.access_denied import access_denied_response
 from app.web.traca_guide_js import TRACA_GUIDE_SCRIPT_BLOCK
 # Étiquette d'avertissement FSC : gabarit + logique d'impression partagés
@@ -50,6 +50,10 @@ def fabrication_page(request: Request):
     # dans le template. C'est une exigence de chaîne de contrôle FSC — elle ne
     # doit pas pouvoir être réécrite au fil des retouches d'interface.
     html = html.replace("__FSC_WARNING_PROD__", _js_escape(FSC_WARNING_PROD))
+    # Onglet « Aide machine » : affiché selon ROLES_AIDE_MACHINE (config.py),
+    # la même liste que celle qui garde l'API /api/aide-machine.
+    html = html.replace("__AIDE_MACHINE_OUVERT__",
+                        "true" if effective_role(user) in ROLES_AIDE_MACHINE else "false")
     return HTMLResponse(
         content=html,
         headers={
@@ -725,6 +729,15 @@ table.fab-table tr.fab-row-fictif .fab-metrage,
 table.fab-table tr.fab-row-fictif .fab-comment-cell,
 table.fab-table tr.fab-row-fictif td > span:not(.fab-op-chip-code){color:#a78bfa !important;font-weight:800 !important}
 table.fab-table tr.fab-row-fictif .fab-op-chip{opacity:.95}
+table.fab-table tr.fab-autres-toggle td{padding:0;border-bottom:1px solid var(--border)}
+.fab-autres-btn{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border:none;background:var(--bg);
+  color:var(--text2);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:left}
+.fab-autres-btn:hover{color:var(--text)}
+.fab-autres-chev{width:12px;color:var(--muted)}
+.fab-autres-hint{margin-left:auto;color:var(--accent);font-weight:700}
+table.fab-table tr.fab-row-autre td{opacity:.62;background:var(--bg)}
+.fab-autre-tag{margin-left:8px;padding:1px 7px;border-radius:8px;border:1px solid var(--border);
+  color:var(--text2);font-size:11px;font-weight:700;white-space:nowrap}
 table.fab-table tr.fab-row-fictif.fab-row-last td{background:rgba(167,139,250,.1)}
 body.light .fab-btn-fictif{background:rgba(124,58,237,.12);color:#7c3aed;border-color:rgba(124,58,237,.35)}
 body.light table.fab-table tr.fab-row-fictif td,
@@ -1395,17 +1408,18 @@ body.has-topbar .fab-main{padding-top:74px}
 <script>window.__MYSIFA_APP__='fabrication';</script>
 <link rel="stylesheet" href="/static/mysifa_dock.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
+<link rel="stylesheet" href="/static/mysifa_aide_machine.css?v=1">
 <link rel="stylesheet" href="/static/mysifa_maint_saisie.css?v=5">
 <link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=2">
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
 <link rel="stylesheet" href="/static/mysifa_cmdk.css">
 <link rel="stylesheet" href="/static/mysifa_fournisseur_picker.css?v=1.0">
 <script src="/static/mysifa_dock.js?v=5"></script>
-<script src="/static/mysifa_postit.js?v=15"></script>
+<script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
 <script src="/static/mysifa_poste_bobine.js?v=1"></script>
-<script src="/static/mysifa_bobine_edit.js?v=1.1"></script>
+<script src="/static/mysifa_bobine_edit.js?v=1.3"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
 <script src="/static/chat_mentions.js"></script>
@@ -1419,11 +1433,13 @@ body.has-topbar .fab-main{padding-top:74px}
 <script>if(window.MySifaProduitMemoire)window.MySifaProduitMemoire.regler({ongletParDefaut:'documents',ofUnParUn:true});</script>
 <!-- Adresse de la page : onglet, vue admin, repiquage, fenêtres de consultation (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/fabrication_url.js?v=5"></script>
+<script src="/static/fabrication_url.js?v=6"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
 <script src="/static/fabrication_outils_demarrage.js?v=1"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
+<!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
+<script src="/static/mysifa_aide_machine.js?v=1"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=7"></script>
 <script>
@@ -1604,7 +1620,7 @@ let S = {
   searchQuery: '',
 
   // Footer tabs
-  fabTab: 'saisie',   // 'saisie' | 'print' | 'traca' | 'qualite' | 'stats' (Stock) | 'of'
+  fabTab: 'saisie',   // 'saisie' | 'print' | 'traca' | 'qualite' | 'stats' (Stock) | 'of' | 'aide'
   stockProdZ1: {refs:[],total_unites:0,nb_refs:0}, // Z1 en attente sortie de prod
   stockProdLoading: false,
 
@@ -1769,7 +1785,7 @@ function fscTypeRequisLabel(t){
 }
 
 function fabIsModalOpen(){
-  if(S.showDossierPicker || S.showFictifModal || S.showDebutModal || S.showFinModal || S.showCommentModal || S.metrageCorr || S.showAnnulModal || S.showTracaCommentModal || S.showRepiquageEditModal || S.showOpCommentModal || S.showOutilModal || S.showCompteurCalage || S.confirmCompteur || S.repiquageAttentionOpen || S.repiquageEditParamOpen || S.repiquageAdjustOpen || S.repiquageTeteSortieOpen) return true;
+  if(S.showRelais || S.showDossierPicker || S.showFictifModal || S.showDebutModal || S.showFinModal || S.showCommentModal || S.metrageCorr || S.showAnnulModal || S.showTracaCommentModal || S.showRepiquageEditModal || S.showOpCommentModal || S.showOutilModal || S.showCompteurCalage || S.confirmCompteur || S.repiquageAttentionOpen || S.repiquageEditParamOpen || S.repiquageAdjustOpen || S.repiquageTeteSortieOpen) return true;
   try{
     const mr = document.getElementById('mroot');
     if(mr && mr.firstElementChild) return true;
@@ -1972,6 +1988,7 @@ function icon(name,size=16){
     'flag-off':'<line x1="4" y1="4" x2="4" y2="20"/><path d="M4 15s4-4 8 0 8 0 8 0V4s-4 4-8 0-8 0-8 0"/>',
     flag:'<path d="M4 15s4-4 8 0 8 0 8 0V4s-4 4-8 0-8 0-8 0"/><line x1="4" y1="4" x2="4" y2="20"/>',
     user:'<circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/>',
+    users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     search:'<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
     'message-square':'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     'arrow-left':'<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
@@ -2006,6 +2023,7 @@ function icon(name,size=16){
     // colle (static/mysifa_poids_colle.js) : balance à afficheur, pastille « 5 ».
     balance:'<path d="M11.5 20H5.5a3 3 0 0 1-3-3V5.5a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v5"/><rect x="6" y="5.5" width="9" height="4" rx="1"/><path d="M6.5 16.5H9.5"/><circle cx="17.5" cy="17.5" r="5"/><path d="M19.2 14.6h-3l-.4 2.7c.4-.3.9-.4 1.4-.4a1.65 1.65 0 0 1 0 3.3c-.6 0-1.1-.2-1.5-.6" stroke-width="1.6"/>',
     // Onglet Qualité : un check au-dessus d'une main ouverte.
+    book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M12 7v4M12 14h.01"/>',
     qualite:'<circle cx="12" cy="6" r="4.5"/><path d="m10 6 1.4 1.4 2.8-2.8"/><g transform="translate(0 2.5)"><path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 15 6 6"/></g>',
   };
   const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -2130,6 +2148,7 @@ async function loadSession(opts){
   }
   const patch = {
     saisies: d.saisies||[],
+    saisiesAutres: Array.isArray(d.saisies_autres)?d.saisies_autres:[],
     etat: d.etat||'sans_session',
     dossier: d.dossier||null,
     historiqueProduit: d.historique_produit||null,
@@ -2678,6 +2697,306 @@ function fabAnnulationPossible(){
   return debutIdx >= 0;
 }
 
+/* ── Passer la main ───────────────────────────────────────────────────────
+   Le conducteur qui part choisit celui qui reprend ; celui-ci tape son code
+   sur la tablette. L'écran enchaîne alors, sans rien d'autre à faire, ce que
+   les conducteurs faisaient à la main :
+     89 Fin de production « à reprendre plus tard » + 87 Départ personnel
+       (au nom de celui qui part, compteur relevé une seule fois)
+     bascule de session (POST /api/fabrication/relais/basculer)
+     86 Arrivée personnel + 01 Démarrer le même dossier (même compteur)
+       + la dernière opération en cours (au nom de celui qui arrive).
+   Le code est vérifié AVANT la première saisie : un code faux ne laisse ni
+   dossier arrêté ni machine sans conducteur. */
+
+// Le dossier en cours. Hors planning, la session ne renvoie pas d'objet
+// dossier : on reprend la référence portée par le dernier 01.
+function relaisDossier(){
+  if(S.dossier && S.dossier.reference) return S.dossier;
+  const lignes = (S.saisies||[]).filter(s => s.kind!=='stock' && !Number(s.est_annule||0))
+    .slice().sort((a,b)=>String(a.date_operation||'').localeCompare(String(b.date_operation||'')));
+  let d = null;
+  lignes.forEach(s=>{
+    const c = String(s.operation_code||'').trim();
+    if(c==='01' && String(s.no_dossier||'').trim())
+      d = {reference:String(s.no_dossier).trim(), client:s.client||'', description:s.designation||''};
+    else if(c==='89' || c==='90') d = null;
+  });
+  return d;
+}
+
+function relaisPossible(){
+  // Admin compris (décision du 27/11/2026) : sa session est remplacée par
+  // celle du conducteur qui reprend. Pas en vue Admin, qui est en lecture seule.
+  return !!relaisDossier() && S.saisieViewMode!=='admin' && !isRepiquageMode();
+}
+
+function relaisMachineId(){
+  return S.adminMachineId || (S.machine && S.machine.id) || S.wantedMachineId || S.machineIdCourant || null;
+}
+
+// Dernière opération du dossier depuis son démarrage, à reprendre après le 01.
+// Production (03/88) → 03. Changement d'outil ou intervention de maintenance :
+// rien — ce sont des gestes ponctuels, pas un état, et les rejouer
+// réenregistrerait un outil ou une intervention.
+function relaisOpAReprendre(){
+  const dd = relaisDossier();
+  const ref = String(dd && dd.reference || '').trim();
+  const lignes = (S.saisies||[]).filter(s => s.kind!=='stock' && !Number(s.est_annule||0))
+    .slice().sort((a,b)=>String(a.date_operation||'').localeCompare(String(b.date_operation||'')));
+  let debut = -1;
+  lignes.forEach((s,i)=>{
+    if(String(s.operation_code||'').trim()==='01' && String(s.no_dossier||'').trim()===ref) debut = i;
+  });
+  if(debut < 0) return null;
+  let der = null;
+  lignes.slice(debut+1).forEach(s=>{
+    const c = String(s.operation_code||'').trim();
+    if(c && ['01','86','87','89','90'].indexOf(c) === -1) der = s;
+  });
+  if(!der) return null;
+  const code = String(der.operation_code).trim();
+  const cat = String((OPS[code] && OPS[code].category) || der.operation_category || '').toLowerCase();
+  if(cat === 'production') return {code:'03', label:opLabel('03','Production')};
+  if(opOutilType(code) || opFormulaire(code)) return null;
+  const op = {code, label:opLabel(code, String(der.operation||'').replace(/^\s*\d+\s*-?\s*/,'') || code)};
+  if(CODES_COMMENTAIRE_OBLIGATOIRE[code] && der.commentaire) op.commentaire = der.commentaire;
+  return op;
+}
+
+function relaisOuvrir(){
+  fabPauseAutoRefresh(300000);
+  set({showRelais:true, relaisEtape:'choix', relaisOps:null, relaisVers:null, relaisCode:'',
+       relaisCompteur:'', relaisBusy:false, relaisErreur:'', relaisPas:null, relaisVerifie:false,
+       finCompteurConfirme:null});
+  const mid = relaisMachineId();
+  apiFetch('/api/fabrication/relais/operateurs'+(mid?'?machine_id='+encodeURIComponent(mid):''))
+    .then(d=>{ if(S.showRelais) fabRenderPreserveUi({relaisOps:(d && d.operateurs) || []}); })
+    .catch(e=>{ if(S.showRelais) fabRenderPreserveUi({relaisOps:[], relaisErreur:e.message}); });
+}
+
+function relaisFermer(){
+  if(S.relaisBusy) return;
+  // Code vérifié mais relais pas mené au bout : la session préparée part.
+  if(S.relaisVerifie) apiFetch('/api/fabrication/relais',{method:'DELETE'}).catch(()=>{});
+  fabPauseAutoRefresh(5000);
+  set({showRelais:false, relaisCode:'', relaisVerifie:false, relaisPas:null});
+}
+
+async function relaisLancer(){
+  if(S.relaisBusy) return;
+  const vers = S.relaisVers;
+  if(!vers){ set({relaisEtape:'choix'}); return; }
+  if(!String(S.relaisCode||'')){ set({relaisErreur:'Code de '+vers.nom+' requis.'}); return; }
+  // Même contrôle du compteur qu'en fin de production (relevé précédent,
+  // plafond, vitesse) ; la confirmation d'un relevé suspect relance ici.
+  S.metrageFinVal = S.relaisCompteur;
+  const compteur = finValiderCompteur(relaisLancer);
+  if(compteur === null) return;
+
+  const dos = relaisDossier();
+  const mid = relaisMachineId();
+  const reprise = relaisOpAReprendre();
+  const pas = [
+    {cle:'verif', label:'Code de '+vers.nom},
+    {cle:'89', label:'89 Fin de production · à reprendre'},
+    {cle:'87', label:'87 Départ personnel · '+(S.operateur||'')},
+    {cle:'bascule', label:'Connexion de '+vers.nom},
+    {cle:'86', label:'86 Arrivée personnel · '+vers.nom},
+    {cle:'01', label:'01 '+opLabel('01','Démarrer un dossier')+' · '+dos.reference},
+  ];
+  if(reprise) pas.push({cle:'reprise', label:reprise.code+' '+reprise.label});
+  pas.forEach(p=>{ p.etat = 'attente'; });
+  fabRenderPreserveUi({relaisBusy:true, relaisErreur:'', relaisPas:pas});
+
+  const marquer = (cle, etat) => {
+    const p = pas.find(x=>x.cle===cle); if(p) p.etat = etat;
+    fabRenderPreserveUi({relaisPas:pas.slice()});
+  };
+  // Une seconde d'écart entre deux saisies, à partir du clic : l'ordre des
+  // lignes ne dépend jamais de leur id, et les durées restent nulles.
+  let derniere = 0;
+  const heure = () => {
+    derniere = Math.max(Math.floor(Date.now()/1000), derniere + 1);
+    const d = new Date(derniere * 1000);
+    const pad = n => String(n).padStart(2,'0');
+    return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
+      +'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
+  };
+  const saisir = body => apiFetch('/api/fabrication/saisie',{
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(Object.assign({date_operation: heure(), machine: S.machine ? S.machine.nom : null},
+                                       mid ? {machine_id: mid} : {}, body)),
+  });
+  const dossierChamps = () => {
+    const b = {no_dossier: dos.reference, client: dos.client||'', designation: dos.description||''};
+    if(dos.fictif || isFictifDossierRef(dos.reference)){
+      b.dossier_fictif = true;
+      b.numero_of_fictif = fictifOfDisplay(dos.reference||dos.numero_of||'');
+      b.designation = 'Dossier hors planning';
+    }
+    return b;
+  };
+
+  let cle = 'verif';
+  let bascule = false;
+  try{
+    marquer('verif','cours');
+    await apiFetch('/api/fabrication/relais/verifier',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({vers_user_id: vers.id, code: S.relaisCode, machine_id: mid}),
+    });
+    S.relaisVerifie = true;
+    S.relaisCode = '';
+    marquer('verif','ok');
+
+    cle = '89'; marquer(cle,'cours');
+    try{ if(window.MysifaAlerts && window.MysifaAlerts.flushOpenAcks) await window.MysifaAlerts.flushOpenAcks(); }catch(_){}
+    await saisir(Object.assign(dossierChamps(), {operation:'89 - Fin de production', fin_dossier:false,
+                                                  metrage_fin: compteur}));
+    marquer(cle,'ok');
+
+    cle = '87'; marquer(cle,'cours');
+    await saisir({operation:'87 - Départ personnel'});
+    marquer(cle,'ok');
+
+    cle = 'bascule'; marquer(cle,'cours');
+    await apiFetch('/api/fabrication/relais/basculer',{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({machine_id: mid, no_dossier: dos.reference, compteur}),
+    });
+    bascule = true; S.relaisVerifie = false;
+    marquer(cle,'ok');
+
+    cle = '86'; marquer(cle,'cours');
+    await saisir({operation:'86 - Arrivée personnel'});
+    marquer(cle,'ok');
+
+    cle = '01'; marquer(cle,'cours');
+    // Les bobines montées restent : le dossier continue sur la même machine.
+    await saisir(Object.assign(dossierChamps(), {operation:'01 - '+opLabel('01','Démarrer un dossier'),
+                                                  metrage_debut: compteur, bobines_montees:{retirer:[]}}));
+    marquer(cle,'ok');
+
+    if(reprise){
+      cle = 'reprise'; marquer(cle,'cours');
+      const b = Object.assign(dossierChamps(), {operation: reprise.code+' - '+reprise.label});
+      if(reprise.commentaire) b.commentaire = reprise.commentaire;
+      await saisir(b);
+      marquer(cle,'ok');
+    }
+    fabRenderPreserveUi({relaisEtape:'fait'});
+    setTimeout(()=>location.reload(), 1400);
+  }catch(e){
+    marquer(cle,'erreur');
+    S.relaisBusy = false;
+    const msg = (e && e.message) || 'Erreur';
+    if(cle === 'verif'){
+      // Rien n'a été saisi : on reste sur l'écran du code.
+      fabRenderPreserveUi({relaisErreur: msg, relaisPas:null, relaisCode:''});
+      setTimeout(()=>{ const el = document.getElementById('relais-code'); if(el) el.focus(); }, 0);
+      return;
+    }
+    fabRenderPreserveUi({relaisEtape:'erreur', relaisErreur: msg,
+      relaisBascule: bascule});
+  }
+}
+
+function renderRelaisModal(){
+  const etape = S.relaisEtape || 'choix';
+  const dos = relaisDossier() || {};
+  const titre = h('div',{className:'fab-modal-title'},'Passer la main');
+  const sous = h('div',{className:'fab-modal-sub'},
+    'Dossier ', h('strong',null, fabDossierRefLabel(dos)),
+    S.machine && S.machine.nom ? ' · '+S.machine.nom : '');
+  const erreur = S.relaisErreur ? h('div',{className:'fab-field-hint',
+    style:{color:'var(--danger)',fontWeight:'700',marginTop:'8px'}}, S.relaisErreur) : null;
+  let corps, boutons;
+
+  if(S.relaisPas && (S.relaisBusy || etape==='fait' || etape==='erreur')){
+    const puce = {attente:'·', cours:'…', ok:'✓', erreur:'×'};
+    const coul = {attente:'var(--muted)', cours:'var(--accent)', ok:'var(--success)', erreur:'var(--danger)'};
+    corps = h('div',null,
+      ...S.relaisPas.map(p=>h('div',{style:{display:'flex',gap:'10px',alignItems:'center',
+          padding:'8px 0',borderBottom:'1px solid var(--border)',fontSize:'14px',
+          color: p.etat==='attente' ? 'var(--muted)' : 'var(--text)'}},
+        h('span',{style:{width:'18px',textAlign:'center',fontWeight:'800',color:coul[p.etat]}}, puce[p.etat]),
+        h('span',null,p.label))),
+      etape==='fait' ? h('div',{style:{marginTop:'12px',fontWeight:'700',color:'var(--success)'}},
+        'Main passée à '+(S.relaisVers ? S.relaisVers.nom : '')+'.') : null,
+      etape==='erreur' ? h('div',{className:'fab-field-hint',style:{color:'var(--danger)',fontWeight:'700',marginTop:'12px'}},
+        S.relaisErreur+' — les étapes cochées sont enregistrées. '
+        +(S.relaisBascule ? (S.relaisVers ? S.relaisVers.nom : 'Le nouveau conducteur')+' est connecté : terminer à la main.'
+                          : 'Terminer à la main.')) : null);
+    boutons = etape==='erreur'
+      ? [h('button',{className:'fab-btn fab-btn-primary',onClick:()=>location.reload()},'Recharger')]
+      : [];
+  } else if(etape === 'choix'){
+    const ops = S.relaisOps;
+    corps = h('div',null,
+      h('div',{style:{fontWeight:'800',fontSize:'15px',color:'var(--text)',marginBottom:'10px'}},
+        'Qui reprend la machine ?'),
+      ops == null ? h('div',{className:'fab-field-hint'},'Chargement…')
+      : !ops.length ? h('div',{className:'fab-field-hint'},'Aucun autre conducteur au Planning RH.')
+      : h('div',{style:{maxHeight:'55vh',overflowY:'auto'}},
+          ...[['machine','Sur la machine aujourd\'hui'],['conducteur','Autres conducteurs'],['renfort','Renfort']].map(([g,titreG])=>{
+            const liste = ops.filter(o=>o.groupe===g);
+            if(!liste.length) return null;
+            return h('div',{style:{marginBottom:'12px'}},
+              h('div',{style:{fontSize:'11px',fontWeight:'700',letterSpacing:'.5px',textTransform:'uppercase',
+                color: g==='machine' ? 'var(--accent)' : 'var(--muted)',margin:'0 0 6px'}}, titreG),
+              h('div',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(170px,1fr))',gap:'8px'}},
+                ...liste.map(o=>h('button',{type:'button',className:'fab-btn',
+                    style:{background: g==='machine' ? 'var(--accent-bg)' : 'var(--bg)',
+                           border:'1px solid '+(g==='machine' ? 'var(--accent)' : 'var(--border)'),
+                           color:'var(--text)',justifyContent:'flex-start',fontWeight:'700'},
+                    onClick:()=>{
+                      set({relaisVers:o, relaisEtape:'code', relaisErreur:'', relaisCode:''});
+                      setTimeout(()=>{ const el = document.getElementById('relais-code'); if(el) el.focus(); }, 0);
+                    }}, o.nom))));
+          })),
+      erreur);
+    boutons = [h('button',{className:'fab-btn fab-btn-muted fab-btn-sm',onClick:relaisFermer},'Annuler')];
+  } else {
+    const vers = S.relaisVers || {};
+    const code = h('input',{type:'password',id:'relais-code',autocomplete:'off',
+      placeholder:'Code de '+vers.nom});
+    code.value = S.relaisCode || '';
+    code.addEventListener('input', e=>{ S.relaisCode = e.target.value; });
+    code.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault();
+      const c = document.getElementById('relais-compteur'); if(c && !c.value) c.focus(); else relaisLancer(); } });
+    const machine = S.machine;
+    const cpt = champCompteur({id:'relais-compteur', valeur:S.relaisCompteur,
+      reference: machine ? machine.dernier_metrage : null, plafond: plafondCompteur(),
+      onInput:v=>{ S.relaisCompteur = v; }});
+    const reprise = relaisOpAReprendre();
+    corps = h('div',null,
+      h('div',{style:{display:'flex',alignItems:'center',gap:'8px',marginBottom:'12px'}},
+        h('span',{style:{fontSize:'14px',color:'var(--text2)'}},'Reprend : '),
+        h('strong',{style:{fontSize:'15px'}}, vers.nom),
+        h('button',{type:'button',className:'fab-btn fab-btn-muted fab-btn-sm',style:{marginLeft:'auto',background:'var(--bg)'},
+          onClick:()=>set({relaisEtape:'choix', relaisErreur:'', relaisCode:''})},'Changer')),
+      h('div',{className:'fab-field'}, h('label',null,'Code de '+vers.nom), code),
+      h('div',{className:'fab-field'},
+        h('label',null,'Compteur machine actuel, en mètres — obligatoire'), cpt),
+      h('div',{className:'fab-field-hint',style:{lineHeight:'1.6'}},
+        'Enregistré : fin de production (dossier à reprendre) et départ de '+(S.operateur||'vous')
+        +', puis arrivée de '+vers.nom+', démarrage du dossier'
+        +(reprise ? ' et '+reprise.code+' '+reprise.label : '')+'.'),
+      erreur);
+    boutons = [
+      h('button',{className:'fab-btn fab-btn-muted fab-btn-sm',onClick:relaisFermer},'Annuler'),
+      h('button',{className:'fab-btn fab-btn-primary',onClick:relaisLancer},
+        svgIcon('users',15),' Passer la main'),
+    ];
+  }
+
+  return h('div',{className:'fab-modal-overlay',onClick:(e)=>{ if(e.target===e.currentTarget) relaisFermer(); }},
+    h('div',{className:'fab-modal',style:{maxWidth:'560px'}},
+      titre, sous, h('div',{style:{marginTop:'12px'}}, corps),
+      boutons.length ? h('div',{className:'fab-modal-btns'}, ...boutons) : null));
+}
+
 function renderAnnulerDossierBtn(){
   return h('button',{
     className:'fab-btn fab-btn-danger fab-btn-sm',
@@ -2938,12 +3257,12 @@ async function switchFabTab(tab){
     await loadStockProduction();
   }
   // Machines proposées pour une opération de maintenance (onglet Qualité).
-  if(tab==='qualite' && !(S.machines || []).length) await loadMachines();
+  if((tab==='qualite' || tab==='aide') && !(S.machines || []).length) await loadMachines();
   // Tests qualité à la demande : relus à chaque entrée dans l'onglet.
   if(tab==='qualite') S.testsQualite = null;
 }
 
-var FAB_VALID_TABS=['saisie','print','traca','qualite','of','stats'];
+var FAB_VALID_TABS=['saisie','print','traca','qualite','of','stats','aide'];
 function _readFabTab(){
   try{var h=(location.hash||'').replace(/^#/,'').trim();
     if(FAB_VALID_TABS.indexOf(h)!==-1)return h;}catch(e){}
@@ -3848,6 +4167,7 @@ function renderPrintPanel(){
    donné un bandeau « conforme » sur un dossier dont rien n'a été scanné.
    ────────────────────────────────────────────────────────────────── */
 const FSC_WARNING_PROD = '__FSC_WARNING_PROD__';
+const AIDE_MACHINE_OUVERT = __AIDE_MACHINE_OUVERT__;
 let _fscStatutRef = null;
 
 function fscDossierRef(dos){
@@ -5484,6 +5804,15 @@ function _fabTestsQualiteBarre(machine){
           title:'Ouvrir le questionnaire « '+a.nom+' »', onClick:()=>_fabLancerTestQualite(a)},
         svgIcon('plus-circle',16), seul ? 'Faire le test maintenant' : a.nom))));
 }
+/* Onglet Aide machine : vue durable de static/mysifa_aide_machine.js. */
+function renderAidePanel(){
+  const A = window.MySifaAideMachine;
+  if(!A) return h('div',{className:'fab-main fab-prod-head-sub'},'Module indisponible — recharger la page.');
+  const d = S.dossier;
+  return A.vue({machine:(S.machine && S.machine.nom) || '',
+    machines:(S.machines || []).map(m => m.nom).filter(Boolean),
+    noDossier:(d && (d.reference || d.no_dossier)) || ''});
+}
 function renderQualitePanel(){
   const P = window.MySifaPesees, MM = window.MySifaMaintSaisie;
   const machine = (S.machine && S.machine.nom) || '';
@@ -5540,6 +5869,7 @@ function renderMain(){
   if(S.fabTab==='traca') return renderTracaPanel();
   if(S.fabTab==='qualite') return renderQualitePanel();
   if(S.fabTab==='stats') return renderStatsPanel();
+  if(S.fabTab==='aide') return renderAidePanel();
 
   // Vue Repiquage : machine effective = Repiquage → vue simplifiée (saisies code 92)
   if(isRepiquageMode()) return renderRepiquageMain();
@@ -5578,6 +5908,14 @@ function renderMain(){
     h('th',null,'Commentaire'),
     ...(isAdminView ? [] : [h('th',null,'')])
   );
+
+  // Relais : saisies d'un autre conducteur sur le dossier en cours, même
+  // machine. Repliées par défaut, lecture seule, avant les saisies du jour.
+  const autres = isAdminView ? [] : (S.saisiesAutres||[]);
+  const autresRef = S.dossier ? String(S.dossier.reference||'') : '';
+  const autresOuverts = !!autres.length && S.autresOuvertsRef===autresRef;
+  const autresRows = autres.length ? [renderAutresToggle(autres, autresOuverts, autresRef),
+    ...(autresOuverts ? autres.map(renderAutreRow) : [])] : [];
 
   const tableBody = rows.length
     ? rows.map((s,i)=>{
@@ -5697,9 +6035,61 @@ function renderMain(){
     h('div',{className:'fab-table-wrap'},
       h('table',{className:'fab-table'},
         h('thead',null, tableHead),
-        h('tbody',null, ...tableBody)
+        h('tbody',null, ...autresRows, ...tableBody)
       )
     )
+  );
+}
+
+function renderAutresToggle(autres, ouvert, ref){
+  const noms = [...new Set(autres.map(s=>(s.operateur_nom||s.operateur||'').trim()).filter(Boolean))];
+  const n = autres.length;
+  const txt = n+' saisie'+(n>1?'s':'')+' de '+(noms.join(', ')||'un autre conducteur')+' sur ce dossier';
+  return h('tr',{className:'fab-autres-toggle'},
+    h('td',{colspan:'7'},
+      h('button',{type:'button',className:'fab-autres-btn','aria-expanded':ouvert?'true':'false',
+        onClick:()=>set({autresOuvertsRef: ouvert ? null : ref})},
+        h('span',{className:'fab-autres-chev'}, ouvert ? '▾' : '▸'),
+        txt,
+        h('span',{className:'fab-autres-hint'}, ouvert ? 'Masquer' : 'Afficher'))));
+}
+
+function renderAutreRow(s){
+  const code = s.operation_code||'';
+  const op = OPS[code]||{};
+  const chipColor = severityColor(s.operation_severity) || catColor(s.operation_category||'');
+  let metrageText = '';
+  const mDeb = s.metrage_total_debut ?? s.metrage_prevu;
+  const mFin = s.metrage_total_fin   ?? s.metrage_reel;
+  if(mDeb!=null) metrageText += 'Déb. '+fN(mDeb)+' m';
+  if(mFin!=null) metrageText += (metrageText?' | ':'')+' Fin '+fN(mFin)+' m';
+  if(s.quantite_traitee&&Number(s.quantite_traitee)>0) metrageText += (metrageText?' | ':'')+fN(s.quantite_traitee)+' étiq.';
+  if(s.metrage_compteur!=null) metrageText += (metrageText?' | ':'')+'Compteur '+fN(s.metrage_compteur)+' m';
+  const opNom = (s.operateur_nom||s.operateur||'').trim();
+  // Une saisie d'un autre jour porte sa date : le dossier a pu commencer la veille.
+  const brut = String(s.date_operation||'');
+  const iso = /^\d{2}\/\d{2}\/\d{4}/.test(brut)
+    ? brut.slice(6,10)+'-'+brut.slice(3,5)+'-'+brut.slice(0,2) : brut.slice(0,10);
+  const d = new Date();
+  const auj = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const heure = fmtTime(s.date_operation);
+  const quand = (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso!==auj)
+    ? iso.slice(8,10)+'/'+iso.slice(5,7)+' '+heure : heure;
+  return h('tr',{className:'fab-table-row fab-row-autre',title:'Saisie de '+(opNom||'un autre conducteur')+' — lecture seule'},
+    h('td',null, h('span',{className:'fab-time'}, quand)),
+    h('td',null, s.client
+      ? h('span',{className:'fab-client-cell',title:s.client}, s.client)
+      : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
+    h('td',null,
+      h('span',{className:'fab-op-chip',style:{background:chipColor+'22',color:chipColor}},
+        h('span',{className:'fab-op-chip-code'},code))),
+    h('td',null, h('span',null, op.label||s.operation||code),
+      opNom ? h('span',{className:'fab-autre-tag'}, opNom) : null),
+    h('td',null, metrageText ? h('span',{className:'fab-metrage'},metrageText) : null),
+    h('td',null, s.commentaire
+      ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
+      : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
+    h('td',null)
   );
 }
 
@@ -5970,6 +6360,9 @@ function _fabTabDefs(){
     // de MyProd. Ici l'onglet couvre bien les deux (sous-onglets OF et
     // Fiches techniques), il n'y a donc rien a scinder.
     {key:'of',     icon:'file',    label:'Fiches et OF', ofOnly:true},
+    // Documentation machine, diagnostic assisté par l'IA, fiches atelier.
+    // Ouvert selon ROLES_AIDE_MACHINE (config.py), superadmin pour l'instant.
+    {key:'aide',   icon:'book',    label:'Aide machine', aideOnly:true},
   ];
 }
 function _isFabricationOperator(){
@@ -5983,6 +6376,7 @@ function _visibleFabTabs(){
   return _fabTabDefs().filter(t => {
     if(t.adminOnly && opView) return false;
     if(t.ofOnly && (!canAccessOfTab() || opView)) return false;
+    if(t.aideOnly && !AIDE_MACHINE_OUVERT) return false;
     return true;
   });
 }
@@ -6239,6 +6633,11 @@ function renderFooter(){
       onClick:()=>handleOpTrigger('89','Fin de production','personnel')
     }, svgIcon('flag',16),' Fin de production'));
     if(fabAnnulationPossible()) btns.push(renderAnnulerDossierBtn());
+    if(relaisPossible()) btns.push(h('button',{
+      className:'fab-btn fab-btn-muted fab-btn-sm',
+      title:'Fin de production, départ, arrivée du conducteur suivant et reprise du dossier',
+      onClick:relaisOuvrir
+    }, svgIcon('users',14),' Passer la main'));
   }
 
   // ── État : arrêt en cours ──
@@ -6252,6 +6651,11 @@ function renderFooter(){
       onClick:()=>handleOpTrigger('89','Fin de production','personnel')
     }, svgIcon('flag',14),' Fin de production'));
     if(fabAnnulationPossible()) btns.push(renderAnnulerDossierBtn());
+    if(relaisPossible()) btns.push(h('button',{
+      className:'fab-btn fab-btn-muted fab-btn-sm',
+      title:'Fin de production, départ, arrivée du conducteur suivant et reprise du dossier',
+      onClick:relaisOuvrir
+    }, svgIcon('users',14),' Passer la main'));
   }
 
   // ── État : dossier terminé ──
@@ -10152,6 +10556,7 @@ function render(){
   if(S.showFictifModal)   root.appendChild(renderFictifModal());
   if(S.showDebutModal)    root.appendChild(renderDebutModal());
   if(S.showFinModal)      root.appendChild(renderFinModal());
+  if(S.showRelais)        root.appendChild(renderRelaisModal());
   if(S.confirmCompteur)   root.appendChild(renderConfirmCompteurModal());
   if(S.showCompteurCalage) root.appendChild(renderCompteurCalageModal());
   if(S.showCommentModal)  root.appendChild(renderCommentModal());

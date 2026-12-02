@@ -92,6 +92,7 @@ _LIBELLES = {
     "sans_matiere_premiere": "Sans matière première",
     "hors_production": "Hors production",
     "cloture_fin_prevue": "Clôture à la fin prévue",
+    "statut_manuel": "Statut manuel",
     "notif_admin": "Admin prévenu",
     "affiche_avant": "Affiché avant",
     "jours_feries_ou_off": "Jours off enregistrés",
@@ -133,7 +134,7 @@ _LIBELLES = {
 }
 _DRAPEAUX = {
     "journee_entiere", "is_worked", "is_off", "off", "samedi_travaille", "override",
-    "en_tete", "sans_matiere_premiere", "hors_production", "cloture_fin_prevue",
+    "en_tete", "sans_matiere_premiere", "hors_production", "cloture_fin_prevue", "statut_manuel",
     "notif_admin", "a_placer", "date_livraison_imposee", "statut_force", "fsc_requis", "prise_rdv",
     "valide", "planned_end_manual",
 }

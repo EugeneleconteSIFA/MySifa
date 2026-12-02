@@ -6530,7 +6530,7 @@ function openFscRapportModal(data, ref){
             )),
             h('tbody',null,
               ...(bobines.length ? bobines.map(b=>{
-                const claim = b.fsc_type_claim || 'Non FSC';
+                const claim = b.fsc_claim_label || b.fsc_type_claim || 'Non FSC';
                 const conf = b.fsc_conforme;
                 const confCell = conf === true
                   ? h('span',{style:{color:'var(--success)',fontWeight:'800'}},'\u2713')
@@ -6622,6 +6622,22 @@ async function traceurOuvrir(type, id){
     set({traceurLoading:false});
     showToast(e.message || 'Chaîne indisponible.', 'danger');
   }
+}
+
+// Export PDF : document de traçabilité à remettre (auditeur FSC, client),
+// mis en page par static/mysifa_traceur_pdf.js à partir de la chaîne déjà
+// affichée. Aucune requête : le PDF ne peut pas différer de l'écran.
+function traceurExportPdf(){
+  if(!S.traceurChaine) return;
+  if(!window.MySifaTraceurPdf){ showToast('Module PDF non chargé — recharger la page.', 'danger'); return; }
+  const win = window.open('', '_blank');
+  if(!win){ showToast('Fenêtre bloquée par le navigateur — autoriser les fenêtres surgissantes pour MySifa.', 'danger'); return; }
+  const now = new Date();
+  MySifaTraceurPdf.ecrire(win, S.traceurChaine, {
+    typeLabels: TRACEUR_TYPE_LABELS,
+    editeLe: now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
+    editePar: (S.user && S.user.nom) || '',
+  });
 }
 
 function traceurReset(){
@@ -6851,7 +6867,7 @@ function renderTraceur(){
     S.traceurChaine ? h('button',{className:'btn btn-sm btn-ghost', onClick: traceurReset},
       'Nouvelle recherche') : null,
     S.traceurChaine ? h('button',{className:'btn btn-sm btn-ghost trc-no-print',
-      onClick: () => window.print()}, iconEl('printer',14), ' Export PDF') : null
+      onClick: traceurExportPdf}, iconEl('printer',14), ' Export PDF') : null
   );
 
   const aide = h('div',{className:'trc-hint'},
@@ -7862,7 +7878,7 @@ function renderTracabiliteDossierDetail(){
   const matiereRows = matieres.map(m=>{
     const dt = m.scanned_at ? new Date(m.scanned_at) : null;
     const dateStr = libelleScanBobine(m, dt&&!isNaN(dt) ? dt.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—');
-    const claim = m.fsc_type_claim || 'Non FSC';
+    const claim = m.fsc_claim_label || m.fsc_type_claim || 'Non FSC';
     const conf = m.fsc_conforme;
     const confCell = conf === true
       ? h('span',{style:{color:'var(--success)',fontWeight:'800'}},'\u2713')

@@ -1,0 +1,371 @@
+[
+ {
+  "cle": "livret-atelier#1",
+  "titre": "Les règles qui passent avant tout",
+  "theme": "securite",
+  "machines": [],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 1",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "1. [!] **Jamais la main dans un élément en mouvement.** Arrêt machine avant toute intervention ; pour l'aide, toujours avec l'accord du conducteur.\n2. [!] **Au passage d'un raccord, présence au poste d'échenillage.** Le bouton de ralentissement permet d'arrêter sans dégât en cas de casse.\n3. **Dans le doute, on arrête et on demande.** Une question coûte moins qu'une casse papier ou un accident.\n4. **Un problème se remonte tout de suite**, même réglé, même s'il ne concerne pas la machine (réseau, matière, outil). Il se note sur la feuille de production.\n5. **Un seul réglage à la fois.** Sinon on ne sait plus lequel a corrigé ou causé le défaut.\n6. **Tout test se note.** Un test non tracé n'existe pas pour l'équipe suivante.\n7. **L'aide ne touche à aucun réglage machine** sans demande du conducteur.\n\n> **Pourquoi tant d'exigence.** Le but n'est pas de produire plus, mais de mieux produire ce qu'on fait déjà : dossiers mieux préparés, réglages plus précis. Comme une équipe de foot, chacun tient son poste et tire les autres vers le haut.",
+  "ordre": 10
+ },
+ {
+  "cle": "livret-atelier#2",
+  "titre": "Qui fait quoi",
+  "theme": "formation",
+  "machines": [],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 2",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "| Conducteur | Aide conducteur | Chef d'atelier |\n|---|---|---|\n| Responsable de la ligne et de son aide / Tous les réglages machine / Calage et démarrage / Décide de produire ou d'arrêter / Feuille de production / Fait monter l'aide d'un niveau | Prépare le dossier suivant / Prépare le conditionnement / Alimente la ligne avec le conducteur / Fait les contrôles avec lui / Nettoie et range | Épaule le conducteur, ne le remplace pas / Donne un coup de main s'il est disponible, sans préparer les dossiers à sa place / Reçoit les remontées de formation |\n\n## La règle des 7 heures\n\nPendant qu'un dossier tourne, tout doit être prêt pour les dossiers des **7 heures suivantes**: clichés, plaques, magnétiques, encres et encriers, colles, mandrins, cartons, matière. Rien de tout cela ne se fait pendant le calage.\n\n## Temps libre en production stable\n\n- Ranger la salle des clichés et des plaques. Un objet sans place connue : on le signale.\n- Remplacer les aides pendant leur pause.\n- Consommer en priorité les fins de bobines stockées devant ; retirer celles qui ne servent plus.\n- Emmener l'aide sur ces missions, par exemple la découpe des mandrins.",
+  "ordre": 20
+ },
+ {
+  "cle": "livret-atelier#3",
+  "titre": "Démarrer le matin",
+  "theme": "routine_matin",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 3",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "La nuit, la colle refroidit et la pression retombe dans le fondoir : des bulles d'air se forment. On les chasse avant de produire, sinon l'enduction est irrégulière.\n\n## Machine à l'arrêt\n\n1. Allumer l'aspiration des déchets (compacteur) et le coupeur Lundberg.\n2. Sélectionner : hydraulique, refroidisseur, rotation de l'encollage des mandrins, UV 1 (UV 2 si deux impressions, UV 3 seulement avec le poste silicone). Selon le dossier : corona, azote, pompes du bac, chauffe marmite.\n3. Turret : le bac à colle monte et descend correctement, paramètres vérifiés, voyant mandrin fonctionnel.\n4. Changer le bac de colle. Clinquants ni usés ni craqués.\n5. Couteaux de conditionnement propres. Un dépôt de papier dessus signale qu'ils déchirent au lieu de cisailler.\n6. Tour de ligne : rouleaux sales, points de colle ou de silicone, papier détendu ou déchiré.\n\n## Chasser l'air du fondoir\n\n1. Tension turret aux 3/4, knife delay entre 100 et 200, un aller-retour sur la pression de sortie.\n2. Relever découpe, rives, perfo, couteaux Mario et guide laize turret ; reculer légèrement les couteaux.\n3. Appuyer la tête d'enduction : glassine centrée, clinquants tendus.\n4. Démarrer à **35 m/min maximum**, en restant au poste d'enduction, sur environ 50 m.\n5. Tension turret à 5, un aller-retour sur toute la ligne.\n6. Monter progressivement à 50 m/min sans quitter le poste d'enduction. Écouter la machine.\n7. Reset de la caméra d'enduction jusqu'à ce que les bulles soient passées.\n\n## Mettre en température et produire\n\n1. Redescendre à 20 m/min, activer la découpe, tourner environ 40 s pour chauffer les outils.\n2. Arrêter, mettre l'échenillage : il ne doit ni coller ni s'arracher.\n3. Remettre en pression tous les éléments selon l'OF : échenillage, perfo, Mario, guide laize turret.\n4. [!] Quelques minutes seulement, surtout le lundi : adhésif **+2 g/m²** (évite les flammes au départ) et pression de découpe **+100 à 150**. **Puis redescendre**: l'oubli est une erreur fréquente.\n5. Passer en vitesse de croisière et vérifier la ligne des débobineurs à l'enrouleur.",
+  "ordre": 30
+ },
+ {
+  "cle": "livret-atelier#4",
+  "titre": "Préparer le dossier suivant",
+  "theme": "preparation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 4",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Rôle de l'aide conducteur, OF en main, pendant que le conducteur produit ou cale.\n\n## Le dossier\n\n1. Lire l'OF en entier avant de sortir quoi que ce soit : outil, colle, laize, mandrins, matières, étiquettes par rouleau, BAT validé client.\n2. Bobines mères conformes à l'OF (référence, laize, quantité, sens d'enroulement). **Refuser une bobine avec défaut** et le dire : c'est la première cause de casse papier.\n3. Clichés : pas de gras de doigt, alcool au dos, rangés dans l'ordre des postes flexo.\n4. Outil de découpe, magnétique, sheeter et, si besoin, couteaux de perfo **3/1** lisses à l'ongle. Cylindre d'enduction.\n5. Bac de colle, encres, alcool, chiffons, ruban de raccord.\n6. Tout regrouper au pied de la ligne et prévenir le conducteur.\n\n## Le conditionnement\n\n1. Lire sur l'OF : diamètre et largeur de mandrin, étiquettes par rouleau, rouleaux par carton, cartons par palette, étiquetage colis.\n2. Mandrins au bon diamètre et à la bonne largeur, axes du turret chargés, bac à colle mandrins rempli. Ou Bunch pour un produit plié (chapitre 12).\n3. Cartons montés, intercalaires, étiquettes colis : bon client, bonne référence, bon nombre.\n4. Palette propre et en bon état.\n5. [!] Premier carton vérifié par le conducteur : étiquettes, nombre, sens de sortie.\n\n_Pour l'Errepi, la préparation est détaillée au chapitre 11._\n\n## Pendant le calage de la Cohésio\n\nL'aide prépare l'Errepi, les mandrins, cartons, étiquettes, la scotcheuse si besoin, et les bacs (cartons, gâches, plastique, poubelles). Il reste ensuite disponible pour vidanger le fondoir et ranger autour de la machine : encres, poubelles, bouteilles de diluant et d'alcool sur les bacs.",
+  "ordre": 40
+ },
+ {
+  "cle": "livret-atelier#5",
+  "titre": "Poste par poste",
+  "theme": "formation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 5",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Dans le sens où le papier traverse la ligne. Ce qu'il faut savoir faire, ce qui a coûté cher aux anciens, et l'erreur du débutant.\n\n| Poste | Savoir faire | À retenir | Erreur fréquente |\n|---|---|---|---|\n| Dossier de fabrication | Lire l'OF : outil, colle, laize, mandrins, matières, BAT | Le BAT est la référence. La flèche côté débobineur donne le sens du cliché. | Sortir les matières sans avoir lu l'OF ni le BAT |\n| Doubles débobineurs | Monter les bobines dans le bon sens, préparer un raccord, comprendre l'accumulateur, lire le panel | Inspecter chaque bobine au montage. Raccord à **25 m/min minimum**. Scotch de raccord **plus large que la laize**, recoupé au cutter : 1 mm d'adhésif à nu encrasse les cylindres et casse le papier. | Ne pas voir un défaut de bobine ; passer le raccord trop vite ; bobine à l'envers |\n| Guides laize | Guider le papier sur toute la ligne, frontal et dorsal | Au changement de laize : alignement frontal / dorsal en servo center pendant le calage, puis auto. | Poser le guide laize turret avant d'avoir réglé le papier au niveau 0 |\n| Flexo 1 / 2 / 3 | Nettoyer encriers, anilox, feutrines, racles ; monter un cliché ; caler sur la cellule ; lancer les UV | Cliché sans gras, alcool au dos, contrepartie propre, démarrage en pression douce. Un support à plat se desserre en roulant. Spot sur glassine : corona obligatoire, anilox 800 ou 900. **Anilox du dossier, sans exception**: trop d'encre sur un thermique bloque l'impression thermique. Feutrines : ne pas laisser de doute. | Trop de pression cliché au départ, qui abîme les bandes de roulement ; contrepartie sale |\n| Repérage | Régler la cellule | Sick fixé par 4 vis, vertical, papier en appui sur un cylindre. Un papier plissé ou bosselé fausse la détection. |  |\n| Silicone | Monter le rouleau de dépose selon la laize ; lancer pompes, azote, UV, corona, chauffe cuve |  |  |\n| Tête d'enduction | Changer le cylindre selon la laize, clinquants et rullons ; régler grammage et pression | Grammage vérifié régulièrement et reporté sur la feuille. Cohésio 2 : tête réglée à 30 m/min, sans excès de pression, pour passer les raccords. Bac de rétention changé au moindre débordement, un de rechange toujours prêt. Étiquette qui se soulève : moins de colle. Resserrer la tête côté conducteur libère côté pignon. | Oublier de redescendre l'adhésif ajouté le matin |\n| Tête partiel | Changer laize, clinquants, rullon, cylindre caoutchouc ; régler pression et caméra de grammage |  |  |\n| Découpe | Monter magnétique et sheeter, régler la pression, contrôler sur le BAT | La découpe marque à peine la glassine. Méthode complète au chapitre 8. Petites bobines : faire passer l'échenillage dès la sortie de découpe, elles collent moins. | Pression trop forte, glassine coupée ; oublier de redescendre la surpression du matin |\n| Perforation | Monter le sheeter de perfo inter-étiquette, régler cellule et pression | Couteaux **3/1** uniquement, lisses à l'ongle. Un seul rouleau en sortie du groupe perfo. Lames coupe à fond : jetées après usage ; mi-chair : réutilisables. Couteau Mario : ni trop près ni trop loin du contre-couteau. | Couteaux 2/1 ; papier sur deux rouleaux ; trop de pression perfo ou Mario, d'où casse |\n| Turret | Changer les axes, régler lame et bac à colle, régler les tensions, mettre en cartons | Bumper parallèle à l'axe mandrin à chaque lancement. Papier au niveau 0 avec la bonne largeur de mandrin, ensuite le guide laize. Perfo qui casse : propreté des 3 derniers rouleaux avant la coupe. Valeurs au chapitre 7. | Bumper non parallèle ; poussoir au-delà de 3 mm ; tension de production hors 6 à 8 kg |\n| Bunch | Accoupler, régler selon le produit, mettre en cartons | Chapitre 12. |  |\n\n> **Papier thermique.** Contrôle au stylo obligatoire, attention au sens de sortie. Pour les supports particuliers (Foliset, PP, thermique), voir le classeur « Paramètre de lancement et de tirage sur les Cohésio ».",
+  "ordre": 50
+ },
+ {
+  "cle": "livret-atelier#6",
+  "titre": "Contrôler et tracer",
+  "theme": "controle",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 6",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "## Toutes les heures\n\n- Release et découpe\n- Poids de colle\n- Perfo\n- Stenne test\n- Bonnes matières, bons cartons, bonnes étiquettes\n- Feuille de production remplie\n\n## Faire un test qui sert\n\n- **Pesée de colle**: augmenter le nombre d'étiquettes pesées selon leur taille, sinon le test n'est pas assez précis.\n- **Après tout changement de grammage**, refaire une pesée pour valider la correction.\n- **Test release sur petites étiquettes**: faire une grande étiquette d'essai.\n- **Test de traction** (découpe) : chapitre 8.\n- Savoir pourquoi on fait chaque test, et **noter le résultat**, bon ou mauvais.\n\n## Saisir dans MySifa\n\nSaisir le passage du calage à la production au moment où il a lieu. Quelques minutes d'écart allongent le calage dans MySifa et faussent la vitesse affichée.\n\nNoter dans le retour de prod du dossier ce qui servira au prochain passage : plaque, contre-partie, pression, tension, et la station de découpe utilisée sur la Cohésio 2.",
+  "ordre": 60
+ },
+ {
+  "cle": "livret-atelier#7",
+  "titre": "Tensions et turrets",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Turret",
+  "source": "Livret atelier Cohésio, chapitre 7",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Valeurs en rouge impératives.\n\n## Cohésio 1 · écran Tension\n\n![](/static/affiches/img/cohesio1-ecran-tension.jpg)\n\n| Réglage | Valeur |\n|---|---|\n| Coater Parameter Draw | toujours 0 |\n| 1 · Frontal (affiché) par le groupe d'appel 1 ; au besoin Flexo Draw en négatif · synthétiques : 4 kg ou moins | 5 à 10 kg |\n| 2 · Glassine par le groupe d'appel 2 · papier tendu à l'enduction par Coater Cylinder Draw | 15 à 20 kg |\n| 3 · Groupe d'appel de sortie avec perfo : 8 à 12 kg, à valider | 15 kg |\n\nDécoupe : 1 impulsion = 0,5 mm Molette papier : 1 tour = 1,3 mm · ¾ tour = 1 mm Homing : remet la Cohésio 1 en configuration initiale\n\n## Cohésio 2 · turret, tensions de conduite\n\n| Moment | Tension |\n|---|---|\n| Mise en place de la bande à la main | 2 kg |\n| Mise en tension du papier de production, main en appui sur la bande | 3 kg |\n| Redémarrage et accélération longue | 5 kg |\n| Production bande qui casse et bobine trop serrée : descendre d'un cran, par exemple de 7 à 6 | 6 à 8 kg |\n\n## Cohésio 2 · paramètres turret par mandrin\n\n| Mandrin · épaisseur 4 / 7 mm | 25 ext. | 40 ext. | 76 ext. | 76 int. |\n|---|---|---|---|---|\n| Diamètre à saisir | 33 | 48 | 84 / 91 | 84 / 91 |\n| Colle sur queue et mandrin (mm) | 70 | 120 | 180 / 220 | 180 / 220 |\n| Knife application delay (ms) seul réglage de la longueur du trait de colle | 300 | 500 | 850 | 850 |\n| Wrapping turn delay (ms) | 850 |  |  |  |\n| Tension bande sans perfo (kg) | 6 | 8 | 9 / 13 | 8 / 13 |\n| Tension coupe avec perfo (kg) | 5 | 7 | 8 / 13 | 8 / 13 |\n| Tension coupe (kg) plus la laize est grande, plus on l'augmente | 8 |  |  |  |\n| Dégressivité | 5 % | 5 % | 5 à 30 % | 5 à 30 % |\n\n## Cohésio 2 · turret Serame\n\n| Mandrin int. / ext. | ø 25 / 33 | ø 40 / 48 | ø 76 / 84 | ø 76 âme 7 / 90 |\n|---|---|---|---|---|\n| Enroulement extérieur · intérieur |  |  |  |  |\n| Distance colle / coupe (mm) | 1 150 · 1 480 | 1 150 · 1 480 | 1 180 · 1 510 | 1 180 · 1 510 |\n| Longueur trait de colle (mm) | 60 | 80 | 120 | 120 |\n| Longueur colle fermeture (mm) | 20 | 30 | 30 | 30 |\n| Tension minimale des bobines | 50 N | 90 N | 60 N | 60 N |\n\nPression colle fondoir : 1,5 bar job solde · 4 bar job normal Pression de coupe 4,5 bar Pente pression 30 % Pertes tension bande et dégressivité 0 %",
+  "ordre": 70
+ },
+ {
+  "cle": "livret-atelier#8",
+  "titre": "Découpe rotative",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Découpe rotative",
+  "source": "Livret atelier Cohésio, chapitre 8",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "La plus petite pression qui coupe le frontal et l'adhésif sans marquer la glassine.\n\n> **Profondeur = contre-partie. Pression = stabilité.** Jamais l'un pour l'autre. La pression ne sert qu'à plaquer les bagues du magnétique sur la contre-partie, sans rebond ni flèche au centre.\n\n## Lire la glassine\n\n_Décoller les étiquettes sur toute la laize et un développement complet._\n\n| Ce qu'on voit | Contre-partie |\n|---|---|\n| Pas d'empreinte, ou empreinte trouée | Monter vers CP+ |\n| Empreinte nette, continue, sans relief | **Ne rien toucher**, noter le CP |\n| Glassine embouti, en relief | Descendre vers CP− |\n| Glassine percé, casse au test de traction | Descendre nettement |\n\nPlage **CP−20 à CP+13 µm**. CP+ rapproche l'enclume de la lame et coupe plus profond. Une glassine varie de 10 µm d'un lot à l'autre : un tiers de la plage.\n\n## Où et quand est le défaut\n\n| Défaut | Levier |\n|---|---|\n| Partout sur la laize | Contre-partie, un cran |\n| Au centre seulement | Pression + par petits pas ; Cohésio 2 : Pellicut |\n| D'un seul côté | Nettoyer les bagues, équilibrer opérateur / moteur |\n| Par à-coups | Rebond : un peu plus de pression |\n| Se dégrade au fil du tirage | Bagues qui chauffent : graisser, essuyer. Si ça revient : plaque usée |\n| D'un coup | Arrêt : lame abîmée, plaque déplacée, corps étranger |\n| Bon puis mauvais d'un lot à l'autre | Épaisseur de glassine : reprendre le CP |\n| Bavures sur le bord | Lame émoussée ou plaque papier sur un film |\n| Étiquettes parties avec l'échenillage | Vérifier l'empreinte ; si bonne, baisser la tension d'échenillage |\n| Échenillage qui casse | Baisser la tension, vérifier que le CP ne perce pas, ralentir sur formes en étoile |\n\n## Démarrer un dossier\n\n1. Plaque du dossier, prévue pour ce support, lames intactes.\n2. Nettoyer magnétique, dos de plaque, contre-partie. Plaque calée sur ses repères, parfaitement plaquée. Bagues graissées, essuyeurs vérifiés.\n3. Contre-partie notée au dernier passage ; à défaut, CP moyen pour ce support.\n4. Pression basse, la même des deux côtés. Tension bande au minimum qui tient le repère.\n5. Tirer quelques mètres, lire la glassine, corriger un réglage à la fois : nettoyer, puis contre-partie, puis pression, puis plaque.\n6. Test de traction : deux développements découpés par piste, chaque piste tirée en sens opposé. Si elle casse, la glassine est percée.\n7. Recontrôler machine chaude, puis à chaque bobine. Tout noter dans le retour de prod.\n\n> **Le piège : toujours monter la pression.** Elle ne répare pas une lame usée, elle chauffe et use les bagues, et c'est le cylindre qui finit par mal couper. Une seule plaque coupe mal : la plaque. Toutes les plaques coupent mal sur le même cylindre : le cylindre ou la contre-partie. La même plaque demande toujours plus de pression : la changer. CP+13 et pression haute sans coupe : changer la plaque et redescendre la pression.\n\n## Cohésio 1 et Cohésio 2\n\n**Cohésio 1**: magnétique seul. **Cohésio 2**: magnétique puis Pellicut, tension mieux répartie. Le Pellicut garde la même pression sur toute la laize, rattrape les écarts d'épaisseur de plaque et coupe les supports fins. **Sur la Cohésio 2, savoir d'abord quelle station coupe**: régler l'autre ne change rien.\n\n_Un magnétique abîmé peut encore perforer mais plus découper : 148M1 a été échangé entre les deux lignes pour cette raison._\n\n## Entretien\n\n- Plaques : adhésif nettoyé après chaque tirage sans outil métallique, lames inspectées avant chaque dossier, stockage à plat et au sec. Thermique abrasif : plaques durcies.\n- Bagues : graissées au démarrage et pendant le tirage.\n- Magnétique : faux-rond sous 5 µm ; une plaque qui glisse à vitesse signale un aimant faible.\n- Contre-partie marquée : elle reproduit son défaut sur chaque dossier.\n\n## Exemple vécu : un seul changement à la fois\n\n| Essai | Ce qui a été fait | Ce qu'il fallait faire |\n|---|---|---|\n| 1 | CP+13 · 148M2 | CP+13 · 148M2 |\n| 2 | CP+6 · 148M2 | CP+6 · 148M2 |\n| 3 | CP0 · 148M1 : deux changements d'un coup | CP+6 · 148M1 |\n| 4 | Retour à CP+6 · 148M2 |  |\n\n## Les modes de coupe\n\n| Mode | Principe | Bord | Usage |\n|---|---|---|---|\n| Lame rasoir | Lame fixe qui tranche la bande | Très propre, lame vite usée | Films fins |\n| Cisaillement | Deux lames qui se croisent, comme des ciseaux | Net, sans poussière ; réglage délicat | Adhésifs, papiers, étiquettes |\n| Écrasement | Molette pressée contre un cylindre trempé | Écrasé, poussière | Épais, non-tissés |\n| Déchirement | Prédécoupe puis traction | Irrégulier | Détachables, perfo |",
+  "ordre": 80
+ },
+ {
+  "cle": "livret-atelier#9",
+  "titre": "Colle et fondoir",
+  "theme": "depannage",
+  "machines": [
+   "Cohésio 1"
+  ],
+  "equipement": "Fondoir Robatech",
+  "source": "Livret atelier Cohésio, chapitre 9",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "## Fondoir Robatech · Cohésio 1 · températures de base\n\n| Famille · références MySifa | Fondoir | Tuyau | Têtes 1 à 4 |\n|---|---|---|---|\n| Permanent 2028Y Jaour · 1225 Meltavis · P1203 Focus | 175 °C | 175 °C | 175 °C |\n| Enlevable 2355 léger Jaour · 1408 fort Meltavis | 160 °C | 160 °C | 160 °C |\n| Congélation 2030 Jaour · P1503 Focus · TLH-2259E Bostik | 200 °C | 185 °C | 185 °C |\n| Pneu 2288M Jaour · P1401 Focus | 160 °C | 160 °C | 160 °C |\n\n_Ne pas ouvrir le couvercle du réservoir sans raison : la colle s'oxyde et forme des grumeaux._\n\n## Dépannage\n\n| Défaut | À faire |\n|---|---|\n| Colle qui saute ou éclabousse | Baisser la température, puis la pression de pompe ; buse plus fine |\n| Grumeaux dans le réservoir | Baisser la température, remplir le réservoir, vérifier la sonde |\n| Colle qui fume | Baisser la température du réservoir, dans la plage du fabricant |\n| Colle gélifiée | Surchauffe ou colles mélangées : vider et nettoyer, machine hors service |\n| Trop peu de colle | Nettoyer ou changer la buse ; air de la vanne de tête au moins 5,5 bar ; pression de pompe, filtre |\n| La colle ne pénètre pas | Monter un peu la température, vérifier le côté d'application, buse plus grosse |\n| Cordon trop froid | Vérifier la température, buse à 1 à 5 mm du produit, à l'abri des courants d'air |\n| Fils de colle | Rapprocher la tête, monter un peu la température ; tête qui ferme mal : changer l'élément de projection ; colle vieille : la remplacer |\n| Air ou bulles | Remplir et purger par la tête ; colle humide : colle neuve stockée au sec ; support humide : le sécher |\n| Tête qui goutte | Nettoyer aiguille et siège, sinon changer l'élément de projection |\n| Dépose irrégulière entre têtes | Nettoyer les buses, augmenter la pression de pompe |\n| Collage qui s'ouvre après dépose | Colle qui reste molle : moins de colle ou de température, plus de pression sur le support. Colle qui fige trop vite : plus de température ou de colle |",
+  "ordre": 90
+ },
+ {
+  "cle": "livret-atelier#10",
+  "titre": "Racles",
+  "theme": "reglage",
+  "machines": [],
+  "equipement": "Racles",
+  "source": "Livret atelier Cohésio, chapitre 10",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Au poste d'impression flexo.\n\n## À quoi sert la racle\n\nL' **anilox** est le rouleau gravé de petites alvéoles qui transporte l'encre de l'encrier jusqu'au cliché. En sortant de l'encre, il en est couvert. La **racle** est une lame souple qui l'essuie : il ne reste de l'encre que dans les alvéoles. C'est elle qui garantit que le cliché reçoit toujours la même quantité d'encre.\n\nRacle usée ou mal montée : trop ou pas assez d'encre, traînées, teinte qui varie. Racle trop appuyée : l'anilox s'use et se raye, et c'est une pièce chère.\n\n## Monter une racle\n\n1. **Racles neuves à chaque dossier.** En principe le responsable impression les change, à appeler en fin de dossier ; sinon les changer soi-même. La chambre à racles en a deux : même matériau des deux côtés.\n2. Nettoyer le support avant de monter la lame. La lame doit être bien droite, sans vague.\n3. Serrer les boulons du support **en partant du centre vers les bords**: les vagues sont chassées vers l'extérieur.\n4. La lame touche l'anilox avec un angle de 30 à 35°. Sur une chambre à racles, cet angle est déjà donné par le support : rien à régler.\n5. [!] Appuyer **le moins possible**: juste assez pour que l'anilox sorte propre.\n\n> **Signe d'une racle trop appuyée**: elle se plie et essuie avec son dos au lieu de sa pointe. Elle s'use vite, des copeaux de métal se coincent dessous et rayent l'anilox tout autour.",
+  "ordre": 100
+ },
+ {
+  "cle": "livret-atelier#11",
+  "titre": "Errepi",
+  "theme": "preparation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret atelier Cohésio, chapitre 11",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Préparée par l'aide pendant le calage de la Cohésio.\n\n## Préparer le dossier suivant\n\n1. Palette d'éjection en stand-by.\n2. Offset, écran **Charge**: `(valeur actuelle − laize outil) ÷ 2`\n3. Métrage par bobine, écran **Home**, longueur de rouleau : `longueur module × nombre d'étiquettes`\n4. [!] Coupe mandrin : `laize étiquette × fronts < longueur mandrin`\n5. Broche au diamètre extérieur de la bobine.\n6. Grand nettoyage, puis changer broches et format.\n7. Vérifier les paramétrages auto (tableau ci-dessous) et la colle mandrin (Core Glue CG400).\n\n![**Charge** → Offset](/static/affiches/img/errepi-ecran-charge.jpg)\n\n![**Home** → Longueur de rouleau](/static/affiches/img/errepi-ecran-home.jpg)\n\n## Valeurs de collage\n\n_Sans dépôt de colle sur les premières spires. Valeurs dans Paramètres 1 (durée de la coupe) et Paramètres 2 (configuration générale), puis Sauve : elles sont gardées pour le format en cours._\n\nTempérature mandrin 105 °C Température fermeture 130 °C Seuil d'alerte avant défaut de charge 0,500 m\n\n| Mandrin | 76 · âme 7 | 76 | 40 | 25 | 19 |\n|---|---|---|---|---|---|\n| Avance début de cycle (s) | 3,000 | 3,000 | 3,500 | 4,000 ou 3,000 | 3,000 |\n| Correction de vitesse | 120 % | 120 % | 120 % | 115 % ou 120 % | 125 % |\n| Temps d'application (s) | 1,500 | 1,500 | 0,500 | 0,500 | 0,350 |\n| Vitesse collage âme (rpm) | 120 | 120 | 200 | 200 | 120 |\n| Temps de coupe (s) | 0,100 | 0,100 | 0,100 | 0,100 | 0,080 |\n| Retard pression rouleau (s) | 0,040 | 0,040 | 0,060 | 0,020 ou 0,060 | 0,050 |\n| Lancement rouleau et tir d'attaque | = tension de travail · compensation Std, Max au besoin |  |  |  |  |\n| Tir pendant rotation avec perfo : 0 à 5 % | 10 % | 10 % | 10 % | 0 % | 10 % |\n| Position de la coupe | 894 | 8 | 57 | 77 | 83 |\n| Position de la colle | 898 | 890 | 838 | 809 | 794 |\n\n## Menus utiles\n\n_Onglets du haut : Commandes générales, puis Général 1 à 5 en bas. Home : page de travail._\n\n| Besoin | Chemin | À savoir |\n|---|---|---|\n| Changer de format | Général 4 → Changement de format | Choisir le mandrin, **vérifier la position de la cuve de colle**, puis Sauve. |\n| Positions coupe et colle | Général 4 → Réglage de la coupe ou de la colle | + et −, puis Position valide, puis Position de travail. |\n| Fermer la bobine | Général 3 → Fermeture du rouleau | Avec colle : bac et brosse. Par étiquette : **à activer, sinon l'étiquette ne ferme pas**. |\n| Moteurs de colle | Général 1 | Colle fermeture éteinte si fermeture par étiquette. Colle sur âme éteinte pour un papier sans support siliconé. |\n| Compacité de la bobine | Général 3 → Réglages moteurs | M standard · L grosses bobines fermées par étiquette · S enroulement souple. |\n| Tension, tirs, températures | Home → Configuration du rouleau → Avancées · Home → Temp. colle | Modifier, puis Sauve. |\n| Chauffe programmée | Général 3 → Régulateurs de température → Minuterie | Jours et heures d'allumage des bacs, panneau laissé allumé. |\n| Commandes manuelles | Commandes manuels → Manuels 1 à 4 | Sélecteur aut/man sur manuel (voyant éteint). |\n| Étiquette de fermeture | Labels applicator | Exécuter : appui > 3 s repérage, < 3 s cycle auto · largeur, décalage, nombre d'étiquettes. |\n| Compteur à zéro | Home → Reset compteur | Appui de quelques secondes, machine arrêtée. |\n| Ralentissement | Général 2 | L'Errepi demande à la Cohésio de ralentir. |\n| Homing | Général 3 → Homing | Seulement si la machine ne répond plus. Dégager tout obstacle avant de confirmer. |\n\n## Lire une alarme\n\n_Corriger la cause, puis bouton bleu RESET ; si l'alarme revient, revérifier et RESET à nouveau._\n\n| Code | Cause | Faire |\n|---|---|---|\n| 4 | Arrêt d'urgence enfoncé | Réarmer l'arrêt d'urgence, puis RESET. |\n| 5 · 16 | Protections ouvertes ou exclues | Fermer les protections, sélecteur sur **Protections insérées**, puis RESET. |\n| 6 · 10 | Module de sécurité non armé, exclusion de sécurité active | Désactiver l'exclusion, puis RESET. |\n| 12 | Commandes manuelles actives | Remettre les commandes manuelles sur OFF, vérins en position de départ, puis RESET. |\n| 24 | Rotation demandée, vérins hors position | Vérifier la position des vérins, puis RESET. |\n| 27 · 31 | Arbre d'enroulement tourné à la main au démarrage | RESET. |\n| 28 | Chariot du réservoir de colle hors position | Remettre le chariot en place, puis RESET. |\n| 33 à 39 | Un vérin n'atteint pas sa fin de course | Chercher l'obstacle qui bloque le piston, puis RESET. |\n| 65 · 66 | Colle d'âme ou de fermeture pas en température | Contrôler la consigne dans Home → Temp. colle. |\n| 106 · 107 | Niveau bas dans le bac de colle d'âme ou de fermeture | Remettre de la colle. |\n| 47 · 48 | Chargeur pas prêt, obstacle au chargement des âmes | Dégager, puis RESET. |\n| 49 · 53 | Âmes non chargées | Charger les âmes à la main, puis RESET. |\n| 50 à 52 | Contre-pointes hors position ou non insérées | Remettre les contre-pointes (Général 3 → Contre-pointes insérées), puis RESET. |\n| 54 | Métrage enroulé supérieur au métrage réglé | Vérifier la longueur de rouleau, puis RESET. |\n| 70 à 102 | Capteur de fin de course | Vérifier le capteur indiqué : avant, arrière ou les deux. |\n| 103 · 108 | Déchirure papier · drain complet | Repasser la bande · dégager la zone de drainage. |\n| 202 à 210 | Chargeur : erreur, cycle interrompu, bloc d'âmes trop long, décalage de centrage | Réinitialiser le chargeur · vérifier longueur et nombre d'âmes · corriger le décalage. |\n| 401 à 410 | Applicateur d'étiquette | Éteindre et rallumer · vérifier les fins de course · mettre l'applicateur en Run ou l'activer. |\n| Autre code | Communication, encodeur, axe, alimentation | Arrêter et prévenir le chef d'atelier : intervention Errepi. |\n\n## Nettoyer l'Errepi · à l'arrêt, en début ou fin de poste\n\n1. Chiffon et diluant : lame guillotine, contre-lame, brosse, broches et rouleau contre-pression. **Pas de diluant sur le tapis.**\n2. Bac de colle de fermeture et de mandrin : aucune étiquette dedans (sinon à la lame), surplus retirés à la spatule autour du réservoir, colle à **mi-hauteur maximum**.\n3. Air comprimé sur tout le module et le boîtier, puis nettoyer autour de l'Errepi.",
+  "ordre": 110
+ },
+ {
+  "cle": "livret-atelier#12",
+  "titre": "Bunch",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Bunch",
+  "source": "Livret atelier Cohésio, chapitre 12",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Pliage paravent en sortie de Cohésio.\n\n## Régler avant accouplement\n\n1. Pignon selon le développé (tableau). Timing mark aligné sur le timing collar.\n2. Bras de pli selon le tableau, balancier équilibré gauche / droite autour du point 0 (vis adjustment lock screw).\n3. Développé en pouces ; déplacer le tapis de réception.\n4. Laize papier entre les 2 escargots ; demi-lunes aux extrémités, à **20 mm** du bord des escargots ; caoutchoucs rouges **centrés** sur leurs axes ; galets presseurs.\n5. [!] Sous tension : **transfo d'abord**, puis compteur. Nombre de plis : Preset → nombre → Enter → Count.\n\n## Accoupler et démarrer\n\n1. [!] Courroie bien tendue, **Cohésio à l'arrêt**; 4 pieds vissés au sol sans excès.\n2. Conditionnement prêt : cartons, cales, palette, étiquettes conformes à l'OF.\n3. Passer la bande, serrer légèrement les caoutchoucs rouges (rouleau entraîneur).\n4. À vitesse ralentie : demi-lunes qui plient 1 cm au-dessus de la perfo, escargots qui l'attrapent ; sinon vis de retard ou d'avance. Tiges coulissantes contre le glissement en escalier.\n\n## Tableau des réglages\n\n| Pouces | Timing | Pignon | Bras |\n|---|---|---|---|\n| 14 | 11 | 112 | D-2 |\n| 12 | 11 | 96 | D-4 |\n| 11 | 11 | 88 | D-6 |\n| 10,5 | 11 | 84 | D-7 |\n| 10 | 8,5 | 80 | C-2 |\n| 9 | 8,5 | 72 | C-3 |\n| 8,5 | 8,5 | 68 | C-4 |\n| 8,375 | 8,5 | 67 | C-4 |\n| 8 | 8,5 | 64 | B-1 |\n| 7,5 | 7 | — | B-2 |\n| 7 | 7 | 56 | B-4 |\n| 6 | 7 | 48 | B-4 |\n\n**Pignon** = `longueur module × étiquettes par pli ÷ 3,175`\n2 étiquettes par pli, module 152,4 mm : 96 dents.\n\n## Check-up avant chaque dossier\n\n- Démonter et nettoyer les 2 plaques amovibles et le revêtement anti-adhérent ; le remplacer s'il est abîmé.\n- Angle des demi-lunes, timing collar sur le T : la demi-lune côté Cohésio est décalée d'une dent de pignon.\n- Pression des caoutchoucs rouges ; feutre rouge neuf.",
+  "ordre": 120
+ },
+ {
+  "cle": "livret-atelier#13",
+  "titre": "Fin de journée",
+  "theme": "fin_journee",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 13",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "## Chaque soir\n\n- **Rouleaux**: aucune étiquette collée, elle ajoute de la pression\n- Établis\n- Bacs de colle\n- Bac d'encre vidé et rangé\n- Sol de l'atelier et abords de la déchiqueteuse\n- Poubelles vidées et sacs neufs : cartons, plastiques, poste Cohésio\n- Palettes rangées pour la logistique\n- Clichés, outils et matières entamées à leur place\n\n## Le vendredi, 15 minutes tous ensemble\n\nConducteurs et aides :\n\n- Affaires personnelles qui traînent\n- Établis\n- Balai de fermeture du conditionnement\n- Colle séchée dans les recoins\n\n## Outillage du poste\n\nChaque outil a son emplacement peint sur la planche du poste. Un emplacement vide se voit de loin : l'outil manque, on le cherche ou on le signale.",
+  "ordre": 130
+ },
+ {
+  "cle": "livret-atelier#14",
+  "titre": "Former",
+  "theme": "formation",
+  "machines": [],
+  "equipement": "",
+  "source": "Livret atelier Cohésio, chapitre 14",
+  "source_url": "/static/affiches/livret-atelier.html",
+  "contenu": "Pour le conducteur qui forme un aide, et le formateur d'un futur conducteur. Les carnets de suivi gardent la trace ; ce chapitre dit comment s'y prendre.\n\n## Conducteur · 12 semaines\n\n_Un nouveau poste par semaine, dans le sens du papier, sans lâcher les précédents._\n\n| 1 | Entreprise, OF, plans de processus, sécurité |\n|---|---|\n| 2 | OF et doubles débobineurs |\n| 3 | Guides laize, postes flexo |\n| 4 à 10 | Silicone, enduction, partiel, découpe, perfo, turret, Bunch |\n| 11 | Binôme : dossiers suivants, contrôles, alimentation |\n| 12 | Ligne tenue seul, puis validation avec la direction |\n\n## Aide conducteur · 6 semaines\n\n_Du hors machine vers la ligne._\n\n| 1 | Atelier, OF, sécurité, vocabulaire |\n|---|---|\n| 2 | Préparation du dossier |\n| 3 | Conditionnement : mandrins, turret, Bunch, cartons |\n| 4 | Alimentation : bobines, raccords, déchets |\n| 5 | Contrôles horaires et nettoyage |\n| 6 | Prépare seul la suite pendant la production |\n\n## Quatre temps pour chaque tâche\n\n1. **Expliquer** le pourquoi avant le comment : un réglage dont on connaît la raison se retient.\n2. **Montrer** une fois, lentement, en nommant chaque pièce du doigt (rullon, clinquant, Mario, bumper, sheeter) jusqu'à ce qu'il emploie le mot.\n3. **Faire faire**: il a les mains sur la machine, vous regardez. Vous n'intervenez d'autorité que pour la sécurité.\n4. **Valider**: il refait seul, sur des dossiers différents.\n\n## Quatre niveaux\n\n| 1 · Découvre | Il regarde. Monte quand il nomme les pièces et sait dire pourquoi. |\n|---|---|\n| 2 · Fait avec vous | Vous corrigez. Monte quand il suit l'ordre sans rappel. |\n| 3 · Fait seul | Vous vérifiez à la fin. Monte après 3 fois sans erreur, sur 3 dossiers. |\n| 4 · Autonome | Il anticipe et sait montrer à un nouveau. |\n\n_Une erreur de sécurité : retour au niveau 2 sur la tâche. Un doute : on ne valide pas ; une semaine de plus coûte moins qu'une casse ou un lot mal étiqueté._\n\n## Quand former\n\n| Production stable | Il prépare la suite ; vous vérifiez à la fin |\n|---|---|\n| Calage | Il regarde et passe ce qui est prêt ; explications courtes |\n| Raccord, incident | Consignes de sécurité seulement ; on explique après, au calme |\n| Fin de dossier | Nettoyer ensemble : le meilleur moment pour expliquer |\n\n## Se faire comprendre\n\n- Deux ou trois consignes nouvelles par jour, pas plus.\n- « Montre-moi » ou « explique-moi ce que tu vas faire », jamais « t'as compris ? ».\n- Les explications importantes se donnent face à face, loin du bruit ou machine arrêtée.\n- Corriger le geste, jamais la personne. Ne pas refaire à sa place : montrer l'écart et le faire reprendre.\n- Une erreur sans danger est un outil : la laisser arriver, puis faire chercher la cause.\n- Accueillir chaque question ; dire « je ne sais pas, on cherche » quand c'est le cas.\n- Si vous avez les mains sur la machine plus que lui, la journée est perdue pour la formation.\n\n## Le point de fin de semaine\n\nDix à quinze minutes, au calme. Il lit sa page sans être corrigé, puis réexplique une tâche comme à un nouvel arrivant. Vous répondez à ses questions, validez ce qui est acquis en disant pourquoi le reste ne l'est pas, et fixez un seul objectif. Partir d'un fait : « au raccord de mardi, tu n'étais pas à l'échenillage », plutôt que « tu n'es jamais là ».\n\n## Prévenir le chef d'atelier\n\nÀ chaque jalon franchi : ce qui avance, ce qui bloque. **Tout de suite**: un écart de sécurité, un jalon qui n'avance plus, une difficulté qui dure.\n\n## Exercices à glisser dans la journée\n\n| N1 | **Un mot par jour**: une pièce montrée le matin, nommée par lui le lendemain. **Tour de ligne**: il dit ce qu'il voit d'anormal. |\n|---|---|\n| N2 | **Il commente** chaque étape à voix haute. **Dossier d'entraînement**: pendant un arrêt, il prépare un dossier déjà produit. |\n| N3 | **Trouver les erreurs**: un dossier préparé avec trois erreurs (laize, couteaux, étiquettes colis). **Il présente le premier carton.** **Photo du dossier prêt** affichée au poste pour comparer. |\n| N4 | **Il forme un nouveau**: s'il sait montrer, il maîtrise. |",
+  "ordre": 140
+ },
+ {
+  "cle": "livret-errepi#1",
+  "titre": "Avant de commencer",
+  "theme": "formation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret de formation Errepi, chapitre 1",
+  "source_url": "/static/affiches/livret-errepi.html",
+  "contenu": "L'Errepi reçoit la bande de la Cohésio et la transforme en bobines finies, sans arrêter la ligne.\n\n## Le cycle d'une bobine\n\nLe chargeur pose les âmes sur l'arbre · la baignoire de début de rouleau les encolle · la bande s'enroule au métrage réglé · la table tourne · la lame coupe et le rouleau de pression plaque la bande sur les nouvelles âmes · la bobine finie est fermée (colle et brosse, étiquette, ou rien) · les éjecteurs la sortent.\n\n_Chaque mouvement est fait par un vérin. Un vérin qui n'arrive pas en fin de course déclenche une alarme : c'est presque toujours un obstacle._\n\n## Sécurité\n\n1. [!] **Jamais la main dans la table, la coupe ou les éjecteurs en mouvement.** Protections ouvertes seulement machine arrêtée.\n2. On ne laisse jamais une protection exclue ni une commande manuelle active.\n3. L'aide ne modifie un réglage qu'à la demande du conducteur.\n\n## L'écran\n\n**Home** Page de travail. En bas : Réglage des tensions, Temp. colle, Configuration du rouleau, Statistiques, Alertes.\n**Commandes générales** Général 1 à 5, onglets du bas.\n**Commandes manuels** Manuels 1 à 4 : un vérin à la fois (chapitre 4).\n**Paramètres** Paramètres 1 et 2 : temps de colle et de coupe, configuration générale.\n**Charge** Offset de la bobine.\n**Labels applicator** Applicateur d'étiquette de fermeture.\n**Configuration usine** Verrouillé. Ne pas y toucher.\n\n_Toute modification se termine par **Sauve**: les valeurs sont gardées pour le format en cours._",
+  "ordre": 150
+ },
+ {
+  "cle": "livret-errepi#2",
+  "titre": "Changer de dossier, pas à pas",
+  "theme": "preparation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret de formation Errepi, chapitre 2",
+  "source_url": "/static/affiches/livret-errepi.html",
+  "contenu": "Dans l'ordre, OF en main. Les valeurs à saisir sont au chapitre 3.\n\nA · Préparer, pendant le calage de la Cohésio\n\n### 1. Lire l'OF\n\nRelever : diamètre et largeur de mandrin, nombre d'étiquettes par rouleau, nombre de fronts, longueur du module, mode de fermeture (colle ou étiquette).\n\n### [!] 2. Vérifier que la coupe mandrin passe\n\n`laize étiquette × nombre de fronts < longueur mandrin`\n\n_Sinon, prévenir le conducteur avant d'aller plus loin._\n\n### 3. Lancer la chauffe de la colle\n\n`Home → Temp. colle`\n\nConsignes : colle d'âme **105 °C**, fermeture **130 °C**. Colle mandrin : Core Glue CG400, bac à mi-hauteur maximum.\n\n_En premier : la colle doit être en température au lancement._\n\n![Temp. colle : température lue (orange) et consigne (bleu)](/static/affiches/img/errepi/temp-colle.jpg)\n\n### 4. Allumer les bacs utiles\n\n`Commandes générales → Général 3 → Régulateurs de température`\n\nBac de début de rouleau : toujours. Bac de fermeture : seulement pour une fermeture à la colle.\n\n![](/static/affiches/img/errepi/regulateurs.jpg)\n\n### 5. Palette d'éjection en stand-by\n\nPuis grand nettoyage (chapitre 5).\n\n### 6. Changer les broches\n\nBroches du diamètre de mandrin du dossier, réglées au **diamètre extérieur** de la bobine.\n\nB · Passer au format du dossier\n\n### 7. Ouvrir Général 4\n\n`Commandes générales → Général 4` , puis **Changement de format**.\n\n![](/static/affiches/img/errepi/general4.jpg)\n\n### [!] 8. Choisir le mandrin\n\n18, 25, 40, 45, 50, 76 mm, ou 76 mm âme 7.\n\n**Vérifier la position de la cuve de colle** par rapport au format (alarme 28 sinon). Retour, puis **Sauve** sur Général 4.\n\n![Le bandeau rouge rappelle la cuve de colle](/static/affiches/img/errepi/format.jpg)\n\n### 9. Régler la position de la colle\n\n`Général 4 → Réglage de la colle`\n\n- **Position de l'application colle**: la table s'y place.\n- Ajuster avec **+** et **−** jusqu'à la valeur du tableau (chapitre 3).\n- **Position colle valable**, puis **Position de travail**.\n\n![](/static/affiches/img/errepi/position-colle.jpg)\n\n### 10. Régler la position de la coupe\n\n`Général 4 → Réglage de la coupe`\n\n- **Position de coupe**, puis **+** et **−** jusqu'à la valeur du tableau.\n- Pour contrôler : rouleau, pression de rouleau, groupe de coupe, coupe.\n- **Position de coupe valide**, puis **Position de travail**.\n\n![](/static/affiches/img/errepi/position-coupe.jpg)\n\n### 11. Contrôler Paramètres 1\n\n`Paramètres → Paramètres 1`\n\nTemps d'application colle, vitesse de collage de l'âme, temps de coupe, retard pression rouleau : valeurs du tableau. **Sauve**: elles restent attachées au format.\n\n![](/static/affiches/img/errepi/parametres1.jpg)\n\n### 12. Contrôler Paramètres 2\n\n`Paramètres → Paramètres 2`\n\nAvance du début de cycle, correction de vitesse, seuil d'alerte avant défaut de charge (0,500 m). **Sauve**.\n\n![](/static/affiches/img/errepi/parametres2.jpg)\n\nC · Régler le dossier\n\n### 13. Saisir l'offset\n\n`Charge`\n\n`(valeur actuelle − laize outil) ÷ 2`\n\n![](/static/affiches/img/errepi-ecran-charge.jpg)\n\n### 14. Saisir le métrage par bobine\n\n`Home → Longueur de rouleau`\n\n`longueur module × nombre d'étiquettes`\n\n![](/static/affiches/img/errepi/travail.jpg)\n\n### 15. Régler la tension\n\n`Home → Configuration du rouleau`\n\nTension de travail, longueur de rouleau, début du cycle de coupe. Puis **Avancées**.\n\n![](/static/affiches/img/errepi/config-rouleau.jpg)\n\n### 16. Régler les tirs\n\n- Lancement du rouleau et tir d'attaque : **égaux à la tension de travail**.\n- Compensation sur le diamètre : **Std**, Max au besoin.\n- Tir pendant la rotation : valeur du tableau (0 à 5 % avec perfo).\n\n**Sauve**.\n\n![](/static/affiches/img/errepi/avancees.jpg)\n\n### 17. Choisir la fermeture\n\n`Général 3 → Fermeture du rouleau`\n\nAvec colle (bac de fermeture et brosse), par étiquette, ou aucune.\n\n![](/static/affiches/img/errepi/general3.jpg)\n\n### [!] 18. Activer le bon mode\n\nColle de début de rouleau : activée. Colle de fermeture : selon le dossier.\n\nFermeture par étiquette : à activer ici, sinon l'applicateur ne ferme pas la bobine.\n\n![](/static/affiches/img/errepi/fermeture.jpg)\n\n### 19. Moteurs de colle\n\n`Général 1`\n\nColle sur âme éteinte pour un papier sans support siliconé. Colle de fermeture éteinte pour une fermeture par étiquette.\n\n![](/static/affiches/img/errepi/general1.jpg)\n\n### 20. Fermeture par étiquette : l'applicateur\n\n`Labels applicator`\n\n- Saisir la largeur d'étiquette, l'offset (bride de l'enrouleur → première étiquette) et le nombre d'étiquettes.\n- Interrupteur sur ON. **Exécuter**: plus de 3 s = repérage, moins de 3 s = cycle automatique.\n\n![](/static/affiches/img/errepi/applicateur.jpg)\n\n### 21. Fermeture par étiquette : la pose\n\n`Labels applicator → Configuration de fermeture`\n\nTemps d'application, vitesse de l'arbre, tours après pose. Position ajustée aux flèches, puis **Sauve**. Le calcul se refait seul au changement de format ou de longueur ; appui de plus de 4 s pour le forcer.\n\n![](/static/affiches/img/errepi/applicateur-fermeture.jpg)\n\n### 22. Compacité de la bobine\n\n`Général 3 → Réglages moteurs`\n\n**M** standard · **L** grosses bobines fermées par étiquette · **S** enroulement souple.\n\n![](/static/affiches/img/errepi/moteurs.jpg)\n\nD · Lancer\n\n### 23. Vérifier et lancer\n\nFormat affiché = mandrin du dossier, longueur de rouleau juste, colle en température. **Reset compteur** (appui de quelques secondes, machine arrêtée).\n\n![](/static/affiches/img/errepi/travail.jpg)\n\n### [!] 24. Contrôler les premières bobines\n\nSur les premières bobines, vérifier le métrage, que la bande tient bien sur l'âme sans colle sur les premiers tours, que la bobine est bien fermée et que le sens d'enroulement est celui de l'OF. Ensuite seulement, mettre en carton avec les étiquettes colis de l'OF.\n\n### 25. En production\n\n`Général 2`\n\nDeux réglages sur cet écran :\n\n- **Ralentissement**: quand il est activé, l'Errepi peut demander à la Cohésio de ralentir.\n- **Stop si l'âme n'est pas chargée**: si les âmes ne sont pas en place au moment de la coupe, l'Errepi continue d'enrouler le nombre de mètres indiqué, puis s'arrête. Désactivé, elle s'arrête dès le début du cycle de coupe.\n\n![](/static/affiches/img/errepi/general2.jpg)",
+  "ordre": 160
+ },
+ {
+  "cle": "livret-errepi#3",
+  "titre": "Valeurs par mandrin",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret de formation Errepi, chapitre 3",
+  "source_url": "/static/affiches/livret-errepi.html",
+  "contenu": "Valeurs SIFA. Aucune colle sur les premières spires.\n\n| Mandrin | 76 · âme 7 | 76 | 40 | 25 | 19 |\n|---|---|---|---|---|---|\n| Général 4 · positions (étapes 9 et 10) |  |  |  |  |  |\n| Position de la colle | 898 | 890 | 838 | 809 | 794 |\n| Position de la coupe | 894 | 8 | 57 | 77 | 83 |\n| Paramètres 1 (étape 11) |  |  |  |  |  |\n| Temps d'application colle (s) | 1,500 | 1,500 | 0,500 | 0,500 | 0,350 |\n| Vitesse collage âme (rpm) | 120 | 120 | 200 | 200 | 120 |\n| Temps de coupe (s) | 0,100 | 0,100 | 0,100 | 0,100 | 0,080 |\n| Retard pression rouleau (s) | 0,040 | 0,040 | 0,060 | 0,020 ou 0,060 | 0,050 |\n| Paramètres 2 (étape 12) |  |  |  |  |  |\n| Avance du début de cycle (s) | 3,000 | 3,000 | 3,500 | 4,000 ou 3,000 | 3,000 |\n| Correction de vitesse début de rouleau | 120 % | 120 % | 120 % | 115 % ou 120 % | 125 % |\n| Seuil d'alerte avant défaut de charge | 0,500 m |  |  |  |  |\n| Configuration du rouleau · avancées (étape 16) |  |  |  |  |  |\n| Lancement du rouleau et tir d'attaque | = tension de travail · compensation Std, Max au besoin |  |  |  |  |\n| Tir pendant la rotation avec perfo : 0 à 5 % | 10 % | 10 % | 10 % | 0 % | 10 % |\n| Temp. colle (étape 3) |  |  |  |  |  |\n| Colle d'âme · fermeture | 105 °C · 130 °C |  |  |  |  |\n\n_En cas de perte des réglages, la recette usine de 2021 (Default19, 25, 38, 76) sert de point de départ, pas de référence : les valeurs SIFA en diffèrent._",
+  "ordre": 170
+ },
+ {
+  "cle": "livret-errepi#4",
+  "titre": "Si ça bloque",
+  "theme": "depannage",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret de formation Errepi, chapitre 4",
+  "source_url": "/static/affiches/livret-errepi.html",
+  "contenu": "## Lire une alarme\n\n> **La règle**: corriger la cause, puis bouton bleu **RESET**. Si l'alarme revient, revérifier et RESET à nouveau. Historique : Home → Alertes.\n\n| Code | Cause | Faire |\n|---|---|---|\n| 4 | Arrêt d'urgence enfoncé | Réarmer l'arrêt d'urgence, puis RESET. |\n| 5 · 16 | Protections ouvertes ou exclues | Fermer les protections, sélecteur sur **Protections insérées**, puis RESET. |\n| 6 · 10 | Module de sécurité non armé, exclusion de sécurité active | Désactiver l'exclusion, puis RESET. |\n| 12 | Commandes manuelles actives | Remettre les commandes manuelles sur OFF, vérins en position de départ, puis RESET. |\n| 24 | Rotation demandée, vérins hors position | Vérifier la position des vérins, puis RESET. |\n| 27 · 31 | Arbre d'enroulement tourné à la main au démarrage | RESET. |\n| 28 | Chariot du réservoir de colle hors position | Remettre le chariot en place, puis RESET. |\n| 33 à 39 | Un vérin n'atteint pas sa fin de course | Chercher l'obstacle qui bloque le piston, puis RESET. |\n| 65 · 66 | Colle d'âme ou de fermeture pas en température | Contrôler la consigne (étape 3). |\n| 106 · 107 | Niveau bas dans un bac de colle | Remettre de la colle. |\n| 47 · 48 | Chargeur pas prêt, obstacle au chargement des âmes | Dégager, puis RESET. |\n| 49 · 53 | Âmes non chargées | Charger les âmes à la main, puis RESET. |\n| 50 à 52 | Contre-pointes hors position ou non insérées | Général 3 → Contre-pointes insérées, puis RESET. |\n| 54 | Métrage enroulé supérieur au métrage réglé | Vérifier la longueur de rouleau, puis RESET. |\n| 70 à 102 | Capteur de fin de course | Vérifier le capteur indiqué : avant, arrière ou les deux. |\n| 103 · 108 | Déchirure papier · drain complet | Repasser la bande · dégager la zone de drainage. |\n| 104 | Anomalie du danseur | Faire un cycle de réinitialisation. |\n| 202 à 210 | Chargeur : erreur, cycle interrompu, bloc d'âmes trop long, décalage de centrage | Réinitialiser le chargeur · vérifier longueur et nombre d'âmes · corriger le décalage. |\n| 401 à 410 | Applicateur d'étiquette | Éteindre et rallumer · vérifier les fins de course · mettre l'applicateur en Run ou l'activer. |\n| Autre code | Communication, encodeur, axe, alimentation, sécurité | Arrêter et prévenir le chef d'atelier : intervention Errepi. |\n\n## Bouger un élément à la main\n\nSélecteur aut/man sur **manuel** (voyant éteint), puis `Commandes manuels → Manuels 1 à 4` . Chaque bouton actionne un vérin.\n\n![Manuels 1 : brosses, pression de rouleau, groupe de coupe, rouleau, coupe](/static/affiches/img/errepi/manuels1.jpg)\n\n![Manuels 2 : moteurs de colle, baignoire](/static/affiches/img/errepi/manuels2.jpg)\n\n![Manuels 3 : contre-pointes, bloc-disque](/static/affiches/img/errepi/manuels3.jpg)\n\n![Manuels 4 : arbres extensibles, éjecteurs](/static/affiches/img/errepi/manuels4.jpg)\n\n> **Avant de repasser en automatique**, remettre chaque commande sur OFF et les vérins en position de départ. Sinon : alarme 12. Les commandes manuelles de l'applicateur ne marchent qu'applicateur arrêté.\n\n## Homing : en dernier recours\n\n### [!] Repositionner la table\n\n`Général 3 → Homing`\n\nUniquement quand la machine ne répond plus. La table tourne seule : **dégager tout obstacle**, puis **Confirme**.\n\n![](/static/affiches/img/errepi/homing.jpg)",
+  "ordre": 180
+ },
+ {
+  "cle": "livret-errepi#5",
+  "titre": "Nettoyer",
+  "theme": "entretien",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret de formation Errepi, chapitre 5",
+  "source_url": "/static/affiches/livret-errepi.html",
+  "contenu": "À l'arrêt, en début ou fin de poste, et à chaque changement de dossier (étape 5).\n\n1. Chiffon et diluant : lame guillotine, contre-lame, brosse, broches et rouleau contre-pression. **Pas de diluant sur le tapis.**\n2. Bacs de colle de fermeture et de mandrin : aucune étiquette dedans (sinon à la lame), surplus retirés à la spatule autour du réservoir, colle à **mi-hauteur maximum**.\n3. Air comprimé sur tout le module et le boîtier, puis nettoyer autour de l'Errepi.\n\n## Chauffe programmée\n\n`Général 3 → Régulateurs de température → Minuterie d'activation` : jours et heures d'allumage des bacs. Le panneau doit rester allumé.",
+  "ordre": 190
+ },
+ {
+  "cle": "livret-errepi#6",
+  "titre": "Valider la formation",
+  "theme": "formation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Livret de formation Errepi, chapitre 6",
+  "source_url": "/static/affiches/livret-errepi.html",
+  "contenu": "Le formé coche, le formateur valide. Une ligne n'est validée qu'après plusieurs dossiers faits seul, sans erreur.\n\n| Savoir faire | Vu | Fait avec le formateur | Fait seul | Validé |\n|---|---|---|---|---|\n| Lire l'OF et vérifier la coupe mandrin (étapes 1-2) |  |  |  |  |\n| Mettre la colle en température (étapes 3-4) |  |  |  |  |\n| Changer broches et format (étapes 6-8) |  |  |  |  |\n| Régler les positions de colle et de coupe (étapes 9-10) |  |  |  |  |\n| Contrôler Paramètres 1 et 2 (étapes 11-12) |  |  |  |  |\n| Offset, métrage, tension et tirs (étapes 13-16) |  |  |  |  |\n| Fermeture à la colle ou par étiquette (étapes 17-21) |  |  |  |  |\n| Lancer et contrôler les premières bobines (étapes 23-24) |  |  |  |  |\n| Lire une alarme, la traiter ou savoir appeler |  |  |  |  |\n| Nettoyer l'Errepi |  |  |  |  |\n\n## Signatures\n\n| Formé |  | Date |  |\n|---|---|---|---|\n| Formateur |  | Date |  |",
+  "ordre": 200
+ },
+ {
+  "cle": "affiche-bunch",
+  "titre": "Installer la Bunch",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Bunch",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-bunch.html",
+  "contenu": "Régler avant accouplement\n\n1. Pignon, timing collar, bras de pli · tableau au verso · Timing mark aligné sur le timing collar · balancier équilibré gauche / droite autour du point 0 (vis **adjustment lock screw**)\n2. Développé en pouces · Déplacer le tapis de réception en conséquence.\n3. Régler sur la laize papier · Laize entre les 2 escargots · demi-lunes aux extrémités, à **20 mm** du bord des escargots · caoutchoucs rouges **centrés** sur les axes des escargots · galets presseurs\n4. [!] Mise sous tension : transfo d'abord, puis compteur · Nombre de plis : **Preset** → saisir le nombre → **Enter** → **Count**\n\nAccoupler et démarrer\n\n1. [!] Accoupler avec la courroie, Cohésio à l'arrêt · Courroie bien tendue · 4 pieds de stabilité vissés au sol, sans exagérer.\n2. Préparer le conditionnement · Cartons · cales · palette · étiquettes cartons **conformes à l'OF**\n3. Passer la bande, serrer légèrement les caoutchoucs rouges\n4. Régler le pli à vitesse ralentie · Demi-lunes : plient 1 cm au-dessus de la perfo · escargots : attrapent la perfo · sinon vis de retard ou d'avance · tiges coulissantes contre le glissement en escalier\n\nCheck-up avant chaque nouveau dossier\n\n- Démonter et nettoyer les **2 plaques amovibles** et le revêtement anti-adhérent de la plaque de pli · le remplacer s'il est abîmé\n- Angle des demi-lunes : timing collar sur le **T** · la demi-lune côté Cohésio est décalée d'une dent de pignon\n- Pression des caoutchoucs rouges · feutre rouge neuf\n\n| Pouces | Timing CAM | Pignon | Position CAM |\n|---|---|---|---|\n| 14 | 11 | 112 | D-2 |\n| 12 | 11 | 96 | D-4 |\n| 11 | 11 | 88 | D-6 |\n| 10,5 | 11 | 84 | D-7 |\n|  |  |  |  |\n| 10 | 8,5 | 80 | C-2 |\n| 9 | 8,5 | 72 | C-3 |\n| 8,5 | 8,5 | 68 | C-4 |\n| 8,375 | 8,5 | 67 | C-4 |\n| 8 | 8,5 | 64 | B-1 |\n|  |  |  |  |\n| 7,5 | 7 | — | B-2 |\n| 7 | 7 | 56 | B-4 |\n| 6 | 7 | 48 | B-4 |\n\nCalcul du pignon\n\n> `(longueur module × étiquettes par pli) ÷ 3,175`\n> \n> Exemple : 2 étiquettes par pli, module 152,4 mm → 152,4 × 2 ÷ 3,175 = **96 dents**",
+  "ordre": 210
+ },
+ {
+  "cle": "affiche-cohesio1-tensions",
+  "titre": "Tensions Cohésio 1",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 1"
+  ],
+  "equipement": "Turret",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-cohesio1-tensions.html",
+  "contenu": "![](/static/affiches/img/cohesio1-ecran-tension.jpg)\n\n| Réglage | Valeur | Se règle par |\n|---|---|---|\n| Coater Parameter Draw | toujours 0 | — |\n| **1** · Tension frontal (affichée) synthétiques : 4 kg ou moins | 5 à 10 kg | Groupe d'appel 1 au besoin Flexo Draw en négatif |\n| **2** · Tension glassine papier tendu à l'enduction : bouton Coater Cylinder Draw | 15 à 20 kg | Groupe d'appel 2 |\n| **3** · Groupe d'appel de sortie avec perfo : 8 à 12 kg, à valider | 15 kg | — |\n\nRepères de réglage\n\nDécoupe : 1 impulsion = 0,5 mm · 2 impulsions = 1 mm\nMolette papier : 1 tour = 1,3 mm · ¾ tour = 1 mm\n\n> **Valeurs en rouge impératives.** Flexo Draw est à 0 par défaut : ne le passer en négatif que si le groupe d'appel 1 ne suffit pas à baisser le frontal.",
+  "ordre": 220
+ },
+ {
+  "cle": "affiche-errepi",
+  "titre": "Préparer le dossier suivant",
+  "theme": "preparation",
+  "machines": [
+   "Cohésio 1",
+   "Cohésio 2"
+  ],
+  "equipement": "Errepi",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-errepi.html",
+  "contenu": "Régler l'Errepi\n\n1. Palette d'éjection en stand-by\n2. Offset · écran Charge · `(valeur actuelle − laize outil) ÷ 2`\n3. Métrage par bobine · écran Home, longueur de rouleau · `longueur module × nombre d'étiquettes`\n4. [!] Coupe mandrin : vérifier · `laize étiquette × nombre de fronts < longueur mandrin`\n5. Régler la broche au diamètre extérieur de la bobine\n6. Grand nettoyage\n7. Changer les broches et le format\n8. Vérifier les paramétrages auto Valeurs de collage au verso\n9. Colle mandrin\n\n![**Charge** → Offset](/static/affiches/img/errepi-ecran-charge.jpg)\n\n![**Home** → Longueur de rouleau](/static/affiches/img/errepi-ecran-home.jpg)\n\nPréparer à côté\n\nMandrins Cartons Étiquettes\nScotcheuse si besoin Bacs : cartons, gâches, plastique, poubelles\n\n> **Ensuite, rester disponible :** vidanger le fondoir, ranger autour de la machine (encres, poubelles, bouteilles diluant et alcool sur les bacs).\n\nSans dépôt de colle sur les premières spires. Après modification : **Sauve**, les valeurs sont gardées pour le format en cours.\n\n| Mandrin | 76 mm âme 7 mm | 76 mm | 40 mm | 25 mm | 19 mm |\n|---|---|---|---|---|---|\n| Températures |  |  |  |  |  |\n| Mandrin | 105 °C |  |  |  |  |\n| Fermeture | 130 °C |  |  |  |  |\n| Configuration générale · Paramètres 2 |  |  |  |  |  |\n| Avance début de cycle | 3,000 s | 3,000 s | 3,500 s | 4,000 s ou 3,000 s | 3,000 s |\n| Correction de vitesse | 120 % | 120 % | 120 % | 115 % ou 120 % | 125 % |\n| Seuil d'alerte avant défaut de charge | 0,500 m |  |  |  |  |\n| Durée de la coupe · Paramètres 1 |  |  |  |  |  |\n| Temps d'application | 1,500 s | 1,500 s | 0,500 s | 0,500 s | 0,350 s |\n| Vitesse collage âme | 120 rpm | 120 rpm | 200 rpm | 200 rpm | 120 rpm |\n| Temps de coupe | 0,100 s | 0,100 s | 0,100 s | 0,100 s | 0,080 s |\n| Retard pression rouleau | 0,040 s | 0,040 s | 0,060 s | 0,020 s ou 0,060 s | 0,050 s |\n| Tirs |  |  |  |  |  |\n| Lancement rouleau et tir d'attaque | = tension de travail |  |  |  |  |\n| Compensation du tir | Std · Max au besoin |  |  |  |  |\n| Tir pendant rotation avec perfo : 0 à 5 % | 10 % | 10 % | 10 % | 0 % | 10 % |\n| Positions |  |  |  |  |  |\n| Position de la coupe | 894 | 8 | 57 | 77 | 83 |\n| Position de la colle | 898 | 890 | 838 | 809 | 794 |\n\nMENU → Commandes générales → Général 4 →\nRéglage de la coupe · Position de la coupe ou Réglage de la colle · Position de la colle\n\nGénéral 1 à 5 : onglets du bas de Commandes générales. Home : page de travail.\n\n| Besoin | Chemin | À savoir |\n|---|---|---|\n| Changer de format | Général 4 → Changement de format | Choisir le mandrin (18 à 76 mm, 76 âme 7). **Vérifier la position de la cuve de colle**, puis **Sauve**. |\n| Positions coupe et colle | Général 4 → Réglage de la coupe ou de la colle | Régler avec + et −, valider **Position valide**, puis **Position de travail**. |\n| Valeurs de coupe et collage | Paramètres → Paramètres 1 et 2 | Modifier, puis **Sauve**: valeurs gardées pour le format en cours. |\n| Fermer la bobine | Général 3 → Fermeture du rouleau | Avec colle : bac à colle et brosse. Par étiquette : **à activer, sinon l'étiquette ne ferme pas**. |\n| Moteurs de colle | Général 1 | Colle fermeture éteinte si la bobine est fermée par étiquette. Colle sur âme éteinte pour un papier sans support siliconé. |\n| Compacité de la bobine | Général 3 → Réglages moteurs | **M** standard · **L** grosses bobines fermées par étiquette · **S** enroulement souple. |\n| Tension, tirs, températures | Home → Configuration du rouleau → Avancées · Home → Temp. colle | Modifier, puis **Sauve**. |\n| Chauffe programmée | Général 3 → Régulateurs de température → Minuterie d'activation | Jours et heures d'allumage des bacs. Le panneau reste allumé. |\n| Remettre le compteur à zéro | Home → Reset compteur | Appui de quelques secondes, **machine arrêtée**. |\n| Ralentissement | Général 2 | L'Errepi demande à la Cohésio de ralentir. Stop si l'âme n'est pas chargée : métrage enroulé avant l'arrêt. |\n| Commandes manuelles | Commandes manuels → Manuels 1 à 4 | Accessibles seulement avec le **sélecteur aut/man sur manuel** (voyant éteint). Pour les petits ajustements au changement de format. |\n| Étiquette de fermeture | Labels applicator | ON/OFF · Exécuter : appui > 3 s repérage, < 3 s cycle auto · saisir largeur d'étiquette, décalage, nombre. Commandes manuelles : applicateur arrêté. |\n\n> **Homing** (Général 3 → Homing) : uniquement quand la machine ne répond plus. La table se repositionne : **dégager tout obstacle** avant de confirmer.\n\nCorriger la cause, puis bouton bleu **RESET**. Si l'alarme revient, revérifier et RESET à nouveau.\n\n| Code | Cause | Faire |\n|---|---|---|\n| 4 | Arrêt d'urgence enfoncé | Réarmer l'arrêt d'urgence, puis RESET. |\n| 5 · 16 | Protections ouvertes ou exclues | Fermer les protections, sélecteur sur **Protections insérées**, puis RESET. |\n| 6 · 10 | Module de sécurité non armé, exclusion de sécurité active | Désactiver l'exclusion, puis RESET. |\n| 12 | Commandes manuelles actives | Remettre les commandes manuelles sur OFF, vérins en position de départ, puis RESET. |\n| 24 | Rotation demandée, vérins hors position | Vérifier la position des vérins, puis RESET. |\n| 27 · 31 | Arbre d'enroulement tourné à la main au démarrage | RESET. |\n| 28 | Chariot du réservoir de colle hors position | Remettre le chariot en place, puis RESET. |\n| 33 à 39 | Un vérin n'atteint pas sa fin de course | Chercher l'obstacle qui bloque le piston, puis RESET. |\n| 65 · 66 | Colle d'âme ou de fermeture pas en température | Contrôler la consigne dans Home → Temp. colle. |\n| 106 · 107 | Niveau bas dans le bac de colle d'âme ou de fermeture | Remettre de la colle. |\n| 47 · 48 | Chargeur pas prêt, obstacle au chargement des âmes | Dégager, puis RESET. |\n| 49 · 53 | Âmes non chargées | Charger les âmes à la main, puis RESET. |\n| 50 à 52 | Contre-pointes hors position ou non insérées | Remettre les contre-pointes (Général 3 → Contre-pointes insérées), puis RESET. |\n| 54 | Métrage enroulé supérieur au métrage réglé | Vérifier la longueur de rouleau, puis RESET. |\n| 70 à 102 | Capteur de fin de course | Vérifier le capteur indiqué : avant, arrière ou les deux. |\n| 103 · 108 | Déchirure papier · drain complet | Repasser la bande · dégager la zone de drainage. |\n| 202 à 210 | Chargeur : erreur, cycle interrompu, bloc d'âmes trop long, décalage de centrage | Réinitialiser le chargeur · vérifier longueur et nombre d'âmes · corriger le décalage. |\n| 401 à 410 | Applicateur d'étiquette | Éteindre et rallumer · vérifier les fins de course · mettre l'applicateur en Run ou l'activer. |\n| Autre code | Communication, encodeur, axe, alimentation | Arrêter et prévenir le chef d'atelier : intervention Errepi. |",
+  "ordre": 230
+ },
+ {
+  "cle": "affiche-fondoir-robatech",
+  "titre": "Fondoir Robatech",
+  "theme": "depannage",
+  "machines": [
+   "Cohésio 1"
+  ],
+  "equipement": "Fondoir Robatech",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-fondoir-robatech.html",
+  "contenu": "| Famille · références MySifa | Fondoir | Tuyau | Têtes 1 à 4 |\n|---|---|---|---|\n| Permanent 2028Y Jaour · 1225 Meltavis · P1203 Focus | 175 °C | 175 °C | 175 °C |\n| Enlevable 2355 léger Jaour · 1408 fort Meltavis | 160 °C | 160 °C | 160 °C |\n| Congélation 2030 Jaour · P1503 Focus · TLH-2259E Bostik | 200 °C | 185 °C | 185 °C |\n| Pneu 2288M Jaour · P1401 Focus | 160 °C | 160 °C | 160 °C |\n\n> **Ne pas ouvrir le couvercle du réservoir sans raison**: la colle s'oxyde et forme des grumeaux.\n\n| Défaut | À faire |\n|---|---|\n| Colle qui saute ou éclabousse | Baisser la température · baisser la pression de pompe · buse plus fine |\n| Grumeaux dans le réservoir | Baisser la température du réservoir · le remplir · vérifier la sonde · couvercle fermé |\n| Colle qui fume | Baisser la température du réservoir, dans la plage du fabricant de colle |\n| Colle gélifiée | Surchauffe ou colles mélangées : vider et nettoyer, machine hors service |\n| Trop peu de colle | Nettoyer ou changer la buse · air de la vanne de tête **≥ 5,5 bar** · pression de pompe, filtre |\n| La colle ne pénètre pas | Monter légèrement la température · vérifier le côté d'application · buse plus grosse |\n| Cordon trop froid | Vérifier la température · buse à **1 à 5 mm** du produit · la protéger des courants d'air |\n| La colle fait des fils | Rapprocher la tête (1 à 5 mm) · monter légèrement la température · tête qui ferme mal : changer l'élément de projection · colle vieille : la remplacer |\n| Air ou bulles dans la colle | Remplir le réservoir et purger par la tête · colle humide : colle neuve stockée au sec · support humide : le sécher |\n| La tête goutte | Aiguille ou siège encrassés : nettoyer, sinon changer l'élément de projection |\n| Dépose irrégulière entre têtes | Nettoyer les buses · augmenter la pression de pompe |\n| Le collage s'ouvre après dépose | Colle qui reste molle : moins de colle, température un peu plus basse, plus de pression sur le support · colle qui fige trop vite : plus de température ou de colle |",
+  "ordre": 240
+ },
+ {
+  "cle": "affiche-racles",
+  "titre": "Monter une racle",
+  "theme": "reglage",
+  "machines": [],
+  "equipement": "Racles",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-racles.html",
+  "contenu": "La racle est la lame qui essuie l'anilox : il ne garde de l'encre que dans ses alvéoles, et le cliché en reçoit toujours la même quantité.\n\n1. Racles neuves à chaque dossier · En principe changées par le responsable impression, à appeler en fin de dossier. Même matériau des deux côtés de la chambre.\n2. Support propre, lame bien droite · Nettoyer le support avant de monter la lame. Aucune vague.\n3. Serrer du centre vers les bords · Les vagues sont chassées vers l'extérieur.\n4. Angle 30 à 35° sur l'anilox · Sur une chambre à racles, l'angle est donné par le support : rien à régler.\n5. [!] Appuyer le moins possible · Juste assez pour que l'anilox sorte propre.\n\n> **Racle trop appuyée :** elle se plie et essuie avec son dos. Elle s'use vite, des copeaux de métal se coincent dessous et rayent l'anilox tout autour.",
+  "ordre": 250
+ },
+ {
+  "cle": "affiche-turret-cohesio2",
+  "titre": "Paramètres du turret",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 2"
+  ],
+  "equipement": "Turret",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-turret-cohesio2.html",
+  "contenu": "| Mandrin | 25 mm ext. | 40 mm ext. | 76 mm ext. | 76 mm int. |\n|---|---|---|---|---|\n| Diamètre à saisir · épaisseur mandrin 4 mm / 7 mm |  |  |  |  |\n| Indication de diamètre à valider | 33 | 48 | 84 / 91 | 84 / 91 |\n| Colle (mm) · épaisseur 4 mm / 7 mm |  |  |  |  |\n| Sur queue et sur mandrin | 70 | 120 | 180 / 220 | 180 / 220 |\n| Délais (ms) |  |  |  |  |\n| Knife application delay démarrage, relance et en marche · seul réglage de la longueur du trait de colle | 300 | 500 | 850 | 850 |\n| Wrapping turn delay | 850 |  |  |  |\n| Tensions (kg) · épaisseur 4 mm / 7 mm |  |  |  |  |\n| Bande sans perfo | 6 | 8 | 9 / 13 | 8 / 13 |\n| Coupe avec perfo | 5 | 7 | 8 / 13 | 8 / 13 |\n| Coupe | 8 |  |  |  |\n| Dégressivité jusqu'à 30 % pour les grosses bobines | 5 % | 5 % | 5 à 30 % | 5 à 30 % |\n\n> **Valeurs en rouge impératives**, à ± près. Plus la laize est grande, plus on augmente la tension de coupe.\n\n1. [!] Le matin, surtout le lundi · Adhésif **+2 g/m²** pour éviter les flammes au départ · pression de découpe **+100**. Quelques minutes seulement, le temps de mettre en pression la cuve et de chauffer la plaque de découpe.\n2. Tête d'enduction : pas trop de pression · Réglée à **30 m/min** sans réserve, pour bien passer les raccords.\n3. Bac de rétention de l'adhésif · À remplacer au moindre débordement ou fil d'adhésif devant le bac. **Bac de rechange toujours prêt.**\n4. Scotch de raccord plus large que la laize · Recouper au cutter de chaque côté. Un raccord qui laisse voir l'adhésif sur la glassine (1 mm suffit) encrasse les cylindres et finit par casser le papier.\n5. Anilox : celui du dossier, sans exception · Trop d'encre sur un thermique empêche l'impression thermique et fait monter le coût de l'étiquette.\n6. Racles du poste d'impression : neuves à chaque dossier · En principe par Christophe, à appeler en fin de dossier. Sinon, les changer soi-même.",
+  "ordre": 260
+ },
+ {
+  "cle": "affiche-turret-serame",
+  "titre": "Réglage turret Serame",
+  "theme": "reglage",
+  "machines": [
+   "Cohésio 2"
+  ],
+  "equipement": "Turret Serame",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-turret-serame.html",
+  "contenu": "| Mandrin int. / ext. | ø 25 ext. 33 | ø 40 ext. 48 | ø 76 ext. 84 | ø 76 · âme 7 ext. 90 |\n|---|---|---|---|---|\n| Enroulement extérieur |  |  |  |  |\n| Distance colle / coupe | 1 150 mm | 1 150 mm | 1 180 mm | 1 180 mm |\n| Longueur trait de colle | 60 mm | 80 mm | 120 mm | 120 mm |\n| Longueur colle fermeture | 20 mm | 30 mm | 30 mm | 30 mm |\n| Enroulement intérieur |  |  |  |  |\n| Distance colle / coupe | 1 480 mm | 1 480 mm | 1 510 mm | 1 510 mm |\n| Longueur trait de colle | 60 mm | 80 mm | 120 mm | 120 mm |\n| Longueur colle fermeture | 20 mm | 30 mm | 30 mm | 30 mm |\n| Bobines |  |  |  |  |\n| Tension minimale | 50 N | 90 N | 60 N | 60 N |\n\nRéglages communs\n\n| Pression colle du fondoir Serame | 1,5 bar job solde | 4 bar job normal |\n|---|---|---|\n| Pression de coupe | 4,5 bar |  |\n| Pente pression | 30 % |  |\n| Pertes tension bande · dégressivité | 0 % |  |\n\n> **Tension minimale en rouge**: ne pas descendre en dessous.",
+  "ordre": 270
+ },
+ {
+  "cle": "affiche-bigbag-encres",
+  "titre": "Changer le big bag des encres",
+  "theme": "preparation",
+  "machines": [],
+  "equipement": "Encres",
+  "source": "Affiche atelier",
+  "source_url": "/static/affiches/affiche-bigbag-encres.html",
+  "contenu": "Produits toxiques\n\nProtection obligatoire\n\nGants\n\nMasque\n\nPréparation\n\n1. Vider totalement les pots\n2. Enlever le couvercle\n3. Empiler pots, couvercles et chiffons\n4. Big bag plein → le fermer\n5. Poser sur palette\n6. Filmer\n7. Déposer au fond du parking, à côté de la benne\n8. Installer un big bag neuf\n\n| Qui | Quand |\n|---|---|\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |\n|  |  |",
+  "ordre": 280
+ }
+]

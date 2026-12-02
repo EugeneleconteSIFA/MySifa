@@ -117,20 +117,22 @@ def _image(path: str, max_l: float, max_h: float) -> Optional[Image]:
 
 
 def _section(titre: str, contenu: list, st: _Styles):
-    """Bloc titré : filet coloré à gauche, fond très clair."""
-    inner = Table([[Paragraph(_t(titre).upper(), st.titre_section)]] + [[c] for c in contenu],
-                  colWidths=[LARGEUR - 6 * mm])
-    inner.setStyle(TableStyle([
-        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
-    ]))
-    t = Table([[inner]], colWidths=[LARGEUR])
+    """Bloc titré : filet coloré à gauche, fond très clair.
+
+    Un rang par élément de contenu, pour que le bloc puisse se couper entre
+    deux pages : un tableau imbriqué dans une seule cellule ne se coupe pas,
+    et une NC avec beaucoup de photos dépassait la hauteur d'une page
+    (LayoutError, 500 sur l'export).
+    """
+    rangs = [[Paragraph(_t(titre).upper(), st.titre_section)]] + [[c] for c in contenu]
+    t = Table(rangs, colWidths=[LARGEUR], splitInRow=1)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), FOND),
         ("LINEBEFORE", (0, 0), (0, -1), 2.5, ACCENT),
         ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2 * mm),
-        ("TOPPADDING", (0, 0), (-1, -1), 3 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("TOPPADDING", (0, 0), (-1, 0), 3 * mm), ("BOTTOMPADDING", (0, 0), (-1, 0), 5),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 3 * mm),
     ]))
     return t
 
@@ -250,12 +252,15 @@ def render_nc_pdf(nc: dict, fichiers: Optional[List[dict]] = None) -> bytes:
                 continue
             cells.append([img, Paragraph(_t(f.get("original_name")), st.petit)])
         if cells:
-            rangs = [cells[i:i + 2] + ([""] if len(cells[i:i + 2]) == 1 else []) for i in range(0, len(cells), 2)]
-            grille = Table(rangs, colWidths=[larg + 2 * mm, larg + 2 * mm])
-            grille.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
-                                        ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                                        ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm)]))
-            story += [_section(f"Photos ({len(cells)})", [grille], st), Spacer(1, 4 * mm)]
+            paires = []
+            for i in range(0, len(cells), 2):
+                paire = cells[i:i + 2] + ([""] if len(cells[i:i + 2]) == 1 else [])
+                g = Table([paire], colWidths=[larg + 2 * mm, larg + 2 * mm])
+                g.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                       ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                       ("BOTTOMPADDING", (0, 0), (-1, -1), 3 * mm)]))
+                paires.append(g)
+            story += [_section(f"Photos ({len(cells)})", paires, st), Spacer(1, 4 * mm)]
     if autres:
         lst = [Paragraph(_t(f"· {f.get('original_name')}  —  ajouté le {_date(f.get('uploaded_at'))}"), st.corps) for f in autres]
         story += [_section("Documents joints", lst, st), Spacer(1, 4 * mm)]

@@ -44,6 +44,15 @@ UPLOAD_SECOURS_DIR = os.getenv("UPLOAD_SECOURS_DIR", "")
 # vide au lieu de planter.
 ERP_MIRROR_DB = os.getenv("ERP_MIRROR_DB", os.path.join(DATA_DIR, "erp_mirror.db"))
 
+# Mise à jour du miroir à la demande (bouton « Mettre à jour » de l'ERP et de
+# l'ADV) : le poste SIFA relève les demandes toutes les N minutes, comptées
+# depuis minuit (tâche planifiée « MySifa - Synchro RVGI a la demande » de
+# scripts/sync_rvgi.ps1). La durée d'une synchro sert d'estimation tant que
+# l'historique des demandes n'en donne pas une meilleure (médiane des
+# dernières). À aligner sur le poste si sa tâche change.
+RVGI_RELEVE_MINUTES = int(os.getenv("RVGI_RELEVE_MINUTES", "2"))
+RVGI_SYNCHRO_DUREE_S = int(os.getenv("RVGI_SYNCHRO_DUREE_S", "120"))
+
 os.makedirs(DATA_DIR,   exist_ok=True)
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOADS_ROOT, exist_ok=True)
@@ -87,6 +96,8 @@ APP_NAME_SUFFIX = APP_NAME[APP_SPLIT:]
 # Nom de l'organisation propriétaire de l'instance (utilisé dans le footer,
 # les emails, la meta description).
 APP_ORG_NAME = os.getenv("APP_ORG_NAME", "SIFA")
+# Logo des documents PDF de Mes notes (page de garde, en-tête). Vide = sans logo.
+NOTES_PDF_LOGO = os.getenv("NOTES_PDF_LOGO", BAT_LOGO_PATH)
 # Adresse postale de l'organisation (en-tête des documents créés dans l'Éditeur
 # PDF), une ligne par « \n » dans le .env. Vide : l'en-tête ne montre que le nom et le logo.
 APP_ORG_ADRESSE = os.getenv("APP_ORG_ADRESSE", "").replace("\\n", "\n")
@@ -175,6 +186,12 @@ PORT        = int(os.getenv("PORT", 8000))
 #
 # Toute valeur autre que "v1" est traitée comme prod (sécurité par défaut).
 ENV_NAME = os.getenv("ENV_NAME", "v2").strip().lower()
+
+# Dépôt GitHub lu par Paramètres › Déploiement pour afficher l'état de la CI
+# de staging avant de promouvoir. GITHUB_TOKEN (lecture seule, facultatif)
+# évite la limite de 60 appels/heure de l'API anonyme.
+GITHUB_REPO = os.getenv("GITHUB_REPO", "EugeneleconteSIFA/MySifa").strip()
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
 
 # SENTRY_DSN : remontee des erreurs de production. Vide = desactive, et le code
 # ne tente meme pas l'import de sentry_sdk. Voir app/core/monitoring.py.
@@ -387,6 +404,16 @@ PF_UNITES_EQUIVALENTES = (("carton", "boite", "box"),)
 # tournent autour de 75-100 m/min.
 PROD_VITESSE_MAX_M_MIN = float(os.getenv("PROD_VITESSE_MAX_M_MIN", "200"))
 
+# « Passer la main » (saisie de production) : durée pendant laquelle le relais
+# impose sa machine au conducteur qui reprend, avant le Planning RH. Couvre un
+# poste de nuit qui passe minuit.
+FAB_RELAIS_VALIDITE_HEURES = int(os.getenv("FAB_RELAIS_VALIDITE_HEURES", "12"))
+# Délai pour mener le relais à son terme une fois le code du conducteur vérifié.
+FAB_RELAIS_DELAI_SECONDES = int(os.getenv("FAB_RELAIS_DELAI_SECONDES", "300"))
+# Qui peut reprendre une machine : tenu le poste « conducteur » au Planning RH
+# sur ce nombre de semaines (les aides-conducteurs ont le même rôle de compte).
+FAB_RELAIS_SEMAINES_RH = int(os.getenv("FAB_RELAIS_SEMAINES_RH", "8"))
+
 # Délai de réaction au passage calage → production (minutes). La machine
 # démarre, puis le conducteur clique « Production » et relève le compteur :
 # le clic arrive en retard. Sur un dossier court, ce retard pèse lourd
@@ -427,6 +454,17 @@ FSC_CLAIMS_REQUERABLES = ("fsc_100", "fsc_mix", "fsc_mix_credit", "fsc_recycled"
 # très majoritaire chez SIFA. Sans ce défaut explicite, le <select> retombait
 # sur sa première option (FSC 100%) et un dossier Mix partait mal étiqueté.
 FSC_CLAIM_DEFAUT = os.getenv("FSC_CLAIM_DEFAUT", "fsc_mix")
+
+# Rôles autorisés à DÉCLARER l'allégation FSC d'une réception quand le registre
+# des approvisionnements ne la porte pas (livraison antérieure à la chaîne de
+# contrôle, ligne RVGI absente). La déclaration exige un justificatif écrit
+# (BL, facture) et reste marquée `fsc_source = declaration_manuelle` : elle se
+# distingue toujours d'une allégation constatée sur le registre.
+FSC_DECLARATION_MANUELLE_ROLES = frozenset(
+    r.strip() for r in os.getenv(
+        "FSC_DECLARATION_MANUELLE_ROLES", "superadmin,direction,administration"
+    ).split(",") if r.strip()
+)
 
 # Consigne atelier affichée en permanence sur la saisie de production dès que
 # le dossier courant est FSC. Volontairement figée dans le code (pas de CRUD
@@ -1734,6 +1772,41 @@ ALERTES_IA_MODELE = os.getenv("ALERTES_IA_MODELE", FORMULAIRES_IA_MODELE)
 
 def alertes_ia_modeles() -> list[dict]:
     return formulaires_ia_modeles()
+
+
+# ─── Aide machine (Saisie Production, onglet « Aide machine ») ─────
+# Diagnostic assisté par l'IA à partir de la documentation machine, et fiches
+# de formation (routines, réglages, dépannage). Réservé au superadmin le temps
+# de la mise au point : élargir ce jeu de rôles suffit à l'ouvrir aux
+# conducteurs, la page et l'API le lisent toutes les deux.
+ROLES_AIDE_MACHINE = {ROLE_SUPERADMIN}
+# Qui ajoute, modifie ou retire des fiches et des documents.
+ROLES_AIDE_MACHINE_EDITION = {ROLE_SUPERADMIN}
+AIDE_MACHINE_IA_MODELE = os.getenv("AIDE_MACHINE_IA_MODELE", "claude-sonnet-5-5")
+# Dossier racine de la GED (explorateur de documents) qui reçoit les notices
+# et documents machine, un sous-dossier par machine.
+AIDE_MACHINE_GED_DOSSIER = os.getenv("AIDE_MACHINE_GED_DOSSIER", "Documentation machines")
+AIDE_MACHINE_GED_TOUTES = os.getenv("AIDE_MACHINE_GED_TOUTES", "Toutes machines")
+# Texte de documentation envoyé à l'IA par question (caractères). Au-delà, les
+# documents les plus proches de la question passent en premier.
+AIDE_MACHINE_CORPUS_MAX_CAR = int(os.getenv("AIDE_MACHINE_CORPUS_MAX_CAR", "350000"))
+AIDE_MACHINE_DOC_MAX_CAR = int(os.getenv("AIDE_MACHINE_DOC_MAX_CAR", "120000"))
+# Thèmes des fiches : petit référentiel figé, lu via aide_machine_themes().
+AIDE_MACHINE_THEMES = (
+    ("securite", "Règles et sécurité"),
+    ("routine_matin", "Démarrage du matin"),
+    ("preparation", "Préparer un dossier"),
+    ("reglage", "Réglages et paramètres"),
+    ("controle", "Contrôles et traçabilité"),
+    ("depannage", "Dépannage"),
+    ("entretien", "Entretien et nettoyage"),
+    ("fin_journee", "Fin de journée"),
+    ("formation", "Formation"),
+)
+
+
+def aide_machine_themes() -> list[dict]:
+    return [{"cle": k, "libelle": l} for k, l in AIDE_MACHINE_THEMES]
 ETIQ_UPLOAD_DIR = os.path.join(UPLOADS_ROOT, "etiquettes_specifiques")
 
 # ─── Agent IA (widget présent sur tout le site) ───────────────────
@@ -1827,6 +1900,11 @@ CONTRATS_TYPES = ("CDI", "CDD", "Intérim", "Stage", "Apprentissage")
 CONTRATS_DUREE_INDETERMINEE = frozenset({"CDI"})
 # Outil RH : la fin d'un contrat est signalée ce nombre de jours avant l'échéance.
 RH_OUTIL_ALERTE_FIN_CONTRAT_JOURS = int(os.getenv("RH_OUTIL_ALERTE_FIN_CONTRAT_JOURS", "15"))
+# MyRH : motifs proposés à l'archivage d'un employé (départ de l'entreprise).
+RH_OUTIL_MOTIFS_SORTIE = (
+    "Fin de contrat", "Démission", "Rupture conventionnelle", "Licenciement",
+    "Retraite", "Fin de mission", "Autre",
+)
 
 # Colonnes du Kanban. `final=True` marque les statuts qui clôturent une tâche
 # (horodatage done_at, exclusion des compteurs « ouvert »).
@@ -2258,6 +2336,11 @@ EUDR_CATEGORIES_BOBINES = ("frontal", "complexe", "glassine")
 # Délai indiqué au fournisseur dans l'email de demande.
 EUDR_REPONSE_AVANT = os.getenv("EUDR_REPONSE_AVANT", "2026-11-15")
 
+# Fiche du référentiel RSE (MyQualité) qui porte l'EUDR : affichée dans l'onglet
+# EUDR et liée aux PDF de réponses déposés dans Ressources fournisseurs.
+# Retrouvée par son acronyme, la fiche étant créée et éditée dans l'appli.
+EUDR_REF_ACRONYME = os.getenv("EUDR_REF_ACRONYME", "EUDR")
+
 
 def eudr_libelle(champ: str, cle: str | None, langue: str = "court") -> str:
     """Libellé d'un choix EUDR (« court » = MyQualité) ; la clé brute si inconnue."""
@@ -2380,3 +2463,55 @@ REFERENCE_A_VENIR_MOTIF = os.getenv("REFERENCE_A_VENIR_MOTIF", r"[\s?xX.*_#/\-]*
 # Une réservation qui passe en machine dans ce nombre de jours sans commande
 # est signalée urgente (Dossiers sans OF › Réservations, 29/11/2026).
 RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))
+
+# ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
+# Recherche IA d'une société : Claude cherche sur le web, lit son site et
+# propose une fiche brouillon, validée à la main avant enregistrement.
+PROSPECTS_IA_MODELE = os.getenv("PROSPECTS_IA_MODELE", "claude-opus-5-5")
+PROSPECTS_IA_RECHERCHES_MAX = int(os.getenv("PROSPECTS_IA_RECHERCHES_MAX", "6"))
+PROSPECTS_IA_LECTURES_MAX = int(os.getenv("PROSPECTS_IA_LECTURES_MAX", "6"))
+# Ce que fait l'entreprise, donné à l'IA pour juger la pertinence d'un
+# prospect et rédiger l'email de premier contact.
+PROSPECTS_ACTIVITE_SOCIETE = os.getenv(
+    "PROSPECTS_ACTIVITE_SOCIETE",
+    "fabricant français d'étiquettes adhésives en bobines (impression flexo et numérique) ; "
+    "achète des complexes adhésifs, papiers et films, colles, encres, mandrins et machines de transformation",
+)
+# Les statuts d'un prospect (pipeline) sont un référentiel en base :
+# table `prospect_statuts`, éditable depuis la section Prospects.
+# Types d'échange du journal d'un prospect : (code, libellé).
+PROSPECT_TYPES_ECHANGE = (
+    ("email", "Email envoyé"),
+    ("appel", "Appel"),
+    ("note", "Note"),
+    ("rencontre", "Rencontre / salon"),
+    ("echantillon", "Échantillon reçu"),
+)
+# Objectif de l'email de contact : (code, libellé, consigne donnée à l'IA).
+PROSPECT_OBJECTIFS_EMAIL = (
+    ("presentation", "Présentation", "se présenter et demander le catalogue"),
+    ("echantillon", "Demande d'échantillon", "demander des échantillons des produits cités, pour essai sur nos machines"),
+    ("tarif", "Demande de tarif", "demander une offre de prix, les minimums de commande et les délais de livraison en France"),
+    ("fiche_technique", "Fiche technique", "demander les fiches techniques et les certificats (FSC, ISO) des produits cités"),
+)
+# Niveau de confiance d'une fiche (homonymies fréquentes).
+PROSPECT_CONFIANCES = (
+    ("haute", "Confiance haute"),
+    ("moyenne", "Confiance moyenne"),
+    ("basse", "Confiance basse"),
+)
+# Langues proposées pour l'email de premier contact : (code, libellé).
+PROSPECT_LANGUES = (
+    ("en", "Anglais"), ("fr", "Français"), ("es", "Espagnol"), ("it", "Italien"),
+    ("de", "Allemand"), ("pt", "Portugais"), ("tr", "Turc"), ("zh", "Chinois"),
+)
+
+
+def prospect_referentiels() -> dict:
+    """Confiances, langues et types d'échange des prospects, pour l'API et la page."""
+    return {
+        "types_echange": [{"code": c, "libelle": l} for c, l in PROSPECT_TYPES_ECHANGE],
+        "objectifs_email": [{"code": c, "libelle": l} for c, l, _ in PROSPECT_OBJECTIFS_EMAIL],
+        "confiances": [{"code": c, "libelle": l} for c, l in PROSPECT_CONFIANCES],
+        "langues": [{"code": c, "libelle": l} for c, l in PROSPECT_LANGUES],
+    }

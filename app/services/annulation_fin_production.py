@@ -233,7 +233,7 @@ def _replacer_apres_tete(conn, machine_id: int, entry_id: int) -> None:
     l'historique fausse la replanification. On la remet en tête des attentes —
     là où la laisse une annulation faite au poste.
     """
-    from app.routers.planning import compute_statut
+    from app.routers.planning import compute_statut, _statut_manuel
 
     rows = [dict(r) for r in conn.execute(
         """SELECT id, statut, statut_force, planned_start, planned_end
@@ -243,8 +243,9 @@ def _replacer_apres_tete(conn, machine_id: int, entry_id: int) -> None:
     ).fetchall()]
     autres = [r for r in rows if int(r["id"]) != entry_id]
     tete = 0
+    manuel = _statut_manuel(conn, machine_id)
     for r in autres:
-        if compute_statut(r) not in ("en_cours", "termine"):
+        if compute_statut(r, manuel) not in ("en_cours", "termine"):
             break
         tete += 1
     ordre = [int(r["id"]) for r in autres]

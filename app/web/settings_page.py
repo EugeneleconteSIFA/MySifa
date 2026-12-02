@@ -1513,6 +1513,11 @@ __SETTINGS_FAMILLES__
           <p class="sub" style="margin-top:0;margin-bottom:14px;font-size:11px;color:var(--muted)">
             Un poste de repiquage surimprime des &eacute;tiquettes d&eacute;j&agrave; fabriqu&eacute;es : saisie au carton, pas de code de d&eacute;but ni de fin de dossier, et ses dossiers se relient &agrave; la production qu&rsquo;ils repiquent. MySifa lit ce type, plus le nom de la machine.
           </p>
+          <label for="mac-famille" style="display:block;font-size:12px;font-weight:600;color:var(--text2);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px">Famille</label>
+          <input id="mac-famille" type="text" maxlength="60" placeholder="Aucune" style="width:100%;max-width:320px;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 14px;color:var(--text);font-size:14px;margin-bottom:6px;box-sizing:border-box">
+          <p class="sub" style="margin-top:0;margin-bottom:14px;font-size:11px;color:var(--muted)">
+            Machines que les m&ecirc;mes conducteurs conduisent. &laquo;&nbsp;Passer la main&nbsp;&raquo; propose les conducteurs de la famille. Sans famille, seulement ceux de la machine.
+          </p>
           <label id="mac-sbm-row" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);cursor:pointer;margin-bottom:6px;font-size:13px">
             <input type="checkbox" id="mac-sbm">
             <span style="font-weight:600;color:var(--text)">Poste sans matière première</span>
@@ -1533,6 +1538,13 @@ __SETTINGS_FAMILLES__
           </label>
           <p id="mac-cfp-hint" class="sub" style="margin-top:0;margin-bottom:14px;font-size:11px;color:var(--muted)">
             Pour un poste sans saisie de production : aucun code de fin ne vient clore ses dossiers. Coch&eacute;, chaque dossier est cl&ocirc;tur&eacute; d&egrave;s que sa fin pr&eacute;vue au planning est pass&eacute;e, puis d&eacute;stock&eacute; depuis le th&eacute;orique de l&rsquo;OF. Tenir le planning de ce poste &agrave; jour : un dossier d&eacute;cal&eacute; sans mise &agrave; jour serait d&eacute;stock&eacute; &agrave; sa date pr&eacute;vue.
+          </p>
+          <label id="mac-sm-row" style="display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);cursor:pointer;margin-bottom:6px;font-size:13px">
+            <input type="checkbox" id="mac-sm">
+            <span style="font-weight:600;color:var(--text)">Statut manuel</span>
+          </label>
+          <p id="mac-sm-hint" class="sub" style="margin-top:0;margin-bottom:14px;font-size:11px;color:var(--muted)">
+            Le statut d&rsquo;un dossier ne change qu&rsquo;&agrave; la main : rien n&rsquo;est d&eacute;duit des dates pr&eacute;vues, un dossier en attente reste d&eacute;pla&ccedil;able tant qu&rsquo;on ne l&rsquo;a pas pass&eacute; en cours. Remplace la cl&ocirc;ture &agrave; la fin pr&eacute;vue : le dossier est d&eacute;stock&eacute; quand on le passe &laquo; Termin&eacute; &raquo;.
           </p>
           <div id="mac-horaires-weekly"></div>
           <div id="mac-horaires-parity" class="hidden" style="margin-top:16px"></div>
@@ -2415,7 +2427,11 @@ __SETTINGS_FAMILLES__
           <button type="button" id="pr-go-btn" class="btn btn-accent" onclick="runPromote()" disabled style="font-size:14px;padding:11px 22px;font-weight:700">
             Promouvoir maintenant
           </button>
+          <span id="pr-ci" style="font-size:12px"></span>
           <span id="pr-blocked-reason" style="font-size:12px;color:var(--warn)"></span>
+          <button type="button" id="pr-undo-btn" class="btn btn-sec" onclick="runRestaurer()" style="font-size:12px;margin-left:auto;display:none">
+            Revenir à la version précédente
+          </button>
         </div>
       </div>
 
@@ -3243,7 +3259,7 @@ __SETTINGS_FAMILLES__
 <link rel="stylesheet" href="/static/mysifa_timepicker.css?v=1.0">
 <link rel="stylesheet" href="/static/mysifa_fournisseur_picker.css?v=1.0">
 <script src="/static/mysifa_dock.js?v=5"></script>
-<script src="/static/mysifa_postit.js?v=15"></script>
+<script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <!-- Clients et fournisseurs alignés sur RVGI : bandeau de synchro,
      pastille d'origine, bloc « fiche RVGI ». Tout est dans ce fichier,
@@ -4084,12 +4100,16 @@ function renderMacHorairesForm() {
   if (jeBox) jeBox.checked = !!(m && +m.journee_entiere === 1);
   const typeSel = document.getElementById('mac-type');
   if (typeSel) typeSel.value = (m && m.type) || 'impression';
+  const famInp = document.getElementById('mac-famille');
+  if (famInp) famInp.value = (m && m.famille) || '';
   const sbmBox = document.getElementById('mac-sbm');
   if (sbmBox) sbmBox.checked = !!(m && +m.sans_matiere_premiere === 1);
   const hpBox = document.getElementById('mac-hp');
   if (hpBox) hpBox.checked = !!(m && +m.hors_production === 1);
   const cfpBox = document.getElementById('mac-cfp');
   if (cfpBox) cfpBox.checked = !!(m && +m.cloture_fin_prevue === 1);
+  const smBox = document.getElementById('mac-sm');
+  if (smBox) smBox.checked = !!(m && +m.statut_manuel === 1);
   if (!weekly || !m) return;
   // Bloc paire / impaire : affiché pour toute machine qui en a en base
   // (plus de cas particulier codé en dur).
@@ -4268,6 +4288,15 @@ async function saveMacHoraires() {
         body: JSON.stringify({ type: typeSel.value }),
       });
     }
+    // Famille : conducteurs proposés par « Passer la main ».
+    const famInp = document.getElementById('mac-famille');
+    if (famInp) {
+      await api('/api/planning/machines/' + id + '/famille', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ famille: famInp.value.trim() }),
+      });
+    }
     // Consommation matière : propriété de la machine, lue par MyStock.
     const sbmBox = document.getElementById('mac-sbm');
     await api('/api/planning/machines/' + id + '/sans-matiere-premiere', {
@@ -4288,6 +4317,13 @@ async function saveMacHoraires() {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cloture_fin_prevue: cfpBox && cfpBox.checked ? 1 : 0 }),
+    });
+    // Statut manuel : lu par le planning (aucune deduction par les dates).
+    const smBox = document.getElementById('mac-sm');
+    await api('/api/planning/machines/' + id + '/statut-manuel', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statut_manuel: smBox && smBox.checked ? 1 : 0 }),
     });
     toast('Horaires enregistrés.');
     await loadMacMachineDetail();
@@ -4715,6 +4751,7 @@ async function openEdit(id) {
     '<div id="ed-mac-wrap"><label class="sub" title="Machine par défaut utilisée uniquement si l\'opérateur n\'est pas planifié au Planning RH du jour. Sinon, la machine réelle vient du Planning RH (matin/après-midi/nuit).">Machine par défaut <span style="color:var(--muted);font-weight:400;font-size:11px">(fallback si non planifié RH)</span></label><select id="ed-mac" style="margin-bottom:10px">' +
     '<option value="">—</option>' + machines.map(m => '<option value="' + esc(m.id) + '"' + (String(u.machine_id) === String(m.id) ? ' selected' : '') + '>' + esc(m.nom) + '</option>').join('') + '</select></div>' +
     '<label class="sub" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="ed-act" ' + (Number(u.actif) === 1 ? 'checked' : '') + '> Compte actif</label>' +
+    '<label class="sub" style="display:flex;align-items:center;gap:8px" title="Proposé dans « Passer la main » de la saisie de production, même sans être planifié conducteur au Planning RH."><input type="checkbox" id="ed-reprend" ' + (Number(u.peut_reprendre_machine) === 1 ? 'checked' : '') + '> Peut reprendre une machine</label>' +
     '<label class="sub">Nouveau mot de passe (optionnel)</label><input id="ed-pwd" type="password" style="margin-bottom:10px">' +
     '<label class="sub">Service NC (surcharge)</label>' +
     '<select id="ed-nc-svc" style="margin-bottom:4px">' +
@@ -4750,6 +4787,7 @@ async function openEdit(id) {
       machine_id: dlg.querySelector('#ed-mac').value ? Number(dlg.querySelector('#ed-mac').value) : null,
       actif: dlg.querySelector('#ed-act').checked ? 1 : 0,
       nc_service_override: dlg.querySelector('#ed-nc-svc').value || null,
+      peut_reprendre_machine: dlg.querySelector('#ed-reprend').checked ? 1 : 0,
     };
     const np = dlg.querySelector('#ed-pwd').value;
     if (np) body.password = np;
@@ -8948,7 +8986,7 @@ async function unlinkBridge(mp_id) {
 <script src="/static/mysifa_impersonate.js?v=3"></script>
 <!-- Panneau Déploiement (Promouvoir v1→v2 + Sync DB) — fonctions en fichier externe
      autonome pour éviter qu'un refacto du script inline ne les supprime à nouveau. -->
-<script src="/static/mysifa_promote.js?v=6"></script>
+<script src="/static/mysifa_promote.js?v=7"></script>
 <!-- Parametres > Fabrication > Impression : couleurs d'encre des BAT. -->
 <script src="/static/mysifa_encres.js?v=__V_LABEL__"></script>
 <!-- Fonctions imprimantes/templates/agents restaurees : bloc inline autonome.

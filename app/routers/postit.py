@@ -287,7 +287,7 @@ def restore_postit(postit_id: int, request: Request):
 
 @router.delete("/api/postits/{postit_id}/definitif")
 def purge_postit(postit_id: int, request: Request):
-    """Supprime pour de bon une note déjà à la corbeille, ses sous-pages, leurs images et partages."""
+    """Supprime pour de bon une note déjà à la corbeille, ses sous-pages, leurs images, documents et partages."""
     user_id = _user_id(request)
     with get_db() as conn:
         p = _get_postit_or_404(conn, postit_id, user_id)
@@ -296,8 +296,9 @@ def purge_postit(postit_id: int, request: Request):
         ids = [postit_id] + descendants(conn, user_id, postit_id)
         marques = ",".join("?" * len(ids))
         fichiers = [r[0] for r in conn.execute(
-            f"SELECT chemin FROM note_images WHERE note_id IN ({marques})", ids).fetchall()]
-        for table in ("note_images", "note_partages", "note_ops", "note_presences"):
+            f"SELECT chemin FROM note_images WHERE note_id IN ({marques}) "
+            f"UNION ALL SELECT chemin FROM note_fichiers WHERE note_id IN ({marques})", ids + ids).fetchall()]
+        for table in ("note_images", "note_fichiers", "note_partages", "note_ops", "note_presences"):
             conn.execute(f"DELETE FROM {table} WHERE note_id IN ({marques})", ids)
         conn.executemany("DELETE FROM postits WHERE id=? AND user_id=?", [(i, user_id) for i in ids])
         conn.commit()
