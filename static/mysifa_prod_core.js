@@ -5087,7 +5087,7 @@ function fceChargerModele(){
     const img=new Image();
     img.onload=ok;
     img.onerror=function(){ ko(new Error('Fond de la fiche indisponible.')); };
-    img.src='/api/fiches-techniques/modele.png';
+    img.src='/api/fiches-techniques/modele.png?e=4';
   });
   Promise.all([api('/api/fiches-techniques/modele'),fond]).then(function(r){
     _fceModele=r[0];
@@ -5145,7 +5145,7 @@ function fceFeuilleHtml(m){
       (encre?' title="'+escAttr(val(id,c.cle))+'"':'')+
       ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+((FCE_TEINTE_PT+3)/P.l*100)+'cqw':'')+'">'+cadenas+teinte;
   }).join('');
-  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url(/api/fiches-techniques/modele.png)">'+cases+'</div>';
+  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url(/api/fiches-techniques/modele.png?e=4)">'+cases+'</div>';
 }
 
 async function fceChoisirArticle(code1,code2){
