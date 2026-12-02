@@ -2455,6 +2455,9 @@ FAMILLES_MATIERE = {
 ACCORD_FORMAT_TOLERANCE_MM = float(os.getenv("ACCORD_FORMAT_TOLERANCE_MM", "1.5"))
 # Écart relatif toléré sur la quantité au mille.
 ACCORD_QAM_TOLERANCE = float(os.getenv("ACCORD_QAM_TOLERANCE", "0.01"))
+# Pas d'une dent de cylindre, en mm (1/8 de pouce). L'éditeur de fiche en
+# déduit le nombre d'avance d'un outil : dents × pas ÷ longueur du module.
+FICHE_PAS_DENT_MM = float(os.getenv("FICHE_PAS_DENT_MM", "3.175"))
 # Référence de dossier tapée au planning pour réserver un créneau avant
 # d'avoir le numéro (« ???? », « XXXXXXX ») : aucun chiffre, aucun mot.
 # Création d'OF : affichée « Réservation · numéro à venir », remplacée par le
