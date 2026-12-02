@@ -4873,6 +4873,7 @@ function renderOfEditModal(){
 function openFicheEditModal(row){
   set({ficheEditModal:{...row}});
   renderFicheEditModal();
+  fceProposerArticle();
 }
 function openFicheCreateModal(){
   openFicheEditModal({});
@@ -4907,6 +4908,51 @@ async function fceChercherArticle(){
   renderFicheEditModal();
 }
 window.fceChercherArticle = fceChercherArticle;
+
+/* Proposition d'article à l'ouverture d'une fiche qui n'en a pas.
+
+   Les fiches venues d'Access n'ont jamais été rattachées : seule la création
+   dans MySifa résout le lien. Leur référence (« 954/0036 - COHESIO 1 ») désigne
+   pourtant l'article exact ; on le cherche donc dès l'ouverture et on le
+   PROPOSE. Le rattachement reste un clic : il remplit les cases vides depuis
+   RVGI, et une case de calcul modifiée remet la fiche à valider. */
+function _fceCoupleReference(ref){
+  const brut=String(ref||'').split(' - ')[0].trim();
+  const p=brut.split('/');
+  if(p.length!==2) return null;
+  const a=p[0].trim(), b=p[1].trim();
+  return (/^\d+$/.test(a)&&/^\d+$/.test(b))?[a,b]:null;
+}
+function _fceArticleProposeHtml(m){
+  const a=m&&!m.article_code1&&m._articlePropose;
+  if(!a) return '';
+  return '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-bg)">'+
+    '<span style="font-size:12px;color:var(--muted)">Article correspondant à la référence</span>'+
+    '<strong style="font-size:13px;color:var(--text)">'+escHtml(a.reference||'')+'</strong>'+
+    '<span style="font-size:13px;color:var(--text2);flex:1;min-width:160px">'+escHtml(a.libelle||'')+
+      (a.format?' <span style="color:var(--muted);font-size:12px">· '+escHtml(a.format)+'</span>':'')+'</span>'+
+    '<button type="button" onclick="fceChoisirArticle(\''+escAttr(a.code1)+'\',\''+escAttr(a.code2)+'\')" '+
+      'style="padding:7px 13px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600">Rattacher</button>'+
+  '</div>';
+}
+async function fceProposerArticle(){
+  const m=S.ficheEditModal;
+  if(!m||!m.id||m.article_code1||m._articlePropose!==undefined) return;
+  const couple=_fceCoupleReference(m.reference);
+  m._articlePropose=null;
+  if(!couple) return;
+  let r=null;
+  try{ r=await api('/api/rvgi/articles?q='+encodeURIComponent(couple.join('/'))); }
+  catch(e){ return; }
+  // Fenêtre fermée ou autre fiche ouverte entre-temps : rien à proposer.
+  if(S.ficheEditModal!==m||m.article_code1) return;
+  const a=((r&&r.articles)||[]).find(x=>String(x.code1)===couple[0]&&String(x.code2)===couple[1]);
+  if(!a) return;
+  m._articlePropose=a;
+  // Mise à jour sur place : un nouveau rendu ferait perdre la case en cours de frappe.
+  const zone=document.getElementById('fce-article-propose');
+  if(zone) zone.innerHTML=_fceArticleProposeHtml(m);
+}
 
 /* Colonne de `fiches_techniques` -> champ de la modale.
 
@@ -5284,6 +5330,7 @@ function renderFicheEditModal(){
               : "Aucun article rattaché. La recherche part de la référence saisie ci-dessous."}
           </div>
         </div>
+        <div id="fce-article-propose" style="grid-column:1/-1">${_fceArticleProposeHtml(m)}</div>
         ${(m._articles&&m._articles.length)?`
         <div style="grid-column:1/-1;border:1px solid var(--border);border-radius:8px;max-height:220px;overflow:auto">
           ${m._articles.map(a=>`
