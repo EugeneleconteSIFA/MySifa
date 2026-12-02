@@ -156,8 +156,8 @@ function _mysifaPrintRenderForm(){
 
   if(!st.printers.length){
     body.innerHTML = `<div class="mysifa-print-empty">
-      Aucune imprimante bureautique (PDF) n'est configuree.<br>
-      Un administrateur peut en ajouter dans <a href="/settings" style="color:var(--accent)">Parametres &gt; Imprimantes</a>
+      Aucune imprimante bureautique (PDF) n'est configurée.<br>
+      Un administrateur peut en ajouter dans <a href="/settings?onglet=printers" target="_blank" rel="noopener" style="color:var(--accent)">Paramètres &gt; Imprimantes</a>
       (type de connexion : Locale Windows, langage : PDF).
     </div>`;
     if(submit) submit.disabled = true;
