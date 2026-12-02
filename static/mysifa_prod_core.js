@@ -2176,6 +2176,7 @@ function fceChoisirRef(famille, colId, domId, colTxt){
     valeur: m[colTxt]||'',
     refId: m[colId]||null,
     onChoisir: function(r){
+      fceMemoriser(m);
       m[colId]=r.id;
       m[colTxt]=r.designation;
       m._dom=m._dom||{};
@@ -4871,7 +4872,9 @@ function renderOfEditModal(){
 }
 
 function openFicheEditModal(row){
-  set({ficheEditModal:{...row}});
+  const m={...row};
+  fceNettoyerNombres(m);
+  set({ficheEditModal:m});
   renderFicheEditModal();
   fceProposerArticle();
 }
@@ -5110,6 +5113,7 @@ async function fceChoisirArticle(code1,code2){
     toast(e.message||'Article introuvable.','error');
     return;
   }
+  fceMemoriser(m);
   m.article_code1=a.article.code1;
   m.article_code2=a.article.code2;
   m.article_libelle=a.article.libelle||null;
@@ -5136,6 +5140,290 @@ async function fceChoisirArticle(code1,code2){
   toast('Article '+a.article.reference+' rattaché — '+posés+' champ'+(posés>1?'s':'')+' pré-rempli'+(posés>1?'s':'')+'.');
 }
 window.fceChoisirArticle = fceChoisirArticle;
+/* Modifications d'une fiche technique (02/12/2026) — les gestes de l'OF.
+
+   Flèches Annuler / Rétablir (Cmd/Ctrl + Z hors d'une case) : l'état complet
+   — cases, matières MyStock, article RVGI — est mémorisé avant chaque geste
+   et restauré tel quel. Le panneau « Modifications » compare chaque case à la
+   valeur qu'elle avait à l'ouverture : il se recalcule au lieu de se tenir à
+   jour, donc une case remise à la main à sa valeur d'origine en sort seule.
+   Chaque ligne revient à l'original d'un clic, et « Tout revenir à
+   l'original » rend la fiche telle qu'on l'a ouverte. Rien n'est enregistré
+   avant « Enregistrer ». */
+const FCE_HISTO_MAX=60;
+const FCE_REF_TXT={support_ref_id:'support',glassine_ref_id:'glassine',adhesif_ref_id:'adhesif',
+  mandrin_ref_id:'mandrin_dia',carton_ref_id:'cartons',palette_ref_id:'palette_type'};
+const FCE_ARTICLE=['article_code1','article_code2','article_libelle','_rvgi'];
+const FCE_PREFIXES=[['eti_','Étiquette'],['mod_','Module'],['outil1_','Outil 1'],['outil2_','Outil 2'],
+  ['outil3_','Outil 3'],['tete1_','Tête 1'],['tete2_','Tête 2'],['tete3_','Tête 3']];
+function _fceColDeId(id){
+  for(const c in FCE_FEUILLE){
+    const d=FCE_FEUILLE[c];
+    if((d.indexOf('ref:')===0?d.split(':')[2]:d.split(':')[0])===id) return c;
+  }
+  return null;
+}
+function _fceRefDeId(id){
+  for(const c in FCE_FEUILLE){
+    const d=FCE_FEUILLE[c];
+    if(d.indexOf('ref:')===0&&d.split(':')[2]===id) return d.split(':')[1];
+  }
+  return null;
+}
+/* Access range ses réels en simple précision : « 1.6399999856948853 » pour
+   1,64. On affiche 1.64, et l'enregistrement renvoie la valeur exacte tant
+   que la case n'est pas touchée — sinon chaque enregistrement remettrait la
+   fiche à valider pour un écart que personne n'a fait. */
+function fceNettoyerNombres(m){
+  Object.keys(FCE_FEUILLE).forEach(function(col){
+    const d=FCE_FEUILLE[col];
+    if(d.indexOf('ref:')===0||!/:num$/.test(d)) return;
+    const v=m[col];
+    if(v==null||v==='') return;
+    const brut=String(v);
+    if(!/\.\d{9,}/.test(brut)||!isFinite(Number(brut))) return;
+    const net=String(Number(Number(brut).toPrecision(7)));
+    if(net===brut) return;
+    const id=d.split(':')[0];
+    m._dom=m._dom||{}; m._brut=m._brut||{};
+    m._dom[id]=net;
+    m._brut[id]={affiche:net,valeur:Number(brut)};
+  });
+}
+function fceResumeHors(m){
+  const v=(id,col)=>String((m._dom&&m._dom[id]!==undefined)?m._dom[id]:(m[col]||'')).trim();
+  const b=[v('fce-desig','designation'),v('fce-client','client')].filter(Boolean);
+  return b.length?b.join(' · '):'Désignation, client, notes';
+}
+function fceBoutonsHisto(){
+  const st='width:32px;height:28px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0';
+  return '<span style="display:inline-flex;gap:6px">'+
+    '<button type="button" id="fce-histo-annuler" onclick="fceAnnulerDernier()" title="Annuler la dernière modification (Cmd/Ctrl + Z)" aria-label="Annuler la dernière modification" style="'+st+'"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>'+
+    '<button type="button" id="fce-histo-retablir" onclick="fceRetablir()" title="Rétablir (Cmd/Ctrl + Maj + Z)" aria-label="Rétablir la modification annulée" style="'+st+'"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>'+
+  '</span>';
+}
+function fceEtat(m){
+  const dom={};
+  document.querySelectorAll('#fiche-edit-overlay [id^="fce-"]').forEach(function(el){
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) dom[el.id]=el.value;
+  });
+  const refs={};
+  Object.keys(FCE_REF_TXT).forEach(function(c){
+    refs[c]=m[c]==null?null:m[c];
+    refs[FCE_REF_TXT[c]]=m[FCE_REF_TXT[c]]==null?null:m[FCE_REF_TXT[c]];
+  });
+  FCE_ARTICLE.forEach(function(c){ refs[c]=m[c]==null?null:m[c]; });
+  return {dom:dom, refs:refs};
+}
+function fceMemoriser(m,etat){
+  if(!m) return;
+  m._annuler=m._annuler||[];
+  m._annuler.push(etat||fceEtat(m));
+  if(m._annuler.length>FCE_HISTO_MAX) m._annuler.shift();
+  m._refaire=[];
+  fceMajBoutonsHisto(m);
+}
+function fceMajBoutonsHisto(m){
+  [['fce-histo-annuler',(m._annuler||[]).length],['fce-histo-retablir',(m._refaire||[]).length]].forEach(function(x){
+    const b=document.getElementById(x[0]);
+    if(!b) return;
+    b.style.opacity=x[1]?'1':'.35';
+    b.style.cursor=x[1]?'pointer':'default';
+    b.setAttribute('aria-disabled',x[1]?'false':'true');
+  });
+}
+// Redessine la fenêtre sans perdre la position de lecture.
+function fceRedessiner(m){
+  const boite=document.querySelector('#fiche-edit-overlay > div');
+  const haut=boite?boite.scrollTop:0;
+  m._sessionHisto=null; m._etatEntree=null;
+  set({ficheEditModal:m});
+  renderFicheEditModal();
+  const b2=document.querySelector('#fiche-edit-overlay > div');
+  if(b2) b2.scrollTop=haut;
+}
+function fceRestaurer(m,e){
+  m._dom=Object.assign({},e.dom);
+  Object.keys(e.refs).forEach(function(c){ m[c]=e.refs[c]; });
+  m._articles=null;
+  fceRedessiner(m);
+}
+function fceAnnulerDernier(){
+  const m=S.ficheEditModal;
+  if(!m||!(m._annuler||[]).length) return;
+  m._refaire=m._refaire||[];
+  m._refaire.push(fceEtat(m));
+  fceRestaurer(m,m._annuler.pop());
+}
+function fceRetablir(){
+  const m=S.ficheEditModal;
+  if(!m||!(m._refaire||[]).length) return;
+  m._annuler=m._annuler||[];
+  m._annuler.push(fceEtat(m));
+  fceRestaurer(m,m._refaire.pop());
+}
+window.fceAnnulerDernier=fceAnnulerDernier;
+window.fceRetablir=fceRetablir;
+function fceLibelle(id){
+  const col=_fceColDeId(id), el=document.getElementById(id);
+  let lib=el&&el.dataset&&el.dataset.libelle;
+  if(!lib&&el){
+    const b=el.previousElementSibling;
+    if(b&&b.tagName==='BUTTON'&&b.title) lib=b.title.split(' — ')[0];
+  }
+  if(!lib&&el){
+    const bloc=el.closest('div');
+    const lab=bloc&&(bloc.querySelector('label')||(bloc.parentElement&&bloc.parentElement.querySelector('label')));
+    if(lab) lib=lab.textContent;
+  }
+  lib=String(lib||id.replace(/^fce-/,'').replace(/-/g,' ')).replace(/\s*:\s*$/,'').trim();
+  const p=col&&FCE_PREFIXES.find(x=>col.indexOf(x[0])===0);
+  return (p&&lib.indexOf(p[1])!==0)?p[1]+' — '+lib:lib;
+}
+function fceTexte(id,v){
+  const t=String(v==null?'':v).trim();
+  if(id==='fce-recto'||id==='fce-verso') return t==='1'?'Oui':'Non';
+  return t===''?'vide':t;
+}
+function fceModifs(m){
+  const o=m._orig;
+  if(!o) return [];
+  const cur=fceEtat(m), l=[];
+  Object.keys(cur.dom).forEach(function(id){
+    if(!(id in o.dom)) return;
+    const a=String(o.dom[id]==null?'':o.dom[id]).trim(), b=String(cur.dom[id]==null?'':cur.dom[id]).trim();
+    const rc=_fceRefDeId(id);
+    const lien=!!rc&&(o.refs[rc]||null)!==(cur.refs[rc]||null);
+    if(a===b&&!lien) return;
+    l.push({id:id,lib:fceLibelle(id),avant:fceTexte(id,a),apres:fceTexte(id,b),
+      lien:lien&&a===b?(cur.refs[rc]?'rattachée au stock':'détachée du stock'):''});
+  });
+  const art=r=>r.article_code1?(r.article_code1+'/'+(r.article_code2||'')):'aucun';
+  if(art(o.refs)!==art(cur.refs)) l.push({id:'article',lib:'Article RVGI',avant:art(o.refs),apres:art(cur.refs),lien:''});
+  return l;
+}
+function fcePeindreModifs(m){
+  const z=document.getElementById('fce-modifs'), pied=document.getElementById('fce-modifs-pied');
+  if(!z) return;
+  const l=fceModifs(m);
+  m._heures=m._heures||{};
+  const vus={};
+  l.forEach(function(x){
+    vus[x.id]=1;
+    if(!m._heures[x.id]){
+      const d=new Date();
+      m._heures[x.id]={t:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),ordre:Date.now()+Math.random()};
+    }
+  });
+  Object.keys(m._heures).forEach(function(k){ if(!vus[k]) delete m._heures[k]; });
+  l.sort((a,b)=>m._heures[b.id].ordre-m._heures[a.id].ordre);
+  // Les cases modifiées se voient aussi sur la feuille.
+  document.querySelectorAll('#fiche-edit-overlay .fce-modifiee').forEach(function(el){
+    el.classList.remove('fce-modifiee'); el.style.backgroundColor='';
+  });
+  l.forEach(function(x){
+    let el=document.getElementById(x.id);
+    if(el&&el.type==='hidden') el=el.previousElementSibling;
+    if(el&&el.classList&&el.classList.contains('fce-case')){ el.classList.add('fce-modifiee'); el.style.backgroundColor='rgba(8,145,178,.18)'; }
+  });
+  if(pied){
+    pied.style.display=l.length?'inline-flex':'none';
+    pied.textContent=l.length+(l.length>1?' modifications':' modification');
+  }
+  if(!l.length){ z.style.display='none'; z.innerHTML=''; return; }
+  const bouton='padding:4px 9px;border-radius:7px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:12px;white-space:nowrap';
+  const ligne='display:flex;justify-content:space-between;align-items:center;gap:12px;padding:7px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text)';
+  let h='<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px">'+
+    '<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent)">Modifications · '+l.length+'</span>'+
+    '<button type="button" data-fce-tout style="'+bouton+'">Tout revenir à l\'original</button></div>';
+  l.forEach(function(x){
+    h+='<div style="'+ligne+'"><span><span style="color:var(--muted);font-variant-numeric:tabular-nums;margin-right:8px">'+escHtml(m._heures[x.id].t)+'</span>'+
+      escHtml(x.lib)+' : '+(x.lien?('<strong>'+escHtml(x.apres)+'</strong> <span style="color:var(--muted)">'+escHtml(x.lien)+'</span>')
+        :('<span style="color:var(--muted)">'+escHtml(x.avant)+'</span> → <strong>'+escHtml(x.apres)+'</strong>'))+'</span>'+
+      '<button type="button" data-fce-revenir="'+escAttr(x.id)+'" style="'+bouton+'">Revenir à l\'original</button></div>';
+  });
+  z.style.display='block';
+  z.innerHTML=h;
+}
+function fceRevenir(m,id){
+  const o=m._orig;
+  if(!o) return;
+  captureSaisie('fce-',m);
+  fceMemoriser(m);
+  m._dom=m._dom||{};
+  if(id==='article'){
+    FCE_ARTICLE.forEach(function(c){ m[c]=o.refs[c]; });
+    m._articles=null;
+  }else{
+    m._dom[id]=o.dom[id];
+    const rc=_fceRefDeId(id);
+    if(rc){ m[rc]=o.refs[rc]; m[FCE_REF_TXT[rc]]=o.refs[FCE_REF_TXT[rc]]; }
+  }
+  fceRedessiner(m);
+}
+function fceToutRevenir(m){
+  const o=m._orig;
+  if(!o) return;
+  captureSaisie('fce-',m);
+  fceMemoriser(m);
+  m._dom=Object.assign({},o.dom);
+  Object.keys(o.refs).forEach(function(c){ m[c]=o.refs[c]; });
+  m._articles=null;
+  fceRedessiner(m);
+}
+function fceBrancherHisto(overlay,m){
+  // L'original : chaque case telle qu'elle apparaît la première fois. La
+  // feuille arrive après le formulaire quand son modèle se charge : ses
+  // cases entrent alors, encore intactes.
+  const e=fceEtat(m);
+  if(!m._orig) m._orig={dom:{},refs:e.refs};
+  Object.keys(e.dom).forEach(function(id){ if(!(id in m._orig.dom)) m._orig.dom[id]=e.dom[id]; });
+  const estCase=t=>t&&t.id&&t.id.indexOf('fce-')===0&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName);
+  // L'état d'avant se prend en entrant dans la case, et se mémorise à la
+  // première frappe : une case = une étape, quel que soit le nombre de touches.
+  overlay.addEventListener('focusin',function(ev){ if(estCase(ev.target)) m._etatEntree=fceEtat(m); });
+  overlay.addEventListener('beforeinput',function(ev){
+    const t=ev.target;
+    if(!estCase(t)||m._sessionHisto===t.id) return;
+    fceMemoriser(m,m._etatEntree);
+    m._sessionHisto=t.id;
+  });
+  overlay.addEventListener('change',function(ev){
+    const t=ev.target;
+    if(estCase(t)&&t.tagName==='SELECT'&&m._sessionHisto!==t.id){ fceMemoriser(m,m._etatEntree); m._sessionHisto=t.id; }
+    fcePeindreModifs(m);
+  });
+  overlay.addEventListener('input',function(){ fcePeindreModifs(m); });
+  overlay.addEventListener('focusout',function(ev){
+    if(ev.target&&ev.target.id===m._sessionHisto){ m._sessionHisto=null; m._etatEntree=null; }
+  });
+  // Cmd/Ctrl+Z hors d'une case : l'annulation de la fiche. Dans une case, le
+  // navigateur garde son annulation de frappe.
+  overlay.addEventListener('keydown',function(ev){
+    if(!(ev.metaKey||ev.ctrlKey)||String(ev.key).toLowerCase()!=='z') return;
+    if(ev.target&&/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) return;
+    ev.preventDefault();
+    if(ev.shiftKey) fceRetablir(); else fceAnnulerDernier();
+  });
+  overlay.addEventListener('click',function(ev){
+    const b=ev.target.closest&&ev.target.closest('[data-fce-revenir],[data-fce-tout],[data-fce-hors],#fce-modifs-pied');
+    if(!b) return;
+    if(b.hasAttribute('data-fce-revenir')) fceRevenir(m,b.getAttribute('data-fce-revenir'));
+    else if(b.hasAttribute('data-fce-tout')) fceToutRevenir(m);
+    else if(b.hasAttribute('data-fce-hors')){
+      m._horsOuvert=!m._horsOuvert;
+      const z=document.getElementById('fce-hors');
+      if(z) z.style.display=m._horsOuvert?'grid':'none';
+      b.setAttribute('aria-expanded',m._horsOuvert?'true':'false');
+      b.textContent=(m._horsOuvert?'▾':'▸')+' Hors fiche';
+    }else{
+      const z=document.getElementById('fce-modifs');
+      if(z) z.scrollIntoView({block:'center',behavior:'smooth'});
+    }
+  });
+  fceMajBoutonsHisto(m);
+  fcePeindreModifs(m);
+}
 function closeFicheEditModal(){
   const existing=document.getElementById('fiche-edit-overlay');
   if(existing) existing.remove();
@@ -5147,7 +5435,17 @@ window.closeFicheEditModal = closeFicheEditModal;
 async function saveFicheEdit(){
   const m=S.ficheEditModal;
   if(!m) return;
-  const tv=id=>{const el=document.getElementById(id);return el?el.value.trim()||null:null;};
+  // Une case que personne n'a touchée repart avec la valeur lue en base, telle
+  // quelle : sinon « 0 » devenait vide, un Verso vide devenait 0 et un réel
+  // d'Access perdait ses décimales — autant d'écritures qui remettent la
+  // fiche à valider sans que personne ait rien changé.
+  const orig=(m._orig&&m._orig.dom)||{};
+  const intact=id=>{
+    const el=document.getElementById(id);
+    const col=id==='fce-notes'?'notes':(_fceColDeId(id)||Object.keys(FCE_CHAMPS).find(c=>FCE_CHAMPS[c]===id));
+    return (el&&col&&(id in orig)&&el.value===orig[id]&&(col in m))?{v:m[col]}:null;
+  };
+  const tv=id=>{const x=intact(id); if(x) return x.v; const el=document.getElementById(id);return el?el.value.trim()||null:null;};
   // Sur la feuille, les cases sont du texte : « 67,54 » s'accepte, « 67 mm »
   // non. Une valeur illisible n'est plus tronquée en silence (parseFloat
   // lisait « 3,38 » comme 3) : l'enregistrement s'arrête et nomme la case.
@@ -5155,6 +5453,10 @@ async function saveFicheEdit(){
   const lire=(id,entier)=>{
     const el=document.getElementById(id);
     if(!el) return null;
+    const x=intact(id);
+    if(x) return x.v;
+    const brut=(m._brut||{})[id];
+    if(brut&&String(el.value).trim()===brut.affiche) return brut.valeur;
     const t=String(el.value).trim().replace(/\s+/g,'').replace(',','.');
     if(t==='') return null;
     const n=Number(t);
@@ -5163,7 +5465,7 @@ async function saveFicheEdit(){
   };
   const nv=id=>lire(id,false);
   const iv=id=>lire(id,true);
-  const bv=id=>{const el=document.getElementById(id);return el?parseInt(el.value)||0:0;};
+  const bv=id=>{const x=intact(id); if(x) return x.v; const el=document.getElementById(id);return el?parseInt(el.value)||0:0;};
   const payload={
     reference:                  tv('fce-ref'),
     designation:                tv('fce-desig'),
@@ -5317,18 +5619,19 @@ function renderFicheEditModal(){
         <div style="font-size:15px;font-weight:700;color:var(--text)">${creation?'Nouvelle fiche technique':'Modifier la fiche technique'}</div>
         <button onclick="closeFicheEditModal()" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
       </div>
-      ${_sec('Article RVGI',`
+      <div class="fce-entete" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 14px;background:var(--card)">
         <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-          <button type="button" onclick="fceChercherArticle()"
-            style="padding:8px 13px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600">
-            ${m.article_code1?"Changer d'article":'Chercher l\'article'}
-          </button>
-          <div style="font-size:12px;color:${m.article_code1?'var(--text2)':'var(--muted)'}">
+          <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);min-width:110px">Article RVGI</span>
+          <div style="flex:1;min-width:200px;font-size:13px;color:${m.article_code1?'var(--text)':'var(--muted)'}">
             ${m.article_code1
               ? ('Article '+escHtml(String(m.article_code1)+'/'+String(m.article_code2||''))+
                  (m.article_libelle?(' — '+escHtml(String(m.article_libelle))):''))
-              : "Aucun article rattaché. La recherche part de la référence saisie ci-dessous."}
+              : "Aucun article rattaché."}
           </div>
+          <button type="button" onclick="fceChercherArticle()"
+            style="padding:5px 11px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">
+            ${m.article_code1?"Changer d'article":'Chercher l\'article'}
+          </button>
         </div>
         <div id="fce-article-propose" style="grid-column:1/-1">${_fceArticleProposeHtml(m)}</div>
         ${(m._articles&&m._articles.length)?`
@@ -5355,22 +5658,34 @@ function renderFicheEditModal(){
               : 'RVGI ne connaît que le libellé et le format de cet article.';
           })(m._rvgi)}
           ${(m._rvgi.manques||[]).map(x=>'<div style="color:var(--danger)">• '+escHtml(x)+'</div>').join('')}
-        </div>`:''}`,true)}
-      ${surFeuille?`
-      ${_sec('Hors fiche imprimée',[
+        </div>`:''}
+        ${surFeuille?`
+        <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:8px">
+          <button type="button" data-fce-hors aria-expanded="${m._horsOuvert?'true':'false'}" style="border:none;background:none;padding:0;cursor:pointer;font-family:inherit;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);min-width:110px;text-align:left">${m._horsOuvert?'▾':'▸'} Hors fiche</button>
+          <span style="flex:1;min-width:200px;font-size:13px;color:var(--text2)">${escHtml(fceResumeHors(m))}</span>
+          <span style="font-size:12px;color:var(--muted)">Non imprimés · servent à retrouver le produit</span>
+        </div>
+        <div id="fce-hors" style="grid-column:1/-1;display:${m._horsOuvert?'grid':'none'};grid-template-columns:1fr 1fr 1fr;gap:10px 14px">${[
         _f('fce-desig','Désignation',m.designation),
         _f('fce-client','Client',m.client),
         _f('fce-matiere','Matière (libellé libre)',m.matiere),
         `<div style="grid-column:1/-1"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Notes</label>
         <textarea id="fce-notes" rows="2" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical">${escHtml(String(_v('fce-notes',m.notes)||''))}</textarea></div>`,
-      ].join(''),false)}
+        ].join('')}</div>`:''}
+      </div>
+      <div id="fce-modifs" style="display:none;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 16px 6px;background:var(--card)"></div>
+      ${surFeuille?`
       <div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:var(--accent-bg);border-bottom:1px solid var(--border)">
           <span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent)">Fiche technique</span>
-          <span style="font-size:12px;color:var(--muted)">Cliquez dans une case pour la modifier. Les matières se choisissent dans MyStock.</span>
+          <span style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <span style="font-size:12px;color:var(--muted)">Cliquez dans une case pour la modifier. Les matières se choisissent dans MyStock.</span>
+            ${fceBoutonsHisto()}
+          </span>
         </div>
         ${fceFeuilleHtml(m)}
       </div>`:`
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">${fceBoutonsHisto()}</div>
       ${_sec('Identification',[
         _f('fce-ref','Référence',m.reference),
         _f('fce-desig','Désignation',m.designation),
@@ -5474,7 +5789,8 @@ function renderFicheEditModal(){
         `<div style="grid-column:1/-1"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Notes</label>
         <textarea id="fce-notes" rows="3" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical">${String(m.notes||'').replace(/</g,'&lt;')}</textarea></div>`,
       ].join(''))}`}
-      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <button type="button" id="fce-modifs-pied" style="display:none;margin-right:auto;padding:7px 11px;border-radius:8px;border:1px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer;font-family:inherit;font-size:12px;font-weight:700"></button>
         <button id="fce-cancel-btn" style="padding:9px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text2);cursor:pointer;font-family:inherit;font-size:13px">Annuler</button>
         <button id="fce-save-btn" style="padding:9px 16px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-family:inherit;font-size:13px;font-weight:700">${creation?'Créer':'Enregistrer'}</button>
       </div>
@@ -5492,6 +5808,7 @@ function renderFicheEditModal(){
   });
   overlay.querySelector('#fce-cancel-btn').onclick=closeFicheEditModal;
   overlay.querySelector('#fce-save-btn').onclick=saveFicheEdit;
+  fceBrancherHisto(overlay,m);
 }
 function openOfImportModal(){
   set({ofImportModal:{step:1,file:null,parsed:null,parsing:false}});
