@@ -6134,13 +6134,15 @@ function prodQuitterSaisie(opts){
     ov.setAttribute('role','dialog');
     ov.setAttribute('aria-modal','true');
     ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:3000;display:flex;align-items:center;justify-content:center;padding:20px';
-    const b='padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer';
-    ov.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;max-width:520px;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden">'+
+    const b='padding:10px 14px;white-space:nowrap;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer';
+    ov.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;max-width:640px;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden">'+
       '<div style="padding:18px 22px;border-bottom:1px solid var(--border);font-size:14px;font-weight:700;color:var(--text);text-transform:uppercase;letter-spacing:.5px">'+escHtml(o.titre||'Modifications non enregistrées')+'</div>'+
       '<div style="padding:20px 22px;font-size:13px;line-height:1.55;color:var(--text)">'+escHtml(o.message||'Les modifications en cours ne sont pas enregistrées.')+'</div>'+
-      '<div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:14px 22px;border-top:1px solid var(--border);background:var(--bg)">'+
+            // Le choix qui jette la saisie est à gauche, à l'écart ; continuer et
+      // enregistrer restent ensemble à droite, l'action principale au bout.
+      '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 22px;border-top:1px solid var(--border);background:var(--bg)">'+
+        '<button type="button" data-q="quitter" style="'+b+';border:1px solid var(--danger);background:transparent;color:var(--danger);margin-right:auto">Quitter sans enregistrer</button>'+
         '<button type="button" data-q="continuer" style="'+b+';border:1px solid var(--border);background:var(--card);color:var(--text2)">Continuer la modification</button>'+
-        '<button type="button" data-q="quitter" style="'+b+';border:1px solid var(--danger);background:transparent;color:var(--danger)">Quitter sans enregistrer</button>'+
         '<button type="button" data-q="enregistrer" style="'+b+';border:none;background:var(--accent);color:var(--accent-fg,#fff);font-weight:700">'+escHtml(o.enregistrer||'Enregistrer et fermer')+'</button>'+
       '</div></div>';
     let clos=false;
