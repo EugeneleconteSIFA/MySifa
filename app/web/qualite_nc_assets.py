@@ -127,20 +127,21 @@ NC_CSS = r"""
 .nc-mail-pj{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
 .nc-row.nonvue .nc-client::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:7px;vertical-align:middle}
 .nc-row.nonvue .nc-client{font-weight:800}
-.nc-ia{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg);margin-bottom:16px}
-.nc-ia-titre{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text)}
-.nc-ia-titre svg{color:var(--accent)}
-.nc-ia-hint{font-size:12px;color:var(--text2);line-height:1.45}
-.ncx .nc-ia .upload-zone{background:var(--card);padding:14px}
-.nc-ia details summary{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer}
+/* Cadre IA : thème violet commun (static/mysifa_ia.css, classes .ia-zone / .ia-btn / .ia-travail). */
+.nc-ia{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:12px;margin-bottom:16px}
+.nc-ia-titre{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--iav-1)}
+.nc-ia-titre svg{color:var(--iav-2)}
+.ncx .nc-ia .upload-zone{background:var(--card);padding:14px;border-color:var(--iav-bord);color:var(--iav-1)}
+.ncx .nc-ia .upload-zone:hover,.ncx .nc-ia .upload-zone.drag{border-color:var(--iav-2);background:var(--iav-bg)}
+.nc-ia details summary{font-size:12px;font-weight:600;color:var(--iav-1);cursor:pointer}
 .nc-ia details[open] summary{margin-bottom:8px}
 .nc-ia-etat{font-size:12px;line-height:1.5;color:var(--text2)}
 .nc-ia-etat:empty{display:none}
 .nc-ia-etat ul{margin:4px 0 0;padding-left:18px}
 .nc-ia-etat .warn{color:var(--warn);font-weight:600}
-.nc-ia-encours{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--accent)}
-.nc-ia-encours .spin{width:16px;height:16px;margin:0}
-.ncx .nc-ia-rempli{border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-bg)}
+.nc-ia-encours{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--iav-1)}
+.nc-ia-encours .spin{width:16px;height:16px;margin:0;border-top-color:var(--iav-2)}
+.ncx .nc-ia-rempli{border-color:var(--iav-2)!important;box-shadow:0 0 0 3px var(--iav-bg)}
 .nc-files-pending{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .nc-file-pending{display:flex;align-items:center;gap:10px;font-size:12px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
 .nc-file-pending span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -936,6 +937,7 @@ async function ncIaAnalyser(){
   const fichiers=S.ncNouveauxFichiers||[];
   if(!fichiers.length&&!texte){showToast('Déposer la plainte ou coller le texte de l\'email.','danger');return;}
   S.ncIaEnCours=true;
+  document.getElementById('c-ia')?.classList.add('ia-travail');
   if(etat) etat.innerHTML='<div class="nc-ia-encours"><div class="spin"></div>Lecture de la plainte…</div>';
   const btn=document.getElementById('create-btn'); if(btn) btn.disabled=true;
   try{
@@ -953,7 +955,7 @@ async function ncIaAnalyser(){
     if(points.length) h+=`<div class="warn" style="margin-top:6px">À vérifier</div><ul>${points.map(x=>`<li>${escHtml(x)}</li>`).join('')}</ul>`;
     if(etat) etat.innerHTML=h;
   }catch(e){ if(e.message!=='unauth'){ if(etat) etat.innerHTML='<span class="warn">Erreur réseau — réessayez.</span>'; } }
-  finally{ S.ncIaEnCours=false; if(btn) btn.disabled=false; }
+  finally{ S.ncIaEnCours=false; if(btn) btn.disabled=false; document.getElementById('c-ia')?.classList.remove('ia-travail'); }
 }
 function _ncIaRemplir(c){
   const poser=(id,val)=>{
@@ -1017,9 +1019,8 @@ NC_CREATE_MODAL = r"""<div class="modal-ov" id="create-modal" style="display:non
   <div class="modal lg ncx" onclick="event.stopPropagation()">
     <button type="button" class="modal-close" onclick="closeCreateModal()">×</button>
     <div class="modal-title">Nouvelle non-conformité</div>
-    <div class="nc-ia qual-write">
-      <div class="nc-ia-titre"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg> Remplir depuis la plainte du client</div>
-      <div class="nc-ia-hint">Déposez ce que le client a envoyé — email (.eml, .msg), PDF, photos, documents. L'IA remplit la fiche, vous relisez avant de créer. Les fichiers sont joints à la NC.</div>
+    <div class="nc-ia ia-zone qual-write" id="c-ia">
+      <div class="nc-ia-titre"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg> Remplir depuis la plainte du client <span class="ia-badge">IA</span></div>
       <label class="upload-zone" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');ncIaDeposer(event.dataTransfer.files)">
         <div style="font-size:13px">Glisser la plainte ici, ou cliquer pour choisir</div>
         <input type="file" multiple onchange="ncIaDeposer(this.files);this.value=''">
@@ -1027,7 +1028,7 @@ NC_CREATE_MODAL = r"""<div class="modal-ov" id="create-modal" style="display:non
       <details>
         <summary>ou coller le texte de l'email</summary>
         <textarea class="form-textarea" id="c-ia-texte" rows="5" placeholder="Copier-coller l'email du client, avec son en-tête (de, date, objet) si possible"></textarea>
-        <div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-accent btn-sm" onclick="ncIaAnalyser()">Analyser</button></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-sm ia-btn" onclick="ncIaAnalyser()">Analyser</button></div>
       </details>
       <div class="nc-ia-etat" id="c-ia-etat"></div>
     </div>
