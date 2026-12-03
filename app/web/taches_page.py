@@ -411,7 +411,7 @@ tbody tr.row-sous:hover td{background:var(--accent-bg)}
 <script src="/static/mysifa_theme.js"></script>
 <script src="/static/mysifa_user_chip.js"></script>
 <script src="/static/mysifa_sidebar.js?v=__V_LABEL__"></script>
-<script src="/static/mysifa_guides.js"></script>
+<script src="/static/mysifa_guides.js?v=2"></script>
 
 <div class="sidebar-overlay" id="sb-ov" onclick="closeSidebar()"></div>
 

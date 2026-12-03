@@ -2693,7 +2693,7 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <!-- Reprendre une réception de RVGI : fournisseur, BL, matière, laize.
      Les bobines restent scannées une par une — voir le fichier. -->
 <script src="/static/mysifa_rvgi_reception.js?v=2"></script>
-<script src="/static/mysifa_guides.js"></script>
+<script src="/static/mysifa_guides.js?v=2"></script>
 <!-- Adresse de la page : onglet, filtres, tri, objet ouvert (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/mysifa_haut_de_page.js?v=1" defer></script>

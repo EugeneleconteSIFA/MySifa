@@ -685,7 +685,7 @@ body.light .tdb-tip{box-shadow:0 12px 34px rgba(15,23,42,.16)}
 <script src="/static/mysifa_user_chip.js"></script>
 <script src="/static/mysifa_sidebar.js?v=__V_LABEL__"></script>
 <script src="/static/support_widget.js"></script>
-<script src="/static/mysifa_guides.js"></script>
+<script src="/static/mysifa_guides.js?v=2"></script>
 <script src="/static/mysifa_rvgi_synchro.js?v=2"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_url.js?v=5"></script>
