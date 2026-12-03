@@ -123,6 +123,21 @@ check("direction et administration prévenues", {"jeanne@exemple.test", "paul@ex
 check("fabrication non prévenue", "lea@exemple.test" in dest, False)
 check("lien vers la NC", f"/qualite?nc={nid}" in ENVOIS[-1]["html"])
 
+# Liste des personnes prévenues : choix à l'envoi, puis liste par défaut enregistrée
+d = c.get("/api/qualite/nc-destinataires-internes").json()
+check("liste par défaut = rôles tant qu'elle n'est pas réglée", d["personnalisee"], False)
+check("fabrication proposée en ajout", 9003 in [x["id"] for x in d["candidats"]])
+check("pas d'adresse exposée", "email" in str(d), False)
+c.post(f"/api/qualite/nc/{nid}/suivis/{sid}/prevenir", json={"user_ids": [9003]})
+check("choix à l'envoi respecté", ENVOIS[-1]["to"], ["lea@exemple.test"])
+r = c.post(f"/api/qualite/nc/{nid}/suivis/{sid}/prevenir", json={"user_ids": []})
+check("choix vide refusé", r.status_code, 400)
+check("liste par défaut vide refusée", c.put("/api/qualite/nc-destinataires-internes", json={"user_ids": []}).status_code, 400)
+d = c.put("/api/qualite/nc-destinataires-internes", json={"user_ids": [9002, 9003]}).json()
+check("liste par défaut enregistrée", (d["personnalisee"], sorted(x["id"] for x in d["liste"])), (True, [9002, 9003]))
+c.post(f"/api/qualite/nc/{nid}/suivis/{sid}/prevenir")
+check("envoi sans choix = liste enregistrée", sorted(ENVOIS[-1]["to"]), ["lea@exemple.test", "paul@exemple.test"])
+
 # NC non vues : Paul ne l'a jamais ouverte, Jeanne l'a modifiée
 time.sleep(1.1)  # horodatage à la seconde : la modification doit suivre la dernière visite
 COURANT["u"] = PAUL
