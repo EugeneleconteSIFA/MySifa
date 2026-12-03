@@ -140,6 +140,23 @@ def _produit_search_where_args(q: str) -> tuple[str, list]:
     return "(p.reference LIKE ? OR IFNULL(p.designation,'') LIKE ?)", [pattern, pattern]
 
 
+# Rang de pertinence d'un produit trouvé : la référence qui COMMENCE par le
+# texte tapé passe avant celle qui le contient. Taper « 83 » doit sortir les
+# 83/xxxx avant les 1183/xxxx, que l'ordre alphabétique mettait devant.
+_PRODUIT_RANG_SQL = (
+    f"CASE WHEN UPPER(p.reference) = ? THEN 0 "
+    f"WHEN UPPER(p.reference) LIKE ? THEN 1 "
+    f"WHEN {_NORM_REF_SQL} LIKE ? THEN 2 "
+    f"ELSE 3 END"
+)
+
+
+def _rang_args(q: str) -> list:
+    q = (q or "").strip().upper()
+    core = "".join(c for c in q if c not in "-/ ")
+    return [q, q + "%", (core or q) + "%"]
+
+
 def require_stock(request: Request) -> dict:
     user = get_current_user(request)
     if not user_has_app_access(user, "stock"):
@@ -1753,9 +1770,9 @@ def search(request: Request, q: str = "", limit: int = 12, tout: int = 0):
                LEFT JOIN lots_stock l ON l.produit_id=p.id
                WHERE {prod_where}
                GROUP BY p.id
-               ORDER BY p.reference
+               ORDER BY {_PRODUIT_RANG_SQL}, p.reference
                LIMIT ?""",
-            (*prod_params, limit),
+            (*prod_params, *_rang_args(q), limit),
         ).fetchall()
 
         # Emplacements : stock réel + référentiel plan (grille A/B/… + numéro)
@@ -1831,9 +1848,13 @@ def _search_matieres(conn: sqlite3.Connection, q: str, limit: int) -> list[dict]
                                             OR UPPER(IFNULL(v.rvgi_code1,'') || '/' || IFNULL(v.rvgi_code2,'')) LIKE ?))
                        OR mp.id IN (SELECT e.matiere_id FROM mp_emplacements e
                                      WHERE e.quantite > 0 AND UPPER(e.emplacement) LIKE ?))
-                ORDER BY mp.reference
+                ORDER BY CASE WHEN UPPER(IFNULL(mp.reference,'')) = ? THEN 0
+                              WHEN UPPER(IFNULL(mp.reference,'')) LIKE ? THEN 1
+                              ELSE 2 END,
+                         mp.reference
                 LIMIT ?""",
-            (motif, motif, motif, motif, motif, motif, motif, motif, limit),
+            (motif, motif, motif, motif, motif, motif, motif, motif,
+             q.upper(), q.upper() + "%", limit),
         ).fetchall()
     except sqlite3.OperationalError:
         # Base sans mp_variantes / mp_emplacements : on retombe sur la fiche seule.
