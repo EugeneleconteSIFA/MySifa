@@ -1154,6 +1154,61 @@ def _enrichir_repiquage(conn, slots: list) -> None:
                 s["repiquages"] = par_src.get(int(s["entry_id"]), [])
 
 
+def _enrichir_livraison(conn, slots: list) -> None:
+    """Ajoute aux créneaux les départs MyExpé rattachés : `livraison` = [départ].
+
+    L'infobulle du planning montre la livraison à côté de la production :
+    transporteur, enlèvement, destination, palettes, BL, rendez-vous. Le
+    rattachement fait foi dans `expe_depart_dossiers`, `planning_entry_id`
+    n'en est que le miroir (cf. transport_planning.departs_par_dossier). Tous
+    les départs, passés compris : un dossier terminé garde son départ.
+    Une requête pour tous les créneaux.
+    """
+    ids = sorted({int(s["entry_id"]) for s in slots if s.get("entry_id")})
+    if not ids:
+        return
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('expe_departs','expe_depart_dossiers')"
+    ).fetchall()}
+    if "expe_departs" not in tables:
+        return
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(expe_departs)").fetchall()}
+    rdv = "d.rdv_transporteur" if "rdv_transporteur" in cols else "0"
+    marques = ",".join("?" * len(ids))
+    liens = [f"SELECT d.planning_entry_id AS entry_id, d.id AS depart_id FROM expe_departs d "
+             f"WHERE d.planning_entry_id IN ({marques})"]
+    params: list = list(ids)
+    if "expe_depart_dossiers" in tables:
+        liens.insert(0, f"SELECT dd.planning_entry_id AS entry_id, dd.depart_id FROM expe_depart_dossiers dd "
+                        f"WHERE dd.planning_entry_id IN ({marques})")
+        params = ids + ids
+    rows = conn.execute(
+        f"""SELECT l.entry_id, d.id, d.date_enlevement, d.date_livraison, d.transporteur,
+                   d.code_postal_destination, d.nb_palette, d.no_bl, d.statut,
+                   {rdv} AS rdv_transporteur
+              FROM ({' UNION '.join(liens)}) l
+              JOIN expe_departs d ON d.id = l.depart_id
+             ORDER BY d.date_enlevement, d.id""",
+        params,
+    ).fetchall()
+    par_entree: Dict[int, list] = {}
+    for r in rows:
+        par_entree.setdefault(int(r["entry_id"]), []).append({
+            "depart_id": int(r["id"]),
+            "date_enlevement": (r["date_enlevement"] or "")[:10],
+            "date_livraison": (r["date_livraison"] or "")[:10],
+            "transporteur": (r["transporteur"] or "").strip(),
+            "cp": (r["code_postal_destination"] or "").strip(),
+            "palettes": r["nb_palette"],
+            "no_bl": (r["no_bl"] or "").strip(),
+            "statut": (r["statut"] or "").strip(),
+            "rdv_transporteur": int(r["rdv_transporteur"] or 0),
+        })
+    for s in slots:
+        if s.get("entry_id"):
+            s["livraison"] = par_entree.get(int(s["entry_id"]), [])
+
+
 def _slot_payload(e: dict, start_iso: str, end_iso: str,
                   contrainte: Optional[dict] = None,
                   gel: Optional[dict] = None,
@@ -4679,6 +4734,10 @@ def get_timeline(machine_id: int, request: Request, semaine: Optional[str] = Non
             _enrichir_repiquage(conn, slots)
         except sqlite3.Error:
             pass
+        try:
+            _enrichir_livraison(conn, slots)
+        except sqlite3.Error:
+            _log.exception("planning : départs rattachés illisibles")
         conn.commit()
 
     return {
