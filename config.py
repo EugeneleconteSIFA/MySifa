@@ -1193,6 +1193,12 @@ def nc_service_for_role(role, nc_service_override=None):
 # est signalée « à faire avancer » dans la liste (MyQualité).
 NC_RELANCE_JOURS = int(os.getenv("NC_RELANCE_JOURS", "7"))
 
+# Non-conformités : une étape de suivi marquée « majeure » peut prévenir par email
+# les utilisateurs actifs de ces rôles (MyQualité, case cochée par défaut).
+NC_ETAPE_MAJEURE_ROLES = tuple(
+    r.strip() for r in os.getenv("NC_ETAPE_MAJEURE_ROLES", "direction,administration,administration_ventes,administration_technique").split(",") if r.strip()
+)
+
 NC_ACK_RESET_FIELDS = frozenset({
     "titre", "description", "analyse_causes",
     "action_corrective", "action_preventive",

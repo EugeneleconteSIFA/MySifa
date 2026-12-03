@@ -102,6 +102,31 @@ NC_CSS = r"""
 .nc-tl-tools button:hover{color:var(--accent);background:var(--bg)}
 .nc-tl-tools button.del:hover{color:var(--danger)}
 
+.nc-tl li.majeure::before{background:var(--warn);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 22%,transparent)}
+.nc-tl li.drag{background:var(--accent-bg);border-radius:8px}
+.nc-tl-pj{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.nc-tl-pj img{width:54px;height:54px;object-fit:cover;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;display:block}
+.nc-tl-pj a.doc{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:12px;font-weight:600;color:var(--text);text-decoration:none}
+.nc-tl-pj a.doc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.nc-tl-pj a.doc:hover{color:var(--accent);border-color:var(--accent)}
+.nc-tl-trace{display:flex;flex-direction:column;gap:2px;margin-top:8px;font-size:11px;color:var(--muted)}
+.nc-tl-trace b{color:var(--text2);font-weight:600}
+.nc-tl-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.nc-maj-opts{display:none;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.nc-add.maj .nc-maj-opts{display:flex}
+.nc-opt{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--text);cursor:pointer;line-height:1.4}
+.nc-opt input{margin-top:1px;accent-color:var(--accent);cursor:pointer;flex-shrink:0}
+.nc-opt small{display:block;color:var(--muted);font-size:11px}
+.nc-maj-toggle{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;user-select:none}
+.nc-maj-toggle input{accent-color:var(--warn);cursor:pointer}
+.nc-add.maj .nc-maj-toggle{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.nc-add.drag{background:var(--accent-bg);border-radius:10px}
+.nc-mail-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.nc-mail-chip{padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg);font-size:11px;color:var(--text2);cursor:pointer;font-family:inherit}
+.nc-mail-chip:hover{border-color:var(--accent);color:var(--accent)}
+.nc-mail-pj{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.nc-row.nonvue .nc-client::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:7px;vertical-align:middle}
+.nc-row.nonvue .nc-client{font-weight:800}
 .nc-files-pending{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .nc-file-pending{display:flex;align-items:center;gap:10px;font-size:12px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
 .nc-file-pending span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -126,6 +151,9 @@ const NC_ICO = {
   alerte: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
   upload: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
   doc: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+  trombone: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>',
+  mail: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg>',
+  drapeau: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
   check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
 };
 
@@ -215,7 +243,8 @@ function _ncListBody(){
           : `<div style="margin-top:3px;color:var(--muted)">${escHtml(_ncJours(n))}</div>`);
     }
     const ar=(!S.ncArchives&&n.type_nc==='client'&&!n.ar_client_envoye)?' · <span style="color:var(--warn)">accusé de réception à envoyer</span>':'';
-    return `<button type="button" class="nc-row${(!S.ncArchives&&n.a_relancer)?' relance':''}" onclick="openDetail(${n.id})">
+    const nv=n.non_vue?' nonvue':'';
+    return `<button type="button" class="nc-row${(!S.ncArchives&&n.a_relancer)?' relance':''}${nv}" onclick="openDetail(${n.id})"${n.non_vue?' title="Modifiée depuis votre dernière visite"':''}>
       <div><div class="nc-cell-lbl">Client</div><div class="nc-client" title="${escAttr(n.client_fournisseur||'')}">${escHtml(n.client_fournisseur||'—')}</div><div class="nc-num">${escHtml(n.numero||'')}${ar}</div></div>
       <div><div class="nc-cell-lbl">Produit</div><div class="nc-prod" title="${escAttr(_ncProduit(n))}">${escHtml(_ncProduit(n)||'—')}</div></div>
       <div><div class="nc-cell-lbl">Où on en est</div><div class="nc-etape">${etape}</div></div>
@@ -276,7 +305,7 @@ function renderList(){
 // ── Fiche ──────────────────────────────────────────────────────────
 async function openDetail(id){
   S.view='detail'; S.ncEditSuivi=null;
-  if(!S.current||S.current.id!==id){ S.current=null; S.currentFiles=[]; renderDetail(); }
+  if(!S.current||S.current.id!==id){ S.current=null; S.currentFiles=[]; _ncEtapeReset(); renderDetail(); }
   try{
     const r=await api('/api/qualite/nc/'+id);
     if(!r.ok){showToast('NC introuvable.','danger');return;}
@@ -284,8 +313,9 @@ async function openDetail(id){
     document.getElementById('mobile-sub').textContent=S.current.client_fournisseur||S.current.numero||'NC';
     await loadFiles(id);
     renderDetail();
-    // L'ancien fil de discussion a été repris en étapes de suivi : on le marque lu.
-    api('/api/qualite/nc/'+id+'/messages').then(()=>loadUnread()).catch(()=>{});
+    // Ouvrir la NC la marque vue : compteur MyQualité et pastille de la liste.
+    const l=(S.ncs||[]).find(x=>x.id===id); if(l) l.non_vue=false;
+    loadUnread();
   }catch(e){if(e.message!=='unauth')showToast('Erreur réseau.','danger');}
 }
 async function loadFiles(id){
@@ -371,7 +401,7 @@ function renderDetail(){
   </div>`;
 
   // 2 · Photos et documents
-  const files=S.currentFiles||[];
+  const files=(S.currentFiles||[]).filter(x=>!x.suivi_id);
   const imgs=files.filter(_ncIsImage), docs=files.filter(x=>!_ncIsImage(x));
   const url=fid=>`/api/qualite/nc/${n.id}/fichiers/${fid}`;
   const secFiles=`<div class="card">
@@ -412,26 +442,53 @@ function renderDetail(){
 
   // 5 · Suivi
   const suivis=n.suivis||[];
-  const addForm=ro?'':`<div class="nc-add">
+  const E=S.ncEtape||_ncEtapeReset();
+  const addForm=ro?'':`<div class="nc-add${E.majeure?' maj':''}" id="nc-add" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');ncEtapeAjouterFichiers(event.dataTransfer.files)">
       <label class="form-label" for="nc-suivi-texte" style="margin:0">Nouvelle étape</label>
-      <textarea class="form-textarea" id="nc-suivi-texte" rows="2" placeholder="Où on en est : échantillons reçus, client relancé, avoir émis…" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ncAjouterSuivi();}"></textarea>
+      <textarea class="form-textarea" id="nc-suivi-texte" rows="2" placeholder="Où on en est : échantillons reçus, client relancé, avoir émis…" oninput="S.ncEtape.texte=this.value" onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();ncAjouterSuivi();}">${escHtml(E.texte||'')}</textarea>
+      <div class="nc-files-pending" id="nc-etape-files" style="margin-top:0"></div>
       <div class="nc-add-row">
-        <input type="date" class="form-input" id="nc-suivi-date" value="${_ncToday()}" max="${_ncToday()}" title="Date de l'action">
-        <button type="button" class="btn btn-accent btn-sm" onclick="ncAjouterSuivi()">${NC_ICO.plus} Ajouter l'étape</button>
+        <label class="btn btn-ghost btn-sm" title="Photo, PDF, email (.msg, .eml)… Glisser-déposer aussi accepté." style="cursor:pointer">${NC_ICO.trombone} Joindre
+          <input type="file" multiple hidden onchange="ncEtapeAjouterFichiers(this.files);this.value=''"></label>
+        <label class="nc-maj-toggle" title="Avoir, retour de marchandise, décision, réponse officielle au client…">
+          <input type="checkbox" id="nc-etape-majeure"${E.majeure?' checked':''} onchange="ncEtapeMajeure(this.checked)">${NC_ICO.drapeau} Étape majeure</label>
+      </div>
+      <div class="nc-maj-opts">
+        <label class="nc-opt"><input type="checkbox"${E.prevenir?' checked':''} onchange="S.ncEtape.prevenir=this.checked">
+          <span>Prévenir la direction et l'administration par email<small id="nc-etape-dest">${escHtml(_ncDestInternes())}</small></span></label>
+        <label class="nc-opt"><input type="checkbox"${(E.client==null?n.type_nc==='client':E.client)?' checked':''} onchange="S.ncEtape.client=this.checked">
+          <span>Écrire au client ensuite<small>Le message est proposé, vous le relisez avant l'envoi.</small></span></label>
+      </div>
+      <div class="nc-add-row">
+        <input type="date" class="form-input" id="nc-suivi-date" value="${escAttr(E.date||_ncToday())}" max="${_ncToday()}" title="Date de l'action" onchange="S.ncEtape.date=this.value">
+        <button type="button" class="btn btn-accent btn-sm" id="nc-suivi-btn" onclick="ncAjouterSuivi()">${NC_ICO.plus} Ajouter l'étape</button>
       </div>
     </div>`;
+  const furl=fid=>`/api/qualite/nc/${n.id}/fichiers/${fid}`;
   const tl=suivis.length?`<ul class="nc-tl">${suivis.map(s=>{
       if(S.ncEditSuivi===s.id){
-        return `<li><div class="nc-add" style="border:none;margin:0;padding:0">
+        return `<li${s.majeure?' class="majeure"':''}><div class="nc-add" style="border:none;margin:0;padding:0">
           <textarea class="form-textarea" id="nc-edit-texte" rows="2">${escHtml(s.texte||'')}</textarea>
+          <label class="nc-opt"><input type="checkbox" id="nc-edit-majeure"${s.majeure?' checked':''}> Étape majeure</label>
           <div class="nc-add-row"><input type="date" class="form-input" id="nc-edit-date" value="${escAttr(s.date_action||'')}" max="${_ncToday()}">
             <button type="button" class="btn btn-accent btn-sm" onclick="ncEnregistrerSuivi(${s.id})">Enregistrer</button>
             <button type="button" class="btn btn-ghost btn-sm" onclick="S.ncEditSuivi=null;renderDetail()">Annuler</button></div>
         </div></li>`;
       }
-      const tools=ro?'':`<span class="nc-tl-tools"><button type="button" title="Modifier" onclick="S.ncEditSuivi=${s.id};renderDetail();requestAnimationFrame(()=>document.getElementById('nc-edit-texte')?.focus())">${NC_ICO.crayon}</button><button type="button" class="del" title="Supprimer l'étape" onclick="ncSupprimerSuivi(${s.id})">${NC_ICO.croix}</button></span>`;
-      return `<li><div class="nc-tl-head"><span class="nc-tl-date">${escHtml(fmtDate(s.date_action))}</span><span>${escHtml(s.auteur_nom||'')}</span>${tools}</div>
-        <div class="nc-tl-texte">${escHtml(s.texte||'')}</div></li>`;
+      const tools=ro?'':`<span class="nc-tl-tools"><label title="Joindre un fichier à cette étape" style="display:flex;padding:3px;border-radius:6px;cursor:pointer;color:var(--muted)">${NC_ICO.trombone}<input type="file" multiple hidden onchange="ncJoindreEtape(${s.id},this.files);this.value=''"></label><button type="button" title="Écrire au client" onclick="ncEmailClient(${s.id})">${NC_ICO.mail}</button><button type="button" title="Modifier" onclick="S.ncEditSuivi=${s.id};renderDetail();requestAnimationFrame(()=>document.getElementById('nc-edit-texte')?.focus())">${NC_ICO.crayon}</button><button type="button" class="del" title="Supprimer l'étape" onclick="ncSupprimerSuivi(${s.id})">${NC_ICO.croix}</button></span>`;
+      const pj=(s.fichiers||[]).length?`<div class="nc-tl-pj">${s.fichiers.map(x=>_ncIsImage(x)
+          ? `<img src="${furl(x.id)}" alt="${escAttr(x.original_name||'')}" title="${escAttr(x.original_name||'')}" loading="lazy" onclick="ncZoom('${furl(x.id)}')">`
+          : `<a class="doc" href="${furl(x.id)}" target="_blank" rel="noopener" title="${escAttr(x.original_name||'')}">${NC_ICO.doc}<span>${escHtml(x.original_name||'')}</span></a>`).join('')}</div>`:'';
+      const trace=[];
+      if(s.email_client_at) trace.push(`${NC_ICO.mail} Email au client le ${escHtml(fmtDateTime(s.email_client_at))} · <b>${escHtml(s.email_client_dest||'')}</b>`);
+      if(s.email_interne_at) trace.push(`${NC_ICO.mail} Direction et administration prévenues le ${escHtml(fmtDateTime(s.email_interne_at))}`);
+      const act=(!ro&&s.majeure&&(!s.email_client_at||!s.email_interne_at))?`<div class="nc-tl-actions">
+          ${!s.email_client_at?`<button type="button" class="btn btn-ghost btn-sm" onclick="ncEmailClient(${s.id})">${NC_ICO.mail} Écrire au client</button>`:''}
+          ${!s.email_interne_at?`<button type="button" class="btn btn-ghost btn-sm" onclick="ncPrevenir(${s.id})">Prévenir la direction</button>`:''}
+        </div>`:'';
+      const drop=ro?'':` ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');ncJoindreEtape(${s.id},event.dataTransfer.files)"`;
+      return `<li${s.majeure?' class="majeure"':''}${drop}><div class="nc-tl-head"><span class="nc-tl-date">${escHtml(fmtDate(s.date_action))}</span><span>${escHtml(s.auteur_nom||'')}</span>${s.majeure?`<span class="nc-pill warn">${NC_ICO.drapeau} Majeure</span>`:''}${tools}</div>
+        <div class="nc-tl-texte">${escHtml(s.texte||'')}</div>${pj}${trace.length?`<div class="nc-tl-trace">${trace.map(t=>`<div>${t}</div>`).join('')}</div>`:''}${act}</li>`;
     }).join('')}</ul>`:'<div class="form-hint">Aucune étape pour le moment.</div>';
   const secSuivi=`<div class="card">
     <div class="nc-sec-title"><span class="nc-sec-num">5</span>Suivi</div>
@@ -465,6 +522,8 @@ function renderDetail(){
     </div>
   </div>`;
   _ncRefocus(f);
+  _ncEtapeRenderFichiers();
+  if(E.majeure) _ncChargerDestInternes();
 }
 
 function ncRetourListe(){
@@ -519,17 +578,180 @@ async function _ncSuiviRequete(path, method, body, ok){
     return true;
   }catch(e){if(e.message!=='unauth')showToast('Erreur réseau.','danger');return false;}
 }
+// Brouillon de la nouvelle étape : survit aux redessins de la fiche.
+function _ncEtapeReset(){
+  S.ncEtape={texte:'',date:null,majeure:false,prevenir:true,client:null,fichiers:[]};  // client : null = selon l'origine de la NC
+  return S.ncEtape;
+}
+function _ncDestInternes(){
+  const l=S.ncDestInternes;
+  if(!l) return '';
+  if(!l.length) return 'Aucun destinataire avec une adresse email.';
+  return l.map(u=>u.nom).join(', ');
+}
+async function _ncChargerDestInternes(){
+  if(S.ncDestInternes||_ncRo()) return;
+  try{ const r=await api('/api/qualite/nc-destinataires-internes'); if(r.ok){ S.ncDestInternes=await r.json(); const el=document.getElementById('nc-etape-dest'); if(el) el.textContent=_ncDestInternes(); } }catch(e){}
+}
+function ncEtapeMajeure(on){
+  S.ncEtape.majeure=!!on;
+  document.getElementById('nc-add')?.classList.toggle('maj',!!on);
+  if(on) _ncChargerDestInternes();
+}
+function ncEtapeAjouterFichiers(list){
+  if(_ncRo()) return;
+  for(const f of Array.from(list||[])) S.ncEtape.fichiers.push(f);
+  _ncEtapeRenderFichiers();
+}
+function _ncEtapeRenderFichiers(){
+  const box=document.getElementById('nc-etape-files'); if(!box||!S.ncEtape) return;
+  (S._ncEtapeApercus||[]).forEach(u=>URL.revokeObjectURL(u)); S._ncEtapeApercus=[];
+  box.innerHTML='';
+  S.ncEtape.fichiers.forEach((f,i)=>{
+    const row=document.createElement('div'); row.className='nc-file-pending';
+    if(/^image\//.test(f.type)){ const u=URL.createObjectURL(f); S._ncEtapeApercus.push(u); const im=document.createElement('img'); im.src=u; im.alt=''; row.appendChild(im); }
+    else { const sp=document.createElement('span'); sp.innerHTML=NC_ICO.doc; sp.style.flex='0 0 auto'; row.appendChild(sp); }
+    const nm=document.createElement('span'); nm.textContent=f.name; row.appendChild(nm);
+    const b=document.createElement('button'); b.type='button'; b.className='nc-doc-del'; b.title='Retirer'; b.innerHTML=NC_ICO.croix;
+    b.onclick=()=>{ S.ncEtape.fichiers.splice(i,1); _ncEtapeRenderFichiers(); };
+    row.appendChild(b); box.appendChild(row);
+  });
+}
+async function _ncEnvoyerFichiersEtape(ncId, sid, fichiers){
+  let ko=0;
+  for(const f of fichiers){
+    try{
+      const fd=new FormData(); fd.append('file',f); fd.append('suivi_id',String(sid));
+      const r=await api('/api/qualite/nc/'+ncId+'/fichiers',{method:'POST',body:fd});
+      if(!r.ok){ko++;continue;}
+      const list=await r.json(); if(S.current&&S.current.id===ncId) S.currentFiles=list;
+    }catch(e){ko++;}
+  }
+  return ko;
+}
+async function _ncRecharger(){
+  if(!S.current) return;
+  const id=S.current.id;
+  try{ const r=await api('/api/qualite/nc/'+id); if(r.ok&&S.current&&S.current.id===id) S.current=await r.json(); }catch(e){}
+}
 async function ncAjouterSuivi(){
+  if(_ncRo()||!S.current) return;
+  const E=S.ncEtape||_ncEtapeReset();
   const t=document.getElementById('nc-suivi-texte'), d=document.getElementById('nc-suivi-date');
   const texte=(t&&t.value||'').trim();
   if(!texte){showToast('Décrire l\'étape avant de l\'ajouter.','danger');t&&t.focus();return;}
-  await _ncSuiviRequete('/api/qualite/nc/'+S.current.id+'/suivis','POST',{texte,date_action:d&&d.value||null},'Étape ajoutée.');
+  const btn=document.getElementById('nc-suivi-btn'); if(btn){btn.disabled=true;btn.textContent='Enregistrement…';}
+  const ncId=S.current.id;
+  try{
+    const r=await api('/api/qualite/nc/'+ncId+'/suivis',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({texte,date_action:d&&d.value||null,majeure:!!E.majeure})});
+    if(!r.ok){const x=await r.json().catch(()=>({}));showToast(x.detail||'Enregistrement impossible.','danger');return;}
+    const res=await r.json(); const sid=res.suivi_cree_id;
+    const files=S.currentFiles; S.current=res; S.currentFiles=files;
+    const msgs=[];
+    if(E.fichiers.length){
+      if(btn) btn.textContent='Envoi des fichiers…';
+      const ko=await _ncEnvoyerFichiersEtape(ncId, sid, E.fichiers);
+      if(ko) msgs.push(ko+' fichier(s) non envoyé(s)');
+    }
+    let prevenue=false;
+    if(E.majeure&&E.prevenir){
+      if(btn) btn.textContent='Email à la direction…';
+      try{
+        const p=await api('/api/qualite/nc/'+ncId+'/suivis/'+sid+'/prevenir',{method:'POST'});
+        if(p.ok) prevenue=true; else {const x=await p.json().catch(()=>({})); msgs.push(x.detail||'direction non prévenue');}
+      }catch(e){msgs.push('direction non prévenue');}
+    }
+    const ecrire=E.majeure&&(E.client==null?S.current.type_nc==='client':E.client);
+    _ncEtapeReset(); S.ncEditSuivi=null;
+    await _ncRecharger(); renderDetail();
+    if(msgs.length) showToast('Étape ajoutée — '+msgs.join(', ')+'.','danger');
+    else showToast(prevenue?'Étape ajoutée, direction prévenue.':'Étape ajoutée.','success');
+    if(ecrire) ncEmailClient(sid);
+  }catch(e){if(e.message!=='unauth')showToast('Erreur réseau.','danger');}
+  finally{const b=document.getElementById('nc-suivi-btn'); if(b){b.disabled=false;b.innerHTML=NC_ICO.plus+' Ajouter l\'étape';}}
+}
+async function ncJoindreEtape(sid, list){
+  if(_ncRo()||!S.current) return;
+  const fichiers=Array.from(list||[]); if(!fichiers.length) return;
+  const ko=await _ncEnvoyerFichiersEtape(S.current.id, sid, fichiers);
+  await _ncRecharger(); renderDetail();
+  showToast(ko?(ko+' fichier(s) non envoyé(s).'):(fichiers.length>1?fichiers.length+' fichiers joints à l\'étape.':'Fichier joint à l\'étape.'), ko?'danger':'success');
+}
+async function ncPrevenir(sid){
+  if(_ncRo()||!S.current) return;
+  await _ncChargerDestInternes();
+  if(!confirm('Envoyer cette étape par email à : '+(_ncDestInternes()||'—')+' ?')) return;
+  await _ncSuiviRequete('/api/qualite/nc/'+S.current.id+'/suivis/'+sid+'/prevenir','POST',null,'Direction et administration prévenues.');
 }
 async function ncEnregistrerSuivi(sid){
   const texte=(document.getElementById('nc-edit-texte')?.value||'').trim();
   const date_action=document.getElementById('nc-edit-date')?.value||null;
+  const majeure=!!document.getElementById('nc-edit-majeure')?.checked;
   if(!texte){showToast('Le texte de l\'étape est vide.','danger');return;}
-  await _ncSuiviRequete('/api/qualite/nc/'+S.current.id+'/suivis/'+sid,'PUT',{texte,date_action},'Étape modifiée.');
+  await _ncSuiviRequete('/api/qualite/nc/'+S.current.id+'/suivis/'+sid,'PUT',{texte,date_action,majeure},'Étape modifiée.');
+}
+
+// ── Email au client depuis une étape ──────────────────────────────
+async function ncEmailClient(sid){
+  if(_ncRo()||!S.current) return;
+  const n=S.current;
+  const et=(n.suivis||[]).find(x=>x.id===sid); if(!et) return;
+  let d;
+  try{
+    const r=await api('/api/qualite/nc/'+n.id+'/suivis/'+sid+'/email-client');
+    if(!r.ok){const x=await r.json().catch(()=>({}));showToast(x.detail||'Préparation impossible.','danger');return;}
+    d=await r.json();
+  }catch(e){if(e.message!=='unauth')showToast('Erreur réseau.','danger');return;}
+  const files=S.currentFiles||[];
+  const pj=files.length?`<div class="nc-mail-pj">${files.map(f=>`<label class="nc-opt"><input type="checkbox" class="nc-mail-f" value="${f.id}"${f.suivi_id===sid?' checked':''}> <span>${escHtml(f.original_name||'')}${f.suivi_id===sid?'<small>joint à cette étape</small>':''}</span></label>`).join('')}</div>`
+    :'<div class="form-hint">Aucun fichier sur cette NC.</div>';
+  const chips=(d.contacts||[]).length?`<div class="nc-mail-chips">${d.contacts.map(a=>`<button type="button" class="nc-mail-chip" data-a="${escAttr(a)}" onclick="ncMailAjouterDest(this.dataset.a)">+ ${escHtml(a)}</button>`).join('')}</div>`:'';
+  document.getElementById('mroot').innerHTML=`<div class="modal-ov" onclick="if(event.target===this)ncFermerModale()"><div class="modal lg ncx" onclick="event.stopPropagation()">
+    <button type="button" class="modal-close" onclick="ncFermerModale()">×</button>
+    <div class="modal-title">Écrire au client</div>
+    ${d.deja_envoye_at?`<div class="nc-banner archive" style="margin-bottom:12px">${NC_ICO.mail} Déjà envoyé le ${escHtml(fmtDateTime(d.deja_envoye_at))} à ${escHtml(d.deja_envoye_dest||'')}.</div>`:''}
+    <div class="form-grid cols-1">
+      <div><label class="form-label" for="nc-mail-a">À</label>
+        <input type="text" class="form-input" id="nc-mail-a" value="${escAttr((d.destinataires||[]).join(', '))}" placeholder="adresse@client.fr — plusieurs adresses séparées par une virgule">${chips}</div>
+      <div><label class="form-label" for="nc-mail-cc">Copie</label>
+        <input type="text" class="form-input" id="nc-mail-cc" value="" placeholder="facultatif"></div>
+      <div><label class="form-label" for="nc-mail-objet">Objet</label>
+        <input type="text" class="form-input" id="nc-mail-objet" value="${escAttr(d.objet||'')}"></div>
+      <div><label class="form-label" for="nc-mail-msg">Message</label>
+        <textarea class="form-textarea" id="nc-mail-msg" rows="11">${escHtml(d.message||'')}</textarea></div>
+      <div><label class="form-label">Pièces jointes</label>${pj}</div>
+    </div>
+    <div class="form-hint" style="margin-top:8px">Les réponses du client arrivent dans votre boîte email.</div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" onclick="ncFermerModale()">Annuler</button>
+      <button type="button" class="btn btn-accent" id="nc-mail-btn" onclick="ncEnvoyerEmailClient(${sid})">${NC_ICO.mail} Envoyer</button>
+    </div>
+  </div></div>`;
+  requestAnimationFrame(()=>{ const a=document.getElementById('nc-mail-a'); if(a&&!a.value) a.focus(); });
+}
+function ncMailAjouterDest(a){
+  const el=document.getElementById('nc-mail-a'); if(!el) return;
+  const l=el.value.split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+  if(!l.some(x=>x.toLowerCase()===String(a).toLowerCase())) l.push(a);
+  el.value=l.join(', ');
+}
+async function ncEnvoyerEmailClient(sid){
+  if(_ncRo()||!S.current) return;
+  const v=id=>(document.getElementById(id)?.value||'').trim();
+  const liste=x=>x.split(/[,;\s]+/).map(a=>a.trim()).filter(Boolean);
+  const body={destinataires:liste(v('nc-mail-a')),copie:liste(v('nc-mail-cc')),objet:v('nc-mail-objet'),message:v('nc-mail-msg'),
+    fichiers:Array.from(document.querySelectorAll('.nc-mail-f:checked')).map(c=>parseInt(c.value))};
+  if(!body.destinataires.length){showToast('Indiquer l\'adresse du client.','danger');document.getElementById('nc-mail-a')?.focus();return;}
+  if(!body.objet||!body.message){showToast('Objet et message obligatoires.','danger');return;}
+  const btn=document.getElementById('nc-mail-btn'); if(btn){btn.disabled=true;btn.textContent='Envoi…';}
+  try{
+    const r=await api('/api/qualite/nc/'+S.current.id+'/suivis/'+sid+'/email-client',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok){const x=await r.json().catch(()=>({}));showToast(x.detail||'Envoi impossible.','danger');return;}
+    const files=S.currentFiles; S.current=await r.json(); S.currentFiles=files;
+    ncFermerModale(); renderDetail(); showToast('Email envoyé au client.','success');
+  }catch(e){if(e.message!=='unauth')showToast('Erreur réseau.','danger');}
+  finally{const b=document.getElementById('nc-mail-btn'); if(b){b.disabled=false;b.innerHTML=NC_ICO.mail+' Envoyer';}}
 }
 async function ncSupprimerSuivi(sid){
   if(!confirm('Supprimer cette étape du suivi ?')) return;
