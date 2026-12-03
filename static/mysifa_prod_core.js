@@ -2308,7 +2308,8 @@ function fceChoisirEncre(n){
     if(change){
       const compo=k=>String((mm._dom['fce-t'+k+'-compo']!==undefined)?mm._dom['fce-t'+k+'-compo']:(mm['tete'+k+'_composition']||'')).trim();
       const pan=k=>String((mm._dom['fce-t'+k+'-pantone']!==undefined)?mm._dom['fce-t'+k+'-pantone']:(mm['tete'+k+'_pantone']||'')).trim();
-      const vider=k=>{ mm._dom['fce-t'+k+'-compo']=''; mm['tete'+k+'_composition']=null; };
+      const vider=k=>{ mm._dom['fce-t'+k+'-compo']=''; mm['tete'+k+'_composition']=null;
+        mm._suites=mm._suites||{}; mm._suites['fce-t'+k+'-compo']={de:id,val:'',tete:n}; };
       if(compo(n)){ vider(n); videes.push(n); }
       for(let k=n+1;k<=3&&!pan(k)&&/^\+/.test(compo(k));k++){ vider(k); videes.push(k); }
       mm._compoAVider=mm._compoAVider||{};
@@ -5394,6 +5395,7 @@ async function fceChoisirArticle(code1,code2){
     const actuel=m._dom[id]!==undefined?m._dom[id]:m[col];
     if(actuel===undefined||actuel===null||String(actuel).trim()===''){
       m._dom[id]=String(val);
+      m._suites=m._suites||{}; m._suites[id]={de:'article',val:String(val)};
       posés++;
     }
   });
@@ -5558,6 +5560,11 @@ function fceModifs(m){
     const rc=_fceRefDeId(id);
     const lien=!!rc&&(o.refs[rc]||null)!==(cur.refs[rc]||null);
     if(a===b&&!lien) return;
+    // Conséquence d'un autre geste (case pré-remplie au rattachement,
+    // composition retirée avec le Pantone) : elle suit ce geste et ne se
+    // liste pas à part, tant qu'on ne l'a pas retouchée.
+    const su=(m._suites||{})[id];
+    if(su&&String(su.val).trim()===b) return;
     l.push({id:id,lib:fceLibelle(id),avant:fceTexte(id,a),apres:fceTexte(id,b),
       lien:lien&&a===b?(cur.refs[rc]?'rattachée au stock':'détachée du stock'):''});
   });
@@ -5628,6 +5635,13 @@ function fceRevenir(m,id){
   captureSaisie('fce-',m);
   fceMemoriser(m);
   m._dom=m._dom||{};
+  Object.keys(m._suites||{}).forEach(function(k){
+    const su=m._suites[k];
+    if(su.de!==id) return;
+    m._dom[k]=o.dom[k];
+    delete m._suites[k];
+    if(su.tete&&m._compoAVider) delete m._compoAVider[su.tete];
+  });
   if(id==='article'){
     FCE_ARTICLE.forEach(function(c){ m[c]=o.refs[c]; });
     m._articles=null;
@@ -5647,6 +5661,7 @@ function fceToutRevenir(m){
   m._dom=Object.assign({},o.dom);
   Object.keys(o.refs).forEach(function(c){ m[c]=o.refs[c]; });
   m._forces={}; m._ouverts={};
+  m._suites={}; m._compoAVider={};
   m._articles=null;
   fceRedessiner(m);
 }
@@ -5917,6 +5932,10 @@ function fceControles(m){
     if(!el||calc==null) return;
     const v=String(el.value).trim();
     if(v!==''&&_fceEgal(v,calc)) return;
+    // Qté au mille : le calcul arrondit au centième supérieur, les fiches
+    // historiques au millième (5.927 pour 5.93). Un écart sous le centième
+    // n'est qu'un arrondi, rien à relire.
+    if(id==='fce-qte-mille'&&v!==''&&Math.abs(Number(v.replace(',','.'))-Number(calc))<0.01) return;
     if((m._forces||{})[id]) l.push({message:fceLibelle(id)+' forcé à '+(v||'vide')+' (calcul : '+calc+')',calcul:id,bouton:'Revenir au calcul'});
     else l.push({message:fceLibelle(id)+' : '+(v||'vide')+' sur la fiche, '+calc+' par le calcul',calcul:id,bouton:'Reprendre le calcul'});
   });
