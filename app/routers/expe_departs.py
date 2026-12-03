@@ -1167,9 +1167,9 @@ def create_depart(request: Request, body: dict = Body(...)):
                 ref_sifa, arc, no_cde_transport, no_bl, type_palette_matiere_id,
                 type_colis, nb_palette, poids_total_kg, date_livraison, date_chargement,
                 planning_entry_id, palette_europe, palette_europe_statut,
-                palette_europe_date_retour, palette_europe_note,
+                palette_europe_date_retour, palette_europe_note, rdv_transporteur,
                 statut, created_at, created_by_email
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'en_attente', ?, ?)""",
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'en_attente', ?, ?)""",
             (
                 date_enl,
                 _f("affreteurs"),
@@ -1192,6 +1192,7 @@ def create_depart(request: Request, body: dict = Body(...)):
                 palette_europe_statut,
                 palette_europe_date_retour,
                 palette_europe_note,
+                _int_flag(body, "rdv_transporteur", 0),
                 now,
                 email,
             ),
@@ -1389,6 +1390,9 @@ async def update_depart(request: Request, depart_id: int, body: dict = Body(...)
     if "palette_europe_note" in body:
         sets.append("palette_europe_note=?")
         args.append(body.get("palette_europe_note") or None)
+    if "rdv_transporteur" in body:
+        sets.append("rdv_transporteur=?")
+        args.append(_int_flag(body, "rdv_transporteur", 0))
 
     # `sans_dossier` seul est une modification légitime : c'est le geste de
     # régularisation d'un départ historique, où rien d'autre ne change. Les
