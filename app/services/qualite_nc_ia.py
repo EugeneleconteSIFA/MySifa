@@ -302,7 +302,7 @@ Règles :
 6. GRAVITÉ : « critique » si sécurité, rappel produit, ligne du client arrêtée ou risque réglementaire ; « majeure » si lot inutilisable, retour ou refabrication demandée ; « mineure » sinon. Dans le doute entre deux, prends la plus forte et dis-le dans a_verifier.
 7. a_verifier : liste courte de ce que l'utilisateur doit contrôler (référence lue sur une photo floue, deux numéros de commande différents, etc.). Liste vide si tout est net.
 
-Appelle l'outil `remplir_nc`. Aucun texte en dehors de l'outil."""
+Appelle obligatoirement l'outil `remplir_nc`, une seule fois. Aucun texte en dehors de l'outil."""
 
 
 def _client_anthropic():
@@ -378,7 +378,10 @@ def analyser(fichiers: list[tuple[str, bytes, str]], texte_colle: str = "",
         try:
             reponse = client.messages.create(
                 model=modele, max_tokens=2000, system=_CONSIGNE,
-                tools=[_OUTIL], tool_choice={"type": "tool", "name": "remplir_nc"},
+                tools=[_OUTIL],
+                # Outil non imposé : les modèles récents refusent tool_choice « tool » / « any ».
+                # La consigne exige l'appel ; à défaut, le JSON rendu en texte est relu.
+                tool_choice={"type": "auto"},
                 messages=[{"role": "user", "content": blocs}],
             )
         except Exception as e:
@@ -397,6 +400,14 @@ def analyser(fichiers: list[tuple[str, bytes, str]], texte_colle: str = "",
                     except ValueError:
                         entree = None
                 break
+        if entree is None:
+            texte_rendu = "".join(getattr(b, "text", "") for b in reponse.content)
+            m = re.search(r"\{.*\}", texte_rendu, re.S)
+            if m:
+                try:
+                    entree = json.loads(m.group(0))
+                except ValueError:
+                    entree = None
     if not isinstance(entree, dict):
         raise LecturePlainteErreur("La lecture IA n'a rien rendu — réessayez ou remplissez la NC à la main.")
     return {"champs": _nettoyer(entree), "notes": notes, "modele": modele}
