@@ -552,5 +552,27 @@ class TestCalageCloture(unittest.TestCase):
             self.assertEqual(self._ligne(s60)["commentaire"], "Plaque 1 → 2 · compteur 950 m — reglage")
 
 
+    def test_coupure_de_nuit_hors_du_calage(self):
+        """Calage commencé le soir, arrêté au 89 de fin de poste, repris le
+        lendemain : la nuit ne compte pas (cas réel 9932939, 02-03/12/2026)."""
+        from app.services import calage_cloture
+        from database import get_db
+
+        self._saisie("01", 0)
+        self._saisie("02", 1)
+        self._saisie("89", 30)      # fin de poste, dossier non clôturé
+        self._saisie("01", 600)     # reprise le lendemain
+        self._saisie("02", 615)
+        self._saisie("03", 680)
+        with get_db() as conn:
+            p = calage_cloture.proposer(conn, DOSSIER, MACHINE_NOM,
+                                        self.t0 + timedelta(minutes=700))
+        self.assertEqual(len(p["coupures"]), 1)
+        self.assertEqual(p["coupures"][0]["debut"], _iso(self.t0 + timedelta(minutes=30)))
+        self.assertEqual(p["coupures"][0]["fin"], _iso(self.t0 + timedelta(minutes=600)))
+        cal = calage_cloture.minutes_hors_coupures(
+            p["debut_calage"], p["fin_calage"], p["coupures"])
+        self.assertEqual(cal, 109.0)   # 679 min d'horloge - 570 min de nuit
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

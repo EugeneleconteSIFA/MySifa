@@ -91,6 +91,56 @@ def _saisies_machine(conn, machine: str, depuis: str) -> List[Any]:
     ).fetchall()
 
 
+def _coupures(rows, no_dossier: str) -> List[Dict[str, str]]:
+    """Plages où le dossier a quitté la machine sans être clôturé : d'un « 89 »
+    sans clôture à la saisie suivante du même dossier (fin de poste, nuit,
+    week-end). Le papier porte « début de calage 19:55, fin de calage 06:35 »
+    alors que personne n'a calé de 20:26 à 05:12 : ces plages ne comptent ni
+    dans le calage ni dans la production. Cas réel : 9932939, Cohésio 1,
+    02-03/12/2026 — 10 h 40 affichées pour 1 h 37 de calage."""
+    out: List[Dict[str, str]] = []
+    ouvert = None
+    for r in rows:
+        if not _meme_dossier(r, no_dossier):
+            continue
+        if ouvert is not None:
+            out.append({"debut": ouvert, "fin": r["date_operation"]})
+            ouvert = None
+        if _code(r) == CODE_FIN_DOS and not int(r["fin_dossier"] or 0):
+            ouvert = r["date_operation"]
+    return out
+
+
+def minutes_hors_coupures(a, b, coupures) -> Optional[float]:
+    """Minutes de `a` à `b`, plages de coupure retirées."""
+    da, db = _dt(a), _dt(b)
+    if not da or not db or db <= da:
+        return None
+    total = (db - da).total_seconds()
+    for c in coupures or []:
+        ca, cb = _dt(c["debut"]), _dt(c["fin"])
+        if ca and cb:
+            chevauche = (min(db, cb) - max(da, ca)).total_seconds()
+            if chevauche > 0:
+                total -= chevauche
+    return round(total / 60.0, 1)
+
+
+def coupures_entre(conn, no_dossier: str, machine: str, debut, fin) -> List[Dict[str, str]]:
+    """Les coupures du dossier sur la machine entre deux heures."""
+    if not debut or not fin or not machine:
+        return []
+    rows = conn.execute(
+        """SELECT date_operation, operation_code, no_dossier, fin_dossier
+             FROM production_data
+            WHERE COALESCE(est_annule, 0) = 0 AND trim(machine) = trim(?)
+              AND date_operation >= ? AND date_operation <= ?
+            ORDER BY date_operation ASC, id ASC""",
+        (machine, _iso(_dt(debut)), _iso(_dt(fin))),
+    ).fetchall()
+    return _coupures(rows, no_dossier)
+
+
 def _debut_perimetre(conn, no_dossier: str, machine: str, avant_id: Optional[int]) -> Optional[str]:
     """Première saisie du dossier sur la machine depuis sa dernière clôture.
 
@@ -240,6 +290,9 @@ def proposer(conn, no_dossier: str, machine: str, maintenant: datetime) -> Dict[
         "fin_calage": fin,
         "fin_prod": _iso(maintenant),
         "calage_mesure_min": a["calage_min"],
+        # L'écran retire ces plages des durées qu'il affiche, même quand
+        # l'opérateur corrige une heure.
+        "coupures": _coupures(rows, no_dossier),
         "mediane_machine_min": mediane,
         "seuil_alerte_min": round(mediane * CALAGE_ALERTE_FACTEUR, 1) if mediane else None,
         "jours": jours,
@@ -465,11 +518,9 @@ def declaration(conn, no_dossier: str) -> Optional[Dict[str, Any]]:
     if not r:
         return None
 
-    def minutes(a, b):
-        da, db = _dt(a), _dt(b)
-        return round((db - da).total_seconds() / 60.0, 1) if da and db and db > da else None
-
-    declare = minutes(r["debut_calage_declare"], r["fin_calage_declare"])
+    d, f = r["debut_calage_declare"], r["fin_calage_declare"]
+    machine = r["machine"] if "machine" in r.keys() else None
+    declare = minutes_hors_coupures(d, f, coupures_entre(conn, no_dossier, machine, d, f))
     mesure = r["calage_mesure_min"]
     try:
         motifs = json.loads(r["motifs_non_appliques"]) if r["motifs_non_appliques"] else []

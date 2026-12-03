@@ -7529,6 +7529,22 @@ function finMinutesEntre(a, b){
   return Math.round((new Date(b) - new Date(a)) / 60000);
 }
 
+/* Durée entre deux heures du dossier, sans les plages où il a quitté la
+   machine sans être clôturé (89 de fin de poste, reprise le lendemain) :
+   « coupures » de /api/fabrication/calage-cloture. */
+function finMinutesDossier(a, b){
+  const m = finMinutesEntre(a, b);
+  if(m == null) return null;
+  const ta = new Date(a).getTime(), tb = new Date(b).getTime();
+  let hors = 0;
+  ((S.finCalage && S.finCalage.coupures) || []).forEach(c => {
+    const ca = new Date(c.debut).getTime(), cb = new Date(c.fin).getTime();
+    const ch = Math.min(tb, cb) - Math.max(ta, ca);
+    if(ch > 0) hors += ch;
+  });
+  return Math.round(m - hors / 60000);
+}
+
 function finDureeTxt(min){
   if(min==null || isNaN(min)) return '—';
   const sign = min < 0 ? '−' : '';
@@ -7608,7 +7624,7 @@ function finValiderCalage(){
   if(!(f <= p)){ showToast('La fin de prod ne peut pas précéder la fin de calage.','danger'); return null; }
   if(p > nowIsoLocal()){ showToast('La fin de prod ne peut pas être dans le futur.','danger'); return null; }
   const seuil = S.finCalage && S.finCalage.seuil_alerte_min;
-  if(seuil && finMinutesEntre(d, f) > seuil && !S.finCalageConfirme){
+  if(seuil && finMinutesDossier(d, f) > seuil && !S.finCalageConfirme){
     showToast('Calage inhabituellement long — vérifiez les heures, puis confirmez.','danger');
     return null;
   }
@@ -7761,7 +7777,7 @@ function renderFinModal(){
 
     const dureesDe = () => {
       const d = finCalageIso(vals.debut), f = finCalageIso(vals.fin), pr = finCalageIso(vals.prod);
-      return {mc: finMinutesEntre(d, f), mp: finMinutesEntre(f, pr)};
+      return {mc: finMinutesDossier(d, f), mp: finMinutesDossier(f, pr)};
     };
     const {mc} = dureesDe();
 
