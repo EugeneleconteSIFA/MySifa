@@ -1195,6 +1195,9 @@ NC_RELANCE_JOURS = int(os.getenv("NC_RELANCE_JOURS", "7"))
 
 # Non-conformités : une étape de suivi marquée « majeure » peut prévenir par email
 # les utilisateurs actifs de ces rôles (MyQualité, case cochée par défaut).
+# Non-conformités : modèle qui lit une plainte client (email, PDF, photos) pour
+# préremplir une nouvelle NC (app/services/qualite_nc_ia.py).
+NC_IA_MODELE = os.getenv("NC_IA_MODELE", "claude-sonnet-5-5")
 NC_ETAPE_MAJEURE_ROLES = tuple(
     r.strip() for r in os.getenv("NC_ETAPE_MAJEURE_ROLES", "direction,administration,administration_ventes,administration_technique").split(",") if r.strip()
 )

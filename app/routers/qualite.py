@@ -643,6 +643,34 @@ def delete_suivi(nc_id: int, suivi_id: int, request: Request):
     return get_nc(nc_id, request)
 
 
+# ─── Plainte client lue par l'IA → proposition de nouvelle NC ────────
+
+@router.post("/api/qualite/nc-analyse-plainte")
+async def analyser_plainte(request: Request, fichiers: List[UploadFile] = File(default=[]),
+                           texte: str = Form("")):
+    """Lit la plainte déposée (emails, PDF, photos, texte collé) et propose les
+    champs d'une nouvelle NC. N'écrit rien : la NC est créée par l'utilisateur
+    après relecture, avec les mêmes fichiers en pièces jointes."""
+    user = _require_qualite_access(request)
+    from app.services import ia_usage, qualite_nc_ia
+    lus = []
+    for f in fichiers or []:
+        data = await f.read()
+        lus.append((f.filename or "fichier", data, f.content_type or ""))
+    with get_db() as conn:
+        clients = [r[0] for r in conn.execute(
+            """SELECT client_fournisseur FROM nc_dossiers
+                WHERE trim(COALESCE(client_fournisseur, '')) != ''
+                GROUP BY lower(client_fournisseur) ORDER BY MAX(created_at) DESC LIMIT 300"""
+        ).fetchall()]
+    try:
+        with ia_usage.suivi(user, "nc_plainte", "qualite"):
+            res = qualite_nc_ia.analyser(lus, texte_colle=texte, clients_connus=clients)
+    except qualite_nc_ia.LecturePlainteErreur as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return res
+
+
 # ─── Étape majeure : email au client, information interne ───────────
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -696,6 +724,8 @@ def _contacts_client(conn, nc: dict) -> List[str]:
         (nc["id"],),
     ).fetchall():
         adresses += _adresses([r["email_client_dest"]])
+    # Adresse du plaignant notée dans l'observation (« Signalé par … <email> », lecture IA).
+    adresses += re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", nc.get("description") or "")
     client = (nc.get("client_fournisseur") or "").strip()
     if client:
         try:

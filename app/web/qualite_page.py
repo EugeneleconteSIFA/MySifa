@@ -5183,7 +5183,7 @@ function _qualiteGuides(){
         {
           icon: `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
           title: "Ouvrir une NC",
-          body: "Bouton <strong>Nouvelle NC</strong> : date, client, produit, observation, puis les <strong>photos et documents</strong> (boucle d'emails avec le client, bon de livraison…). Cochez <strong>Accusé de réception NC client envoyé</strong> dès que le client a reçu votre accusé de réception."
+          body: "Bouton <strong>Nouvelle NC</strong> : date, client, produit, observation, puis les <strong>photos et documents</strong> (boucle d'emails avec le client, bon de livraison…). Cochez <strong>Accusé de réception NC client envoyé</strong> dès que le client a reçu votre accusé de réception. Plus rapide : déposez la plainte du client (email, PDF, photos) dans le cadre <strong>Remplir depuis la plainte du client</strong>, ou collez le texte de l'email : l'IA remplit la fiche, vous relisez avant de créer."
         },
         {
           icon: `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>`,

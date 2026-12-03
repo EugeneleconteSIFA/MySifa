@@ -127,6 +127,20 @@ NC_CSS = r"""
 .nc-mail-pj{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
 .nc-row.nonvue .nc-client::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:7px;vertical-align:middle}
 .nc-row.nonvue .nc-client{font-weight:800}
+.nc-ia{display:flex;flex-direction:column;gap:10px;padding:14px 16px;border:1px solid var(--accent);border-radius:12px;background:var(--accent-bg);margin-bottom:16px}
+.nc-ia-titre{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--text)}
+.nc-ia-titre svg{color:var(--accent)}
+.nc-ia-hint{font-size:12px;color:var(--text2);line-height:1.45}
+.ncx .nc-ia .upload-zone{background:var(--card);padding:14px}
+.nc-ia details summary{font-size:12px;font-weight:600;color:var(--accent);cursor:pointer}
+.nc-ia details[open] summary{margin-bottom:8px}
+.nc-ia-etat{font-size:12px;line-height:1.5;color:var(--text2)}
+.nc-ia-etat:empty{display:none}
+.nc-ia-etat ul{margin:4px 0 0;padding-left:18px}
+.nc-ia-etat .warn{color:var(--warn);font-weight:600}
+.nc-ia-encours{display:flex;align-items:center;gap:10px;font-weight:600;color:var(--accent)}
+.nc-ia-encours .spin{width:16px;height:16px;margin:0}
+.ncx .nc-ia-rempli{border-color:var(--accent)!important;box-shadow:0 0 0 3px var(--accent-bg)}
 .nc-files-pending{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .nc-file-pending{display:flex;align-items:center;gap:10px;font-size:12px;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
 .nc-file-pending span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -154,6 +168,7 @@ const NC_ICO = {
   trombone: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>',
   mail: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg>',
   drapeau: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
+  ia: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>',
   check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
 };
 
@@ -876,7 +891,11 @@ function revokeValid(kind){ if(confirm('Retirer la signature ?')) return _ncVali
 function openCreateModal(){
   if(_ncRo()) return;
   S.ncNouveauxFichiers=[];
-  ['c-client','c-refprod','c-ar','c-desc'].forEach(id=>{const el=document.getElementById(id);if(el) el.value='';});
+  ['c-client','c-refprod','c-ar','c-desc','c-qte','c-ia-texte'].forEach(id=>{const el=document.getElementById(id);if(el){el.value='';el.classList.remove('nc-ia-rempli');}});
+  ['c-date','c-type','c-grav'].forEach(id=>document.getElementById(id)?.classList.remove('nc-ia-rempli'));
+  const g=document.getElementById('c-grav'); if(g) g.value='mineure';
+  const ie=document.getElementById('c-ia-etat'); if(ie) ie.innerHTML='';
+  S.ncIaEnCours=false;
   document.getElementById('c-date').value=_ncToday();
   document.getElementById('c-date').max=_ncToday();
   document.getElementById('c-type').value='client';
@@ -904,6 +923,57 @@ function _ncRenderNouveauxFichiers(){
     box.appendChild(row);
   });
 }
+// ── Plainte client lue par l'IA ───────────────────────────────────
+function ncIaDeposer(list){
+  const l=Array.from(list||[]); if(!l.length) return;
+  ncAjouterNouveauxFichiers(l);
+  ncIaAnalyser();
+}
+async function ncIaAnalyser(){
+  if(_ncRo()||S.ncIaEnCours) return;
+  const etat=document.getElementById('c-ia-etat');
+  const texte=(document.getElementById('c-ia-texte')?.value||'').trim();
+  const fichiers=S.ncNouveauxFichiers||[];
+  if(!fichiers.length&&!texte){showToast('Déposer la plainte ou coller le texte de l\'email.','danger');return;}
+  S.ncIaEnCours=true;
+  if(etat) etat.innerHTML='<div class="nc-ia-encours"><div class="spin"></div>Lecture de la plainte…</div>';
+  const btn=document.getElementById('create-btn'); if(btn) btn.disabled=true;
+  try{
+    const fd=new FormData();
+    fichiers.forEach(f=>fd.append('fichiers',f));
+    fd.append('texte',texte);
+    const r=await api('/api/qualite/nc-analyse-plainte',{method:'POST',body:fd});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ if(etat) etat.innerHTML=`<span class="warn">${escHtml(d.detail||'Lecture impossible.')}</span>`; return; }
+    _ncIaRemplir(d.champs||{});
+    const c=d.champs||{};
+    const points=(c.a_verifier||[]).concat(d.notes||[]);
+    let h='<strong>Fiche remplie par l\'IA</strong> — les champs encadrés viennent de la plainte, relisez-les avant de créer la NC.';
+    if(c.contact) h+=`<div style="margin-top:4px">Contact client : ${escHtml(c.contact)}</div>`;
+    if(points.length) h+=`<div class="warn" style="margin-top:6px">À vérifier</div><ul>${points.map(x=>`<li>${escHtml(x)}</li>`).join('')}</ul>`;
+    if(etat) etat.innerHTML=h;
+  }catch(e){ if(e.message!=='unauth'){ if(etat) etat.innerHTML='<span class="warn">Erreur réseau — réessayez.</span>'; } }
+  finally{ S.ncIaEnCours=false; if(btn) btn.disabled=false; }
+}
+function _ncIaRemplir(c){
+  const poser=(id,val)=>{
+    const el=document.getElementById(id); if(!el||val==null||val==='') return;
+    el.value=val; el.classList.add('nc-ia-rempli');
+    el.addEventListener('input',()=>el.classList.remove('nc-ia-rempli'),{once:true});
+    el.addEventListener('change',()=>el.classList.remove('nc-ia-rempli'),{once:true});
+  };
+  poser('c-client',c.client);
+  poser('c-refprod',c.ref_produit);
+  poser('c-ar',c.numero_commande);
+  poser('c-qte',c.quantite_concernee);
+  if(c.date_nc&&c.date_nc<=_ncToday()) poser('c-date',c.date_nc);
+  let obs=c.observation||'';
+  if(obs&&c.contact) obs+='\n\nSignalé par '+c.contact+'.';
+  poser('c-desc',obs);
+  poser('c-type',c.type_nc);
+  poser('c-grav',c.gravite);
+}
+
 async function submitCreate(){
   if(_ncRo()) return;
   const v=id=>(document.getElementById(id).value||'').trim();
@@ -914,7 +984,8 @@ async function submitCreate(){
     numero_ar:v('c-ar')||null,
     description:v('c-desc')||null,
     type_nc:document.getElementById('c-type').value,
-    gravite:'mineure',
+    gravite:document.getElementById('c-grav')?.value||'mineure',
+    quantite_concernee:v('c-qte')||null,
     ar_client_envoye:document.getElementById('c-arclient').checked,
   };
   if(!body.client_fournisseur){showToast('Indiquer le client.','danger');document.getElementById('c-client').focus();return;}
@@ -946,6 +1017,20 @@ NC_CREATE_MODAL = r"""<div class="modal-ov" id="create-modal" style="display:non
   <div class="modal lg ncx" onclick="event.stopPropagation()">
     <button type="button" class="modal-close" onclick="closeCreateModal()">×</button>
     <div class="modal-title">Nouvelle non-conformité</div>
+    <div class="nc-ia qual-write">
+      <div class="nc-ia-titre"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg> Remplir depuis la plainte du client</div>
+      <div class="nc-ia-hint">Déposez ce que le client a envoyé — email (.eml, .msg), PDF, photos, documents. L'IA remplit la fiche, vous relisez avant de créer. Les fichiers sont joints à la NC.</div>
+      <label class="upload-zone" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');ncIaDeposer(event.dataTransfer.files)">
+        <div style="font-size:13px">Glisser la plainte ici, ou cliquer pour choisir</div>
+        <input type="file" multiple onchange="ncIaDeposer(this.files);this.value=''">
+      </label>
+      <details>
+        <summary>ou coller le texte de l'email</summary>
+        <textarea class="form-textarea" id="c-ia-texte" rows="5" placeholder="Copier-coller l'email du client, avec son en-tête (de, date, objet) si possible"></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="btn btn-accent btn-sm" onclick="ncIaAnalyser()">Analyser</button></div>
+      </details>
+      <div class="nc-ia-etat" id="c-ia-etat"></div>
+    </div>
     <div class="form-grid">
       <div>
         <label class="form-label" for="c-date">Date</label>
@@ -962,6 +1047,18 @@ NC_CREATE_MODAL = r"""<div class="modal-ov" id="create-modal" style="display:non
       <div>
         <label class="form-label" for="c-ar">N° de commande AR <span style="text-transform:none;color:var(--muted);font-weight:400">(facultatif)</span></label>
         <input type="text" class="form-input" id="c-ar" placeholder="ex : 9930854">
+      </div>
+      <div>
+        <label class="form-label" for="c-qte">Quantité concernée <span style="text-transform:none;color:var(--muted);font-weight:400">(facultatif)</span></label>
+        <input type="text" class="form-input" id="c-qte" placeholder="ex : 150 000 ex">
+      </div>
+      <div>
+        <label class="form-label" for="c-grav">Gravité</label>
+        <select class="form-select" id="c-grav">
+          <option value="mineure">Mineure</option>
+          <option value="majeure">Majeure</option>
+          <option value="critique">Critique</option>
+        </select>
       </div>
       <div class="col-2">
         <label class="form-label" for="c-desc">Observation</label>
