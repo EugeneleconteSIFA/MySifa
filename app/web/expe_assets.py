@@ -143,6 +143,23 @@ tr:hover .expe-trp-contact-acts,
 .expe-grille-statut{font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;letter-spacing:.3px;text-transform:uppercase}
 .expe-grille-statut.active{background:color-mix(in srgb,var(--success) 15%,transparent);color:var(--success)}
 .expe-grille-statut.brouillon{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.expe-grille-carte.programmee{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.expe-grille-statut.programmee{background:var(--accent-bg);color:var(--accent)}
+.expe-revalo{border:1px solid var(--accent);border-radius:12px;padding:12px 14px;background:var(--card);margin-bottom:14px}
+.expe-revalo-ligne{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.expe-revalo label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.expe-revalo input[type=number],.expe-revalo input[type=date]{background:var(--card);border:1px solid var(--border);border-radius:8px;
+  padding:7px 10px;color:var(--text);font-size:13px}
+.expe-revalo input[type=number]{width:90px}
+.expe-revalo input:focus{outline:none;border-color:var(--accent)}
+.expe-revalo-coches{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.expe-revalo .expe-revalo-coche{flex-direction:row;align-items:center;gap:8px;font-size:12.5px;font-weight:400;
+  color:var(--text2);text-transform:none;letter-spacing:0;cursor:pointer}
+.expe-revalo-btn{background:var(--bg);border:1px solid var(--border);color:var(--text2)}
+.expe-revalo-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.expe-revalo-btn.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.expe-revalo-btn:disabled{opacity:.45;cursor:default}
+.expe-revalo-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .expe-grille-statut.archivee{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
 .expe-grille-meta{font-size:12px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
 .expe-grille-comp{font-size:12.5px;color:var(--text2);margin-top:6px;font-weight:600}
@@ -615,6 +632,7 @@ function _tarifsReset(){
   T.tarifs_q='';
   T.tarifs_offset=0;
   T.tarifs_avert=[];
+  T.tarifs_revalo=null;
 }
 
 async function loadTarifsTransporteur(transporteurId){
@@ -657,7 +675,7 @@ function _tarifDate(iso){
 const _TARIF_METHODES={
   pdf_tableau:'tableau PDF',excel_tableau:'tableau Excel',csv:'CSV MySifa',csv_tableau:'tableau CSV',
   excel_compte100346:'Excel (Compte 100346)',excel_ceva:'Excel (CEVA)',excel_transbenelux:'Excel (TRANSBENELUX)',
-  ia:'assistant IA',reprise:'reprise des tarifs existants'
+  ia:'assistant IA',reprise:'reprise des tarifs existants',revalorisation:'revalorisation d\'une grille active'
 };
 
 async function importerGrilleTarif(file){
@@ -757,7 +775,7 @@ function expeGrilleMatriceEl(){
     wrap.appendChild(h('p',{className:'expe-grille-vide'},T.tarifs_q?'Aucune zone pour « '+T.tarifs_q+' ».':'Grille vide.'));
     return wrap;
   }
-  const brouillon=m.grille&&m.grille.statut==='brouillon';
+  const brouillon=m.grille&&(m.grille.statut==='brouillon'||m.grille.statut==='programmee');
   const head=h('tr',null,h('th',{className:'expe-grille-zone'},'Zone'),
     ...m.tranches.map(t=>h('th',{title:t.unite==='au_100kg'?'Prix aux 100 kg':(t.unite==='au_kg'?'Prix au kg':'Forfait')},
       t.libelle,h('span',{className:'expe-grille-unite'},t.unite==='au_100kg'?'/100 kg':(t.unite==='au_kg'?'/kg':'forfait')))));
@@ -787,7 +805,100 @@ function expeGrilleMatriceEl(){
   return wrap;
 }
 
-const _TARIF_STATUTS={brouillon:['Brouillon','brouillon'],active:['Active','active'],archivee:['Archivée','archivee']};
+const _TARIF_STATUTS={brouillon:['Brouillon','brouillon'],programmee:['Programmée','programmee'],active:['Active','active'],archivee:['Archivée','archivee']};
+
+// ─── Revalorisation : hausse en % des grilles actives, à date d'effet ──
+// Le transporteur annonce « +6 % au 1er janvier » sans grille neuve : les
+// grilles actives sont copiées, prix multipliés, et s'activent seules ce jour-là.
+
+function _revaloDateDefaut(){
+  const d=new Date();
+  return (d.getFullYear()+1)+'-01-01';
+}
+
+function expeRevaloOuvrir(){
+  T.tarifs_revalo={pct:'',date:_revaloDateDefaut(),frais:false,exclues:{},envoi:false};
+  render();
+  requestAnimationFrame(()=>{const el=document.getElementById('expe-revalo-pct');if(el)el.focus();});
+}
+
+function expeRevaloFermer(){
+  T.tarifs_revalo=null;
+  render();
+}
+
+async function expeRevaloEnvoyer(){
+  const r=T.tarifs_revalo;
+  if(!r||r.envoi||T.editId==null)return;
+  // Le champ fait foi : après un rechargement, le navigateur peut y remettre
+  // la saisie précédente sans déclencher d'événement.
+  const elP=document.getElementById('expe-revalo-pct'), elD=document.getElementById('expe-revalo-date');
+  if(elP)r.pct=elP.value;
+  if(elD)r.date=elD.value;
+  const pct=parseFloat(String(r.pct).replace(',','.'));
+  if(isNaN(pct)||pct===0||pct<=-50||pct>100){showToast('Pourcentage invalide — valeur entre -50 et 100, différente de 0.','danger');return;}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){showToast('Date d\'effet obligatoire.','danger');return;}
+  const actives=(T.tarifs_grilles||[]).filter(g=>g.statut==='active');
+  const ids=actives.filter(g=>!r.exclues[g.id]).map(g=>g.id);
+  if(!ids.length){showToast('Aucune grille cochée.','danger');return;}
+  r.envoi=true;
+  render();
+  try{
+    const res=await api('/api/expe/transporteurs/'+T.editId+'/tarifs/revaloriser',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({pct:pct,date_effet:r.date,frais:!!r.frais,grilles:ids})
+    });
+    const n=(res.grilles||[]).length;
+    showToast(res.activees
+      ?n+' grille(s) revalorisée(s), en vigueur dès aujourd\'hui.'
+      :n+' grille(s) programmée(s) au '+_tarifDate(r.date)+'.','success');
+    T.tarifs_revalo=null;
+  }catch(e){
+    showToast(e.message||'Revalorisation impossible.','danger');
+    if(T.tarifs_revalo)T.tarifs_revalo.envoi=false;
+  }
+  await loadTarifsTransporteur(T.editId);
+}
+
+function expeRevaloPanneau(){
+  const r=T.tarifs_revalo;
+  const actives=(T.tarifs_grilles||[]).filter(g=>g.statut==='active');
+  const fraisFixes=(T.tarifs_frais||[]).filter(f=>f.mode==='forfait_expedition'||f.mode==='par_palette');
+  const pct=h('input',{type:'number',id:'expe-revalo-pct',step:'0.1',min:'-49',max:'100',value:r.pct,placeholder:'6'});
+  pct.addEventListener('input',e=>{r.pct=e.target.value;});
+  pct.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void expeRevaloEnvoyer();}});
+  const date=h('input',{type:'date',id:'expe-revalo-date',value:r.date});
+  date.addEventListener('input',e=>{r.date=e.target.value;});
+  const coche=(checked,libelle,surChange)=>{
+    const c=h('input',{type:'checkbox',checked:checked});
+    c.addEventListener('change',e=>surChange(e.target.checked));
+    return h('label',{className:'expe-revalo-coche'},c,libelle);
+  };
+  const coches=actives.map(g=>coche(!r.exclues[g.id],
+    (g.libelle||'')+' · '+(g.nb_actives||0).toLocaleString('fr-FR')+' prix',
+    v=>{if(v)delete r.exclues[g.id];else r.exclues[g.id]=true;}));
+  if(fraisFixes.length){
+    coches.push(coche(!!r.frais,
+      'Appliquer aussi aux frais annexes fixes ('+fraisFixes.map(f=>f.libelle).join(', ')+')',
+      v=>{r.frais=v;}));
+  }
+  return h('div',{className:'expe-revalo'},
+    h('div',{className:'expe-trp-tarif-sec-h'},'Revaloriser les tarifs'),
+    h('div',{className:'expe-revalo-ligne'},
+      h('label',null,'Hausse (%)',pct),
+      h('label',null,'Date d\'effet',date)
+    ),
+    h('div',{className:'expe-revalo-coches'},...coches),
+    h('p',{className:'expe-grille-aide',style:{margin:'10px 0 0'}},
+      'Chaque grille cochée est copiée, prix et minimums augmentés. La copie s\'active seule à la date d\'effet ; '
+      +'l\'archiver ensuite rétablit les prix actuels. Les frais en pourcentage (gasoil) ne sont pas relevés : ils suivent le prix.'),
+    h('div',{className:'expe-revalo-acts'},
+      h('button',{type:'button',className:'btn btn-accent',disabled:!!r.envoi,onClick:()=>void expeRevaloEnvoyer()},
+        r.envoi?'Revalorisation…':'Programmer la hausse'),
+      h('button',{type:'button',className:'expe-grille-btn',onClick:expeRevaloFermer},'Annuler')
+    )
+  );
+}
 
 function expeGrilleCarte(g){
   const [stLib,stCls]=_TARIF_STATUTS[g.statut]||[g.statut,''];
@@ -807,7 +918,13 @@ function expeGrilleCarte(g){
     ),
     h('div',{className:'expe-grille-meta'},meta)
   ];
-  if(g.statut==='brouillon'&&g.comparaison){
+  if(g.statut==='programmee'){
+    kids.push(h('div',{className:'expe-grille-comp'},
+      'S\'active le '+_tarifDate(g.date_effet)
+      +(g.revalo_pct!=null?' · revalorisation '+_tarifPct(g.revalo_pct):'')
+      +(Number(g.revalo_frais)?', frais annexes fixes compris':'')));
+  }
+  if((g.statut==='brouillon'||g.statut==='programmee')&&g.comparaison){
     const c=g.comparaison;
     const txt=c.cellules_comparees
       ?'Par rapport aux prix actifs : '+_tarifPct(c.ecart_moyen_pct)+' en moyenne (de '+_tarifPct(c.ecart_min_pct)+' à '+_tarifPct(c.ecart_max_pct)+'), sur '+c.cellules_comparees+' prix comparés'
@@ -826,6 +943,9 @@ function expeGrilleCarte(g){
         ...[['messagerie','Messagerie'],['affretement','Affrètement'],['ramasse','Ramasse'],['express_intl','Express international']]
           .map(([v,l])=>h('option',{value:v,selected:v===g.type_envoi},l))));
       acts.push(h('button',{type:'button',className:'btn btn-accent expe-grille-cta',onClick:()=>void changerEtatGrille(g,'activer')},'Activer'));
+      acts.push(h('button',{type:'button',className:'expe-grille-btn danger',onClick:()=>void changerEtatGrille(g,'supprimer')},'Supprimer'));
+    }else if(g.statut==='programmee'){
+      acts.push(h('button',{type:'button',className:'expe-grille-btn',onClick:()=>void changerEtatGrille(g,'activer')},'Activer maintenant'));
       acts.push(h('button',{type:'button',className:'expe-grille-btn danger',onClick:()=>void changerEtatGrille(g,'supprimer')},'Supprimer'));
     }else if(g.statut==='active'){
       acts.push(h('button',{type:'button',className:'expe-grille-btn',onClick:()=>void changerEtatGrille(g,'archiver')},'Archiver'));
@@ -880,6 +1000,10 @@ function renderTarifsOnglet(){
     kids.push(h('div',{className:'expe-trp-tarif-actions'},
       h('button',{type:'button',className:'btn btn-accent',disabled:!!T.tarifs_import,onClick:()=>inp.click()},
         iconEl('upload',13),' ',T.tarifs_import?'Lecture du fichier…':'Importer une grille'),
+      h('button',{type:'button',className:'btn expe-revalo-btn'+(T.tarifs_revalo?' on':''),
+        disabled:!(T.tarifs_grilles||[]).some(g=>g.statut==='active')||!!T.tarifs_import,
+        title:'Hausse en % des grilles actives, à une date d\'effet',
+        onClick:()=>T.tarifs_revalo?expeRevaloFermer():expeRevaloOuvrir()},'Revaloriser'),
       h('button',{type:'button',className:'btn btn-danger',disabled:!aTarifs||!!T.tarifs_import,
         onClick:()=>void viderTarifsTransporteur()},'Vider les tarifs'),
       inp
@@ -887,6 +1011,7 @@ function renderTarifsOnglet(){
     kids.push(h('p',{className:'expe-grille-aide'},
       'PDF, Excel ou CSV. Le fichier est lu sur le serveur ; chaque tableau de prix devient une grille en brouillon, '
       +'inutilisée par le comparateur tant qu\'elle n\'est pas activée.'));
+    if(T.tarifs_revalo)kids.push(expeRevaloPanneau());
   }
   if((T.tarifs_avert||[]).length){
     kids.push(h('div',{className:'expe-trp-tarif-banner'},

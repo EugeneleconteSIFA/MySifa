@@ -237,6 +237,66 @@ lg = L.deplier_grilles_ia(compact)
 check("réponse IA compacte dépliée (zone normalisée, case vide, ligne bancale)",
       [(l["zone_valeur"], l["tranche_min"]) for l in lg], [("01", 1)])
 
+# ─── Revalorisation : +6 % à date d'effet ────────────────────────────
+with get_db() as conn:
+    rv = conn.execute("INSERT INTO expe_transporteurs (nom, created_at, updated_at) VALUES ('Revalo', '2026-12-03', '2026-12-03')").lastrowid
+    (g1,) = G.creer_brouillons(
+        conn, rv, [ligne("59", 1, 10, 100.0), dict(ligne("62", 1, 10, 50.0), mini_perception=30.0)],
+        source_filename="coupe.xlsx", methode="csv", email="t@x",
+    )
+    G.activer(conn, rv, g1, "t@x")
+    conn.execute("""INSERT INTO expe_tarifs_frais (transporteur_id, libelle, mode, valeur, mini, applique_defaut)
+                    VALUES (?, 'RDV', 'forfait_expedition', 10, NULL, 1),
+                           (?, 'Gasoil', 'pct_transport', 20, NULL, 1)""", (rv, rv))
+
+    for mauvais in ({"pct": 0, "date_effet": "2099-01-01"}, {"pct": 6, "date_effet": ""},
+                    {"pct": "abc", "date_effet": "2099-01-01"}):
+        try:
+            G.revaloriser(conn, rv, frais=False, email="t@x", **mauvais)
+            check(f"revalo : refusée {mauvais}", False)
+        except G.GrilleErreur:
+            check(f"revalo : refusée {mauvais}", True)
+
+    res = G.revaloriser(conn, rv, pct="6", date_effet="2099-01-01", frais=True, email="t@x")
+    (g2,) = res["grilles"]
+    gr2 = conn.execute("SELECT * FROM expe_tarif_grilles WHERE id=?", (g2,)).fetchone()
+    check("revalo future : programmée, rien d'activé", (gr2["statut"], res["activees"]), ("programmee", 0))
+    check("revalo : libellé porte la hausse", gr2["libelle"].endswith("+6 %"), True)
+    check("revalo : prix et minimum copiés × 1,06", sorted(
+        (r["zone_valeur"], r["prix"], r["mini_perception"])
+        for r in conn.execute("SELECT * FROM expe_tarifs WHERE grille_id=?", (g2,))),
+        [("59", 106.0, None), ("62", 53.0, 31.8)])
+    check("revalo future : anciens prix toujours en vigueur", [p for *_, p in actifs(conn, rv)], [100.0, 50.0])
+    check("revalo : comparaison +6 %", G.comparaison(conn, g2)["ecart_moyen_pct"], 6.0)
+    try:
+        G.revaloriser(conn, rv, pct=6, date_effet="2099-01-01", frais=False, email="t@x")
+        check("revalo : deux programmations de la même grille refusées", False)
+    except G.GrilleErreur:
+        check("revalo : deux programmations de la même grille refusées", True)
+    check("programmée : pas activée avant sa date", G.activer_programmees(conn, rv), [])
+
+    # Date d'effet atteinte : l'activation se fait à la lecture.
+    conn.execute("UPDATE expe_tarif_grilles SET date_effet='2000-01-01' WHERE id=?", (g2,))
+    check("programmée : activée à sa date", G.activer_programmees(conn, rv), [g2])
+    check("activée : nouveaux prix en vigueur", [p for *_, p in actifs(conn, rv)], [106.0, 53.0])
+    check("activée : grille d'origine archivée",
+          conn.execute("SELECT statut FROM expe_tarif_grilles WHERE id=?", (g1,)).fetchone()[0], "archivee")
+    frais = {r["libelle"]: r["valeur"] for r in conn.execute("SELECT * FROM expe_tarifs_frais WHERE transporteur_id=?", (rv,))}
+    check("activée : frais fixe relevé, gasoil en % inchangé", frais, {"RDV": 10.6, "Gasoil": 20.0})
+
+    res = G.archiver(conn, rv, g2)
+    check("archivage : anciens prix rétablis", [p for *_, p in actifs(conn, rv)], [100.0, 50.0])
+    check("archivage : frais rétablis", (res["frais_retablis"], conn.execute(
+        "SELECT valeur FROM expe_tarifs_frais WHERE transporteur_id=? AND libelle='RDV'", (rv,)).fetchone()[0]), (1, 10.0))
+    check("archivage : grille d'origine de nouveau active",
+          conn.execute("SELECT statut FROM expe_tarif_grilles WHERE id=?", (g1,)).fetchone()[0], "active")
+
+    res = G.revaloriser(conn, rv, pct=3, date_effet="2000-01-01", frais=False, email="t@x")
+    check("revalo à date passée : en vigueur tout de suite", (res["activees"], [p for *_, p in actifs(conn, rv)]),
+          (1, [103.0, 51.5]))
+    check("liste : statut programmé trié en tête",
+          [g["statut"] for g in G.lister(conn, rv)][0] in ("active", "programmee"), True)
+
 print()
 if ECHECS:
     print(f"{len(ECHECS)} echec(s)")
