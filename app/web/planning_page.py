@@ -4126,8 +4126,37 @@ function infosDossierSections(s){
         resume:rows.map(r=>r.v).join(" · ")||"Devis lié"};
     }
   }
+  // Livraison : ce que le dossier et ses départs MyExpé en disent.
+  const liv=[];
+  if(s.departement_livraison) liv.push(L("Département",s.departement_livraison));
+  if(s.prise_rdv) liv.push(L("RDV client","À prendre","alerte"));
+  if(s.nb_palettes!=null) liv.push(L("Palettes prévues",fmtQty(s.nb_palettes)));
+  const deps=Array.isArray(s.livraison)?s.livraison:[];
+  const jourCourt=iso=>{ if(!iso) return ""; const d=new Date(iso+"T12:00:00");
+    return isNaN(d)?iso:d.toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"}); };
+  const STATUT_DEPART={prevu:"Prévu",en_attente:"En attente",valide:"Validé"};
+  const palTxt=p=>p!=null&&p!==""?fmtQty(p)+" pal.":"";
+  if(deps.length===1){
+    const dp=deps[0];
+    liv.push(L("Enlèvement",dp.rdv_transporteur?"RDV pris par le transporteur":jourCourt(dp.date_enlevement)));
+    if(dp.transporteur) liv.push(L("Transporteur",dp.transporteur));
+    if(dp.cp) liv.push(L("Destination",dp.cp));
+    if(dp.date_livraison&&dp.date_livraison!==String(s.date_livraison||"").slice(0,10)) liv.push(L("Livraison prévue",jourCourt(dp.date_livraison)));
+    if(palTxt(dp.palettes)) liv.push(L("Palettes départ",palTxt(dp.palettes)));
+    if(dp.no_bl) liv.push(L("N° BL",dp.no_bl));
+    if(STATUT_DEPART[dp.statut]) liv.push(L("Départ",STATUT_DEPART[dp.statut]));
+  }else{
+    deps.forEach((dp,i)=>liv.push(L("Départ "+(i+1),[
+      dp.rdv_transporteur?"RDV transporteur":jourCourt(dp.date_enlevement),
+      dp.transporteur,dp.cp,palTxt(dp.palettes),STATUT_DEPART[dp.statut]||""
+    ].filter(Boolean).join(" · "))));
+  }
+  const dep0=deps[0];
+  const resumeLiv=dep0?[dep0.rdv_transporteur?"RDV transporteur":jourCourt(dep0.date_enlevement),dep0.transporteur].filter(Boolean).join(" · ")
+    +(deps.length>1?" · "+deps.length+" départs":""):"Aucun départ réservé";
   const resume=(rows,max)=>rows.slice(0,max||2).map(r=>r.v).join(" · ");
   return {
+    liv:{rows:liv,departs:deps.length,resume:resumeLiv},
     tech:{rows:tech,resume:resume([tech.find(r=>r.k==="Frontal"),tech.find(r=>r.k==="Laize")].filter(Boolean))||resume(tech)},
     prod:{rows:prod,resume:resume([prod.find(r=>r.k==="Qté étiquettes"),prod.find(r=>r.k==="Métrage")].filter(Boolean))||resume(prod)},
     devis
@@ -4190,6 +4219,7 @@ function ouvrirResumeDossier(eid){
       ${section("Infos générales",st+" · "+fmtDur(s.duree_heures||0),`<div class="tip-grid">${grilleInfos(gen)}</div>`,true)}
       ${section("Infos techniques",sec.tech.resume||"Fiche technique non trouvée",sec.tech.rows.length?`<div class="tip-grid">${grilleInfos(sec.tech.rows)}</div>`:vide("Aucune fiche technique reliée à cette référence."),false)}
       ${section("Infos de production",sec.prod.resume||"OF non relié",sec.prod.rows.length?`<div class="tip-grid">${grilleInfos(sec.prod.rows)}</div>`:vide("Aucun OF relié à ce dossier."),false)}
+      ${section("Infos de livraison",sec.liv.resume,(sec.liv.rows.length?`<div class="tip-grid">${grilleInfos(sec.liv.rows)}</div>`:"")+(sec.liv.departs?"":vide("Aucun départ MyExpé rattaché à ce dossier.")),false)}
       ${sec.devis?section("Infos devis",sec.devis.resume,sec.devis.rows.length?`<div class="tip-grid">${grilleInfos(sec.devis.rows)}</div>`:vide(sec.devis.vide),false," "+enteteDevisInfos(sec.devis)):""}
       <div class="rd-actions">
         <button type="button" class="btn" onclick="fermerResumeDossier();openEdit(${Number(s.entry_id||eid)})">${CAN_EDIT?"Modifier le dossier":"Ouvrir le dossier"}</button>
@@ -4273,6 +4303,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
     const parts=[bloc("Infos générales",`<div class="tip-grid">${colGen}</div>`)];
     parts.push(bloc("Infos techniques",sec.tech.rows.length?`<div class="tip-grid">${grilleInfos(sec.tech.rows)}</div>`:`<div class="tip-vide">Fiche technique non trouvée</div>`));
     parts.push(bloc("Infos de production",sec.prod.rows.length?`<div class="tip-grid">${grilleInfos(sec.prod.rows)}</div>`:`<div class="tip-vide">Aucun OF relié</div>`));
+    parts.push(bloc("Infos de livraison",(sec.liv.rows.length?`<div class="tip-grid">${grilleInfos(sec.liv.rows)}</div>`:"")+(sec.liv.departs?"":`<div class="tip-vide">Aucun départ réservé</div>`)));
     if(sec.devis) parts.push(bloc("Infos devis",sec.devis.rows.length?`<div class="tip-grid">${grilleInfos(sec.devis.rows)}</div>`:`<div class="tip-vide">${escHtml(sec.devis.vide)}</div>`," "+enteteDevisInfos(sec.devis)));
     quad=`<div class="tip-quad">${parts.join("")}</div>`;
   }
