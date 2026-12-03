@@ -2299,10 +2299,30 @@ function fceChoisirEncre(n){
     if(!mm) return;
     fceMemoriser(mm);
     mm._dom=mm._dom||{};
+    // Autre teinte, autre recette : la composition de la tête est retirée
+    // (03/12/2026), avec ses lignes de suite (têtes suivantes sans Pantone
+    // dont la composition commence par « + »). Une recette laissée en place
+    // sous un nouveau Pantone partait en machine. Elle se ressaisit à la main.
+    const change=_fceEncreNorm(val).replace(/\s+/g,'')!==_fceEncreNorm(actuel).replace(/\s+/g,'');
+    const videes=[];
+    if(change){
+      const compo=k=>String((mm._dom['fce-t'+k+'-compo']!==undefined)?mm._dom['fce-t'+k+'-compo']:(mm['tete'+k+'_composition']||'')).trim();
+      const pan=k=>String((mm._dom['fce-t'+k+'-pantone']!==undefined)?mm._dom['fce-t'+k+'-pantone']:(mm['tete'+k+'_pantone']||'')).trim();
+      const vider=k=>{ mm._dom['fce-t'+k+'-compo']=''; mm['tete'+k+'_composition']=null; };
+      if(compo(n)){ vider(n); videes.push(n); }
+      for(let k=n+1;k<=3&&!pan(k)&&/^\+/.test(compo(k));k++){ vider(k); videes.push(k); }
+      mm._compoAVider=mm._compoAVider||{};
+      mm._compoAVider[n]=true;
+    }
     mm._dom[id]=val;
     mm[col]=val||null;
     set({ficheEditModal:mm});
     renderFicheEditModal();
+    if(change){
+      toast('Tête '+n+' : Pantone modifié — '+(videes.length?'composition retirée, ':'')+'saisissez la composition à la main.','warn');
+      const c=document.getElementById('fce-t'+n+'-compo');
+      if(c){ c.scrollIntoView({block:'center'}); c.focus(); }
+    }
   }
   function dessiner(){
     const tous=_fceEncresFiltrer(q.value,rows);
@@ -5899,6 +5919,10 @@ function fceControles(m){
     if(v!==''&&_fceEgal(v,calc)) return;
     if((m._forces||{})[id]) l.push({message:fceLibelle(id)+' forcé à '+(v||'vide')+' (calcul : '+calc+')',calcul:id,bouton:'Revenir au calcul'});
     else l.push({message:fceLibelle(id)+' : '+(v||'vide')+' sur la fiche, '+calc+' par le calcul',calcul:id,bouton:'Reprendre le calcul'});
+  });
+  // Pantone changé dans le sélecteur : la composition est à ressaisir.
+  Object.keys(m._compoAVider||{}).forEach(function(k){
+    if(!txt('fce-t'+k+'-compo')) l.push({message:'Tête '+k+' — Pantone modifié : composition à saisir à la main'});
   });
   // Nombre de fronts : même règle que coherence_fiche.controler côté serveur.
   const laize=n('fce-laize-opt')||n('fce-o1-laize'), mod=n('fce-mod-laize'), fronts=n('fce-o1-front');
