@@ -1159,6 +1159,18 @@ def list_fiches(request: Request):
     return {"total": total, "offset": offset, "limit": limit, "rows": [_row_dict(r) for r in rows]}
 
 
+@router.get("/api/fiches-techniques/{fiche_id:int}")
+def get_fiche(fiche_id: int, request: Request):
+    """Une fiche technique complète, pour la modifier depuis la fenêtre d'un OF
+    (03/12/2026) : la liste des fiches n'est pas chargée sur la page des OF."""
+    _require_of_access(request)
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM fiches_techniques WHERE id = ?", (fiche_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Fiche technique introuvable.")
+    return _row_dict(row)
+
+
 @router.patch("/api/fiches-techniques/{fiche_id}")
 async def update_fiche(fiche_id: int, request: Request):
     user = _require_of_access(request)
