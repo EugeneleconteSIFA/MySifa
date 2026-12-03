@@ -480,7 +480,7 @@ __NC_CREATE_MODAL__
 <div class="toast-wrap" id="toast-wrap"></div>
 
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/qualite_url.js?v=5"></script>
+<script src="/static/qualite_url.js?v=6"></script>
 <script>
 'use strict';
 
@@ -5189,6 +5189,11 @@ function _qualiteGuides(){
           icon: `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>`,
           title: "La fiche d'une NC",
           body: "Cinq sections dans l'ordre : <strong>la NC</strong>, <strong>photos et documents</strong>, <strong>cause</strong>, <strong>actions correctives</strong>, et à droite le <strong>suivi</strong>. À chaque avancée, ajoutez une étape au suivi (date et ce qui a été fait) : c'est elle qui apparaît dans la liste. Le bouton <strong>Fiche PDF</strong> sort la NC complète, photos comprises, pour le client ou l'audit."
+        },
+        {
+          icon: `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+          title: "Pièces jointes et étapes majeures",
+          body: "Une étape peut porter ses pièces : <strong>Joindre</strong>, ou glisser sur l'étape une photo, un PDF ou un email enregistré (.msg, .eml). Cochez <strong>Étape majeure</strong> pour une avancée qui compte (avoir, retour de marchandise, décision) : la direction et l'administration sont prévenues par email, et un message au client vous est proposé, à relire avant l'envoi. Dans la liste, un <strong>point</strong> devant le client signale une NC modifiée par un collègue depuis votre dernière visite ; leur nombre s'affiche sur MyQualité."
         },
         {
           icon: `<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><line x1="10" y1="13" x2="14" y2="13"/></svg>`,
