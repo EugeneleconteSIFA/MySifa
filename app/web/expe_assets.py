@@ -4651,6 +4651,8 @@ span.expe-bl-etat{cursor:default}
   letter-spacing: 0.6px;
   color: var(--text2);
 }
+.expe-day-sep-label--rdv{color:var(--accent)}
+.expe-cartes .msf-daybar--rdv b{color:var(--accent)}
 /* Cellule d'actions : une seule rangee, Modifier, Documents, menu « ⋯ »,
    puis Valider / Invalider. Les autres gestes sont nommes dans le menu (voir
    expeDepartActionsRangee). `width:max-content` + `margin-left:auto` : la
@@ -5609,6 +5611,7 @@ function expeOpenDepartModal(prefill, mode){
       sans_dossier_motif: src.sans_dossier_motif || '',
       sans_dossier_note: src.sans_dossier_note || '',
       palette_europe: src.palette_europe ? 1 : 0,
+      rdv_transporteur: Number(src.rdv_transporteur) ? 1 : 0,
     }
   });
 }
@@ -6235,7 +6238,8 @@ function renderExpeDepartModal(){
       sans_dossier: S.expeDepartForm.sans_dossier ? 1 : 0,
       sans_dossier_motif:(S.expeDepartForm.sans_dossier_motif||'').trim()||null,
       sans_dossier_note:(S.expeDepartForm.sans_dossier_note||'').trim()||null,
-      palette_europe: S.expeDepartForm.palette_europe ? 1 : 0
+      palette_europe: S.expeDepartForm.palette_europe ? 1 : 0,
+      rdv_transporteur: S.expeDepartForm.rdv_transporteur ? 1 : 0
     };
     if(!body.date_enlevement){toast("Date d'enlèvement obligatoire",'error');return;}
     // Colisage multi-types : les lignes ajoutées + la ligne principale.
@@ -6329,6 +6333,23 @@ function renderExpeDepartModal(){
       h('label',{htmlFor:'expe-form-pal-europe'},'Suivre le retour dans l\'onglet Palettes Europe')
     )
   ) : null;
+
+  // Prise de RDV par transporteur : le transporteur fixe la date de livraison
+  // avec le client. Le départ quitte alors les sections par jour du suivi et
+  // passe dans la section « Prise de RDV », jusqu'à ce qu'on décoche.
+  const rdvCheck = h('input',{type:'checkbox',id:'expe-form-rdv-trp'});
+  rdvCheck.checked = !!(f.rdv_transporteur);
+  rdvCheck.addEventListener('change',e=>{
+    S.expeDepartForm.rdv_transporteur = e.target.checked ? 1 : 0;
+    expeScheduleSaveLocal();
+  });
+  const rdvField = h('div',{className:'expe-field'},
+    h('label',null,'Prise de RDV'),
+    h('div',{className:'expe-check'},
+      rdvCheck,
+      h('label',{htmlFor:'expe-form-rdv-trp'},'Prise de RDV par transporteur')
+    )
+  );
 
   // ── Rattachement production ────────────────────────────────────
   // Un départ remonte à un dossier de fabrication, ou dit pourquoi il n'y
@@ -6462,6 +6483,7 @@ function renderExpeDepartModal(){
     // « Enlevement », avant « Client et livraison » qu'elle alimente.
     sec('Enlèvement et transport',
       mk("Date d'enlèvement",'date_enlevement','date'),
+      rdvField,
       mk('Transporteur','transporteur'),
       mk('Affréteurs','affreteurs'),
       mk('N° Récépissé','no_cde_transport')
@@ -7453,7 +7475,7 @@ function renderExpeSuiviDeparts(){
   // Bloc capturable en widget d'accueil (app/services/blocs_registre.py).
   const blocAttrs={'data-bloc':'expe.departs.programmes','data-bloc-valeur-lignes':String((S.expeDepartList||[]).length)};
   if(expeEnCartes()) return h('div',blocAttrs,topBar,expeCartesDeparts('jour'));
-  const rows=S.expeDepartList||[];
+  const rows=expeDepartsOrdonnes(S.expeDepartList);
   // Sept colonnes au lieu de quatorze. Le reste n'a pas disparu : il est dans
   // le dépliant. Quatorze colonnes dont la moitié est tronquée par une ellipse
   // ne renseignent sur rien — un n° de BL coupé à « 993870… » ne permet ni de
@@ -7467,15 +7489,18 @@ function renderExpeSuiviDeparts(){
   const bodyRows=[];
   rows.forEach(r=>{
     const dateEnl=(r.date_enlevement||'').slice(0,10);
-    if(dateEnl!==prevDate){
+    const groupe=expeDepartGroupe(r);
+    if(groupe!==prevDate){
       bodyRows.push(
         h('tr',{className:'expe-day-sep-row'},
           h('td',{colSpan:COLSPAN,className:'expe-day-sep-cell'},
-            h('span',{className:'expe-day-sep-label'},formatDateFr(dateEnl))
+            groupe==='rdv'
+              ? h('span',{className:'expe-day-sep-label expe-day-sep-label--rdv'},EXPE_RDV_LIBELLE)
+              : h('span',{className:'expe-day-sep-label'},formatDateFr(dateEnl))
           )
         )
       );
-      prevDate=dateEnl;
+      prevDate=groupe;
     }
     const isHl=S.expeDepartHighlightId&&Number(S.expeDepartHighlightId)===Number(r.id);
     const ouvert = expeRowIsOpen(r.id);
@@ -7512,6 +7537,19 @@ function renderExpeSuiviDeparts(){
     h('div',{className:'expe-departs-tbl-wrap'},h('table',{className:'table-std expe-departs-table'},colgroup,h('thead',null,head),h('tbody',null,...body)))
   );
   return h('div',blocAttrs,topBar,listCard);
+}
+
+// ── Prise de RDV par transporteur ────────────────────────────────
+// Un départ coché « Prise de RDV par transporteur » attend que le transporteur
+// fixe la date avec le client : il n'appartient à aucun jour. Le suivi le range
+// dans une section à part, en tête, avant les sections par jour.
+const EXPE_RDV_LIBELLE='Prise de RDV par transporteur';
+function expeDepartGroupe(r){
+  return Number(r&&r.rdv_transporteur) ? 'rdv' : (r&&r.date_enlevement||'').slice(0,10);
+}
+function expeDepartsOrdonnes(rows){
+  const l=Array.isArray(rows)?rows:[];
+  return l.filter(r=>Number(r.rdv_transporteur)).concat(l.filter(r=>!Number(r.rdv_transporteur)));
 }
 
 // Libellés des claims — copie locale du référentiel de config.py. MyExpé ne
@@ -7754,6 +7792,7 @@ function expeDetailPaires(r){
     ['Poids total', r.poids_total_kg!=null?(r.poids_total_kg+' kg'):null],
     ['Livraison prévue', (r.date_livraison||'').slice(0,10)],
     ['Chargement', (r.date_chargement||'').slice(0,10)],
+    ['Prise de RDV', Number(r.rdv_transporteur)?'Par le transporteur':'—'],
     ['Palette Europe', Number(r.palette_europe)?'Suivie au retour':'—']
   ];
 }
@@ -8168,7 +8207,7 @@ function expeCarteDepart(r, ctx){
 
 function expeCartesDeparts(ctx){
   const hist = ctx==='historique';
-  const rows = (hist ? S.expeDepartHist : S.expeDepartList) || [];
+  const rows = hist ? (S.expeDepartHist || []) : expeDepartsOrdonnes(S.expeDepartList);
   const chargement = hist ? S.expeDepartHistLoading : S.expeDepartLoading;
   if(!rows.length){
     return h('div',{className:'msf-empty'},
@@ -8179,12 +8218,12 @@ function expeCartesDeparts(ctx){
   let prev=null;
   rows.forEach(r=>{
     if(!hist){
-      const d=(r.date_enlevement||'').slice(0,10);
+      const d=expeDepartGroupe(r);
       if(d!==prev){
-        const jour=rows.filter(x=>(x.date_enlevement||'').slice(0,10)===d);
+        const jour=rows.filter(x=>expeDepartGroupe(x)===d);
         const nbPal=jour.reduce((t,x)=>t+(Number(x.nb_palette)||0),0);
-        out.push(h('div',{className:'msf-daybar'},
-          h('b',null,expeDateFr(d)),
+        out.push(h('div',{className:'msf-daybar'+(d==='rdv'?' msf-daybar--rdv':'')},
+          h('b',null,d==='rdv'?EXPE_RDV_LIBELLE:expeDateFr(d)),
           h('span',null,jour.length+(jour.length>1?' départs':' départ')+(nbPal?' · '+nbPal+' pal.':''))));
         prev=d;
       }
