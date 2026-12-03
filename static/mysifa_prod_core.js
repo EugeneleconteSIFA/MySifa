@@ -5645,8 +5645,39 @@ function fceStyleTeintes(){
   st.textContent='.fce-feuille input.fce-case[id$="-pantone"],.fce-feuille input.fce-case[id$="-couleur"]{background-image:none!important;padding-left:2px!important}';
   document.head.appendChild(st);
 }
+/* Un code long (« STRONG RED C ») ne tient pas dans la case Pantone, large
+   de quelques millimètres. La police se resserre d'abord (jusqu'à 80 %),
+   puis la case déborde sur la colonne Couleur, comme le texte du PDF le fait
+   à l'impression : le code reste lisible en entier. */
+function fceAjusterPantones(overlay){
+  requestAnimationFrame(function(){
+    [1,2,3].forEach(function(i){
+      const h=document.getElementById('fce-t'+i+'-pantone');
+      const b=h&&h.previousElementSibling;
+      if(!b||b.tagName!=='BUTTON'||!overlay.contains(b)||!b.closest('.fce-feuille')) return;
+      // La position et la taille d'origine sont dans le style : on y revient.
+      if(b.dataset.styleBase===undefined) b.dataset.styleBase=b.getAttribute('style')||'';
+      else b.setAttribute('style',b.dataset.styleBase);
+      const base=parseFloat(getComputedStyle(b).fontSize)||0;
+      if(!base||b.scrollWidth<=b.clientWidth) return;
+      let fs=base;
+      while(b.scrollWidth>b.clientWidth&&fs>base*0.8){ fs-=base*0.05; b.style.fontSize=fs+'px'; }
+      if(b.scrollWidth<=b.clientWidth) return;
+      const bord=b.offsetWidth-b.clientWidth;
+      b.style.textOverflow='clip';
+      b.style.width=(b.scrollWidth+bord+4)+'px';
+      b.style.zIndex='2';
+      b.style.background='#fff';
+    });
+  });
+}
+window.addEventListener('resize',function(){
+  const ov=document.getElementById('fiche-edit-overlay');
+  if(ov) fceAjusterPantones(ov);
+});
 function fceSuivreTeintes(overlay){
   fceStyleTeintes();
+  fceAjusterPantones(overlay);
   [1,2,3].forEach(function(i){
     const pan=document.getElementById('fce-t'+i+'-pantone');
     const cou=document.getElementById('fce-t'+i+'-couleur');
