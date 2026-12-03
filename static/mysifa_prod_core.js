@@ -2206,6 +2206,178 @@ function fceChoisirRef(famille, colId, domId, colTxt){
 }
 window.fceChoisirRef = fceChoisirRef;
 
+/* Pantone d'une tête, choisi dans le référentiel des teintes (03/12/2026).
+
+   Même geste que les matières : un clic ouvre la recherche. La liste est le
+   référentiel des encres de MySifa (Paramètres › Fabrication › Impression,
+   affiché aussi dans l'ERP sous Fichiers › Teintes), servi par
+   /api/encres/palette en [clé, libellé, teinte]. Le code choisi s'écrit
+   dans la case et le carré prend sa teinte : texte et couleur ne peuvent
+   plus diverger. « Saisie libre » garde un texte hors référentiel. */
+let _fceEncresPalette=null;
+function fceChargerEncres(){
+  if(!_fceEncresPalette){
+    _fceEncresPalette=api('/api/encres/palette').then(function(d){
+      return (d&&d.encres||[]).map(function(e){
+        const cle=String(e[0]||''), lib=String(e[1]||'');
+        return {cle:cle, lib:lib, hex:e[2]||'', c:cle.replace(/\s+/g,'').toUpperCase(), l:_fceEncreNorm(lib)};
+      });
+    }).catch(function(){ _fceEncresPalette=null; return []; });
+  }
+  return _fceEncresPalette;
+}
+function _fceEncreNorm(s){
+  s=String(s||'').normalize('NFKD').replace(/[̀-ͯ]/g,'').toUpperCase();
+  s=s.replace(/[().,\/\-]/g,' ').replace(/\b(PANTONE|PMS)\b/g,' ').replace(/\s+/g,' ').trim();
+  return s.replace(/^P(?:\s+|(?=\d))/,'');
+}
+function _fceEncresFiltrer(q, rows){
+  const n=_fceEncreNorm(q);
+  if(!n) return rows.slice();
+  const nc=n.replace(/\s+/g,'');
+  const out=[];
+  rows.forEach(function(r){
+    let sc=-1;
+    if(r.c===nc) sc=0;
+    else if(r.c.indexOf(nc)===0) sc=1;
+    else if(r.l.indexOf(n)>=0) sc=2;
+    else if(r.c.indexOf(nc)>0) sc=3;
+    if(sc>=0) out.push({r:r,s:sc});
+  });
+  out.sort((a,b)=>(a.s-b.s)||(a.r.c.length-b.r.c.length)||(a.r.c<b.r.c?-1:1));
+  return out.map(x=>x.r);
+}
+function fceChoisirEncre(n){
+  const m=S.ficheEditModal;
+  if(!m) return;
+  const id='fce-t'+n+'-pantone', col='tete'+n+'_pantone';
+  captureSaisie('fce-',m);
+  const actuel=String((m._dom&&m._dom[id]!==undefined)?m._dom[id]:(m[col]||'')).trim();
+  const MAX=80;
+  const ov=document.createElement('div');
+  ov.setAttribute('role','dialog');
+  ov.setAttribute('aria-modal','true');
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;align-items:center;justify-content:center;padding:20px';
+  const bt='padding:9px 14px;border-radius:9px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap';
+  ov.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;max-width:640px;max-height:min(720px,calc(100vh - 40px));display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden">'+
+    '<div style="display:flex;align-items:flex-start;gap:12px;padding:16px 20px 12px">'+
+      '<div style="flex:1"><div style="font-size:16px;font-weight:700;color:var(--text)">Tête '+n+' — Pantone</div>'+
+      '<div style="font-size:12px;color:var(--accent);margin-top:3px">Référentiel des teintes : le carré de la fiche et du BAT suit le code choisi.</div>'+
+      (actuel?'<div style="font-size:12px;color:var(--muted);margin-top:3px">Sur la fiche : <strong style="color:var(--text)">'+escHtml(actuel)+'</strong></div>':'')+'</div>'+
+      '<button type="button" data-e="fermer" aria-label="Fermer" style="'+bt+';border:1px solid var(--border);background:transparent;color:var(--text);padding:6px 10px">×</button>'+
+    '</div>'+
+    '<div style="padding:0 20px 12px"><input data-e="q" type="text" autocomplete="off" placeholder="Rechercher un code ou un nom (485, 021 C, warm red…)" '+
+      'style="width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:10px 12px;color:var(--text);font-size:14px;font-family:inherit;outline:none"></div>'+
+    '<div data-e="liste" style="flex:1;overflow:auto;border-top:1px solid var(--border);min-height:120px"><div style="padding:18px 20px;color:var(--muted);font-size:13px">Chargement du référentiel…</div></div>'+
+    '<div data-e="libre" style="display:none;padding:12px 20px;border-top:1px solid var(--border);background:var(--bg)">'+
+      '<label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Texte sur la fiche</label>'+
+      '<input data-e="libre-txt" type="text" autocomplete="off" style="width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--border);border-radius:9px;padding:9px 12px;color:var(--text);font-size:13px;font-family:inherit;outline:none">'+
+      '<div style="font-size:12px;color:var(--muted);margin-top:6px">Hors référentiel : le carré ne s\'affiche que si le texte désigne une teinte connue.</div>'+
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'+
+        '<button type="button" data-e="libre-annuler" style="'+bt+';border:1px solid var(--border);background:var(--card);color:var(--text2)">Annuler</button>'+
+        '<button type="button" data-e="libre-ok" style="'+bt+';border:none;background:var(--accent);color:var(--accent-fg,#fff)">Utiliser ce texte</button>'+
+      '</div></div>'+
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid var(--border)">'+
+      '<button type="button" data-e="libre-ouvrir" style="'+bt+';border:1px solid var(--border);background:transparent;color:var(--text)">Saisie libre</button>'+
+      (actuel?'<button type="button" data-e="vider" style="'+bt+';border:1px solid var(--border);background:transparent;color:var(--text2)">Vider la case</button>':'')+
+      '<span style="flex:1"></span>'+
+      '<button type="button" data-e="fermer" style="'+bt+';border:1px solid var(--border);background:transparent;color:var(--text)">Annuler</button>'+
+    '</div></div>';
+  const q=ov.querySelector('[data-e="q"]'), liste=ov.querySelector('[data-e="liste"]');
+  const zoneLibre=ov.querySelector('[data-e="libre"]'), txtLibre=ov.querySelector('[data-e="libre-txt"]');
+  let rows=[], res=[], actif=-1, clos=false;
+  const actuelC=actuel.replace(/^P(?:\s*\.\s*|\s+|(?=\d))/i,'').replace(/\s+/g,'').toUpperCase();
+  function fermer(){
+    if(clos) return;
+    clos=true;
+    document.removeEventListener('keydown',clavier,true);
+    ov.remove();
+  }
+  function appliquer(val){
+    fermer();
+    const mm=S.ficheEditModal;
+    if(!mm) return;
+    fceMemoriser(mm);
+    mm._dom=mm._dom||{};
+    mm._dom[id]=val;
+    mm[col]=val||null;
+    set({ficheEditModal:mm});
+    renderFicheEditModal();
+  }
+  function dessiner(){
+    const tous=_fceEncresFiltrer(q.value,rows);
+    res=tous.slice(0,MAX);
+    if(actif>=res.length) actif=res.length?0:-1;
+    if(!rows.length){ liste.innerHTML='<div style="padding:18px 20px;color:var(--muted);font-size:13px">Référentiel des teintes indisponible : utilisez la saisie libre.</div>'; return; }
+    if(!res.length){ liste.innerHTML='<div style="padding:18px 20px;color:var(--muted);font-size:13px">Aucun résultat pour « '+escHtml(q.value.trim())+' ».</div>'; return; }
+    liste.innerHTML=res.map(function(r,i){
+      const ici=actuelC&&r.c===actuelC;
+      return '<div data-i="'+i+'" style="display:flex;align-items:center;gap:12px;padding:9px 20px;cursor:pointer;border-bottom:1px solid var(--border);'+(i===actif?'background:var(--accent-bg);':'')+'">'+
+        '<span style="width:22px;height:16px;border-radius:3px;border:1px solid rgba(0,0,0,.25);flex:none;background:'+escAttr(r.hex||'transparent')+'"></span>'+
+        '<span style="min-width:72px;font-weight:700;font-size:13px;color:var(--text)">'+escHtml(r.cle)+'</span>'+
+        '<span style="flex:1;font-size:13px;color:var(--text2)">'+escHtml(r.lib)+'</span>'+
+        (ici?'<span style="font-size:11px;font-weight:600;color:var(--accent)">sur la fiche</span>':'')+
+      '</div>';
+    }).join('')+(tous.length>res.length?'<div style="padding:10px 20px;font-size:12px;color:var(--muted)">'+tous.length+' teintes — précisez la recherche.</div>':'');
+  }
+  function surligner(i){
+    if(!res.length) return;
+    actif=(i+res.length)%res.length;
+    liste.querySelectorAll('[data-i]').forEach(function(el){ el.style.background=(+el.getAttribute('data-i')===actif)?'var(--accent-bg)':''; });
+    const el=liste.querySelector('[data-i="'+actif+'"]');
+    if(el) el.scrollIntoView({block:'nearest'});
+  }
+  function basculerLibre(ouvrir){
+    zoneLibre.style.display=ouvrir?'block':'none';
+    if(ouvrir){ txtLibre.value=actuel||q.value.trim(); txtLibre.focus(); txtLibre.select(); }
+    else q.focus();
+  }
+  function clavier(e){
+    if(e.key==='Escape'){
+      e.preventDefault(); e.stopPropagation();
+      if(zoneLibre.style.display==='block') basculerLibre(false); else fermer();
+      return;
+    }
+    if(document.activeElement===txtLibre){
+      if(e.key==='Enter'){ e.preventDefault(); ov.querySelector('[data-e="libre-ok"]').click(); }
+      return;
+    }
+    if(e.key==='ArrowDown'){ e.preventDefault(); surligner(actif+1); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); surligner(actif-1); }
+    else if(e.key==='Enter'&&document.activeElement===q){ e.preventDefault(); if(res[actif]) appliquer(res[actif].cle); }
+  }
+  ov.addEventListener('mousedown',function(e){ ov._appuiFond=(e.target===ov); });
+  ov.addEventListener('click',function(e){
+    if(e.target===ov){ if(ov._appuiFond) fermer(); return; }
+    const ligne=e.target.closest('[data-i]');
+    if(ligne){ const r=res[+ligne.getAttribute('data-i')]; if(r) appliquer(r.cle); return; }
+    const b=e.target.closest('[data-e]');
+    if(!b) return;
+    const a=b.getAttribute('data-e');
+    if(a==='fermer') fermer();
+    else if(a==='libre-ouvrir') basculerLibre(zoneLibre.style.display!=='block');
+    else if(a==='libre-annuler') basculerLibre(false);
+    else if(a==='libre-ok'){
+      const v=txtLibre.value.trim();
+      if(!v){ toast('Texte obligatoire — ou « Vider la case ».','error'); txtLibre.focus(); return; }
+      appliquer(v);
+    }
+    else if(a==='vider') appliquer('');
+  });
+  q.addEventListener('input',function(){ actif=0; dessiner(); });
+  document.addEventListener('keydown',clavier,true);
+  document.body.appendChild(ov);
+  q.value=actuel;
+  q.focus(); q.select();
+  fceChargerEncres().then(function(r){
+    if(clos) return;
+    rows=r;
+    actif=0;
+    dessiner();
+  });
+}
+window.fceChoisirEncre=fceChoisirEncre;
+
 /* Fabrique du champ « référence matière », partagée par les deux modales.
 
    Le champ n'est pas saisissable : c'est le point de la manœuvre. Un texte
@@ -5139,6 +5311,13 @@ function fceFeuilleHtml(m){
         (txt&&!m[r[1]]?'<span class="fce-non-lie">non rattaché au stock</span>':'')+'</button>'+
         '<input type="hidden" id="'+r[2]+'" value="'+escAttr(txt)+'">';
     }
+    // Pantone d'une tête : choisi dans le référentiel des teintes.
+    if(/^fce-t[123]-pantone$/.test(d)){
+      const txt=val(d,c.cle);
+      return '<button type="button" class="ofe-case fce-case" style="'+pos(c)+';text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer" '+
+        'title="Pantone — '+(txt?escAttr(txt):'choisir dans le référentiel des teintes')+'" onclick="fceChoisirEncre('+d.charAt(5)+')">'+escHtml(txt)+'</button>'+
+        '<input type="hidden" id="'+d+'" value="'+escAttr(txt)+'">';
+    }
     const b=d.split(':'), id=b[0], type=b[1]||'';
     if(c.multi){
       return '<textarea id="'+id+'" class="ofe-case fce-case" data-libelle="'+lib+'" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
@@ -5898,6 +6077,19 @@ function renderFicheEditModal(){
     <input id="${id}" type="${type}" value="${String(_v(id,val)==null?'':_v(id,val)).replace(/"/g,'&quot;')}"
       style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box">
   </div>`;
+  // Pantone d'une tête : choisi dans le référentiel des teintes (fceChoisirEncre).
+  const _enc=n=>{
+    const id='fce-t'+n+'-pantone', txt=String(_v(id,m['tete'+n+'_pantone'])||'');
+    return `<div>
+    <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Tête ${n} — Pantone</label>
+    <button type="button" onclick="fceChoisirEncre(${n})" title="Pantone — choisir dans le référentiel des teintes"
+      style="width:100%;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:${txt?'var(--text)':'var(--muted)'};font-size:13px;font-family:inherit;cursor:pointer;text-align:left;box-sizing:border-box;min-height:36px">
+      <span id="fce-t${n}-teinte" style="display:none;width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.25);flex:none"></span>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${txt?escHtml(txt):'Choisir'}</span>
+    </button>
+    <input type="hidden" id="${id}" data-libelle="Tête ${n} — Pantone" value="${escAttr(txt)}">
+  </div>`;
+  };
   const _cb=(id,lbl,val)=>`<div>
     <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">${lbl}</label>
     <select id="${id}" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box">
@@ -6060,15 +6252,15 @@ function renderFicheEditModal(){
         _f('fce-nb-couleurs','Nb couleurs',m.nb_couleurs,'number'),
         _cb('fce-recto','Recto',m.recto),
         _cb('fce-verso','Verso',m.verso),
-        _f('fce-t1-pantone','Tête 1 — Pantone',m.tete1_pantone),
+        _enc(1),
         _f('fce-t1-couleur','Tête 1 — Couleur',m.tete1_couleur),
         _f('fce-t1-anilox','Tête 1 — Anilox',m.tete1_anilox),
         _f('fce-t1-compo','Tête 1 — Composition',m.tete1_composition),
-        _f('fce-t2-pantone','Tête 2 — Pantone',m.tete2_pantone),
+        _enc(2),
         _f('fce-t2-couleur','Tête 2 — Couleur',m.tete2_couleur),
         _f('fce-t2-anilox','Tête 2 — Anilox',m.tete2_anilox),
         _f('fce-t2-compo','Tête 2 — Composition',m.tete2_composition),
-        _f('fce-t3-pantone','Tête 3 — Pantone',m.tete3_pantone),
+        _enc(3),
         _f('fce-t3-couleur','Tête 3 — Couleur',m.tete3_couleur),
         _f('fce-t3-anilox','Tête 3 — Anilox',m.tete3_anilox),
         _f('fce-t3-compo','Tête 3 — Composition',m.tete3_composition),
