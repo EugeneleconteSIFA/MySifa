@@ -2148,19 +2148,24 @@ function ofeChoisirRef(famille, colId, domId, colTxt){
       if(colId==='mandrin_ref_id'||colId==='adhesif_ref_id') ofeRecalculer();
       if(r.brouillon) toast('Référence créée en brouillon — à compléter dans MyStock.','info');
     },
-    // Glassine ponctuelle : texte libre sur l'OF, rien n'est créé ni relié.
-    // Le serveur garde le texte quand l'id est vide (_appliquer_references).
-    onLibre: famille==='glassine' ? function(texte){
+    // Matière ponctuelle ou hors catalogue (03/12/2026 : toutes les familles,
+    // plus seulement la glassine) : texte libre sur l'OF, rien n'est créé ni
+    // relié. Le serveur garde le texte quand l'id est vide (_appliquer_references).
+    onLibre: function(texte){
       ofeMemoriser(m);
       ofeNoterModif(m,domId,(m._dom&&m._dom[domId]!==undefined)?m._dom[domId]:(m[colTxt]||''),texte,m[colId]||null);
+      const avait=!!m[colId];
       m[colId]=null;
       m[colTxt]=texte;
       m._dom=m._dom||{};
       m._dom[domId]=texte;
+      if(colId==='mandrin_ref_id'){ m._manuels=m._manuels||{}; m._manuels[domId]=true; }
       m._modifie=true;
       set({ofEditModal:m});
       renderOfEditModal();
-    } : null,
+      // Une référence retirée ne doit plus nourrir les tubes ni le grammage.
+      if(avait&&(colId==='mandrin_ref_id'||colId==='adhesif_ref_id')) ofeRecalculer();
+    },
   });
 }
 window.ofeChoisirRef = ofeChoisirRef;
@@ -2185,9 +2190,10 @@ function fceChoisirRef(famille, colId, domId, colTxt){
       renderFicheEditModal();
       if(r.brouillon) toast('Référence créée en brouillon — à compléter dans MyStock.','info');
     },
-    // Glassine ponctuelle, comme sur l'OF : texte libre sur la fiche, rien
-    // n'est créé ni relié (le serveur garde le texte quand l'id est vide).
-    onLibre: famille==='glassine' ? function(texte){
+    // Matière ponctuelle ou hors catalogue (03/12/2026 : toutes les familles,
+    // plus seulement la glassine) : texte libre sur la fiche, rien n'est créé
+    // ni relié (le serveur garde le texte quand l'id est vide).
+    onLibre: function(texte){
       fceMemoriser(m);
       m[colId]=null;
       m[colTxt]=texte;
@@ -2195,7 +2201,7 @@ function fceChoisirRef(famille, colId, domId, colTxt){
       m._dom[domId]=texte;
       set({ficheEditModal:m});
       renderFicheEditModal();
-    } : null,
+    },
   });
 }
 window.fceChoisirRef = fceChoisirRef;
@@ -5375,14 +5381,16 @@ function fcePeindreModifs(m){
   });
   Object.keys(m._heures).forEach(function(k){ if(!vus[k]) delete m._heures[k]; });
   l.sort((a,b)=>m._heures[b.id].ordre-m._heures[a.id].ordre);
-  // Les cases modifiées se voient aussi sur la feuille.
+  // Les cases modifiées portent la classe fce-modifiee, sans fond coloré
+  // (retiré le 03/12/2026 : la liste des modifications suffit, le fond
+  // n'apportait rien sur la feuille).
   document.querySelectorAll('#fiche-edit-overlay .fce-modifiee').forEach(function(el){
-    el.classList.remove('fce-modifiee'); el.style.backgroundColor='';
+    el.classList.remove('fce-modifiee');
   });
   l.forEach(function(x){
     let el=document.getElementById(x.id);
     if(el&&el.type==='hidden') el=el.previousElementSibling;
-    if(el&&el.classList&&el.classList.contains('fce-case')){ el.classList.add('fce-modifiee'); el.style.backgroundColor='rgba(8,145,178,.18)'; }
+    if(el&&el.classList&&el.classList.contains('fce-case')) el.classList.add('fce-modifiee');
   });
   const rel=fceControles(m);
   if(pied){
