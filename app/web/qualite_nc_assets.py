@@ -121,6 +121,14 @@ NC_CSS = r"""
 .nc-maj-toggle input{accent-color:var(--warn);cursor:pointer}
 .nc-add.maj .nc-maj-toggle{border-color:var(--warn);color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .nc-add.drag{background:var(--accent-bg);border-radius:10px}
+.nc-dest{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:-2px 0 4px 22px}
+.nc-dest-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 9px;border-radius:999px;border:1px solid var(--border);background:var(--card);font-size:11px;color:var(--text)}
+.nc-dest-chip button{border:none;background:none;color:var(--muted);cursor:pointer;padding:1px 3px;display:flex;border-radius:50%}
+.nc-dest-chip button:hover{color:var(--danger)}
+.nc-dest select{font-size:11px;padding:3px 6px;border:1px dashed var(--border);border-radius:999px;background:var(--card);color:var(--text2);font-family:inherit;max-width:160px;cursor:pointer}
+.nc-dest-lien{border:none;background:none;padding:2px 4px;font-size:11px;font-weight:600;color:var(--accent);cursor:pointer;font-family:inherit}
+.nc-dest-lien:hover{text-decoration:underline}
+.nc-dest-vide{font-size:11px;color:var(--warn)}
 .nc-mail-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .nc-mail-chip{padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg);font-size:11px;color:var(--text2);cursor:pointer;font-family:inherit}
 .nc-mail-chip:hover{border-color:var(--accent);color:var(--accent)}
@@ -471,7 +479,8 @@ function renderDetail(){
       </div>
       <div class="nc-maj-opts">
         <label class="nc-opt"><input type="checkbox"${E.prevenir?' checked':''} onchange="S.ncEtape.prevenir=this.checked">
-          <span>Prévenir la direction et l'administration par email<small id="nc-etape-dest">${escHtml(_ncDestInternes())}</small></span></label>
+          <span>Prévenir par email</span></label>
+        <div class="nc-dest" id="nc-etape-dest"></div>
         <label class="nc-opt"><input type="checkbox"${(E.client==null?n.type_nc==='client':E.client)?' checked':''} onchange="S.ncEtape.client=this.checked">
           <span>Écrire au client ensuite<small>Le message est proposé, vous le relisez avant l'envoi.</small></span></label>
       </div>
@@ -539,7 +548,7 @@ function renderDetail(){
   </div>`;
   _ncRefocus(f);
   _ncEtapeRenderFichiers();
-  if(E.majeure) _ncChargerDestInternes();
+  if(E.majeure){ _ncRenderDest(); _ncChargerDestInternes(); }
 }
 
 function ncRetourListe(){
@@ -596,23 +605,68 @@ async function _ncSuiviRequete(path, method, body, ok){
 }
 // Brouillon de la nouvelle étape : survit aux redessins de la fiche.
 function _ncEtapeReset(){
-  S.ncEtape={texte:'',date:null,majeure:false,prevenir:true,client:null,fichiers:[]};  // client : null = selon l'origine de la NC
+  // client : null = selon l'origine de la NC ; dest : null = liste par défaut, sinon ids choisis pour cet envoi
+  S.ncEtape={texte:'',date:null,majeure:false,prevenir:true,client:null,dest:null,fichiers:[]};
   return S.ncEtape;
 }
+// Personnes prévenues d'une étape majeure : {liste:[{id,nom}], personnalisee, candidats:[{id,nom}]}
+function _ncDestDefaut(){ return ((S.ncDestInternes&&S.ncDestInternes.liste)||[]).map(u=>u.id); }
+function _ncDestChoisis(){ const E=S.ncEtape; return (E&&E.dest)?E.dest:_ncDestDefaut(); }
 function _ncDestInternes(){
-  const l=S.ncDestInternes;
-  if(!l) return '';
-  if(!l.length) return 'Aucun destinataire avec une adresse email.';
-  return l.map(u=>u.nom).join(', ');
+  const D=S.ncDestInternes; if(!D) return '';
+  const noms=_ncDestChoisis().map(id=>(D.candidats.find(c=>c.id===id)||{}).nom).filter(Boolean);
+  return noms.join(', ');
 }
-async function _ncChargerDestInternes(){
-  if(S.ncDestInternes||_ncRo()) return;
-  try{ const r=await api('/api/qualite/nc-destinataires-internes'); if(r.ok){ S.ncDestInternes=await r.json(); const el=document.getElementById('nc-etape-dest'); if(el) el.textContent=_ncDestInternes(); } }catch(e){}
+async function _ncChargerDestInternes(force){
+  if((S.ncDestInternes&&!force)||_ncRo()) return;
+  try{ const r=await api('/api/qualite/nc-destinataires-internes'); if(r.ok){ S.ncDestInternes=await r.json(); _ncRenderDest(); } }catch(e){}
+}
+function _ncRenderDest(){
+  const box=document.getElementById('nc-etape-dest'); const D=S.ncDestInternes;
+  if(!box) return;
+  box.innerHTML='';
+  if(!D){ box.textContent='…'; return; }
+  const choisis=_ncDestChoisis();
+  const nom=id=>(D.candidats.find(c=>c.id===id)||{}).nom||'?';
+  choisis.slice().sort((a,b)=>nom(a).localeCompare(nom(b))).forEach(id=>{
+    const c=document.createElement('span'); c.className='nc-dest-chip';
+    const t=document.createElement('span'); t.textContent=nom(id); c.appendChild(t);
+    const b=document.createElement('button'); b.type='button'; b.title='Retirer'; b.innerHTML=NC_ICO.croix;
+    b.onclick=()=>{ S.ncEtape.dest=_ncDestChoisis().filter(x=>x!==id); _ncRenderDest(); };
+    c.appendChild(b); box.appendChild(c);
+  });
+  if(!choisis.length){ const v=document.createElement('span'); v.className='nc-dest-vide'; v.textContent='Personne ne sera prévenu.'; box.appendChild(v); }
+  const restants=D.candidats.filter(c=>!choisis.includes(c.id));
+  if(restants.length){
+    const sel=document.createElement('select'); sel.title='Ajouter une personne';
+    const o0=document.createElement('option'); o0.value=''; o0.textContent='+ Ajouter…'; sel.appendChild(o0);
+    restants.forEach(c=>{ const o=document.createElement('option'); o.value=String(c.id); o.textContent=c.nom; sel.appendChild(o); });
+    sel.onchange=()=>{ const id=parseInt(sel.value); if(id){ S.ncEtape.dest=_ncDestChoisis().concat([id]); _ncRenderDest(); } };
+    box.appendChild(sel);
+  }
+  const defaut=_ncDestDefaut();
+  const differe=choisis.length!==defaut.length||choisis.some(id=>!defaut.includes(id));
+  if(differe&&choisis.length){
+    const l=document.createElement('button'); l.type='button'; l.className='nc-dest-lien';
+    l.textContent='Enregistrer comme liste par défaut'; l.onclick=ncDestEnregistrerDefaut; box.appendChild(l);
+    const r=document.createElement('button'); r.type='button'; r.className='nc-dest-lien';
+    r.textContent='Revenir à la liste par défaut'; r.onclick=()=>{ S.ncEtape.dest=null; _ncRenderDest(); }; box.appendChild(r);
+  }
+}
+async function ncDestEnregistrerDefaut(){
+  const ids=_ncDestChoisis();
+  try{
+    const r=await api('/api/qualite/nc-destinataires-internes',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_ids:ids})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ showToast(d.detail||'Enregistrement impossible.','danger'); return; }
+    S.ncDestInternes=d; S.ncEtape.dest=null; _ncRenderDest();
+    showToast('Liste par défaut enregistrée.','success');
+  }catch(e){ if(e.message!=='unauth') showToast('Erreur réseau.','danger'); }
 }
 function ncEtapeMajeure(on){
   S.ncEtape.majeure=!!on;
   document.getElementById('nc-add')?.classList.toggle('maj',!!on);
-  if(on) _ncChargerDestInternes();
+  if(on){ _ncRenderDest(); _ncChargerDestInternes(); }
 }
 function ncEtapeAjouterFichiers(list){
   if(_ncRo()) return;
@@ -674,7 +728,7 @@ async function ncAjouterSuivi(){
     if(E.majeure&&E.prevenir){
       if(btn) btn.textContent='Email à la direction…';
       try{
-        const p=await api('/api/qualite/nc/'+ncId+'/suivis/'+sid+'/prevenir',{method:'POST'});
+        const p=await api('/api/qualite/nc/'+ncId+'/suivis/'+sid+'/prevenir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_ids:E.dest})});
         if(p.ok) prevenue=true; else {const x=await p.json().catch(()=>({})); msgs.push(x.detail||'direction non prévenue');}
       }catch(e){msgs.push('direction non prévenue');}
     }

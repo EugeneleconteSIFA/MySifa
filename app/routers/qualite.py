@@ -839,39 +839,99 @@ def envoyer_email_client(nc_id: int, suivi_id: int, body: NCEmailClientIn, reque
     return get_nc(nc_id, request)
 
 
-def _destinataires_internes(conn) -> List[dict]:
-    if not NC_ETAPE_MAJEURE_ROLES:
-        return []
-    ph = ",".join("?" * len(NC_ETAPE_MAJEURE_ROLES))
-    rows = conn.execute(
-        f"""SELECT id, nom, email FROM users
-             WHERE COALESCE(actif, 1) = 1 AND role IN ({ph})
-               AND email IS NOT NULL AND trim(email) != ''
-             ORDER BY nom""",
-        list(NC_ETAPE_MAJEURE_ROLES),
-    ).fetchall()
+_SQL_USERS_JOIGNABLES = """SELECT id, nom, email, role FROM users
+     WHERE COALESCE(actif, 1) = 1 AND email IS NOT NULL AND trim(email) != ''"""
+
+
+def _liste_personnalisee(conn) -> bool:
+    try:
+        return bool(conn.execute("SELECT 1 FROM nc_destinataires_internes LIMIT 1").fetchone())
+    except Exception:
+        return False
+
+
+def _destinataires_internes(conn, user_ids: Optional[List[int]] = None) -> List[dict]:
+    """Personnes prévenues d'une étape majeure.
+
+    `user_ids` donné : ce choix-là (fait au moment de l'envoi). Sinon la liste
+    enregistrée (`nc_destinataires_internes`), et à défaut les rôles de
+    NC_ETAPE_MAJEURE_ROLES. Seuls les comptes actifs avec une adresse comptent.
+    """
+    if user_ids is not None:
+        ids = [int(i) for i in user_ids]
+        if not ids:
+            return []
+        ph = ",".join("?" * len(ids))
+        rows = conn.execute(f"{_SQL_USERS_JOIGNABLES} AND id IN ({ph}) ORDER BY nom", ids).fetchall()
+    elif _liste_personnalisee(conn):
+        rows = conn.execute(
+            f"{_SQL_USERS_JOIGNABLES} AND id IN (SELECT user_id FROM nc_destinataires_internes) ORDER BY nom"
+        ).fetchall()
+    else:
+        if not NC_ETAPE_MAJEURE_ROLES:
+            return []
+        ph = ",".join("?" * len(NC_ETAPE_MAJEURE_ROLES))
+        rows = conn.execute(f"{_SQL_USERS_JOIGNABLES} AND role IN ({ph}) ORDER BY nom",
+                            list(NC_ETAPE_MAJEURE_ROLES)).fetchall()
     return [dict(r) for r in rows]
 
 
 @router.get("/api/qualite/nc-destinataires-internes")
 def destinataires_internes(request: Request):
-    """Qui reçoit l'information d'une étape majeure (rôles de NC_ETAPE_MAJEURE_ROLES)."""
+    """Liste par défaut des personnes prévenues d'une étape majeure, et les
+    comptes qu'on peut y ajouter. Les adresses ne sortent pas : le nom suffit."""
     _require_qualite_access(request)
     with get_db() as conn:
-        return [{"nom": u["nom"]} for u in _destinataires_internes(conn)]
+        liste = _destinataires_internes(conn)
+        candidats = conn.execute(f"{_SQL_USERS_JOIGNABLES} ORDER BY nom").fetchall()
+        return {
+            "liste": [{"id": u["id"], "nom": u["nom"]} for u in liste],
+            "personnalisee": _liste_personnalisee(conn),
+            "candidats": [{"id": u["id"], "nom": u["nom"]} for u in candidats],
+        }
+
+
+class NCDestinatairesIn(BaseModel):
+    user_ids: List[int]
+
+
+@router.put("/api/qualite/nc-destinataires-internes")
+def enregistrer_destinataires_internes(body: NCDestinatairesIn, request: Request):
+    """Enregistre la liste par défaut des personnes prévenues d'une étape majeure."""
+    user = _require_qualite_access(request)
+    ids = sorted({int(i) for i in body.user_ids})
+    if not ids:
+        raise HTTPException(status_code=400, detail="Liste vide — garder au moins une personne.")
+    with get_db() as conn:
+        valides = {u["id"] for u in _destinataires_internes(conn, ids)}
+        if not valides:
+            raise HTTPException(status_code=400, detail="Aucun compte actif avec une adresse email dans la liste.")
+        conn.execute("DELETE FROM nc_destinataires_internes")
+        now = _now()
+        conn.executemany(
+            "INSERT INTO nc_destinataires_internes (user_id, ajoute_par, ajoute_le) VALUES (?,?,?)",
+            [(i, user["id"], now) for i in sorted(valides)],
+        )
+        conn.commit()
+    return destinataires_internes(request)
+
+
+class NCPrevenirIn(BaseModel):
+    user_ids: Optional[List[int]] = None
 
 
 @router.post("/api/qualite/nc/{nc_id}/suivis/{suivi_id}/prevenir")
-def prevenir_direction(nc_id: int, suivi_id: int, request: Request):
-    """Email d'information interne : une étape majeure vient d'être ajoutée."""
+def prevenir_direction(nc_id: int, suivi_id: int, request: Request, body: Optional[NCPrevenirIn] = None):
+    """Email d'information interne : une étape majeure vient d'être ajoutée.
+    `user_ids` : destinataires choisis pour cet envoi ; absent, la liste par défaut."""
     user = _require_qualite_access(request)
     import html as _h
     with get_db() as conn:
         nc, et = _charger_etape(conn, nc_id, suivi_id)
-        dests = _destinataires_internes(conn)
+        dests = _destinataires_internes(conn, body.user_ids if body else None)
         nb_pj = conn.execute("SELECT COUNT(*) FROM nc_fichiers WHERE suivi_id=?", (suivi_id,)).fetchone()[0]
     if not dests:
-        raise HTTPException(status_code=400, detail="Aucun destinataire actif avec une adresse email dans les rôles prévus.")
+        raise HTTPException(status_code=400, detail="Aucun destinataire — choisir au moins une personne avec une adresse email.")
     client = nc.get("client_fournisseur") or nc.get("titre") or nc.get("numero") or ""
     ref = nc.get("ref_client") or nc.get("descriptif_produit") or ""
     lignes = [("Client", client), ("Produit", ref), ("Commande (AR)", nc.get("numero_ar") or ""),
