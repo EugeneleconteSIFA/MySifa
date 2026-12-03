@@ -50,6 +50,8 @@ def resume_tarifs(request: Request, transporteur_id: int):
     _require_expe(request)
     with get_db() as conn:
         _transporteur(conn, transporteur_id)
+        if grilles.activer_programmees(conn, transporteur_id):
+            conn.commit()
         frais = conn.execute(
             "SELECT * FROM expe_tarifs_frais WHERE transporteur_id=? ORDER BY libelle",
             (transporteur_id,),
@@ -162,6 +164,39 @@ def activer_grille(request: Request, transporteur_id: int, grille_id: int):
 @router.post("/transporteurs/{transporteur_id}/tarifs/grilles/{grille_id}/archiver")
 def archiver_grille(request: Request, transporteur_id: int, grille_id: int):
     return _changer_etat(request, transporteur_id, grille_id, "archiver")
+
+
+@router.post("/transporteurs/{transporteur_id}/tarifs/revaloriser")
+def revaloriser_tarifs(request: Request, transporteur_id: int, body: dict = Body(...)):
+    """Hausse en % des grilles actives, programmée à une date d'effet."""
+    user = _require_expe_write(request)
+    body = body or {}
+    ids = body.get("grilles")
+    with get_db() as conn:
+        trp = _transporteur(conn, transporteur_id)
+        try:
+            res = grilles.revaloriser(
+                conn,
+                transporteur_id,
+                pct=body.get("pct"),
+                date_effet=body.get("date_effet"),
+                frais=bool(body.get("frais")),
+                email=_email(user),
+                grille_ids=None if ids is None else [int(i) for i in ids if str(i).isdigit()],
+            )
+        except grilles.GrilleErreur as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        conn.commit()
+    log_action(
+        user=user,
+        action="CREATE",
+        module="expe",
+        objet=f"Transporteur {_nom(trp)} · revalorisation {body.get('pct')} % "
+              f"au {body.get('date_effet')}",
+        detail={**res, "frais": bool(body.get("frais"))},
+        ip=_ip(request),
+    )
+    return res
 
 
 @router.patch("/transporteurs/{transporteur_id}/tarifs/grilles/{grille_id}")

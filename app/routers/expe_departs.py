@@ -3044,6 +3044,16 @@ def _calculer_comparateur(
     type_envoi: str,
 ) -> tuple[list[dict], list[dict]]:
     """Éligibilité et prix pour chaque transporteur actif."""
+    # Une revalorisation programmée entre en vigueur à sa date d'effet : elle
+    # s'active ici, avant toute recherche de prix. Une erreur ne bloque jamais
+    # la comparaison, qui se fait alors sur les grilles en place.
+    try:
+        from app.services.expe_grilles import activer_programmees
+
+        if activer_programmees(conn):
+            conn.commit()
+    except Exception:
+        conn.rollback()
     transporteurs = conn.execute(
         "SELECT * FROM expe_transporteurs WHERE actif=1"
     ).fetchall()
