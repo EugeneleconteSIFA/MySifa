@@ -119,7 +119,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_theme.js?v=__V_LABEL__"></script>
 <script src="/static/mysifa_user_chip.js?v=__V_LABEL__"></script>
 <script src="/static/mysifa_sidebar.js?v=__V_LABEL__"></script>
-<script src="/static/mysifa_guides.js?v=__V_LABEL__"></script>
+<script src="/static/mysifa_guides.js?v=__V_LABEL__-vl1"></script>
 <!-- Historique des pesées par front : avant le Retour de prod, qui en pose les boutons. -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <script src="/static/mysifa_retour_prod.js?v=__V_LABEL__-reu20"></script>

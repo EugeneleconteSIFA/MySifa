@@ -829,7 +829,7 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <script src="/static/mysifa_dock.js?v=5"></script>
 <script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
-<script src="/static/mysifa_guides.js"></script>
+<script src="/static/mysifa_guides.js?v=2"></script>
 <!-- Adresse de la page : vue, onglet, semaine, horizon, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_rh_url.js?v=5"></script>

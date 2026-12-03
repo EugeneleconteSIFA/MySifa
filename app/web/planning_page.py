@@ -1120,7 +1120,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/chat_widget.js?v=22"></script>
 <script src="/static/chat_widget_v2.js?v=11"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
-<script src="/static/mysifa_guides.js?v=__V_LABEL__"></script>
+<script src="/static/mysifa_guides.js?v=__V_LABEL__-vl1"></script>
 <!-- Adresse de la page : machine, vue, horizon, semaine, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_url.js?v=3"></script>

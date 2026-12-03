@@ -1721,7 +1721,7 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
 <script src="/static/chat_widget_v2.js?v=11"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
-<script src="/static/mysifa_guides.js"></script>
+<script src="/static/mysifa_guides.js?v=2"></script>
 <!-- Adresse de la page (url-etat.md) : portail, MyExpé, MyCompta, MyRH ; chacun inactif hors de son chemin. -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/portail_url.js?v=3"></script>

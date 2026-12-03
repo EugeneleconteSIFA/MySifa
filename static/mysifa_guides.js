@@ -242,7 +242,6 @@
 
   var MGUIDE_CSS = ""
 + ".mguide-ov{position:fixed;inset:0;background:rgba(0,0,0,.68);z-index:20000;display:flex;align-items:center;justify-content:center;padding:16px;animation:mguideOvIn .2s ease-out}"
-+ "@media(min-width:900px){.mguide-ov{left:220px;padding-left:24px}}"
 + "@keyframes mguideOvIn{from{opacity:0}to{opacity:1}}"
 + ".mguide{background:var(--card);border:1px solid var(--border);border-radius:20px;width:100%;max-width:820px;position:relative;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5);animation:mguideIn .28s cubic-bezier(.34,1.56,.64,1)}"
 + "@keyframes mguideIn{from{opacity:0;transform:scale(.9) translateY(20px)}to{opacity:1;transform:scale(1) translateY(0)}}"
