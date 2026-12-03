@@ -397,7 +397,7 @@
     // d'une ligne de synthèse à l'autre avec les flèches, remplace l'entrée —
     // cent devis relus ne font pas cent retours.
     var mo=_prodModaleCourante();
-    if(mo){ p[mo.cle]=mo.id; nav+='/'+mo.cle; if(mo.extra) Object.assign(p,mo.extra); }
+    if(mo){ p[mo.cle]=mo.id; nav+='/'+mo.cle; if(mo.extra) Object.assign(p,mo.extra); if(mo.cle==='of'&&mo.extra&&mo.extra.fiche) nav+='/fiche'; }
     return {params:p, nav:nav};
   }
 
@@ -442,9 +442,13 @@
     reglages:{page:'production',
       ouvrir:function(v){ if(v==='ecarts') openReglagesEcarts(); },
       fermer:function(){ fermerReglagesEcarts(true); }},
-    of:{page:'of',
-      ouvrir:function(id){
-        if(/^[0-9]+$/.test(id)) openOfEditModal({id:Number(id)});
+    of:{page:'of', extra:['fiche'],
+      ouvrir:async function(id,u){
+        if(/^[0-9]+$/.test(id)){
+          await openOfEditModal({id:Number(id)});
+          var fi=u&&u.get('fiche',null);
+          if(fi&&/^[0-9]+$/.test(fi)) ofeModifierFiche(Number(fi));
+        }
         // « Créer l'OF » depuis un dossier du planning (22/11/2026).
         else if(/^dossier-[0-9]+$/.test(id)) openOfDepuisDossier(Number(id.slice(8)));
       },
@@ -495,8 +499,10 @@
     });
   }
   function _prodModaleCourante(){
-    if(S.ofEditModal&&S.ofEditModal.id) return {cle:'of',id:S.ofEditModal.id};
-    if(S.ficheEditModal&&S.ficheEditModal.id) return {cle:'fiche',id:S.ficheEditModal.id};
+    // Fiche ouverte au-dessus d'un OF : &fiche=<id> en plus de l'OF.
+    var fo=S.ficheEditModal&&S.ficheEditModal._depuisOF?S.ficheEditModal:null;
+    if(S.ofEditModal&&S.ofEditModal.id) return {cle:'of',id:S.ofEditModal.id,extra:(fo&&fo.id)?{fiche:fo.id}:null};
+    if(S.ficheEditModal&&S.ficheEditModal.id&&!fo) return {cle:'fiche',id:S.ficheEditModal.id};
     var m=S.urlModale;
     if(m&&m.cle&&m.id!=null&&m.id!=='') return m;
     return null;
@@ -506,6 +512,14 @@
   function prodAppliquerModaleUrl(){
     var voulue=S._modaleUrl||null; S._modaleUrl=null;
     var cour=_prodModaleCourante();
+    // Même OF : seule la fiche posée au-dessus change (Retour / Suivant).
+    if(cour&&voulue&&cour.cle==='of'&&voulue.cle==='of'&&String(voulue.id)===String(cour.id)){
+      var fv=(voulue.u||MySifaUrl.lire()).get('fiche',null);
+      var fo=!!(S.ficheEditModal&&S.ficheEditModal._depuisOF);
+      if(!fv&&fo) closeFicheEditModal();
+      else if(fv&&!fo&&/^[0-9]+$/.test(fv)) ofeModifierFiche(Number(fv));
+      return;
+    }
     if(cour&&(!voulue||voulue.cle!==cour.cle||String(voulue.id)!==String(cour.id))){
       try{ _MODALES_URL[cour.cle].fermer(); }catch(e){}
       S.urlModale=null;
@@ -3195,6 +3209,85 @@ function ofeVoirFiche(){
 }
 window.ofeVoirFiche = ofeVoirFiche;
 
+/* Modifier la fiche technique depuis l'OF (03/12/2026). La fiche s'ouvre
+   dans sa fenêtre habituelle, posée au-dessus de l'OF qui reste intact
+   derrière. Ce qu'on y enregistre est PERMANENT : c'est la fiche, donc cet
+   OF et les suivants. Une correction propre à cette commande se fait dans
+   l'OF lui-même. Au retour, l'OF relit la fiche (ofeRelireFiche). */
+async function ofeModifierFiche(ficheId){
+  const m=S.ofEditModal;
+  const id=ficheId||(m&&m._fiche&&m._fiche.id);
+  if(!m||!id||S.ficheEditModal) return;
+  captureSaisie('ofe-',m);
+  // Les valeurs de la fiche AVANT modification : c'est contre elles qu'on
+  // saura, au retour, quelles cases de l'OF la suivaient encore.
+  if(!m._ficheRef&&m._fiche&&String(m._fiche.id)===String(id)) await ofeActualiserEcarts(m);
+  let row=null;
+  try{
+    row=await api('/api/fiches-techniques/'+encodeURIComponent(id));
+  }catch(e){
+    toast(e.message||'Fiche technique introuvable.','error');
+    return;
+  }
+  if(S.ofEditModal!==m||S.ficheEditModal) return;
+  openFicheEditModal(Object.assign({},row,{_depuisOF:true}));
+}
+window.ofeModifierFiche = ofeModifierFiche;
+/* La fiche vient d'être enregistrée : les cases de l'OF qui portaient encore
+   la valeur de l'ancienne fiche (ou vides) prennent la nouvelle. Une case
+   corrigée dans l'OF garde sa valeur ; si elle s'écarte de la nouvelle
+   fiche, elle apparaît dans « À relire ». */
+async function ofeRelireFiche(){
+  const m=S.ofEditModal;
+  if(!m||!m._fiche) return;
+  captureSaisie('ofe-',m);
+  const avant=m._ficheRef||{};
+  let p=null;
+  try{
+    p=await api('/api/of/proposition?fiche_id='+encodeURIComponent(m._fiche.id)+'&qte='+encodeURIComponent(_ofeQte())+
+      '&valeurs='+encodeURIComponent(JSON.stringify(ofeValeursCalcul()))+'&corriges='+encodeURIComponent(JSON.stringify(ofeCorriges(m))));
+  }catch(e){
+    toast('Fiche enregistrée, mais l\'OF n\'a pas pu la relire : '+(e.message||'erreur')+'.','error');
+    return;
+  }
+  if(S.ofEditModal!==m) return;
+  ofeMemoriser(m);
+  m._dom=m._dom||{}; m._manuels=m._manuels||{};
+  const suivis=[];
+  Object.keys(p.champs||{}).forEach(function(col){
+    const id=OFE_CHAMPS[col];
+    if(!id||OFE_REFS.indexOf(col)>=0||m._manuels[id]) return;
+    const el=document.getElementById(id);
+    const cur=String(el?el.value:((m._dom[id]!==undefined)?m._dom[id]:(m[col]==null?'':m[col]))).trim();
+    const nv=p.champs[col], txt=nv==null?'':String(nv);
+    // Seules les valeurs que la fiche vient de changer : une case vide de
+    // l'OF dont la fiche n'a pas bougé reste « reprise à l'impression ».
+    if((col in avant)&&ofeMemeValeur(col,avant[col],txt,false)) return;
+    if(cur!==''&&!ofeMemeValeur(col,cur,avant[col],false)) return;
+    if(ofeMemeValeur(col,cur,txt,false)) return;
+    m._dom[id]=txt;
+    m[col]=nv;
+    if(OFE_REF_DE[col]) m[OFE_REF_DE[col]]=(p.champs||{})[OFE_REF_DE[col]]||null;
+    if(m._journal) delete m._journal[id];
+    suivis.push(id);
+  });
+  m._ficheRef=p.fiche_valeurs||{};
+  m._fiche=Object.assign({},m._fiche,p.fiche||{});
+  m._incoherences=p.incoherences||[];
+  m._ficheManques=p.manques||[];
+  m._ficheCalcules=p.calcules||[];
+  m._auMetre=!!p.au_metre;
+  if(suivis.length) m._modifie=true;
+  set({ofEditModal:m});
+  renderOfEditModal();
+  suivis.forEach(function(id){ const el=document.getElementById(id); if(el) ofeMarquerSuivi(el); });
+  ofeRecalculer();
+  ofeControler(m);
+  const n=suivis.length;
+  toast(n?'Fiche enregistrée — '+n+(n>1?' cases de l\'OF mises à jour.':' case de l\'OF mise à jour.')
+         :'Fiche enregistrée — rien à reprendre dans l\'OF.','success');
+}
+
 async function ofeVoirPdf(){
   const m=S.ofEditModal;
   if(!m) return;
@@ -4756,6 +4849,7 @@ function renderOfEditModal(){
         <div style="flex:1;font-size:13px;color:var(--text)"><strong>${escHtml(f.reference||'')}</strong>
           <span style="color:var(--muted);margin-left:8px">${escHtml([f.machine,f.format].filter(Boolean).join(' · '))}</span></div>
         <button type="button" onclick="ofeVoirFiche()" style="${bouton}">Voir la fiche</button>
+        <button type="button" onclick="ofeModifierFiche()" title="Corriger la fiche technique elle-même : cet OF et les suivants" style="${bouton}">Modifier la fiche</button>
         <button type="button" onclick="ofeChangerFiche()" style="${bouton}">Changer de fiche</button>
       </div>
       ${autres.length?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted)">
@@ -5983,6 +6077,18 @@ async function fceDemanderFermeture(){
   else if(choix==='enregistrer') saveFicheEdit();
 }
 window.fceDemanderFermeture=fceDemanderFermeture;
+// Fiche ouverte au-dessus d'un OF : Échap la ferme seule (avec la question
+// s'il y a des modifications), l'OF reste. Les dialogues posés au-dessus
+// (teintes, matières, question de fermeture) arrêtent Échap avant lui.
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape'||e.defaultPrevented) return;
+  const m=S.ficheEditModal, ov=document.getElementById('fiche-edit-overlay');
+  if(!m||!m._depuisOF||!ov) return;
+  const a=document.activeElement;
+  if(a&&a!==document.body&&!ov.contains(a)) return;
+  e.preventDefault();
+  fceDemanderFermeture();
+});
 function closeFicheEditModal(){
   const existing=document.getElementById('fiche-edit-overlay');
   if(existing) existing.remove();
@@ -6122,6 +6228,12 @@ async function saveFicheEdit(){
     return;
   }
   try{
+    if(m.id&&m._depuisOF){
+      await api('/api/fiches-techniques/'+m.id,{method:'PATCH',body:JSON.stringify(payload)});
+      closeFicheEditModal();
+      await ofeRelireFiche();
+      return;
+    }
     if(m.id){
       await api('/api/fiches-techniques/'+m.id,{method:'PATCH',body:JSON.stringify(payload)});
       toast('Fiche mise à jour.');
@@ -6183,7 +6295,8 @@ function renderFicheEditModal(){
     </div>`;
   const overlay=document.createElement('div');
   overlay.id='fiche-edit-overlay';
-  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
+  // Ouverte depuis un OF : au-dessus de lui, même s'il se redessine.
+  overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:'+(m._depuisOF?1050:1000)+';display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
   // Même garde que l'OF : un clic qui commence sur le fond, et une question
   // s'il y a des modifications.
   let _fceAppuiFond=false;
@@ -6192,7 +6305,8 @@ function renderFicheEditModal(){
   overlay.innerHTML=`
     <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:${surFeuille?1100:900}px;width:100%;max-height:92vh;overflow-y:auto;box-sizing:border-box">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-        <div style="font-size:15px;font-weight:700;color:var(--text)">${creation?'Nouvelle fiche technique':'Modifier la fiche technique'}</div>
+        <div><div style="font-size:15px;font-weight:700;color:var(--text)">${creation?'Nouvelle fiche technique':'Modifier la fiche technique'}</div>
+          ${m._depuisOF?'<div style="font-size:12px;color:var(--muted);margin-top:2px">Enregistrée dans la fiche : vaut pour cet OF et les suivants. L\'OF la relit au retour.</div>':''}</div>
         <button onclick="fceDemanderFermeture()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
       </div>
       <div class="fce-entete" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 14px;background:var(--card)">
