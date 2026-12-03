@@ -27,6 +27,7 @@ import email.policy
 import html as html_module
 import io
 import json
+import logging
 import os
 import re
 from typing import Optional
@@ -39,8 +40,15 @@ MAX_CARACTERES = 60_000          # texte total envoyé au modèle
 MAX_BLOCS_BINAIRES = 12          # images et PDF numérisés
 MAX_OCTETS_BINAIRE = 8 * 1024 * 1024
 
+log = logging.getLogger("mysifa.qualite_nc_ia")
+
 TYPES_NC = ("client", "interne", "fournisseur", "logistique")
 GRAVITES = ("mineure", "majeure", "critique")
+
+
+from contextvars import ContextVar
+
+_DEJA: ContextVar[Optional[set]] = ContextVar("nc_plainte_deja", default=None)
 
 
 class LecturePlainteErreur(Exception):
@@ -70,6 +78,20 @@ def _texte_pdf(data: bytes) -> str:
         return "\n\n".join(f"### Page {i}\n{t}" for i, t in enumerate(pages, 1) if t)
     except Exception:
         return ""
+
+
+def _images_docx(data: bytes) -> list:
+    """Photos collées dans un Word (rapport de réclamation, constat)."""
+    import zipfile
+    out = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for i in z.infolist():
+                if i.filename.startswith("word/media/") and _ext(i.filename) in _MIME_IMAGES:
+                    out.append((i.filename.rsplit("/", 1)[-1], z.read(i)))
+    except Exception:
+        pass
+    return out
 
 
 def _texte_docx(data: bytes) -> str:
@@ -105,19 +127,66 @@ def _texte_msg(data: bytes) -> str:
     return "\n".join(out)
 
 
+IMAGE_MAX_OCTETS = 3_500_000    # le modèle refuse une image de plus de 5 Mo une fois encodée
+IMAGE_MAX_PX = 1600
+
+
+def _mime_reel(data: bytes) -> Optional[str]:
+    """Type d'une image d'après son contenu : l'extension ment souvent (photo .jpg en PNG, HEIC…)."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _image_acceptable(data: bytes) -> tuple[Optional[bytes], Optional[str]]:
+    """Rend (contenu, type) prêts pour le modèle, réduits si besoin ; (None, None) si illisible."""
+    mime = _mime_reel(data)
+    if mime and len(data) <= IMAGE_MAX_OCTETS:
+        return data, mime
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(data))
+        im.thumbnail((IMAGE_MAX_PX, IMAGE_MAX_PX))
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=82)
+        return buf.getvalue(), "image/jpeg"
+    except Exception:
+        return None, None
+
+
 def _bloc_binaire(nom: str, data: bytes, mime: str) -> Optional[dict]:
-    if len(data) > MAX_OCTETS_BINAIRE:
+    if mime == "application/pdf":
+        if len(data) > MAX_OCTETS_BINAIRE:
+            return None
+        b64 = base64.standard_b64encode(data).decode()
+        return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
+    data, mime = _image_acceptable(data)
+    if not data:
         return None
     b64 = base64.standard_b64encode(data).decode()
-    if mime == "application/pdf":
-        return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
     return {"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}}
 
 
 _MIME_IMAGES = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp"}
 
 
-def _lire_un(nom: str, data: bytes, mime: str, textes: list, binaires: list, notes: list, profondeur: int = 0) -> None:
+def _lire_un(nom: str, data: bytes, mime: str, textes: list, binaires: list, notes: list,
+             profondeur: int = 0, deja: Optional[set] = None) -> None:
+    import hashlib
+    deja = _DEJA.get() if deja is None else deja
+    if deja is not None:
+        empreinte = hashlib.sha1(data).hexdigest()
+        if empreinte in deja:
+            return
+        deja.add(empreinte)
     ext = _ext(nom)
     mime = (mime or "").lower()
     if ext == "eml" or mime == "message/rfc822":
@@ -181,7 +250,13 @@ def _lire_un(nom: str, data: bytes, mime: str, textes: list, binaires: list, not
         return
     if ext == "docx":
         t = _texte_docx(data)
-        (textes.append(f"=== Document {nom}\n{t}") if t else notes.append(f"{nom} : document illisible."))
+        images = _images_docx(data)
+        if t:
+            textes.append(f"=== Document {nom}\n{t}")
+        for nom_img, contenu in images:
+            _lire_un(f"{nom} › {nom_img}", contenu, "", textes, binaires, notes, profondeur + 1)
+        if not t and not images:
+            notes.append(f"{nom} : document illisible.")
         return
     if ext in ("txt", "csv", "htm", "html") or mime.startswith("text/"):
         t = data.decode("utf-8", "ignore")
@@ -200,12 +275,12 @@ _OUTIL = {
     "input_schema": {
         "type": "object",
         "properties": {
-            "client": {"type": ["string", "null"], "description": "Société qui se plaint (raison sociale), pas la personne."},
-            "contact": {"type": ["string", "null"], "description": "Personne qui écrit, avec son email si présent : « Prénom Nom <email> »."},
-            "ref_produit": {"type": ["string", "null"], "description": "Référence produit / article SIFA ou du client concernée."},
-            "numero_commande": {"type": ["string", "null"], "description": "N° de commande, d'AR ou de BL cité."},
-            "date_nc": {"type": ["string", "null"], "description": "Date de la réclamation, AAAA-MM-JJ."},
-            "quantite_concernee": {"type": ["string", "null"], "description": "Quantité touchée telle qu'écrite (« 150 000 ex », « 12 rouleaux »)."},
+            "client": {"type": "string", "description": "Vide si absent. Société qui se plaint (raison sociale), pas la personne."},
+            "contact": {"type": "string", "description": "Vide si absent. Personne qui écrit, avec son email si présent : « Prénom Nom <email> »."},
+            "ref_produit": {"type": "string", "description": "Vide si absent. Référence produit / article SIFA ou du client concernée."},
+            "numero_commande": {"type": "string", "description": "Vide si absent. N° de commande, d'AR ou de BL cité."},
+            "date_nc": {"type": "string", "description": "Vide si absent. Date de la réclamation, AAAA-MM-JJ."},
+            "quantite_concernee": {"type": "string", "description": "Vide si absent. Quantité touchée telle qu'écrite (« 150 000 ex », « 12 rouleaux »)."},
             "observation": {"type": "string", "description": "Ce que le client constate, en français, factuel, 2 à 6 phrases : défaut, où, combien, conséquence chez lui, ce qu'il demande."},
             "type_nc": {"type": "string", "enum": list(TYPES_NC)},
             "gravite": {"type": "string", "enum": list(GRAVITES)},
@@ -269,8 +344,12 @@ def analyser(fichiers: list[tuple[str, bytes, str]], texte_colle: str = "",
     notes: list[str] = []
     if (texte_colle or "").strip():
         textes.append("=== Texte collé par l'utilisateur\n" + texte_colle.strip())
-    for nom, data, mime in fichiers:
-        _lire_un(nom or "fichier", data or b"", mime or "", textes, binaires, notes)
+    jeton = _DEJA.set(set())
+    try:
+        for nom, data, mime in fichiers:
+            _lire_un(nom or "fichier", data or b"", mime or "", textes, binaires, notes)
+    finally:
+        _DEJA.reset(jeton)
     if not textes and not binaires:
         raise LecturePlainteErreur("Rien de lisible dans ce qui a été déposé — "
                                    + (" ".join(notes) if notes else "déposez l'email, un PDF ou collez le texte."))
@@ -303,7 +382,9 @@ def analyser(fichiers: list[tuple[str, bytes, str]], texte_colle: str = "",
                 messages=[{"role": "user", "content": blocs}],
             )
         except Exception as e:
-            raise LecturePlainteErreur(f"Lecture IA en échec — réessayez. ({type(e).__name__})")
+            detail = getattr(e, "message", None) or str(e)
+            log.warning("Lecture de plainte NC en échec (%s) : %s", type(e).__name__, detail[:500])
+            raise LecturePlainteErreur(f"Lecture IA en échec — {type(e).__name__} : {detail[:300]}")
         ia_usage.noter(reponse, "nc_plainte")
         ia_usage.preciser(modele_demande=modele, fichiers=len(fichiers))
         entree = None
