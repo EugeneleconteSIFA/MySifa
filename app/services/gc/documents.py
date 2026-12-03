@@ -105,7 +105,7 @@ Rends ce qui est écrit, rien d'autre. Un champ absent reste absent : jamais de 
 - Lignes : une par article livré ou facturé, dans l'ordre du document. Quantité et prix tels qu'écrits, nombres décimaux
   avec un point. L'unité telle qu'écrite (m², ML, kg, bobines, pièces, mille…). La laize en mm si elle est indiquée.
 - Les frais (port, emballage) sont des lignes comme les autres, avec leur libellé.
-Appelle l'outil `document_fournisseur`."""
+Appelle obligatoirement l'outil `document_fournisseur`, une seule fois. Aucun texte en dehors de l'outil."""
 
 _OUTIL = {
     "name": "document_fournisseur",
@@ -150,13 +150,24 @@ def lecteur_claude(contenu: bytes, mime: str) -> tuple[dict, str]:
     try:
         r = anthropic.Anthropic(api_key=cle).messages.create(
             model=ERP2_DOC_IA_MODELE, max_tokens=8000, system=_CONSIGNE, tools=[_OUTIL],
-            tool_choice={"type": "tool", "name": "document_fournisseur"},
+            # Outil non imposé : les modèles 5.x refusent tool_choice « tool » / « any » (erreur 400).
+            # La consigne exige l'appel ; à défaut, le JSON rendu en texte est relu.
+            tool_choice={"type": "auto"},
             messages=[{"role": "user", "content": [bloc, {"type": "text", "text": "Lis ce document."}]}])
     except Exception as e:
         raise ErreurPiece(f"Lecture IA en échec : {e}") from None
     for b in r.content:
         if getattr(b, "type", "") == "tool_use":
             return (b.input if isinstance(b.input, dict) else json.loads(b.input)), ERP2_DOC_IA_MODELE
+    texte = "".join(getattr(b, "text", "") for b in r.content)
+    m = re.search(r"\{.*\}", texte, re.S)
+    if m:
+        try:
+            ex = json.loads(m.group(0))
+            if isinstance(ex, dict) and "lignes" in ex:
+                return ex, ERP2_DOC_IA_MODELE
+        except ValueError:
+            pass
     raise ErreurPiece("Le modèle n'a rien rendu.")
 
 
