@@ -155,7 +155,10 @@ def _pastilles(items, st: _Styles):
     return t
 
 
-def render_nc_pdf(nc: dict, fichiers: Optional[List[dict]] = None) -> bytes:
+def render_nc_pdf(nc: dict, fichiers: Optional[List[dict]] = None,
+                  sommaire: Optional[list] = None) -> bytes:
+    """`sommaire` (de nc_pdf_annexes.render_annexes) : les pièces sont imprimées
+    en annexe, la fiche les liste avec leur numéro au lieu des vignettes."""
     st = _Styles()
     fichiers = fichiers or []
     buf = BytesIO()
@@ -239,6 +242,18 @@ def render_nc_pdf(nc: dict, fichiers: Optional[List[dict]] = None) -> bytes:
     story += [_section("Observation", [_texte_ou_vide(nc.get("description"), st)], st), Spacer(1, 4 * mm)]
 
     # ── Photos et documents ──────────────────────────────────────────
+    if sommaire is not None:
+        fichiers = []
+        lst = []
+        for num, nom, rattache, imprime, remarque in sommaire:
+            ref = f"Annexe {num}" if imprime else "Non imprimé"
+            detail = rattache + (f" · {remarque}" if remarque else "")
+            lst.append(Table([[Paragraph(_t(ref), st.date), [Paragraph(_t(nom), st.corps), Paragraph(_t(detail), st.petit)]]],
+                             colWidths=[30 * mm, LARGEUR - 10 * mm - 30 * mm],
+                             style=[("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+        if lst:
+            story += [_section(f"Pièces jointes · {len(lst)}", lst, st), Spacer(1, 4 * mm)]
     images = [f for f in fichiers if (f.get("original_name") or "").lower().endswith(_IMAGES)
               or (f.get("mime_type") or "").startswith("image/")]
     autres = [f for f in fichiers if f not in images]
@@ -279,8 +294,12 @@ def render_nc_pdf(nc: dict, fichiers: Optional[List[dict]] = None) -> bytes:
     if suivis:
         rangs = []
         for s in suivis:
-            rangs.append([Paragraph(_t(_date(s.get("date_action"))), st.date),
-                          Paragraph(_t(s.get("texte")), st.corps),
+            texte = [Paragraph(_t(s.get("texte")), st.corps)]
+            pj = [p for p in (s.get("fichiers") or []) if p.get("original_name")]
+            if pj:
+                texte.append(Paragraph(_t("Pièces : " + ", ".join(p["original_name"] for p in pj)), st.petit))
+            rangs.append([Paragraph(_t(_date(s.get("date_action")) + (" · majeure" if s.get("majeure") else "")), st.date),
+                          texte,
                           Paragraph(_t(s.get("auteur_nom") or ""), st.petit)])
         frise = Table(rangs, colWidths=[22 * mm, LARGEUR - 6 * mm - 22 * mm - 34 * mm, 34 * mm])
         frise.setStyle(TableStyle([

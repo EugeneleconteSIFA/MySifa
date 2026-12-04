@@ -377,6 +377,8 @@ function renderDetail(){
   if(n.date_nc) pills.push(`<span>NC du ${escHtml(fmtDate(n.date_nc))}</span>`);
 
   const actions=[`<a class="btn btn-ghost btn-sm" href="/api/qualite/nc/${n.id}/pdf" target="_blank" rel="noopener">${NC_ICO.pdf} Fiche PDF</a>`];
+  if((S.currentFiles||[]).length)
+    actions.push(`<a class="btn btn-ghost btn-sm" href="/api/qualite/nc/${n.id}/pdf?pieces=1" target="_blank" rel="noopener" title="Fiche suivie des photos, emails, PDF et documents joints, étapes comprises">${NC_ICO.pdf} Fiche + pièces jointes</a>`);
   if(!ro){
     actions.push(archivee
       ? `<button type="button" class="btn btn-accent btn-sm" onclick="ncRouvrir()">${NC_ICO.rouvrir} Rouvrir la NC</button>`
