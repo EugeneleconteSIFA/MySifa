@@ -1555,15 +1555,21 @@ async def import_nc_xlsx(request: Request, file: UploadFile = File(...)):
 # ─── Export PDF ──────────────────────────────────────────────────────
 
 @router.get("/api/qualite/nc/{nc_id}/pdf")
-def export_nc_pdf(nc_id: int, request: Request):
+def export_nc_pdf(nc_id: int, request: Request, pieces: int = 0):
+    """`?pieces=1` : la fiche suivie de toutes les pièces jointes (NC et étapes)."""
     _require_qualite_view(request)
     from fastapi.responses import Response
     from app.services.nc_pdf import render_nc_pdf
     nc = get_nc(nc_id, request)
     fichiers = list_fichiers(nc_id, request)
     for f in fichiers:
-        f["path"] = os.path.join(QUALITE_UPLOAD_DIR, f["filename"])
-    pdf_bytes = render_nc_pdf(nc, fichiers)
+        f["path"] = os.path.join(QUALITE_UPLOAD_DIR, os.path.basename(f["filename"] or ""))
+    if pieces and fichiers:
+        from app.services.nc_pdf_annexes import fusionner, render_annexes
+        annexes, sommaire = render_annexes(nc, fichiers)
+        pdf_bytes = fusionner(render_nc_pdf(nc, fichiers, sommaire=sommaire), annexes)
+    else:
+        pdf_bytes = render_nc_pdf(nc, fichiers)
     fname = (nc.get("numero") or f"NC_{nc_id}").replace(" ", "_") + ".pdf"
     return Response(
         content=pdf_bytes,
