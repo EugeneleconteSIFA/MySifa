@@ -5242,6 +5242,21 @@ function renderExpePoids(){
   const fKg=v=>v.toFixed(3)+'\u00a0kg';
   const wNum=x=>{const v=parseFloat(x);return Number.isFinite(v)?v:0;};
 
+  // Palettes : une ligne par style (un envoi mélange souvent Europe, perdue…).
+  if(!(S.expePaletteTypes||[]).length) void loadExpePaletteTypes();
+  if(!Array.isArray(S.expePoidsPalLignes)||!S.expePoidsPalLignes.length) S.expePoidsPalLignes=[{mid:'',nb:'',kg:''}];
+  const palLignes=S.expePoidsPalLignes;
+  const palTypes=S.expePaletteTypes||[];
+  const palType=mid=>palTypes.find(t=>String(t.id)===String(mid))||null;
+  // Poids unitaire : celui de la référence MyStock, sinon la saisie de la ligne.
+  const _palKg=l=>{
+    const t=l&&l.mid&&l.mid!=='autre'?palType(l.mid):null;
+    const v=t&&parseFloat(t.poids_palette_kg);
+    if(v>0) return v;
+    return wNum(l&&l.kg);
+  };
+  const palLigneEls=[];
+
   // Recalcul sans rerender (garde le focus dans les inputs)
   const weightEls=[];
   let etiqTotalEl=null, palTotalEl=null, grandTotalEl=null, grandPalPartEl=null;
@@ -5260,9 +5275,17 @@ function renderExpePoids(){
         weightEls[i].style.fontWeight = w!=null ? '600' : 'normal';
       }
     }
-    const palNb=wNum(S.expoPoidsPalNb)||0;
-    const palKg=wNum(S.expoPoidsPalKg)||0;
-    const palTotal=palNb*palKg;
+    let palTotal=0;
+    for(let i=0;i<palLignes.length;i++){
+      const l=palLignes[i]||{};
+      const nb=wNum(l.nb), kg=_palKg(l);
+      const t=(nb>0&&kg>0)?nb*kg:null;
+      if(t!=null) palTotal+=t;
+      if(palLigneEls[i]){
+        palLigneEls[i].textContent = t!=null ? fKg(t) : '—';
+        palLigneEls[i].style.opacity = t!=null ? '1' : '0.25';
+      }
+    }
     const grandTotal=etiqTotal+palTotal;
     if(etiqTotalEl) etiqTotalEl.textContent = etiqTotal>0 ? fKg(etiqTotal) : '—';
     if(palTotalEl) palTotalEl.textContent = palTotal>0 ? fKg(palTotal) : '—';
@@ -5332,7 +5355,8 @@ function renderExpePoids(){
 
   const resetBtn=h('button',{className:'btn-ghost',style:{padding:'0.25rem 0.65rem',fontSize:'0.8rem',marginRight:'0.4rem'}},'Remettre à 0');
   resetBtn.addEventListener('click',()=>{
-    set({expePoidsRows:[{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''}]});
+    set({expePoidsRows:[{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''}],
+         expePoidsPalLignes:[{mid:'',nb:'',kg:''}]});
   });
   const addBtn=h('button',{style:{padding:'0.25rem 0.65rem',fontSize:'0.8rem',borderRadius:'6px',cursor:'pointer',
     border:'1px solid var(--border)',background:'transparent',color:'var(--fg)'}},'+\u00a0Ligne');
@@ -5357,30 +5381,70 @@ function renderExpePoids(){
     })()
   );
 
+  const palInpStyle={width:'100%',padding:'0.3rem 0.5rem',borderRadius:'6px',border:'1px solid var(--border)',
+    background:'var(--card)',color:'var(--fg)',fontSize:'0.85rem',boxSizing:'border-box'};
+  const palBody=h('tbody',null,...palLignes.map((l,i)=>{
+    const t=l.mid&&l.mid!=='autre'?palType(l.mid):null;
+    const kgRef=t&&parseFloat(t.poids_palette_kg)>0?parseFloat(t.poids_palette_kg):null;
+    const sel=h('select',{className:'form-sel',style:palInpStyle},
+      h('option',{value:'',selected:!l.mid},S.expePaletteTypesLoading?'Chargement…':'Choisir une palette'),
+      ...palTypes.map(pt=>h('option',{value:String(pt.id),selected:String(pt.id)===String(l.mid)},
+        (pt.reference||'')+(pt.designation&&pt.designation!==pt.reference?' · '+pt.designation:'')
+        +(parseFloat(pt.poids_palette_kg)>0?' ('+fN(parseFloat(pt.poids_palette_kg))+' kg)':''))),
+      h('option',{value:'autre',selected:l.mid==='autre'},'Autre (poids saisi)')
+    );
+    sel.addEventListener('change',e=>{
+      const lignes=S.expePoidsPalLignes.slice();
+      lignes[i]={...lignes[i],mid:e.target.value};
+      set({expePoidsPalLignes:lignes});
+    });
+    const nbEl=h('input',{type:'number',min:'0',step:'1',placeholder:'0',value:l.nb,style:palInpStyle});
+    nbEl.addEventListener('input',e=>{S.expePoidsPalLignes[i].nb=e.target.value;recalc();});
+    let kgCell;
+    if(kgRef!=null){
+      kgCell=h('span',{title:'Poids renseigné sur la référence dans MyStock',style:{fontSize:'0.85rem'}},fN(kgRef)+' kg');
+    }else{
+      kgCell=h('input',{type:'number',min:'0',step:'any',placeholder:t?'Non renseigné':'0',value:l.kg,style:palInpStyle,
+        title:t?'Poids absent de la référence MyStock : saisir le poids, ou le renseigner dans MyStock › Matières premières':''});
+      kgCell.addEventListener('input',e=>{S.expePoidsPalLignes[i].kg=e.target.value;recalc();});
+    }
+    const totEl=h('span',null,'—');
+    palLigneEls[i]=totEl;
+    const delEl=palLignes.length>1?h('button',{type:'button',title:'Retirer cette ligne','aria-label':'Retirer cette ligne',
+      style:{padding:'0.15rem 0.45rem',borderRadius:'6px',cursor:'pointer',border:'1px solid var(--border)',
+             background:'var(--bg)',color:'var(--muted)',fontSize:'0.85rem'},
+      onClick:()=>set({expePoidsPalLignes:S.expePoidsPalLignes.filter((_,k)=>k!==i)})},'×'):null;
+    return h('tr',null,
+      h('td',{style:{...tdStyle,minWidth:'180px'}},sel),
+      h('td',{style:{...tdStyle,width:'80px'}},nbEl),
+      h('td',{style:{...tdStyle,width:'110px'}},kgCell),
+      h('td',{style:{...tdStyle,textAlign:'right',opacity:0.25,fontSize:'0.85rem',whiteSpace:'nowrap'}},totEl),
+      h('td',{style:{...tdStyle,width:'2rem',textAlign:'center'}},delEl)
+    );
+  }));
+  const palAddBtn=h('button',{type:'button',style:{padding:'0.25rem 0.65rem',fontSize:'0.8rem',borderRadius:'6px',cursor:'pointer',
+    border:'1px solid var(--border)',background:'var(--bg)',color:'var(--fg)'},
+    onClick:()=>set({expePoidsPalLignes:[...S.expePoidsPalLignes,{mid:'',nb:'',kg:''}]})},'+ Palette');
   const palCard=h('div',{className:'card',style:{marginBottom:'1rem'}},
-    h('div',{className:'card-header'},h('span',null,'Palette (optionnel)')),
-    h('div',{style:{padding:'1rem',display:'flex',gap:'1rem',flexWrap:'wrap',alignItems:'flex-end'}},
-      h('div',{style:{flex:'0 0 100px'}},
-        h('label',{style:{display:'block',fontSize:'0.75rem',opacity:0.65,marginBottom:'0.4rem'}},'Nb palettes'),
-        (()=>{const el=h('input',{type:'number',min:'0',step:'1',placeholder:'0',value:S.expoPoidsPalNb,
-          style:{width:'100%',padding:'0.3rem 0.5rem',borderRadius:'6px',border:'1px solid var(--border)',
-                 background:'var(--card)',color:'var(--fg)',fontSize:'0.85rem'}});
-          el.addEventListener('input',e=>{S.expoPoidsPalNb=e.target.value;recalc();});return el;})()
-      ),
-      h('div',{style:{flex:'0 0 120px'}},
-        h('label',{style:{display:'block',fontSize:'0.75rem',opacity:0.65,marginBottom:'0.4rem'}},'Poids / palette (kg)'),
-        (()=>{const el=h('input',{type:'number',min:'0',step:'any',placeholder:'0',value:S.expoPoidsPalKg,
-          style:{width:'100%',padding:'0.3rem 0.5rem',borderRadius:'6px',border:'1px solid var(--border)',
-                 background:'var(--card)',color:'var(--fg)',fontSize:'0.85rem'}});
-          el.addEventListener('input',e=>{S.expoPoidsPalKg=e.target.value;recalc();});return el;})()
-      ),
-      (()=>{
-        palTotalEl=h('strong',null,'—');
-        return h('div',{style:{paddingBottom:'0.2rem',fontSize:'0.88rem',opacity:0.75}},
-          'Sous-total\u00a0: ',palTotalEl
-        );
-      })()
-    )
+    h('div',{className:'card-header',style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},
+      h('span',null,'Palettes (optionnel)'),palAddBtn),
+    h('div',{style:{overflowX:'auto',padding:'0.25rem 0.75rem 0.75rem'}},
+      h('table',{className:'expe-poids-table',style:{width:'100%',borderCollapse:'collapse',fontSize:'0.88rem'}},
+        h('thead',null,h('tr',null,
+          h('th',{style:thStyle},'Référence palette'),
+          h('th',{style:thStyle},'Nb'),
+          h('th',{style:thStyle},'Poids / palette'),
+          h('th',{style:{...thStyle,textAlign:'right'}},'Poids (kg)'),
+          h('th',{style:thStyle},'')
+        )),
+        palBody)
+    ),
+    (()=>{
+      palTotalEl=h('strong',null,'—');
+      return h('div',{style:{padding:'0.1rem 1rem 0.75rem',textAlign:'right',fontSize:'0.88rem',opacity:0.75}},
+        'Poids total des palettes : ',palTotalEl
+      );
+    })()
   );
 
   const totalCard=h('div',{className:'card',style:{textAlign:'center',padding:'1.5rem 1rem',

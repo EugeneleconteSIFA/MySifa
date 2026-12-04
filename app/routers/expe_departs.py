@@ -648,6 +648,7 @@ def list_matieres_palettes_expe(request: Request):
     with get_db() as conn:
         rows = conn.execute(
             """SELECT id, reference, designation, palettes_par_pile,
+                      poids_palette_kg,
                       COALESCE(is_europe, 0) AS is_europe
                FROM matieres_premieres
                WHERE actif=1 AND categorie='palette'

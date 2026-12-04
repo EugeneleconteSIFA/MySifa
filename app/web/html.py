@@ -1969,8 +1969,8 @@ ficheSelected:new Set(),ficheEditModal:null,
   expePoidsGram:'155',
   expePoidsCoeff:'1.05',
   expePoidsRows:[{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''}],
-  expoPoidsPalNb:'',
-  expoPoidsPalKg:'',
+  // Calcul poids : une ligne par style de palette (référence MyStock ou saisie libre).
+  expePoidsPalLignes:[{mid:'',nb:'',kg:''}],
   // ── Paie ──
   paieAuth: sessionStorage.getItem('paie_auth_v1')==='1',
   paieEmployes:[],paieEmpSearch:'',paieEmpLoaded:false,
