@@ -7038,36 +7038,27 @@ function renderFichesTab(){
   );
 
   const rows=(S.fiches||[]).map(row=>{
+    // Mêmes boutons, même ordre et même style que la liste des OF
+    // (04/12/2026) : Modifier, Aperçu, Imprimer, puis ce qui est propre à
+    // la fiche (fiche client, produit), Supprimer en dernier.
+    const bStyle='padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);cursor:pointer';
+    const bouton=(titre,icone,action)=>h('button',{style:bStyle,title:titre,onClick:action},iconEl(icone,13));
     const acts=[
-      h('button',{
-        style:'padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;cursor:pointer',
-        title:'Prévisualiser PDF',onClick:()=>window.open('/api/fiches-techniques/'+row.id+'/pdf-preview','_blank')
-      },iconEl('file',13)),
+      bouton('Modifier','edit',()=>openFicheEditModal(row)),
+      bouton('Aperçu de la fiche','eye',()=>window.open('/api/fiches-techniques/'+row.id+'/pdf-preview','_blank')),
+      // Popup partagé (mysifa_print_modal.js) : imprimante, paramètres, envoi.
+      bouton('Imprimer','printer',()=>{
+        if(typeof openPrintModal!=='function'){toast('Fenêtre d\'impression indisponible.','error');return;}
+        openPrintModal({
+          entityType:'fiche',
+          entityId:row.id,
+          title:'Imprimer fiche '+(row.reference||('#'+row.id)),
+          subtitle:[row.format,row.machine].filter(Boolean).join(' — '),
+        });
+      }),
       // Fiche technique CLIENT bilingue FR/EN (infos essentielles uniquement,
       // logo + coordonnées SIFA en-tête, mentions confidentialité en pied).
-      h('button',{
-        style:'padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;cursor:pointer',
-        title:'Fiche client (FR / EN)',
-        onClick:()=>window.open('/api/fiches-techniques/'+row.id+'/pdf-client','_blank')
-      },iconEl('user',13)),
-      // v1.7 — bouton Imprimer (entre Prévisualiser et Modifier) : ouvre le popup
-      // partagé pour choisir imprimante + params + envoyer le PDF.
-      h('button',{
-        style:'padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;cursor:pointer',
-        title:'Imprimer',onClick:()=>{
-          if(typeof openPrintModal!=='function'){toast('Modal impression indisponible.','error');return;}
-          openPrintModal({
-            entityType:'fiche',
-            entityId:row.id,
-            title:'Imprimer fiche '+(row.reference||('#'+row.id)),
-            subtitle:[row.format,row.machine].filter(Boolean).join(' — '),
-          });
-        }
-      },iconEl('printer',13)),
-      h('button',{
-        style:'padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;cursor:pointer',
-        title:'Modifier',onClick:()=>openFicheEditModal(row)
-      },iconEl('edit',13)),
+      bouton('Fiche client (FR / EN)','user',()=>window.open('/api/fiches-techniques/'+row.id+'/pdf-client','_blank')),
     ];
     // Le libelle d'une fiche porte la variante (machine, laize) : on normalise
     // cote client avec exactement la regle de fiche_ref_parser.py.
@@ -7161,19 +7152,16 @@ async function loadFichesOrphelines(){
 
 function renderFichesOrphelinesTab(){
   const rows = (S.fichesOrphelines || []).map(f => {
-    const acts = [];
+    // Même ordre et même style que la liste des fiches et celle des OF.
+    const bStyle='padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);cursor:pointer';
+    const acts = [
+      h('button',{style:bStyle,title:'Modifier',onClick:()=>openFicheEditModal(f)},iconEl('edit',13)),
+      h('button',{style:bStyle,title:'Aperçu de la fiche',onClick:()=>window.open('/api/fiches-techniques/'+f.id+'/pdf-preview','_blank')},iconEl('eye',13)),
+    ];
     if(f.ref_produit_norm && window.MySifaProduitMemoire){
       const b = window.MySifaProduitMemoire.boutonFiche(f.ref_produit_norm, {label:'Produit'});
       if(b) acts.push(b);
     }
-    acts.push(h('button',{
-      style:'padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;cursor:pointer',
-      title:'Prévisualiser PDF', onClick:()=>window.open('/api/fiches-techniques/'+f.id+'/pdf-preview','_blank')
-    },iconEl('file',13)));
-    acts.push(h('button',{
-      style:'padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:transparent;cursor:pointer',
-      title:'Modifier', onClick:()=>openFicheEditModal(f)
-    },iconEl('edit',13)));
 
     const illisible = f.motif === 'ref_illisible';
     return h('tr',null,
