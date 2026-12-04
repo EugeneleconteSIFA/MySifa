@@ -3230,7 +3230,7 @@ async function ofeModifierFiche(ficheId){
     return;
   }
   if(S.ofEditModal!==m||S.ficheEditModal) return;
-  openFicheEditModal(Object.assign({},row,{_depuisOF:true}));
+  await openFicheEditModal(Object.assign({},row,{_depuisOF:true}));
 }
 window.ofeModifierFiche = ofeModifierFiche;
 /* La fiche vient d'être enregistrée : les cases de l'OF qui portaient encore
@@ -5209,15 +5209,21 @@ function renderOfEditModal(){
   }
 }
 
-function openFicheEditModal(row){
+async function openFicheEditModal(row){
+  // La fenêtre n'apparaît qu'une fois la feuille prête (modèle et fond) :
+  // ouverte avant, elle montrait « Chargement de la fiche… » puis les cases
+  // sur du blanc. Le modèle est préchargé avec la liste des fiches, l'attente
+  // ne se voit donc qu'au tout premier clic. Les règles de calcul arrivent
+  // avec lui : le formulaire (< 900 px) en a besoin aussi.
+  if(_fceModele===null){
+    document.body.style.cursor='progress';
+    try{ await fceChargerModele(); } finally { document.body.style.cursor=''; }
+  }
   const m={...row};
   fceNettoyerNombres(m);
   set({ficheEditModal:m});
   renderFicheEditModal();
   fceProposerArticle();
-  // Les règles de calcul arrivent avec le modèle de la feuille : le
-  // formulaire (< 900 px) en a besoin aussi.
-  if(!fceSurFeuille()) fceChargerModele();
 }
 function openFicheCreateModal(){
   openFicheEditModal({});
@@ -5378,31 +5384,45 @@ const FCE_FEUILLE = {
   palette_nb_cartons_sol:'fce-palette-sol:int', palette_nb_cartons_hauteur:'fce-palette-hauteur:int',
   palette_hauteur_max:'fce-palette-hmax:num', particularite:'fce-particularite',
 };
-let _fceModele=null, _fceModeleEnCours=false;
+let _fceModele=null, _fceModeleEnCours=null, _fceFondUrl='';
 // Feuille au-delà de 900 px, et tant que le modèle se charge ; le
 // formulaire reste le repli (téléphone, modèle indisponible).
 function fceSurFeuille(){ return window.innerWidth>=900&&_fceModele!==false; }
+/* Modèle de la feuille et son fond, chargés une fois par page.
+
+   Le fond est servi sans cache (/api/fiches-techniques/ est en no-store) : un
+   simple préchargement par new Image() ne servait à rien, la feuille le
+   retéléchargeait et les cases s'affichaient d'abord sur du blanc. On le
+   garde donc en mémoire (URL blob) et la feuille pointe sur cette copie.
+   Renvoie une promesse : l'ouverture de la fiche l'attend, pour que fenêtre,
+   cases et fond apparaissent ensemble. */
 function fceChargerModele(){
-  if(_fceModele||_fceModeleEnCours) return;
-  _fceModeleEnCours=true;
-  // Le fond est chargé AVANT d'afficher la feuille : sans lui, les cases
-  // flotteraient sur du blanc. Indisponible, c'est le formulaire.
-  const fond=new Promise(function(ok,ko){
-    const img=new Image();
-    img.onload=ok;
-    img.onerror=function(){ ko(new Error('Fond de la fiche indisponible.')); };
-    img.src='/api/fiches-techniques/modele.png?e=4';
-  });
-  Promise.all([api('/api/fiches-techniques/modele'),fond]).then(function(r){
+  if(_fceModele!==null) return Promise.resolve(_fceModele);
+  if(_fceModeleEnCours) return _fceModeleEnCours;
+  const fond=fetch('/api/fiches-techniques/modele.png?e=4',{credentials:'include'})
+    .then(function(r){ if(!r.ok) throw new Error('Fond de la fiche indisponible.'); return r.blob(); })
+    .then(function(b){
+      const url=URL.createObjectURL(b);
+      return new Promise(function(ok,ko){
+        const img=new Image();
+        img.onload=function(){ (img.decode?img.decode():Promise.resolve()).catch(function(){}).then(function(){ ok(url); }); };
+        img.onerror=function(){ ko(new Error('Fond de la fiche indisponible.')); };
+        img.src=url;
+      });
+    });
+  _fceModeleEnCours=Promise.all([api('/api/fiches-techniques/modele'),fond]).then(function(r){
     _fceModele=r[0];
+    _fceFondUrl=r[1];
   }).catch(function(e){
     _fceModele=false;
     toast((e.message||'Feuille de la fiche indisponible.')+' Formulaire affiché.','error');
-  }).finally(function(){
-    _fceModeleEnCours=false;
+  }).then(function(){
+    _fceModeleEnCours=null;
     const m=S.ficheEditModal;
-    if(m){ captureSaisie('fce-',m); renderFicheEditModal(); }
+    if(m&&document.getElementById('fiche-edit-overlay')){ captureSaisie('fce-',m); renderFicheEditModal(); }
+    return _fceModele;
   });
+  return _fceModeleEnCours;
 }
 function fceFeuilleHtml(m){
   if(!_fceModele){
@@ -5456,7 +5476,7 @@ function fceFeuilleHtml(m){
       (encre?' title="'+escAttr(val(id,c.cle))+'"':'')+
       ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+((FCE_TEINTE_PT+3)/P.l*100)+'cqw':'')+'">'+cadenas+teinte;
   }).join('');
-  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url(/api/fiches-techniques/modele.png?e=4)">'+cases+'</div>';
+  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url('+(_fceFondUrl||'/api/fiches-techniques/modele.png?e=4')+')">'+cases+'</div>';
 }
 
 async function fceChoisirArticle(code1,code2){
@@ -7228,6 +7248,8 @@ function renderFichesOrphelinesTab(){
 }
 
 function renderFichesPage(){
+  // Feuille d'édition préchargée : le clic sur « Modifier » l'ouvre d'un bloc.
+  if(_fceModele===null) fceChargerModele();
   const cur = S.fichesSubTab || 'liste';
   const tabs = [
     {key:'liste',      label:'Fiches techniques', icon:'file-text', load:async()=>{await loadFiches();}},
