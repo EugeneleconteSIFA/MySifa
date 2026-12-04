@@ -491,11 +491,12 @@ def create_employe(payload: NouvelEmployeIn, request: Request):
     """Crée le compte MySifa d'un nouvel employé et l'inscrit au suivi.
 
     Mêmes règles que Paramètres › Comptes (POST /api/users) : email obligatoire
-    et unique, mot de passe de 8 caractères minimum saisi par l'auteur, rôle
+    (partageable, sauf même prénom.nom), mot de passe de 8 caractères minimum saisi par l'auteur, rôle
     attribuable, Direction réservée au vrai super admin, identifiant généré et
     dédoublonné. Le mot de passe n'est ni journalisé ni renvoyé."""
     from app.routers.auth import (
         _default_identifiant_from_nom, _ensure_unique_identifiant,
+        _doublon_email_nom, DOUBLON_EMAIL_NOM,
         _guard_role_attribuable, _norm_email,
     )
     user = _require(request)
@@ -525,8 +526,8 @@ def create_employe(payload: NouvelEmployeIn, request: Request):
     if fin and fin < arrivee:
         raise HTTPException(400, "La fin de contrat précède la date d'arrivée.")
     with get_db() as conn:
-        if conn.execute("SELECT 1 FROM users WHERE lower(email)=?", (email,)).fetchone():
-            raise HTTPException(409, "Un compte existe déjà avec cet email.")
+        if _doublon_email_nom(conn, email, nom):
+            raise HTTPException(409, DOUBLON_EMAIL_NOM)
         ident = _ensure_unique_identifiant(conn, _default_identifiant_from_nom(nom)) or None
         cur = conn.execute(
             """INSERT INTO users (email, identifiant, nom, password_hash, role, actif, created_at)

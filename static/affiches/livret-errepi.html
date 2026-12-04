@@ -5,14 +5,14 @@
 <title>Livret de formation Errepi</title>
 <style>
 :root{
-  --bg:#ffffff; --border:#cbd5e1; --line:#e2e8f0; --zebra:#f8fafc; /* hex-ok : thème livret imprimé */
-  --text:#0f172a; --text2:#475569; --muted:#64748b; /* hex-ok : thème livret imprimé */
-  --accent:#0891b2; --accent-bg:rgba(8,145,178,.09); /* hex-ok : thème livret imprimé */
-  --danger:#dc2626; --danger-bg:rgba(220,38,38,.06); /* hex-ok : thème livret imprimé */
-  --warn:#c2410c; /* hex-ok : thème livret imprimé */
+  --bg:#ffffff; --border:#94a3b8; --line:#cbd5e1; --zebra:#eef2f6; /* hex-ok : thème livret imprimé */
+  --text:#0f172a; --text2:#1e293b; --muted:#475569; /* hex-ok : thème livret imprimé */
+  --accent:#0e7490; --accent-bg:rgba(14,116,144,.16); /* hex-ok : thème livret imprimé */
+  --danger:#b91c1c; --danger-bg:rgba(185,28,28,.10); /* hex-ok : thème livret imprimé */
+  --warn:#9a3412; /* hex-ok : thème livret imprimé */
 }
 @page{ size:A4; margin:16mm 16mm 16mm 16mm;
-  @bottom-left{ content:"Livret de formation Errepi"; font:600 8pt 'Segoe UI',system-ui,sans-serif; color:#64748b; letter-spacing:1px; text-transform:uppercase } /* hex-ok */
+  @bottom-left{ content:"Errepi"; font:600 8pt 'Segoe UI',system-ui,sans-serif; color:#334155; letter-spacing:1px; text-transform:uppercase } /* hex-ok */
   @bottom-right{ content:counter(page); font:700 9pt 'Segoe UI',system-ui,sans-serif; color:#64748b } /* hex-ok */
 }
 @page :first{ @bottom-left{content:none} @bottom-right{content:none} }
@@ -45,19 +45,19 @@ ol.st > li.al::before{ background:var(--danger) }
 .box > b:first-child{ color:var(--accent) }
 table{ width:100%; border-collapse:collapse; margin:1mm 0 3mm; font-variant-numeric:tabular-nums; break-inside:auto }
 tr{ break-inside:avoid }
-th,td{ border:1px solid var(--border); padding:1.4mm 2mm; vertical-align:top; text-align:left; font-size:9.5pt }
+th,td{ border:1.5px solid var(--border); padding:1.4mm 2mm; vertical-align:top; text-align:left; font-size:9.5pt }
 thead th{ background:var(--text); color:white; font-weight:700 }
 td.c, th.c{ text-align:center; white-space:nowrap }
 tr.g td{ background:var(--accent-bg); color:var(--accent); font-size:7.5pt; font-weight:800; letter-spacing:1.4px; text-transform:uppercase; padding:1mm 2mm }
 td.k{ font-weight:600 }
-td small, .sm{ display:block; color:var(--muted); font-size:8pt; font-weight:500 }
+td small, .sm{ display:block; color:var(--muted); font-size:8pt; font-weight:600 }
 td.imp{ color:var(--danger); font-weight:700 }
 td.doute{ outline:1.5px dashed var(--warn); outline-offset:-3px; color:var(--warn) }
 .cols{ display:grid; grid-template-columns:1fr 1fr; gap:6mm }
 .cols > *{ min-width:0 }
 .shots{ display:grid; grid-template-columns:1fr 1fr; gap:4mm; margin:2mm 0 3mm; break-inside:avoid }
 figure{ margin:0; break-inside:avoid }
-figure .img{ position:relative; border:1px solid var(--border); border-radius:6px; overflow:hidden }
+figure .img{ position:relative; border:1.5px solid var(--border); border-radius:6px; overflow:hidden }
 figure img{ display:block; width:100% }
 figure .hl{ position:absolute; border:2.5px solid var(--danger); border-radius:5px; box-shadow:0 0 0 1.5px white }
 figure .tag{ position:absolute; transform:translate(-50%,-50%); width:18px; height:18px; border-radius:50%; background:var(--danger);
@@ -66,7 +66,7 @@ figcaption{ font-size:8.5pt; color:var(--text2); margin-top:1mm }
 .chk{ list-style:none; padding:0 }
 .chk li{ position:relative; padding-left:6.5mm }
 .chk li::before{ content:""; position:absolute; left:0; top:1.2mm; width:3.4mm; height:3.4mm; border:1.5px solid var(--text); border-radius:2px }
-.pill{ display:inline-block; border:1px solid var(--border); border-radius:999px; padding:0 8px; margin:0 3px 3px 0; font-size:9pt; font-weight:600 }
+.pill{ display:inline-block; border:1.5px solid var(--border); border-radius:999px; padding:0 8px; margin:0 3px 3px 0; font-size:9pt; font-weight:600 }
 
 /* Couverture */
 .cover{ height:265mm; display:flex; flex-direction:column; justify-content:space-between }
@@ -75,16 +75,16 @@ figcaption{ font-size:8.5pt; color:var(--text2); margin-top:1mm }
 .cover h1 em{ font-weight:800 }
 .cover .sub{ font-size:13pt; color:var(--text2); margin-top:5mm; max-width:140mm }
 .toc{ columns:2; column-gap:10mm; font-size:10pt; list-style:none; padding:0 }
-.toc li{ display:flex; gap:3mm; break-inside:avoid; padding:1.2mm 0; border-bottom:1px solid var(--line) }
+.toc li{ display:flex; gap:3mm; break-inside:avoid; padding:1.2mm 0; border-bottom:1.2px solid var(--line) }
 .toc li span{ color:var(--accent); font-weight:800; width:7mm }
 .legend{ font-size:8.5pt; color:var(--muted) }
 
 @media screen{ body{ max-width:178mm; margin:10mm auto; } .chap{ margin-top:14mm } }
 .grid td{ height:7mm; padding:1mm 2mm } table.al td{ padding:1.1mm 2mm } .grid td.c{ width:13% }
-.nav{ display:grid; grid-template-columns:28% 1fr; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:1mm 0 3mm; font-size:9.5pt }
-.nav > *{ padding:1.6mm 2.5mm; border-bottom:1px solid var(--line) }
+.nav{ display:grid; grid-template-columns:28% 1fr; border:1.5px solid var(--border); border-radius:6px; overflow:hidden; margin:1mm 0 3mm; font-size:9.5pt }
+.nav > *{ padding:1.6mm 2.5mm; border-bottom:1.2px solid var(--line) }
 .nav > b{ background:var(--zebra) }
-.step{ display:grid; grid-template-columns:1fr 80mm; gap:5mm; padding:2.5mm 0; border-bottom:1px solid var(--line); break-inside:avoid; align-items:start }
+.step{ display:grid; grid-template-columns:1fr 80mm; gap:5mm; padding:2.5mm 0; border-bottom:1.2px solid var(--line); break-inside:avoid; align-items:start }
 .step.solo{ grid-template-columns:1fr }
 .step .t{ display:flex; gap:3mm; align-items:baseline }
 .step .t .n{ flex:none; width:7mm; height:7mm; border-radius:50%; background:var(--accent); color:white; font-weight:800; font-size:10pt; display:flex; align-items:center; justify-content:center; transform:translateY(1.5mm) }
@@ -95,115 +95,150 @@ figcaption{ font-size:8.5pt; color:var(--text2); margin-top:1mm }
 .step .x ul{ margin:0; padding-left:4mm }
 .step figure .img{ border-radius:4px }
 .path{ display:inline; font-weight:700; color:var(--accent) }
-.part{ margin:6mm 0 1mm; font-size:8pt; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent); break-after:avoid }
+.part{ margin:7mm 0 2mm; padding:2mm 3mm; font-size:12pt; font-weight:800; letter-spacing:.5px; color:var(--text); background:var(--zebra); border-left:4px solid var(--accent); border-radius:0 4px 4px 0; break-after:avoid }
 .quad{ display:grid; grid-template-columns:1fr 1fr; gap:3mm; margin:2mm 0 3mm }
 .grid td{ height:7mm; padding:1mm 2mm } .grid td.c{ width:13% } table.al td{ padding:1.1mm 2mm }
-.nav{ display:grid; grid-template-columns:28% 1fr; border:1px solid var(--border); border-radius:6px; overflow:hidden; margin:1mm 0 3mm; font-size:9.5pt }
-.nav > *{ padding:1.4mm 2.5mm; border-bottom:1px solid var(--line) }
+.nav{ display:grid; grid-template-columns:28% 1fr; border:1.5px solid var(--border); border-radius:6px; overflow:hidden; margin:1mm 0 3mm; font-size:9.5pt }
+.nav > *{ padding:1.4mm 2.5mm; border-bottom:1.2px solid var(--line) }
 .nav > b{ background:var(--zebra) }
+.marque{ margin:0 0 4mm; font-size:12pt; font-weight:800 } .marque i{ font-style:normal; color:var(--accent) }
+.marque span{ font-size:9pt; font-weight:600; color:var(--muted); letter-spacing:2px; text-transform:uppercase; margin-left:2mm }
+.flux{ display:flex; flex-wrap:wrap; align-items:center; gap:1.5mm 2mm; margin:1mm 0 2mm }
+.flux span{ border:1.5px solid var(--accent); border-radius:999px; padding:1.2mm 3.5mm; font-size:10pt; font-weight:700 }
+.flux i{ font-style:normal; color:var(--accent); font-weight:800 }
+.step .x ol.mini{ margin:0; padding-left:5mm } .step .x ol.mini > li{ margin-bottom:1mm } .step .x ol.mini ul{ padding-left:4mm; margin:.5mm 0 0 }
+.somm{ list-style:none; margin:1mm 0 3mm; padding:3mm 4mm; border:1.5px solid var(--border); border-radius:6px; display:flex; flex-direction:column; font-size:11pt }
+.somm li{ display:flex; gap:3mm; align-items:baseline; padding:1.3mm 0; border-bottom:1.5px solid var(--border) } .somm li:last-child{ border-bottom:0 } .somm .n{ font-weight:800; color:var(--accent); width:4mm } .somm .t{ flex:1; font-weight:600 } .somm .pg{ color:var(--muted); font-weight:700 }
+.check{ list-style:none; margin:1mm 0 3mm; padding:1mm 5mm; border:1.5px solid var(--border); border-radius:8px }
+.check li{ display:flex; gap:4mm; align-items:baseline; padding:2.2mm 0; font-size:11pt; font-weight:700; border-bottom:1.5px solid var(--border) } .check li:last-child{ border-bottom:0 }
+.check li::before{ content:"✓"; color:var(--accent); font-weight:800; font-size:12pt }
+.somm li.sub{ padding:.6mm 0 .6mm 7mm; font-size:10pt; border-bottom:0 } .somm li.sub .t{ font-weight:600; color:var(--text2) } .somm li.sub .n{ display:none }
+.nt-epi{ display:flex; align-items:center; gap:4mm; background:var(--warn); color:white; border-radius:8px; padding:2.5mm 4mm; margin-bottom:3mm }
+.nt-epi p{ margin:0; font-size:13pt; font-weight:800; text-transform:uppercase; letter-spacing:.03em } .nt-epi small{ display:block; font-size:9.5pt; font-weight:600; text-transform:none; letter-spacing:0 }
+.nt{ display:flex; flex-direction:column; gap:2.5mm }
+.nt > section{ display:grid; grid-template-columns:9mm 1fr; gap:3mm; border:1.5px solid var(--border); border-radius:8px; padding:2.5mm 4mm; break-inside:avoid }
+.nt-n{ width:9mm; height:9mm; border-radius:50%; background:var(--accent); color:white; font-weight:800; font-size:13pt; display:flex; align-items:center; justify-content:center }
+.nt h3{ margin:0; font-size:12pt } .nt-outil{ margin:.5mm 0 0; font-size:9.5pt; font-weight:700; color:var(--accent) }
+.nt ul{ list-style:none; margin:1mm 0 0; padding:0 } .nt li{ position:relative; padding-left:5mm; margin:.8mm 0; font-size:10pt; color:var(--text2) }
+.nt li::before{ content:""; position:absolute; left:0; top:1.3mm; width:2.2mm; height:2.2mm; border:1.5px solid var(--accent); border-radius:1px } .nt li b{ color:var(--text) }
+.nt-al{ margin:1.5mm 0 0; background:var(--danger-bg); border-left:3px solid var(--warn); border-radius:4px; padding:1.5mm 3mm; font-size:9.5pt; font-weight:600; color:var(--warn) } .nt-al b{ text-transform:uppercase }
+.nt-suiv{ margin:3mm 0 0; background:var(--accent); color:white; border-radius:8px; padding:3mm 4.5mm; font-size:11.5pt; font-weight:700 } .nt-suiv small{ display:block; font-size:9.5pt; font-weight:600; margin-top:.5mm }
+.titre-livret{ margin:0 0 4mm; padding-bottom:2mm; font-size:60pt; font-weight:900; letter-spacing:-1.5px; line-height:1; color:var(--text); border-bottom:5px solid var(--accent) }
+.savoir{ list-style:none; margin:2mm 0 0; padding:1mm 6mm; border:1.5px solid var(--border); border-radius:8px }
+.savoir li{ display:flex; align-items:center; gap:6mm; padding:3.4mm 0; font-size:20pt; font-weight:700; line-height:1.15; border-bottom:1.5px solid var(--border) } .savoir li:last-child{ border-bottom:0 }
+.savoir svg{ flex:none; width:13mm; height:13mm; color:var(--accent) }
+/* Tableau Valeurs par mandrin, repris du carnet */
+.temps-colle{ display:flex; align-items:center; gap:4mm; margin:0 0 3mm }
+.temps-colle .lbl{ font-size:9.5pt; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--text2); flex:1 }
+.temps-colle .tc{ display:flex; align-items:baseline; gap:3mm; border:2px solid var(--accent); border-radius:10px; padding:2mm 5mm }
+.temps-colle .tc small{ font-size:10.5pt; font-weight:600; color:var(--text2) } .temps-colle .tc b{ font-size:19pt; color:var(--accent) }
+table.v{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; margin:0 0 3mm }
+table.v th, table.v td{ border:1.5px solid var(--border); padding:1.4mm 2.5mm; text-align:center; vertical-align:middle; white-space:nowrap }
+table.v thead th{ background:var(--text); color:white; font-size:13pt; font-weight:800 }
+table.v thead th.k{ background:var(--bg); color:var(--muted); border-color:transparent; border-bottom-color:var(--border); font-size:9pt; letter-spacing:1.5px; text-transform:uppercase; text-align:left }
+table.v td{ font-size:13.5pt; font-weight:700 }
+table.v td.k{ text-align:left; font-size:11pt; font-weight:600; color:var(--text); white-space:normal; width:34% }
+table.v td.k small{ display:block; font-size:9pt; font-weight:600; color:var(--muted) }
+table.v td.all{ color:var(--text2); font-weight:600 }
+table.v td .alt{ display:block; font-size:9pt; font-weight:600; color:var(--muted) }
+table.v tr.grp td{ background:var(--accent-bg); color:var(--text); font-size:10.5pt; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; text-align:left; border-top:2px solid var(--accent); padding:1.5mm 2.5mm }
+div.path{ display:flex; flex-wrap:wrap; align-items:center; gap:5px; font-size:10.5pt; font-weight:700 }
+div.path span{ background:var(--zebra); border:1.5px solid var(--border); border-radius:6px; padding:2px 8px; color:var(--text) } div.path i{ font-style:normal; color:var(--accent) }
+.cyc{ list-style:none; counter-reset:c; margin:1.5mm 0 0; padding:0; display:grid; grid-template-columns:1fr 1fr; column-gap:6mm }
+.nt .cyc li{ counter-increment:c; padding-left:0; display:flex; align-items:center; gap:2.5mm; margin:.8mm 0; font-size:10.5pt; font-weight:600; color:var(--text) }
+.nt .cyc li::before{ content:counter(c); position:static; top:auto; flex:none; width:5.5mm; height:5.5mm; border-radius:50%; border:1.5px solid var(--accent); color:var(--accent); font-size:8.5pt; font-weight:800; display:flex; align-items:center; justify-content:center }
+.chap > .nt + h2{ margin-top:5mm }
+.cycle{ display:block; width:100%; height:auto; margin:1mm 0 0; color:var(--accent) }
+.cycle .lb{ font:700 19px Inter,'Segoe UI',system-ui,sans-serif; fill:var(--text) } .cycle .nb{ fill:var(--accent); font-weight:800 }
+.cycle .c1{ font:800 21px Inter,'Segoe UI',system-ui,sans-serif; fill:var(--text) } .cycle .c2{ font:600 16px Inter,'Segoe UI',system-ui,sans-serif; fill:var(--muted) }
+.regles{ list-style:none; margin:1.2mm 0 0; padding:0 } .regles li{ position:relative; padding-left:5mm; margin:.6mm 0; font-size:10.5pt; font-weight:700 }
+.regles li::before{ content:""; position:absolute; left:0; top:1.4mm; width:2.2mm; height:2.2mm; border:1.8px solid white; border-radius:1px }
 </style>
 </head>
 <body>
 
-<section class="cover">
-  <div class="brand">My<i>Sifa</i> <span style="font-weight:600;color:var(--muted);font-size:10pt;letter-spacing:2px;text-transform:uppercase;margin-left:6px">Formation atelier</span></div>
-  <div>
-    <h1>Livret de formation<br><em>Errepi</em></h1>
-    <p class="sub">Le changement de dossier pas à pas, écran par écran, puis les valeurs, les alarmes et le nettoyage. Une seule fois chaque chose, à l'essentiel.</p>
-  </div>
-  <ol class="toc">
-    <li><span>1</span>Avant de commencer</li>
-    <li><span>2</span>Changer de dossier, pas à pas</li>
-    <li><span>3</span>Valeurs par mandrin</li>
-    <li><span>4</span>Si ça bloque</li>
-    <li><span>5</span>Nettoyer</li>
-    <li><span>6</span>Valider la formation</li>
-  </ol>
-  <p class="legend">Rouge : étape impérative ou point de sécurité. Cadre rouge sur un écran : bouton ou champ à utiliser. Cadre pointillé orange : valeur à confirmer au poste.</p>
-</section>
-
 <!-- 1 -->
 <section class="chap">
-  <header><span class="n">1</span><div><h1>Avant de commencer</h1><p>L'Errepi reçoit la bande de la Cohésio et la transforme en bobines finies, sans arrêter la ligne.</p></div></header>
-  <h2>Le cycle d'une bobine</h2>
-  <p>Le chargeur pose les âmes sur l'arbre · la baignoire de début de rouleau les encolle · la bande s'enroule au métrage réglé · la table tourne · la lame coupe et le rouleau de pression plaque la bande sur les nouvelles âmes · la bobine finie est fermée (colle et brosse, étiquette, ou rien) · les éjecteurs la sortent.</p>
-  <p class="why">Chaque mouvement est fait par un vérin. Un vérin qui n'arrive pas en fin de course déclenche une alarme : c'est presque toujours un obstacle.</p>
-  <h2>Sécurité</h2>
-  <ol class="st">
-    <li class="al"><b>Jamais la main dans la table, la coupe ou les éjecteurs en mouvement.</b> Protections ouvertes seulement machine arrêtée.</li>
-    <li>On ne laisse jamais une protection exclue ni une commande manuelle active.</li>
-    <li>L'aide ne modifie un réglage qu'à la demande du conducteur.</li>
-  </ol>
-  <h2>L'écran</h2>
-  <div class="nav">
-    <b>Home</b><span>Page de travail. En bas : Réglage des tensions, Temp. colle, Configuration du rouleau, Statistiques, Alertes.</span>
-    <b>Commandes générales</b><span>Général 1 à 5, onglets du bas.</span>
-    <b>Commandes manuels</b><span>Manuels 1 à 4 : un vérin à la fois (chapitre 4).</span>
-    <b>Paramètres</b><span>Paramètres 1 et 2 : temps de colle et de coupe, configuration générale.</span>
-    <b>Charge</b><span>Offset de la bobine.</span>
-    <b>Labels applicator</b><span>Applicateur d'étiquette de fermeture.</span>
-    <b>Configuration usine</b><span>Verrouillé. Ne pas y toucher.</span>
+  <p class="titre-livret">Errepi</p>
+  <header><span class="n">1</span><div><h1>Avant de commencer</h1></div></header>
+  <div class="nt-epi"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path d="M12 8v5M12 16v.5"/></svg><div><p>Sécurité</p><ul class="regles"><li>Jamais la main dans la machine en mouvement.</li><li>Aucune protection exclue, aucune commande manuelle laissée active.</li><li>L'aide ne change un réglage qu'à la demande du conducteur.</li></ul></div></div>
+  <div class="nt">
+    <section><span class="nt-n">↻</span><div>
+      <svg class="cycle" viewBox="0 0 800 318" role="img" aria-label="Cycle d'une bobine"><defs><marker id="fl" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><polyline points="441.1,62.0 445.6,62.5 450.1,63.0 454.5,63.6 459.0,64.2 463.3,64.9 467.7,65.6 472.0,66.4 476.3,67.2 480.6,68.0 484.8,69.0 488.9,69.9 493.1,70.9 497.1,71.9 501.2,73.0 505.1,74.2 509.1,75.3 512.9,76.5 516.7,77.8 520.5,79.1" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><polyline points="590.3,122.8 591.9,124.9 593.5,127.0 595.0,129.1 596.3,131.2 597.6,133.4 598.8,135.6 599.9,137.7 600.8,139.9 601.7,142.1" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><polyline points="573.6,213.2 571.1,215.1 568.5,216.9 565.8,218.8 563.1,220.6 560.3,222.3 557.4,224.1 554.4,225.8 551.3,227.5 548.2,229.1 545.0,230.7 541.7,232.3 538.3,233.8 534.9,235.3 531.4,236.8 527.8,238.2" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><polyline points="450.1,257.0 445.6,257.5 441.1,258.0 436.6,258.4 432.1,258.8 427.5,259.1 423.0,259.4 418.4,259.6 413.8,259.8 409.2,259.9 404.6,260.0 400.0,260.0 395.4,260.0 390.8,259.9 386.2,259.8 381.6,259.6 377.0,259.4 372.5,259.1 367.9,258.8 363.4,258.4 358.9,258.0 354.4,257.5" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><polyline points="272.2,238.2 268.6,236.8 265.1,235.3 261.7,233.8 258.3,232.3 255.0,230.7 251.8,229.1 248.7,227.5 245.6,225.8 242.6,224.1 239.7,222.3 236.9,220.6 234.2,218.8 231.5,216.9 228.9,215.1 226.4,213.2" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><polyline points="198.3,142.1 199.2,139.9 200.1,137.7 201.2,135.6 202.4,133.4 203.7,131.2 205.0,129.1 206.5,127.0 208.1,124.9" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><polyline points="275.8,80.4 279.5,79.1 283.3,77.8 287.1,76.5 290.9,75.3 294.9,74.2 298.8,73.0 302.9,71.9 306.9,70.9 311.1,69.9 315.2,69.0 319.4,68.0 323.7,67.2 328.0,66.4 332.3,65.6 336.7,64.9 341.0,64.2 345.5,63.6 349.9,63.0 354.4,62.5 358.9,62.0" fill="none" stroke="currentColor" stroke-width="3" marker-end="url(#fl)"/><text x="400" y="168" text-anchor="middle" class="c1">Le cycle d'une bobine</text><circle cx="400.0" cy="60.0" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(385.0,45.0) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="6" ry="2.5"/><path d="M6 6v12c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V6"/></g><text x="400.0" y="18.0" text-anchor="middle" class="lb"><tspan class="nb">1</tspan> Chargement des mandrins</text><circle cx="560.3" cy="97.7" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(545.3,82.7) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11z"/></g><text x="599.1" y="78.5" text-anchor="start" class="lb"><tspan class="nb">2</tspan> Encollage</text><circle cx="599.9" cy="182.3" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(584.9,167.3) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4h9"/></g><text x="646.8" y="198.6" text-anchor="start" class="lb"><tspan class="nb">3</tspan> Enroulement</text><circle cx="488.9" cy="250.1" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(473.9,235.1) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4"/></g><text x="513.2" y="294.9" text-anchor="start" class="lb"><tspan class="nb">4</tspan> Rotation de la table</text><circle cx="311.1" cy="250.1" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(296.1,235.1) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8 8.5L20 18M8 15.5L20 6"/></g><text x="286.8" y="294.9" text-anchor="end" class="lb"><tspan class="nb">5</tspan> Coupe</text><circle cx="200.1" cy="182.3" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(185.1,167.3) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></g><text x="153.2" y="198.6" text-anchor="end" class="lb"><tspan class="nb">6</tspan> Fermeture</text><circle cx="239.7" cy="97.7" r="30" fill="white" stroke="currentColor" stroke-width="3"/><g transform="translate(224.7,82.7) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12"/><path d="M12 7l5 5-5 5"/><path d="M20 4v16"/></g><text x="200.9" y="78.5" text-anchor="end" class="lb"><tspan class="nb">7</tspan> Éjection</text></svg></div></section>
   </div>
-  <p class="why">Toute modification se termine par <b>Sauve</b> : les valeurs sont gardées pour le format en cours.</p>
+  <h2>Sommaire</h2>
+  <ol class="somm"><li><span class="n">2</span><span class="t">Changer de dossier, pas à pas</span><span class="pg" data-ch="2">p. 2</span></li><li class="sub"><span class="n"></span><span class="t">A · Préparer, pendant le calage de la Cohésio</span><span class="pg" data-part="0">p. 2</span></li><li class="sub"><span class="n"></span><span class="t">B · Passer au format du dossier</span><span class="pg" data-part="1">p. 3</span></li><li class="sub"><span class="n"></span><span class="t">C · Régler le dossier</span><span class="pg" data-part="2">p. 5</span></li><li class="sub"><span class="n"></span><span class="t">D · Lancer</span><span class="pg" data-part="3">p. 7</span></li><li><span class="n">3</span><span class="t">Valeurs par mandrin</span><span class="pg" data-ch="3">p. 8</span></li><li><span class="n">4</span><span class="t">Si ça bloque</span><span class="pg" data-ch="4">p. 9</span></li><li><span class="n">5</span><span class="t">Nettoyer</span><span class="pg" data-ch="5">p. 11</span></li><li><span class="n">6</span><span class="t">Ce que je sais faire</span><span class="pg" data-ch="6">p. 12</span></li></ol>
 </section>
 
 <!-- 2 -->
 <section class="chap">
-  <header><span class="n">2</span><div><h1>Changer de dossier, pas à pas</h1><p>Dans l'ordre, OF en main. Les valeurs à saisir sont au chapitre 3.</p></div></header>
+  <header><span class="n">2</span><div><h1>Changer de dossier, pas à pas</h1></div></header>
   <p class="part">A · Préparer, pendant le calage de la Cohésio</p>
   <div class="step solo"><div><div class="t"><span class="n">1</span><h3>Lire l'OF</h3></div><div class="x"><p>Relever : diamètre et largeur de mandrin, nombre d'étiquettes par rouleau, nombre de fronts, longueur du module, mode de fermeture (colle ou étiquette).</p></div></div></div>
   <div class="step al solo"><div><div class="t"><span class="n">2</span><h3>Vérifier que la coupe mandrin passe</h3></div><div class="x"><p><span class="f">laize étiquette × nombre de fronts &lt; longueur mandrin</span></p><p class="why">Sinon, prévenir le conducteur avant d'aller plus loin.</p></div></div></div>
-  <div class="step"><div><div class="t"><span class="n">3</span><h3>Lancer la chauffe de la colle</h3></div><div class="x"><p><span class="path">Home → Temp. colle</span></p><p>Consignes : colle d'âme <b>105 °C</b>, fermeture <b>130 °C</b>. Colle mandrin : Core Glue CG400, bac à mi-hauteur maximum.</p><p class="why">En premier : la colle doit être en température au lancement.</p></div></div><figure><div class="img"><img src="img/errepi/temp-colle.jpg" alt=""></div><figcaption>Temp. colle : température lue (orange) et consigne (bleu)</figcaption></figure></div>
-  <div class="step"><div><div class="t"><span class="n">4</span><h3>Allumer les bacs utiles</h3></div><div class="x"><p><span class="path">Commandes générales → Général 3 → Régulateurs de température</span></p><p>Bac de début de rouleau : toujours. Bac de fermeture : seulement pour une fermeture à la colle.</p></div></div><figure><div class="img"><img src="img/errepi/regulateurs.jpg" alt=""></div></figure></div>
-  <div class="step solo"><div><div class="t"><span class="n">5</span><h3>Palette d'éjection en stand-by</h3></div><div class="x"><p>Puis grand nettoyage (chapitre 5).</p></div></div></div>
+  <div class="step"><div><div class="t"><span class="n">3</span><h3>Lancer la chauffe de la colle</h3></div><div class="x"><p><span class="path">Home → Temp. colle</span></p><p>Consignes : colle mandrin <b>105 °C</b>, fermeture <b>130 °C</b>. Colle mandrin : Core Glue CG400, bac à mi-hauteur maximum.</p></div></div><figure><div class="img"><img src="img/errepi/temp-colle.jpg" alt=""><span class="hl" style="left:16.5%;top:59.5%;width:16.5%;height:12%"></span><span class="hl" style="left:67.8%;top:59.5%;width:16.5%;height:12%"></span></div><figcaption>Temp. colle : température lue (orange) et consigne (bleu)</figcaption></figure></div>
+  <div class="step"><div><div class="t"><span class="n">4</span><h3>Allumer les bacs utiles</h3></div><div class="x"><p><span class="path">Commandes générales → Général 3 → Régulateurs de température</span></p><p>Bac de début de rouleau : toujours. Bac de fermeture : seulement pour une fermeture à la colle.</p></div></div><figure><div class="img"><img src="img/errepi/regulateurs.jpg" alt=""><span class="hl" style="left:53%;top:37%;width:19%;height:22%"></span></div></figure></div>
+  <div class="step solo"><div><div class="t"><span class="n">5</span><h3>Désactiver la palette d'éjection avec la clé appropriée</h3></div><div class="x"><p>Puis grand nettoyage (voir <b>Nettoyer</b>).</p></div></div></div>
   <div class="step solo"><div><div class="t"><span class="n">6</span><h3>Changer les broches</h3></div><div class="x"><p>Broches du diamètre de mandrin du dossier, réglées au <b>diamètre extérieur</b> de la bobine.</p></div></div></div>
   <p class="part">B · Passer au format du dossier</p>
   <div class="step"><div><div class="t"><span class="n">7</span><h3>Ouvrir Général 4</h3></div><div class="x"><p><span class="path">Commandes générales → Général 4</span>, puis <b>Changement de format</b>.</p></div></div><figure><div class="img"><img src="img/errepi/general4.jpg" alt=""><span class="hl" style="left:58.75%;top:44.4%;width:27.5%;height:12.4%"></span></div></figure></div>
-  <div class="step al"><div><div class="t"><span class="n">8</span><h3>Choisir le mandrin</h3></div><div class="x"><p>18, 25, 40, 45, 50, 76 mm, ou 76 mm âme 7.</p><p><b>Vérifier la position de la cuve de colle</b> par rapport au format (alarme 28 sinon). Retour, puis <b>Sauve</b> sur Général 4.</p></div></div><figure><div class="img"><img src="img/errepi/format.jpg" alt=""><span class="hl" style="left:2%;top:93%;width:92%;height:6.5%"></span></div><figcaption>Le bandeau rouge rappelle la cuve de colle</figcaption></figure></div>
-  <div class="step"><div><div class="t"><span class="n">9</span><h3>Régler la position de la colle</h3></div><div class="x"><p><span class="path">Général 4 → Réglage de la colle</span></p><ul><li><b>Position de l'application colle</b> : la table s'y place.</li><li>Ajuster avec <b>+</b> et <b>−</b> jusqu'à la valeur du tableau (chapitre 3).</li><li><b>Position colle valable</b>, puis <b>Position de travail</b>.</li></ul></div></div><figure><div class="img"><img src="img/errepi/position-colle.jpg" alt=""><span class="hl" style="left:16.25%;top:39.5%;width:18.5%;height:14%"></span><span class="hl" style="left:49%;top:82%;width:38%;height:10%"></span></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">10</span><h3>Régler la position de la coupe</h3></div><div class="x"><p><span class="path">Général 4 → Réglage de la coupe</span></p><ul><li><b>Position de coupe</b>, puis <b>+</b> et <b>−</b> jusqu'à la valeur du tableau.</li><li>Pour contrôler : rouleau, pression de rouleau, groupe de coupe, coupe.</li><li><b>Position de coupe valide</b>, puis <b>Position de travail</b>.</li></ul></div></div><figure><div class="img"><img src="img/errepi/position-coupe.jpg" alt=""><span class="hl" style="left:20.5%;top:36%;width:18%;height:13.5%"></span><span class="hl" style="left:12%;top:86%;width:35%;height:9%"></span></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">11</span><h3>Contrôler Paramètres 1</h3></div><div class="x"><p><span class="path">Paramètres → Paramètres 1</span></p><p>Temps d'application colle, vitesse de collage de l'âme, temps de coupe, retard pression rouleau : valeurs du tableau. <b>Sauve</b> : elles restent attachées au format.</p></div></div><figure><div class="img"><img src="img/errepi/parametres1.jpg" alt=""></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">12</span><h3>Contrôler Paramètres 2</h3></div><div class="x"><p><span class="path">Paramètres → Paramètres 2</span></p><p>Avance du début de cycle, correction de vitesse, seuil d'alerte avant défaut de charge (0,500 m). <b>Sauve</b>.</p></div></div><figure><div class="img"><img src="img/errepi/parametres2.jpg" alt=""></div></figure></div>
-  <p class="part">C · Régler le dossier</p>
+  <div class="step al"><div><div class="t"><span class="n">8</span><h3>Choisir le mandrin</h3></div><div class="x"><p>18, 25, 40, 45, 50, 76 mm, ou 76-7 mm.</p><p><b>Vérifier la position de la cuve de colle</b> par rapport au format (alarme 28 sinon). Retour, puis <b>Sauve</b> sur Général 4.</p></div></div><figure><div class="img"><img src="img/errepi/format.jpg" alt=""><span class="hl" style="left:2%;top:93%;width:92%;height:6.5%"></span></div><figcaption>Le bandeau rouge rappelle la cuve de colle</figcaption></figure></div>
+  <div class="step"><div><div class="t"><span class="n">9</span><h3>Régler la position de la colle</h3></div><div class="x"><p><span class="path">Général 4 → Réglage de la colle</span></p><ul><li><b>Position de l'application colle</b> : la table s'y place.</li><li>Ajuster avec <b>+</b> et <b>−</b> jusqu'à la valeur, en suivant le tableau <b>Valeurs par mandrin</b>.</li><li><b>Position colle valable</b>, puis <b>Position de travail</b>.</li></ul></div></div><figure><div class="img"><img src="img/errepi/position-colle.jpg" alt=""><span class="hl" style="left:16.25%;top:39.5%;width:18.5%;height:14%"></span><span class="hl" style="left:49%;top:82%;width:38%;height:10%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">10</span><h3>Régler la position de la coupe</h3></div><div class="x"><p><span class="path">Général 4 → Réglage de la coupe</span></p><ul><li><b>Position de coupe</b>, puis <b>+</b> et <b>−</b> jusqu'à la valeur, en suivant le tableau <b>Valeurs par mandrin</b>.</li><li>Pour contrôler : rouleau, pression de rouleau, groupe de coupe, coupe.</li><li><b>Position de coupe valide</b>, puis <b>Position de travail</b>.</li></ul></div></div><figure><div class="img"><img src="img/errepi/position-coupe.jpg" alt=""><span class="hl" style="left:20.5%;top:36%;width:18%;height:13.5%"></span><span class="hl" style="left:12%;top:86%;width:35%;height:9%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">11</span><h3>Contrôler Paramètres 1</h3></div><div class="x"><p><span class="path">Paramètres → Paramètres 1</span></p><p>Régler les 4 valeurs encadrées en suivant le tableau <b>Valeurs par mandrin</b>, puis <b>Sauve</b>.</p></div></div><figure><div class="img"><img src="img/errepi/parametres1.jpg" alt=""><span class="hl" style="left:75.5%;top:23%;width:12.5%;height:56%"></span><span class="hl" style="left:64.5%;top:83%;width:22%;height:10.5%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">12</span><h3>Contrôler Paramètres 2</h3></div><div class="x"><p><span class="path">Paramètres → Paramètres 2</span></p><p>Régler les 3 valeurs encadrées en suivant le tableau <b>Valeurs par mandrin</b>, puis <b>Sauve</b>.</p></div></div><figure><div class="img"><img src="img/errepi/parametres2.jpg" alt=""><span class="hl" style="left:66.5%;top:25%;width:12.5%;height:40%"></span><span class="hl" style="left:54.8%;top:70%;width:21%;height:9.8%"></span></div></figure></div>
+  <p class="part" style="break-before:page; margin-top:0">C · Régler le dossier</p>
   <div class="step"><div><div class="t"><span class="n">13</span><h3>Saisir l'offset</h3></div><div class="x"><p><span class="path">Charge</span></p><p><span class="f">(valeur actuelle − laize outil) ÷ 2</span></p></div></div><figure><div class="img"><img src="img/errepi-ecran-charge.jpg" alt=""><span class="hl" style="left:24.6%;top:66.6%;width:11%;height:9.4%"></span></div></figure></div>
   <div class="step"><div><div class="t"><span class="n">14</span><h3>Saisir le métrage par bobine</h3></div><div class="x"><p><span class="path">Home → Longueur de rouleau</span></p><p><span class="f">longueur module × nombre d'étiquettes</span></p></div></div><figure><div class="img"><img src="img/errepi/travail.jpg" alt=""><span class="hl" style="left:5%;top:40%;width:24.5%;height:11.5%"></span></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">15</span><h3>Régler la tension</h3></div><div class="x"><p><span class="path">Home → Configuration du rouleau</span></p><p>Tension de travail, longueur de rouleau, début du cycle de coupe. Puis <b>Avancées</b>.</p></div></div><figure><div class="img"><img src="img/errepi/config-rouleau.jpg" alt=""><span class="hl" style="left:64%;top:72%;width:14%;height:9%"></span></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">16</span><h3>Régler les tirs</h3></div><div class="x"><ul><li>Lancement du rouleau et tir d'attaque : <b>égaux à la tension de travail</b>.</li><li>Compensation sur le diamètre : <b>Std</b>, Max au besoin.</li><li>Tir pendant la rotation : valeur du tableau (0 à 5 % avec perfo).</li></ul><p><b>Sauve</b>.</p></div></div><figure><div class="img"><img src="img/errepi/avancees.jpg" alt=""></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">15</span><h3>Régler la tension</h3></div><div class="x"><p><span class="path">Home → Configuration du rouleau</span></p><p>Régler les 3 valeurs encadrées. Tension de travail <b>= tension du groupe d'appel de sortie de la machine</b>. Puis <b>Avancées</b>.</p></div></div><figure><div class="img"><img src="img/errepi/config-rouleau.jpg" alt=""><span class="hl" style="left:63.8%;top:16.8%;width:15.2%;height:9%"></span><span class="hl" style="left:65.8%;top:26.6%;width:13.4%;height:6.2%"></span><span class="hl" style="left:46.5%;top:72.8%;width:11.4%;height:9.2%"></span><span class="hl" style="left:64%;top:72%;width:14%;height:9%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">16</span><h3>Régler les tirs</h3></div><div class="x"><p>Régler les 4 valeurs encadrées en suivant le tableau <b>Valeurs par mandrin</b>, puis <b>Sauve</b>.</p></div></div><figure><div class="img"><img src="img/errepi/avancees.jpg" alt=""><span class="hl" style="left:53.8%;top:16.6%;width:12.4%;height:22.6%"></span><span class="hl" style="left:26.8%;top:49%;width:8.8%;height:9.8%"></span><span class="hl" style="left:53.8%;top:62.6%;width:12.4%;height:9.2%"></span><span class="hl" style="left:42.6%;top:77%;width:22.6%;height:10%"></span></div></figure></div>
   <div class="step"><div><div class="t"><span class="n">17</span><h3>Choisir la fermeture</h3></div><div class="x"><p><span class="path">Général 3 → Fermeture du rouleau</span></p><p>Avec colle (bac de fermeture et brosse), par étiquette, ou aucune.</p></div></div><figure><div class="img"><img src="img/errepi/general3.jpg" alt=""><span class="hl" style="left:3.75%;top:23%;width:32.5%;height:15.5%"></span></div></figure></div>
   <div class="step al"><div><div class="t"><span class="n">18</span><h3>Activer le bon mode</h3></div><div class="x"><p>Colle de début de rouleau : activée. Colle de fermeture : selon le dossier.</p><p class="imp" style="color:var(--danger);font-weight:700">Fermeture par étiquette : à activer ici, sinon l'applicateur ne ferme pas la bobine.</p></div></div><figure><div class="img"><img src="img/errepi/fermeture.jpg" alt=""><span class="hl" style="left:48.75%;top:32%;width:41%;height:17%"></span></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">19</span><h3>Moteurs de colle</h3></div><div class="x"><p><span class="path">Général 1</span></p><p>Colle sur âme éteinte pour un papier sans support siliconé. Colle de fermeture éteinte pour une fermeture par étiquette.</p></div></div><figure><div class="img"><img src="img/errepi/general1.jpg" alt=""><span class="hl" style="left:9%;top:43%;width:32%;height:13%"></span><span class="hl" style="left:57%;top:43%;width:32%;height:13%"></span></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">20</span><h3>Fermeture par étiquette : l'applicateur</h3></div><div class="x"><p><span class="path">Labels applicator</span></p><ul><li>Saisir la largeur d'étiquette, l'offset (bride de l'enrouleur → première étiquette) et le nombre d'étiquettes.</li><li>Interrupteur sur ON. <b>Exécuter</b> : plus de 3 s = repérage, moins de 3 s = cycle automatique.</li></ul></div></div><figure><div class="img"><img src="img/errepi/applicateur.jpg" alt=""></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">21</span><h3>Fermeture par étiquette : la pose</h3></div><div class="x"><p><span class="path">Labels applicator → Configuration de fermeture</span></p><p>Temps d'application, vitesse de l'arbre, tours après pose. Position ajustée aux flèches, puis <b>Sauve</b>. Le calcul se refait seul au changement de format ou de longueur ; appui de plus de 4 s pour le forcer.</p></div></div><figure><div class="img"><img src="img/errepi/applicateur-fermeture.jpg" alt=""></div></figure></div>
-  <div class="step"><div><div class="t"><span class="n">22</span><h3>Compacité de la bobine</h3></div><div class="x"><p><span class="path">Général 3 → Réglages moteurs</span></p><p><b>M</b> standard · <b>L</b> grosses bobines fermées par étiquette · <b>S</b> enroulement souple.</p></div></div><figure><div class="img"><img src="img/errepi/moteurs.jpg" alt=""></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">19</span><h3>Moteurs de colle</h3></div><div class="x"><p><span class="path">Général 1</span></p><p>Colle sur mandrin éteinte pour un papier sans support siliconé. Colle de fermeture éteinte pour une fermeture par étiquette.</p></div></div><figure><div class="img"><img src="img/errepi/general1.jpg" alt=""><span class="hl" style="left:9%;top:43%;width:32%;height:13%"></span><span class="hl" style="left:57%;top:43%;width:32%;height:13%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">20</span><h3>Fermeture par étiquette : l'applicateur</h3></div><div class="x"><p><span class="path">Labels applicator</span></p><ol class="mini"><li>Mettre l'interrupteur, en haut à gauche, sur <b>ON</b>.</li><li>Remplir les champs jaunes :<ul><li><b>Largeur de étiquette</b> : la largeur de l'étiquette de fermeture, en mm ;</li><li><b>Offset</b> : la distance entre la bride de l'enrouleur et la première étiquette, en mm ;</li><li><b>N° Anime</b> : le nombre d'étiquettes à poser.</li></ul></li><li>Appuyer sur <b>Exécuter</b> : appui long (plus de 3 s) pour le repérage de l'étiquette, appui court pour lancer le cycle automatique.</li></ol></div></div><figure><div class="img"><img src="img/errepi/applicateur.jpg" alt=""><span class="hl" style="left:6%;top:19.5%;width:10.8%;height:16.5%"></span><span class="hl" style="left:37.2%;top:76%;width:10.4%;height:7%"></span><span class="hl" style="left:83.6%;top:77.8%;width:10.8%;height:7.4%"></span><span class="hl" style="left:85.6%;top:60.8%;width:10.4%;height:7.2%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">21</span><h3>Fermeture par étiquette : la pose</h3></div><div class="x"><p><span class="path">Labels applicator → Configuration de fermeture</span></p><ol class="mini"><li>Régler les 3 valeurs encadrées.</li><li>Ajuster la position aux flèches, puis <b>Sauve</b>.</li></ol></div></div><figure><div class="img"><img src="img/errepi/applicateur-fermeture.jpg" alt=""><span class="hl" style="left:38.4%;top:15%;width:9.6%;height:9.2%"></span><span class="hl" style="left:37.6%;top:27.6%;width:10%;height:8.2%"></span><span class="hl" style="left:52.2%;top:21.6%;width:18%;height:29%"></span><span class="hl" style="left:82.2%;top:12.4%;width:16.2%;height:9%"></span><span class="hl" style="left:87.2%;top:59.6%;width:10.4%;height:11%"></span></div></figure></div>
+  <div class="step"><div><div class="t"><span class="n">22</span><h3>Compacité de la bobine</h3></div><div class="x"><p><span class="path">Général 3 → Réglages moteurs</span></p><p><b>M</b> standard · <b>L</b> grosses bobines fermées par étiquette · <b>S</b> enroulement souple.</p></div></div><figure><div class="img"><img src="img/errepi/moteurs.jpg" alt=""><span class="hl" style="left:19%;top:30.5%;width:62%;height:32.6%"></span></div></figure></div>
   <p class="part">D · Lancer</p>
   <div class="step"><div><div class="t"><span class="n">23</span><h3>Vérifier et lancer</h3></div><div class="x"><p>Format affiché = mandrin du dossier, longueur de rouleau juste, colle en température. <b>Reset compteur</b> (appui de quelques secondes, machine arrêtée).</p></div></div><figure><div class="img"><img src="img/errepi/travail.jpg" alt=""><span class="hl" style="left:31%;top:61%;width:12%;height:9%"></span><span class="hl" style="left:61%;top:18.5%;width:25%;height:10.5%"></span></div></figure></div>
-  <div class="step al solo"><div><div class="t"><span class="n">24</span><h3>Contrôler les premières bobines</h3></div><div class="x"><p>Sur les premières bobines, vérifier le métrage, que la bande tient bien sur l'âme sans colle sur les premiers tours, que la bobine est bien fermée et que le sens d'enroulement est celui de l'OF. Ensuite seulement, mettre en carton avec les étiquettes colis de l'OF.</p></div></div></div>
-  <div class="step"><div><div class="t"><span class="n">25</span><h3>En production</h3></div><div class="x"><p><span class="path">Général 2</span></p><p>Deux réglages sur cet écran :</p><ul><li><b>Ralentissement</b> : quand il est activé, l'Errepi peut demander à la Cohésio de ralentir.</li><li><b>Stop si l'âme n'est pas chargée</b> : si les âmes ne sont pas en place au moment de la coupe, l'Errepi continue d'enrouler le nombre de mètres indiqué, puis s'arrête. Désactivé, elle s'arrête dès le début du cycle de coupe.</li></ul></div></div><figure><div class="img"><img src="img/errepi/general2.jpg" alt=""></div></figure></div>
+  <div class="step al solo"><div><div class="t"><span class="n">24</span><h3>Contrôler les premières bobines</h3></div><div class="x"><p>Sur les premières bobines, vérifier le métrage, que la bande tient bien sur le mandrin sans colle sur les premiers tours, que la bobine est bien fermée et que le sens d'enroulement est celui de l'OF. Ensuite seulement, mettre en carton avec les étiquettes colis de l'OF.</p></div></div></div>
+  <div class="step"><div><div class="t"><span class="n">25</span><h3>En production</h3></div><div class="x"><p><span class="path">Général 2</span></p><ul><li><b>Ralentissement</b> : l'Errepi peut faire ralentir la Cohésio.</li><li><b>Stop si le mandrin n'est pas chargé</b> : mètres enroulés avant l'arrêt.</li></ul></div></div><figure><div class="img"><img src="img/errepi/general2.jpg" alt=""><span class="hl" style="left:36%;top:27%;width:30.6%;height:14%"></span><span class="hl" style="left:20.6%;top:57%;width:31.2%;height:13.6%"></span><span class="hl" style="left:64.6%;top:58.6%;width:16.4%;height:9.4%"></span></div></figure></div>
 </section>
 
 <!-- 3 -->
 <section class="chap">
   <header><span class="n">3</span><div><h1>Valeurs par mandrin</h1><p>Valeurs SIFA. Aucune colle sur les premières spires.</p></div></header>
-  <table>
-    <thead><tr><th style="width:32%">Mandrin</th><th class="c">76 · âme 7</th><th class="c">76</th><th class="c">40</th><th class="c">25</th><th class="c">19</th></tr></thead>
+  <div class="temps-colle">
+    <span class="lbl">Températures · tous mandrins</span>
+    <span class="tc"><small>Colle mandrin</small><b>105 °C</b></span>
+    <span class="tc"><small>Colle fermeture</small><b>130 °C</b></span>
+  </div>
+
+  <table class="v">
+    <thead><tr>
+      <th class="k">Mandrin</th>
+      <th style="white-space:nowrap">76-7 mm</th><th>76 mm</th><th>40 mm</th><th>25 mm</th><th>19 mm</th>
+    </tr></thead>
     <tbody>
-      <tr class="g"><td colspan="6">Général 4 · positions (étapes 9 et 10)</td></tr>
-      <tr><td class="k">Position de la colle</td><td class="c">898</td><td class="c">890</td><td class="c">838</td><td class="c">809</td><td class="c">794</td></tr>
-      <tr><td class="k">Position de la coupe</td><td class="c">894</td><td class="c doute">8</td><td class="c">57</td><td class="c">77</td><td class="c">83</td></tr>
-      <tr class="g"><td colspan="6">Paramètres 1 (étape 11)</td></tr>
-      <tr><td class="k">Temps d'application colle (s)</td><td class="c">1,500</td><td class="c">1,500</td><td class="c">0,500</td><td class="c">0,500</td><td class="c">0,350</td></tr>
-      <tr><td class="k">Vitesse collage âme (rpm)</td><td class="c">120</td><td class="c">120</td><td class="c">200</td><td class="c">200</td><td class="c">120</td></tr>
-      <tr><td class="k">Temps de coupe (s)</td><td class="c">0,100</td><td class="c">0,100</td><td class="c">0,100</td><td class="c">0,100</td><td class="c">0,080</td></tr>
-      <tr><td class="k">Retard pression rouleau (s)</td><td class="c">0,040</td><td class="c">0,040</td><td class="c">0,060</td><td class="c">0,020 <small>ou 0,060</small></td><td class="c">0,050</td></tr>
-      <tr class="g"><td colspan="6">Paramètres 2 (étape 12)</td></tr>
-      <tr><td class="k">Avance du début de cycle (s)</td><td class="c">3,000</td><td class="c">3,000</td><td class="c">3,500</td><td class="c">4,000 <small>ou 3,000</small></td><td class="c">3,000</td></tr>
-      <tr><td class="k">Correction de vitesse début de rouleau</td><td class="c">120 %</td><td class="c">120 %</td><td class="c">120 %</td><td class="c">115 % <small>ou 120 %</small></td><td class="c">125 %</td></tr>
-      <tr><td class="k">Seuil d'alerte avant défaut de charge</td><td class="c" colspan="5">0,500 m</td></tr>
-      <tr class="g"><td colspan="6">Configuration du rouleau · avancées (étape 16)</td></tr>
-      <tr><td class="k">Lancement du rouleau et tir d'attaque</td><td class="c" colspan="5">= tension de travail · compensation Std, Max au besoin</td></tr>
-      <tr><td class="k">Tir pendant la rotation <small>avec perfo : 0 à 5 %</small></td><td class="c">10 %</td><td class="c">10 %</td><td class="c">10 %</td><td class="c">0 %</td><td class="c">10 %</td></tr>
-      <tr class="g"><td colspan="6">Temp. colle (étape 3)</td></tr>
-      <tr><td class="k">Colle d'âme · fermeture</td><td class="c" colspan="5">105 °C · 130 °C</td></tr>
+      <tr class="grp"><td colspan="6">Configuration générale · Paramètres 2</td></tr>
+      <tr><td class="k">Avance début de cycle</td><td>3 s</td><td>3 s</td><td>3,5 s</td><td>4 s<span class="alt">ou 3 s</span></td><td>3 s</td></tr>
+      <tr><td class="k">Correction de vitesse</td><td>120 %</td><td>120 %</td><td>120 %</td><td>115 %<span class="alt">ou 120 %</span></td><td>125 %</td></tr>
+      <tr><td class="k">Seuil d'alerte<small>avant défaut de charge</small></td><td colspan="5" class="all">0,5 m</td></tr>
+
+      <tr class="grp"><td colspan="6">Durée de la coupe · Paramètres 1</td></tr>
+      <tr><td class="k">Temps d'application</td><td>1,5 s</td><td>1,5 s</td><td>0,5 s</td><td>0,5 s</td><td>0,35 s</td></tr>
+      <tr><td class="k">Vitesse collage mandrin</td><td>120 rpm</td><td>120 rpm</td><td>200 rpm</td><td>200 rpm</td><td>120 rpm</td></tr>
+      <tr><td class="k">Temps de coupe</td><td>0,1 s</td><td>0,1 s</td><td>0,1 s</td><td>0,1 s</td><td>0,08 s</td></tr>
+      <tr><td class="k">Retard pression rouleau</td><td>0,04 s</td><td>0,04 s</td><td>0,06 s</td><td>0,02 s<span class="alt">ou 0,06 s</span></td><td>0,05 s</td></tr>
+
+      <tr class="grp"><td colspan="6">Tirs</td></tr>
+      <tr><td class="k">Tension de travail<small>Home → Configuration du rouleau</small></td><td colspan="5" class="all">= tension du groupe d'appel de sortie de la machine</td></tr>
+      <tr><td class="k">Lancement rouleau<small>et tir d'attaque</small></td><td colspan="5" class="all">= tension de travail</td></tr>
+      <tr><td class="k">Compensation du tir</td><td colspan="5" class="all">Std · Max au besoin</td></tr>
+      <tr><td class="k">Tir pendant rotation<small>avec perfo : 0 à 5 %</small></td><td>10 %</td><td>10 %</td><td>10 %</td><td>0 %</td><td>10 %</td></tr>
+
+      <tr class="grp"><td colspan="6">Positions</td></tr>
+      <tr><td class="k">Position de la coupe</td><td>894</td><td>8</td><td>57</td><td>77</td><td>83</td></tr>
+      <tr><td class="k">Position de la colle</td><td>898</td><td>890</td><td>838</td><td>809</td><td>794</td></tr>
     </tbody>
   </table>
   <p class="why">En cas de perte des réglages, la recette usine de 2021 (Default19, 25, 38, 76) sert de point de départ, pas de référence : les valeurs SIFA en diffèrent.</p>
@@ -219,22 +254,22 @@ figcaption{ font-size:8.5pt; color:var(--text2); margin-top:1mm }
     <tbody>
       <tr><td class="k">4</td><td>Arrêt d'urgence enfoncé</td><td>Réarmer l'arrêt d'urgence, puis RESET.</td></tr>
       <tr><td class="k">5 · 16</td><td>Protections ouvertes ou exclues</td><td>Fermer les protections, sélecteur sur <b>Protections insérées</b>, puis RESET.</td></tr>
-      <tr><td class="k">6 · 10</td><td>Module de sécurité non armé, exclusion de sécurité active</td><td>Désactiver l'exclusion, puis RESET.</td></tr>
+      <tr><td class="k">6 · 10</td><td>Sécurité non armée ou exclue</td><td>Désactiver l'exclusion, puis RESET.</td></tr>
       <tr><td class="k">12</td><td>Commandes manuelles actives</td><td>Remettre les commandes manuelles sur OFF, vérins en position de départ, puis RESET.</td></tr>
       <tr><td class="k">24</td><td>Rotation demandée, vérins hors position</td><td>Vérifier la position des vérins, puis RESET.</td></tr>
-      <tr><td class="k">27 · 31</td><td>Arbre d'enroulement tourné à la main au démarrage</td><td>RESET.</td></tr>
+      <tr><td class="k">27 · 31</td><td>Arbre tourné à la main au démarrage</td><td>RESET.</td></tr>
       <tr><td class="k">28</td><td>Chariot du réservoir de colle hors position</td><td>Remettre le chariot en place, puis RESET.</td></tr>
       <tr><td class="k">33 à 39</td><td>Un vérin n'atteint pas sa fin de course</td><td>Chercher l'obstacle qui bloque le piston, puis RESET.</td></tr>
-      <tr><td class="k">65 · 66</td><td>Colle d'âme ou de fermeture pas en température</td><td>Contrôler la consigne (étape 3).</td></tr>
+      <tr><td class="k">65 · 66</td><td>Colle pas en température</td><td>Contrôler la consigne (étape 3).</td></tr>
       <tr><td class="k">106 · 107</td><td>Niveau bas dans un bac de colle</td><td>Remettre de la colle.</td></tr>
-      <tr><td class="k">47 · 48</td><td>Chargeur pas prêt, obstacle au chargement des âmes</td><td>Dégager, puis RESET.</td></tr>
-      <tr><td class="k">49 · 53</td><td>Âmes non chargées</td><td>Charger les âmes à la main, puis RESET.</td></tr>
-      <tr><td class="k">50 à 52</td><td>Contre-pointes hors position ou non insérées</td><td>Général 3 → Contre-pointes insérées, puis RESET.</td></tr>
-      <tr><td class="k">54</td><td>Métrage enroulé supérieur au métrage réglé</td><td>Vérifier la longueur de rouleau, puis RESET.</td></tr>
+      <tr><td class="k">47 · 48</td><td>Chargeur pas prêt ou obstrué</td><td>Dégager, puis RESET.</td></tr>
+      <tr><td class="k">49 · 53</td><td>Mandrins non chargés</td><td>Charger les mandrins à la main, puis RESET.</td></tr>
+      <tr><td class="k">50 à 52</td><td>Contre-pointes hors position</td><td>Général 3 → Contre-pointes insérées, puis RESET.</td></tr>
+      <tr><td class="k">54</td><td>Métrage enroulé trop long</td><td>Vérifier la longueur de rouleau, puis RESET.</td></tr>
       <tr><td class="k">70 à 102</td><td>Capteur de fin de course</td><td>Vérifier le capteur indiqué : avant, arrière ou les deux.</td></tr>
       <tr><td class="k">103 · 108</td><td>Déchirure papier · drain complet</td><td>Repasser la bande · dégager la zone de drainage.</td></tr>
       <tr><td class="k">104</td><td>Anomalie du danseur</td><td>Faire un cycle de réinitialisation.</td></tr>
-      <tr><td class="k">202 à 210</td><td>Chargeur : erreur, cycle interrompu, bloc d'âmes trop long, décalage de centrage</td><td>Réinitialiser le chargeur · vérifier longueur et nombre d'âmes · corriger le décalage.</td></tr>
+      <tr><td class="k">202 à 210</td><td>Chargeur : erreur, cycle interrompu, bloc de mandrins trop long, décalage de centrage</td><td>Réinitialiser le chargeur · vérifier longueur et nombre de mandrins · corriger le décalage.</td></tr>
       <tr><td class="k">401 à 410</td><td>Applicateur d'étiquette</td><td>Éteindre et rallumer · vérifier les fins de course · mettre l'applicateur en Run ou l'activer.</td></tr>
       <tr><td class="k">Autre code</td><td>Communication, encodeur, axe, alimentation, sécurité</td><td class="imp">Arrêter et prévenir le chef d'atelier : intervention Errepi.</td></tr>
     </tbody>
@@ -254,41 +289,29 @@ figcaption{ font-size:8.5pt; color:var(--text2); margin-top:1mm }
 
 <!-- 5 -->
 <section class="chap">
-  <header><span class="n">5</span><div><h1>Nettoyer</h1><p>À l'arrêt, en début ou fin de poste, et à chaque changement de dossier (étape 5).</p></div></header>
-  <ol class="st">
-    <li>Chiffon et diluant : lame guillotine, contre-lame, brosse, broches et rouleau contre-pression. <b>Pas de diluant sur le tapis.</b></li>
-    <li>Bacs de colle de fermeture et de mandrin : aucune étiquette dedans (sinon à la lame), surplus retirés à la spatule autour du réservoir, colle à <b>mi-hauteur maximum</b>.</li>
-    <li>Air comprimé sur tout le module et le boîtier, puis nettoyer autour de l'Errepi.</li>
-  </ol>
+  <header><span class="n">5</span><div><h1>Nettoyer</h1><p>Machine à l'arrêt, en début ou fin de poste.</p></div></header>
+  <div class="nt-epi"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-2.2c-1.4-1.1-2.5-2.8-2.5-5V6.5a1.4 1.4 0 0 1 2.8 0V11V4.2a1.4 1.4 0 0 1 2.8 0V11V3.6a1.4 1.4 0 0 1 2.8 0V11V5a1.4 1.4 0 0 1 2.8 0v7.5l1.3-1.9a1.4 1.4 0 0 1 2.3 1.6L17 18.2V21z"/><path d="M7.5 21h10"/></svg><p>Port des gants obligatoire<small>Pendant tout le nettoyage : diluant, alcool, colle et lames.</small></p></div>
+  <div class="nt">
+    <section><span class="nt-n">1</span><div><h3>Lames, brosse et bumper</h3><p class="nt-outil">Chiffon + diluant</p>
+      <ul><li>Lame de découpe (guillotine)</li><li>Contre-lame</li><li>Brosse</li><li><b>Broches et contre-pression</b></li><li>Bumper</li></ul>
+      <p class="nt-al"><b>Obligatoire</b> → après le diluant, repasser un chiffon imbibé d'alcool sur le bumper pour retirer le gras.</p></div></section>
+    <section><span class="nt-n">2</span><div><h3>Bac de colle (fermeture bobine) et mandrin</h3>
+      <ul><li>Vérifier qu'aucune étiquette ne traîne ; sinon, la retirer avec une lame.</li><li>Retirer à la spatule les surplus de colle autour du réservoir.</li><li>Colle à <b>mi-hauteur maximum</b> pour éviter le débordement.</li><li>Nettoyer le bumper à l'alcool.</li></ul></div></section>
+    <section><span class="nt-n">3</span><div><h3>Soufflage du module</h3><p class="nt-outil">Air comprimé</p>
+      <ul><li>Tous les composants du module.</li><li>L'ensemble du boîtier Errepi.</li></ul></div></section>
+    <section><span class="nt-n">4</span><div><h3>Espace de travail</h3>
+      <ul><li>Coup de balai sur tout l'espace autour de l'Errepi.</li><li>Vérifier et nettoyer le tapis roulant de la ramasse.</li></ul>
+      <p class="nt-al"><b>Jamais de diluant</b> sur le tapis roulant.</p></div></section>
+  </div>
+  <p class="nt-suiv">Pensez à la personne qui prendra la machine après vous.<small>Laissez l'Errepi propre et prêt à démarrer, comme vous aimeriez le trouver en arrivant.</small></p>
   <h2>Chauffe programmée</h2>
   <p><span class="path">Général 3 → Régulateurs de température → Minuterie d'activation</span> : jours et heures d'allumage des bacs. Le panneau doit rester allumé.</p>
 </section>
 
 <!-- 6 -->
 <section class="chap">
-  <header><span class="n">6</span><div><h1>Valider la formation</h1><p>Le formé coche, le formateur valide. Une ligne n'est validée qu'après plusieurs dossiers faits seul, sans erreur.</p></div></header>
-  <table class="grid">
-    <thead><tr><th>Savoir faire</th><th class="c">Vu</th><th class="c">Fait avec le formateur</th><th class="c">Fait seul</th><th class="c">Validé</th></tr></thead>
-    <tbody>
-      <tr><td>Lire l'OF et vérifier la coupe mandrin (étapes 1-2)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Mettre la colle en température (étapes 3-4)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Changer broches et format (étapes 6-8)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Régler les positions de colle et de coupe (étapes 9-10)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Contrôler Paramètres 1 et 2 (étapes 11-12)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Offset, métrage, tension et tirs (étapes 13-16)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Fermeture à la colle ou par étiquette (étapes 17-21)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Lancer et contrôler les premières bobines (étapes 23-24)</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Lire une alarme, la traiter ou savoir appeler</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-      <tr><td>Nettoyer l'Errepi</td><td class="c"></td><td class="c"></td><td class="c"></td><td class="c"></td></tr>
-    </tbody>
-  </table>
-  <h2>Signatures</h2>
-  <table>
-    <tbody>
-      <tr><td class="k" style="width:30%">Formé</td><td style="height:11mm"></td><td class="k" style="width:15%">Date</td><td style="width:20%"></td></tr>
-      <tr><td class="k">Formateur</td><td style="height:11mm"></td><td class="k">Date</td><td></td></tr>
-    </tbody>
-  </table>
+  <header><span class="n">6</span><div><h1>Ce que je sais faire</h1></div></header>
+  <ul class="savoir"><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 11h7M9 15h7M9 19h4"/></svg><span>Lire l'OF et vérifier que la coupe mandrin passe.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg><span>Mettre la colle en température.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-3-.5-.5-3z"/></svg><span>Changer les broches et le format.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Régler les positions de colle et de coupe.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Contrôler Paramètres 1 et 2.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15l12-12 6 6-12 12z"/><path d="M7 11l2 2M10 8l2 2M13 5l2 2"/></svg><span>Régler l'offset, le métrage, la tension et les tirs.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span>Choisir et régler la fermeture : colle ou étiquette.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg><span>Lancer et contrôler les premières bobines.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg><span>Lire une alarme et la traiter, ou savoir qui appeler.</span></li><li><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3l-4 9"/><path d="M6 12h10l2 9H4z"/><path d="M8 16v5M12 16v5"/></svg><span>Nettoyer l'Errepi.</span></li></ul>
 </section>
 
 </body>
