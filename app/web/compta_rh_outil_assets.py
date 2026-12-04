@@ -523,11 +523,15 @@ function rhOutilNouvelEmploye(mode){
       oeil.replaceChildren(iconEl(vis?'eye-off':'eye',15));
     }},iconEl('eye',15));
     const err=h('div',{className:'rho-err',role:'alert'});
-    // Compte déjà là (même email, ou même prénom + nom) : on propose de le suivre.
+    // Compte déjà là (même prénom + nom) : on propose de le suivre. Un email
+    // seul ne suffit pas : une boîte de service (commandes@…) peut être
+    // partagée par plusieurs comptes, qui se connectent alors par prénom.nom.
     const doublonEl=h('div',{className:'rho-doublon',role:'status'});
     const doublon=()=>{
+      if(!prenom.value.trim()||!nom.value.trim())return null;
       const em=rhOutilNorm(email.value),nm=rhOutilNorm(prenom.value+' '+nom.value);
-      return (comptes||[]).find(c=>(em&&rhOutilNorm(c.email)===em)||(prenom.value.trim()&&nom.value.trim()&&rhOutilNorm(c.nom)===nm))||null;
+      const memeNom=(comptes||[]).filter(c=>rhOutilNorm(c.nom)===nm);
+      return memeNom.find(c=>em&&rhOutilNorm(c.email)===em)||memeNom[0]||null;
     };
     const peindreDoublon=()=>{
       const c=doublon();
@@ -550,7 +554,7 @@ function rhOutilNouvelEmploye(mode){
       if(v.contrat_fin&&v.contrat_fin<v.date_arrivee){err.textContent='La fin de contrat précède la date d’arrivée.';return;}
       if(v.password.length<8){err.textContent='Mot de passe trop court — 8 caractères minimum.';mdp.focus();return;}
       const d=doublon();
-      if(d&&rhOutilNorm(d.email)===rhOutilNorm(v.email)){err.textContent='Un compte existe déjà avec cet email — utilisez « Suivre ce compte ».';return;}
+      if(d&&rhOutilNorm(d.email)===rhOutilNorm(v.email)){err.textContent='Un compte existe déjà avec cet email et ce prénom/nom — utilisez « Suivre ce compte ».';return;}
       err.textContent='';creer.disabled=true;
       let r;
       try{r=await api('/api/rh-outil/employes',rhOutilJson('POST',v));}
