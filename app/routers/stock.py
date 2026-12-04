@@ -397,6 +397,20 @@ def _mp_parse_conditionnement_adhesif(
     return _read("cartons_par_palette", "Cartons par palette"), _read("kg_par_carton", "Kg par carton")
 
 
+def _lire_poids_palette(body: dict) -> Optional[float]:
+    """Poids à vide d'une palette (kg). Vide = non renseigné (NULL)."""
+    v = body.get("poids_palette_kg")
+    if v in (None, ""):
+        return None
+    try:
+        f = float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Poids de la palette invalide.") from None
+    if f <= 0 or f > 2000:
+        raise HTTPException(400, "Poids de la palette hors bornes (0–2000 kg).")
+    return f
+
+
 def _mp_row_dict(r, stock_par_laize: Optional[list[dict]] = None) -> dict:
     """Normalise une ligne matieres_premieres + stock pour l'API."""
     seuil = float(r["seuil_alerte"] or 0)
@@ -405,6 +419,8 @@ def _mp_row_dict(r, stock_par_laize: Optional[list[dict]] = None) -> dict:
     ppp = r["palettes_par_pile"] if "palettes_par_pile" in r.keys() else None
     palettes_par_pile = float(ppp) if ppp is not None and float(ppp) > 0 else None
     keys = set(r.keys())
+    ppk = r["poids_palette_kg"] if "poids_palette_kg" in keys else None
+    poids_palette_kg = float(ppk) if ppk is not None and float(ppk) > 0 else None
     metres = None
     prix_m2 = None
     if "metres_lineaires_par_bobine" in keys and r["metres_lineaires_par_bobine"] is not None:
@@ -546,6 +562,7 @@ def _mp_row_dict(r, stock_par_laize: Optional[list[dict]] = None) -> dict:
         "unite_comptage": unite_cpt if _mp_a_conditionnement(cat) else None,
         "unites_comptage": list(choix_cpt),
         "palettes_par_pile": palettes_par_pile,
+        "poids_palette_kg": poids_palette_kg,
         "couleur": (r["couleur"] or "").strip() if "couleur" in r.keys() and r["couleur"] else None,
         "laizee": laizee,
         "metres_lineaires_par_bobine": metres,
@@ -6606,7 +6623,7 @@ def list_matieres_premieres(request: Request, all: int = 0):
             f"""
             SELECT mp.id, mp.categorie, mp.reference, mp.designation,
                    mp.sous_categorie, mp.sous_categorie_en, mp.abbreviation,
-                   mp.seuil_alerte, mp.actif, mp.palettes_par_pile, mp.couleur,
+                   mp.seuil_alerte, mp.actif, mp.palettes_par_pile, mp.poids_palette_kg, mp.couleur,
                    mp.metres_lineaires_par_bobine, mp.prix_eur_m2,
                    COALESCE(mp.prix_par_laize, 0) AS prix_par_laize,
                    mp.unites_par_palette, mp.longueur_tube_mm,
@@ -7215,6 +7232,7 @@ async def create_matiere_premiere(request: Request):
                 400,
                 "Palettes par pile obligatoire (valeur positive).",
             )
+    poids_palette_kg = _lire_poids_palette(body) if categorie == "palette" else None
 
     if categorie not in _MP_CATEGORIES:
         raise HTTPException(400, "Catégorie invalide.")
@@ -7287,13 +7305,15 @@ async def create_matiere_premiere(request: Request):
                 INSERT INTO matieres_premieres (
                     categorie, reference, designation, seuil_alerte, palettes_par_pile, couleur, sous_section,
                     unites_par_palette, cartons_par_palette, kg_par_carton, abbreviation,
-                    sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm
+                    sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm,
+                    poids_palette_kg
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (categorie, reference, designation, seuil_alerte, palettes_par_pile, couleur, sous_section,
                  unites_par_palette, cartons_par_palette, kg_par_carton, abbreviation,
-                 sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm),
+                 sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm,
+                 poids_palette_kg),
             )
             matiere_id = cur.lastrowid
             conn.execute(
@@ -7338,6 +7358,9 @@ async def update_matiere_premiere(matiere_id: int, request: Request):
     if "palettes_par_pile" in body:
         sets.append("palettes_par_pile=?")
         params.append(float(body.get("palettes_par_pile") or 0))
+    if "poids_palette_kg" in body:
+        sets.append("poids_palette_kg=?")
+        params.append(_lire_poids_palette(body))
     if "actif" in body:
         sets.append("actif=?")
         params.append(1 if body.get("actif") else 0)
@@ -7534,6 +7557,11 @@ async def update_matiere_premiere(matiere_id: int, request: Request):
                     400,
                     "Palettes par pile doit être une valeur positive.",
                 )
+        if "poids_palette_kg" in body and row["categorie"] != "palette":
+            raise HTTPException(
+                400,
+                "Poids de la palette uniquement pour les références palette.",
+            )
         if ("unites_par_palette" in body
                 and not _mp_a_conditionnement(row["categorie"])
                 and not _mp_is_adhesif(row["categorie"])):

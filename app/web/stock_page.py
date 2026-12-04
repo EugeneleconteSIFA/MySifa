@@ -9333,6 +9333,7 @@ async function openMatiereCopyFromCard(m) {
     designation: m.designation || '',
     seuil_alerte: m.seuil_alerte || 0,
     palettes_par_pile: m.palettes_par_pile || null,
+    poids_palette_kg: m.poids_palette_kg || null,
     couleur: m.couleur || '',
     sous_section: m.sous_section || '',
     metres_lineaires_par_bobine: m.metres_lineaires_par_bobine || null,
@@ -9369,6 +9370,17 @@ function matiereRefEditPayload(item, fields) {
     designation: des,
     seuil_alerte: parseFloat(fields.seuilInp.value) || 0,
   };
+  if (fields.poidsPalInp) {
+    // Toujours envoyé, même vide : c'est ce qui permet de l'effacer.
+    const raw = (fields.poidsPalInp.value || '').replace(',', '.').trim();
+    if (raw === '') {
+      payload.poids_palette_kg = null;
+    } else {
+      const p = parseFloat(raw);
+      if (isNaN(p) || p <= 0) return { error: 'Poids de la palette : valeur > 0 attendue.' };
+      payload.poids_palette_kg = p;
+    }
+  }
   if (mpIsGlassineCategory(item) && fields.couleurInp) {
     payload.couleur = fields.couleurInp.value.trim() || des;
   } else if (fields.isTech && fields.couleurInp) {
@@ -9513,6 +9525,13 @@ function appendMatiereRefEditFields(parent, item) {
   const pppInp = el('input', { attrs: { type: 'number', min: '1', step: '1' } });
   pppInp.value = String(item.palettes_par_pile > 0 ? item.palettes_par_pile : '');
   pppWrap.append(el('label', null, 'Palettes par pile'), pppInp);
+  // Poids à vide de la palette : lu par le calcul de poids de MyExpé.
+  const isPalette = mpIsPaletteCategory(item);
+  const poidsPalInp = el('input', { attrs: { type: 'number', min: '0', step: 'any', placeholder: 'Ex. 25' } });
+  poidsPalInp.value = item.poids_palette_kg > 0 ? String(item.poids_palette_kg) : '';
+  const poidsPalWrap = isPalette
+    ? el('div', { cls: 'mp-field' }, el('label', null, 'Poids de la palette (kg)'), poidsPalInp)
+    : null;
   // Cadence inventaire (jours)
   const intervalleInp = el('input', { attrs: { type: 'number', min: '1', max: '3650', step: '1' } });
   intervalleInp.value = String(item.intervalle_inventaire_jours != null ? item.intervalle_inventaire_jours : 180);
@@ -10061,7 +10080,7 @@ function appendMatiereRefEditFields(parent, item) {
   // Formulaire organisé en sections : la fiche mélangeait identification,
   // conditionnement, seuils et laizes dans une seule colonne de champs.
   const sectionConditionnement = (isAdhesif || hasCond || mpIsPaletteCategory(item))
-    ? mpFormSection('Conditionnement à l\'achat', ...adhesifCondFields, pppWrap, unWrap, uppWrap, ltWrap)
+    ? mpFormSection('Conditionnement à l\'achat', ...adhesifCondFields, pppWrap, poidsPalWrap, unWrap, uppWrap, ltWrap)
     : null;
 
   // Mise en page deux colonnes. Identification et Classement d'un cote,
@@ -10106,7 +10125,7 @@ function appendMatiereRefEditFields(parent, item) {
     ? mpFormSection('Laizes & tarification', laizeWrap)
     : null;
   parent.append(...[grille, sectionLaizes].filter(Boolean));
-  return { refInp, desInp, seuilInp, pppInp, couleurInp, metresInp, prixM2Inp, laizeChecks, isLaizee, sousSectionSel, hasSousSection, uppInp, hasCond, unChk, unSel, ltInp, isMandrin, prixModeUniInp, prixModeLaiInp, laizePriceInputs, laizeFournisseursIds: null, intervalleInp, cppInp, kgcInp, gsmInp, isAdhesif, isTech, epInp, abbrevInp, hasAbbrev, sousCategorieSel, fscChk, hasFsc, prixInp: prixWrap ? prixInp : null };
+  return { refInp, desInp, seuilInp, pppInp, poidsPalInp: poidsPalWrap ? poidsPalInp : null, couleurInp, metresInp, prixM2Inp, laizeChecks, isLaizee, sousSectionSel, hasSousSection, uppInp, hasCond, unChk, unSel, ltInp, isMandrin, prixModeUniInp, prixModeLaiInp, laizePriceInputs, laizeFournisseursIds: null, intervalleInp, cppInp, kgcInp, gsmInp, isAdhesif, isTech, epInp, abbrevInp, hasAbbrev, sousCategorieSel, fscChk, hasFsc, prixInp: prixWrap ? prixInp : null };
 }
 
 async function submitMatiereRefEdit(item, fields, onSaved) {
@@ -10914,7 +10933,8 @@ function buildMatieres() {
     ];
     if (mpIsPaletteCategory(m) && m.palettes_par_pile > 0) {
       infoChildren.push(el('div', { cls: 'mp-card-meta' },
-        fN(m.palettes_par_pile) + ' pal. / pile'));
+        fN(m.palettes_par_pile) + ' pal. / pile'
+        + (m.poids_palette_kg > 0 ? ' · ' + fN(m.poids_palette_kg) + ' kg' : '')));
     }
     if (mpIsGlassineCategory(m) && m.couleur) {
       infoChildren.push(el('div', { cls: 'mp-card-meta' }, 'Couleur : ' + m.couleur));
@@ -14174,6 +14194,9 @@ function buildMatieresAdminAddForm(opts) {
   const pppWrap = el('div', { cls: 'mp-field' });
   const pppInp = el('input', { attrs: { type: 'number', min: '1', step: '1', placeholder: 'Ex. 24' } });
   const pppLbl = el('label', null, 'Palettes par pile');
+  const poidsPalWrap = el('div', { cls: 'mp-field' });
+  const poidsPalInp = el('input', { attrs: { type: 'number', min: '0', step: 'any', placeholder: 'Ex. 25' } });
+  poidsPalWrap.append(el('label', null, 'Poids de la palette (kg)'), poidsPalInp);
   const couleurWrap = el('div', { cls: 'mp-field' });
   const couleurInp = el('input', { attrs: { type: 'text', placeholder: 'Ex. Blanc, Kraft…' } });
   const couleurLbl = el('label', null, 'Couleur');
@@ -14339,6 +14362,7 @@ function buildMatieresAdminAddForm(opts) {
     const isLaizee = mpIsLaizeeCategory(cat);
     const hasCond = mpHasConditionnement(cat);
     pppWrap.style.display = isPal ? '' : 'none';
+    poidsPalWrap.style.display = isPal ? '' : 'none';
     couleurWrap.style.display = isGlass ? '' : 'none';
     uppWrap.style.display = hasCond ? '' : 'none';
     ltWrap.style.display = mpIsMandrinCategory(cat) ? '' : 'none';
@@ -14370,6 +14394,7 @@ function buildMatieresAdminAddForm(opts) {
     desInp.value = seed.designation || '';
     seuilInp.value = String(seed.seuil_alerte != null ? seed.seuil_alerte : 0);
     if (seed.palettes_par_pile) pppInp.value = String(seed.palettes_par_pile);
+    if (seed.poids_palette_kg) poidsPalInp.value = String(seed.poids_palette_kg);
     if (seed.couleur) couleurInp.value = seed.couleur;
     if (seed.metres_lineaires_par_bobine) metresInp.value = String(seed.metres_lineaires_par_bobine);
     if (seed.prix_eur_m2) prixM2Inp.value = String(seed.prix_eur_m2);
@@ -14397,6 +14422,7 @@ function buildMatieresAdminAddForm(opts) {
     sousCategorieSel.el,
     couleurWrap,
     pppWrap,
+    poidsPalWrap,
     uppWrap,
     ltWrap,
     adhCondWrap,
@@ -14444,6 +14470,8 @@ function buildMatieresAdminAddForm(opts) {
           };
           if (cat === 'palette') {
             payload.palettes_par_pile = parseFloat(pppInp.value);
+            const pk = parseFloat((poidsPalInp.value || '').replace(',', '.'));
+            if (pk > 0) payload.poids_palette_kg = pk;
           }
           if (cat === 'glassine') {
             payload.couleur = couleurInp.value.trim() || des;
@@ -14548,6 +14576,7 @@ function buildMatieresAdminAddForm(opts) {
           refInp.value = '';
           desInp.value = '';
           pppInp.value = '';
+          poidsPalInp.value = '';
           couleurInp.value = '';
           seuilInp.value = '0';
           metresInp.value = '';
