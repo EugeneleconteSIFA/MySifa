@@ -132,6 +132,45 @@ async def fab_resoudre_outil(request: Request):
         return outil
 
 
+# ══ MyProd › Outils (lecture du parc) ════════════════════════════════════════
+
+@router.get("/api/prod/outils/natures")
+def prod_outils_natures(request: Request):
+    """Les natures d'outil actives : une entrée de la barre latérale chacune."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    from app.services import outils_parc
+    with get_db() as conn:
+        return {"natures": outils_parc.natures(conn)}
+
+
+@router.get("/api/prod/outils")
+def prod_outils_parc(request: Request, type: str = ""):
+    """Le parc d'une nature : référentiel local et liste RVGI fusionnés, avec
+    l'usage relevé dans les saisies."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    from app.services import outils_parc
+    with get_db() as conn:
+        try:
+            return outils_parc.parc(conn, (type or "").strip())
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+
+
+@router.get("/api/prod/outils/{outil_id}/historique")
+def prod_outil_historique(outil_id: int, request: Request):
+    """Poses et déposes d'un outil, d'après les saisies."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    from app.services import outils_parc
+    with get_db() as conn:
+        try:
+            return outils_parc.historique(conn, outil_id)
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+
+
 # ══ Paramètres ═══════════════════════════════════════════════════════════════
 
 @router.get("/api/settings/outil-types")

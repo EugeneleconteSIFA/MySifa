@@ -1233,6 +1233,8 @@ let PENDING_OF_COUNT=0;
 // sidebar de MyProd (loadProdEcartsCount / loadDevisATraiterCount).
 let ECARTS_COUNT=0;
 let DEVIS_A_TRAITER_COUNT=0;
+// Natures d'outil de la section « Outils » (meme source que MyProd).
+let OUTILS_NATURES=[];
 let CAN_EDIT=false;
 let IS_DIR_OR_SUPER=false;
 // Rôle « commercial » : lecture seule sur le planning + accès à la modal dossier en consultation
@@ -2009,6 +2011,7 @@ function icon(name,size=16){
     'menu': '<line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line>',
     'bar-chart-2': '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
     'activity': '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+    'outil': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
     'droplet': '<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>',
     'file-check': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/>',
     'file-text': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
@@ -2516,6 +2519,11 @@ function renderSidebar(){
         {key:"fiches",label:"Fiches techniques",icon:"file-text",href:"/prod?page=fiches"},
         {key:"scans",label:"Scans d'OF",icon:"scanner",href:"/prod?page=scans"},
       ]:[]),
+      // Section « Outils » de MyProd, une entree par nature active.
+      ...(OUTILS_NATURES.length?[
+        {section:"Outils"},
+        ...OUTILS_NATURES.map(n=>({key:"outils_"+n.cle,label:n.label_pluriel||n.label,icon:"outil",href:"/prod?page=outils&nature="+encodeURIComponent(n.cle)})),
+      ]:[]),
     ]),
   ];
   return`<nav class="sidebar msb-nav"><div class="logo" title="Accueil MyProd" onclick="location.href='/prod?page=menu'"><div class="logo-brand">My<span>Prod</span></div><div class="logo-sub">by SIFA</div></div>${
@@ -2586,6 +2594,19 @@ async function loadNavCounts(){
   if(ne===ECARTS_COUNT && nd===DEVIS_A_TRAITER_COUNT) return;
   ECARTS_COUNT=ne; DEVIS_A_TRAITER_COUNT=nd;
   try{render();}catch(e){}
+}
+// Natures d'outil : un refus (role sans acces) laisse la section absente.
+async function loadOutilsNatures(){
+  if(!ME || isComptaUser(ME)) return;
+  try{
+    const r=await fetch("/api/prod/outils/natures",{credentials:"include"});
+    if(!r.ok) return;
+    const d=await r.json();
+    const n=(d&&d.natures)||[];
+    if(JSON.stringify(n)===JSON.stringify(OUTILS_NATURES)) return;
+    OUTILS_NATURES=n;
+    try{render();}catch(e){}
+  }catch(e){}
 }
 function renderPlanningOfPanel(){
   return `<div class="planning-of-panel">
@@ -7571,6 +7592,7 @@ async function boot(){
   // Badge 'Mappings OF à valider' pour admin/direction/superadmin
   try{ loadPendingOfCount(); }catch(e){}
   try{ loadNavCounts(); }catch(e){}
+  try{ loadOutilsNatures(); }catch(e){}
   try{
     const list=await api(`/machines`);
     const byName=new Map((list||[]).map(m=>[String(m.nom||""),m]));
