@@ -551,8 +551,12 @@ def _cle_produit(reference: Any) -> Optional[str]:
 
 def proposer(conn, fiche_id: int, qte_etiquettes: Any = None,
              arrondir: bool = False, valeurs: Optional[Dict[str, Any]] = None,
-             corriges: Any = None) -> Optional[Dict[str, Any]]:
+             corriges: Any = None,
+             fiche_maj: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """L'OF tel qu'il découle de la fiche `fiche_id`. None si elle n'existe pas.
+
+    `fiche_maj` : modifications de la fiche faites depuis l'OF et pas encore
+    enregistrées ; la proposition part de la fiche telle qu'elle sera.
 
     `arrondir` : `qte_etiquettes` est la quantité commandée, le calcul part de
     la levée complète (`qte_proposee`, détail dans `arrondi`).
@@ -564,6 +568,8 @@ def proposer(conn, fiche_id: int, qte_etiquettes: Any = None,
     if not row:
         return None
     fiche = dict(row)
+    if isinstance(fiche_maj, dict):
+        fiche.update({k: v for k, v in fiche_maj.items() if k in fiche and k != "id"})
 
     valeurs = valeurs or {}
     base_calcul = fiche_selon_of(fiche, valeurs, corriges)

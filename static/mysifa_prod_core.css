@@ -1987,3 +1987,6 @@ select.fce-case{cursor:pointer}
 .rent-carac-devis{margin-bottom:14px}
 .rent-carac-dossier{display:flex;gap:8px;align-items:baseline;margin:12px 0 -4px;font-size:13px}
 .rent-carac-dossier span{color:var(--muted)}
+/* Fiche technique modifiée depuis l'OF : les cases changées, en attente
+   d'enregistrement avec l'OF (04/12/2026). */
+#ofe-fiche-slot .fce-case.fce-modifiee{background:color-mix(in srgb,var(--warn) 30%,transparent);border:1px solid var(--warn)}
