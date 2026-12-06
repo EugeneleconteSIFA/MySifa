@@ -3397,12 +3397,21 @@ async function ofeRelireFiche(opts){
   ofeMemoriser(m);
   m._dom=m._dom||{}; m._manuels=m._manuels||{};
   const suivis=[];
-  Object.keys(p.champs||{}).forEach(function(col){
+  // Une case vidée dans la fiche n'apparaît plus dans la proposition (le
+  // serveur ne propose pas de valeur vide) : on la reprend depuis l'ancienne
+  // fiche, pour que l'OF qui la suivait se vide aussi (constat du 06/12/2026 :
+  // « Plieuse » et « 21 » restaient dans l'OF après retour arrière de la fiche).
+  const champsVus=Object.assign({},p.champs||{});
+  const ficheNeuve=p.fiche_valeurs||{};
+  Object.keys(avant).forEach(function(col){
+    if(!(col in ficheNeuve)&&!(col in champsVus)) champsVus[col]=null;
+  });
+  Object.keys(champsVus).forEach(function(col){
     const id=OFE_CHAMPS[col];
     if(!id||OFE_REFS.indexOf(col)>=0||m._manuels[id]) return;
     const el=document.getElementById(id);
     const cur=String(el?el.value:((m._dom[id]!==undefined)?m._dom[id]:(m[col]==null?'':m[col]))).trim();
-    const nv=p.champs[col], txt=nv==null?'':String(nv);
+    const nv=champsVus[col], txt=nv==null?'':String(nv);
     // Seules les valeurs que la fiche vient de changer : une case vide de
     // l'OF dont la fiche n'a pas bougé reste « reprise à l'impression ».
     if((col in avant)&&ofeMemeValeur(col,avant[col],txt,false)) return;
