@@ -2012,6 +2012,11 @@ function icon(name,size=16){
     'bar-chart-2': '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
     'activity': '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
     'outil': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
+    'outil-decoupe': '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="6.5" y="6.5" width="4" height="4" rx="1"/><rect x="13.5" y="6.5" width="4" height="4" rx="1"/><rect x="6.5" y="13.5" width="4" height="4" rx="1"/><rect x="13.5" y="13.5" width="4" height="4" rx="1"/>',
+    'outil-cylindre': '<ellipse cx="6" cy="12" rx="3" ry="8"/><path d="M6 4h12c1.7 0 3 3.6 3 8s-1.3 8-3 8H6"/><ellipse cx="6" cy="12" rx="1" ry="2.5"/>',
+    'outil-contre-partie': '<rect x="3" y="3.5" width="18" height="7.5" rx="3.75"/><rect x="3" y="13" width="18" height="7.5" rx="3.75"/><line x1="7" y1="7.25" x2="17" y2="7.25"/><line x1="7" y1="16.75" x2="17" y2="16.75"/>',
+    'outil-pelicut': '<path d="M4 4h13l3 3v13H4z"/><path d="M17 4v3h3"/><rect x="7.5" y="10.5" width="9" height="6" rx="2" stroke-dasharray="2 2"/>',
+    'outil-cliche': '<path d="M9 3h6v5l3 4H6l3-4z"/><rect x="4" y="12" width="16" height="4" rx="1"/><line x1="5" y1="20" x2="19" y2="20"/>',
     'droplet': '<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>',
     'file-check': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/>',
     'file-text': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
@@ -2522,7 +2527,7 @@ function renderSidebar(){
       // Section « Outils » de MyProd, une entree par nature active.
       ...(OUTILS_NATURES.length?[
         {section:"Outils"},
-        ...OUTILS_NATURES.map(n=>({key:"outils_"+n.cle,label:n.label_pluriel||n.label,icon:"outil",href:"/prod?page=outils&nature="+encodeURIComponent(n.cle)})),
+        ...OUTILS_NATURES.map(n=>({key:"outils_"+n.cle,label:n.label_pluriel||n.label,icon:n.icone||"outil",href:"/prod?page=outils&nature="+encodeURIComponent(n.cle)})),
       ]:[]),
     ]),
   ];
