@@ -714,7 +714,7 @@ async def update_of_import(of_id: int, request: Request):
     EDITABLE = frozenset(OF_DATA_FIELDS)
     # Cles techniques que la modale peut renvoyer sans qu'il faille les ecrire.
     IGNORABLES = frozenset({"id", "statut", "pdf_filename", "date_import", "imported_by",
-                            "fiche_id", "champs_corriges", "cases_libres"})
+                            "fiche_id", "champs_corriges", "cases_libres", "fiche_maj"})
 
     updates = {k: _coerce_of_value(k, v) for k, v in body.items() if k in EDITABLE}
     ignores = sorted(k for k in body if k not in EDITABLE and k not in IGNORABLES)
@@ -744,6 +744,7 @@ async def update_of_import(of_id: int, request: Request):
         # sync Access ne la reecrira pas. Elle perime aussi la validation si
         # elle touche un chiffre de calcul — c'est le meme risque qu'une
         # modification venue d'Access, et corriger n'est pas relire.
+        fiche_ecrite = _appliquer_fiche_en_attente(conn, body.get("fiche_maj"), qui)
         maj = appliquer_maj(
             conn, "of_imports", of_id, updates,
             origine="manuel", auteur=qui,
@@ -756,6 +757,7 @@ async def update_of_import(of_id: int, request: Request):
     # plutot que de laisser croire a une mise a jour complete.
     return {"updated": True, "id": of_id,
             "updated_fields": maj["ecrits"], "ignored": ignores,
+            "fiche": fiche_ecrite,
             "validation_retiree": maj["invalide"],
             "motif_validation": maj["motif"]}
 
@@ -1171,43 +1173,103 @@ def get_fiche(fiche_id: int, request: Request):
     return _row_dict(row)
 
 
+FICHE_EDITABLE = frozenset({
+    "reference","designation","client","format",
+    "eti_laize","eti_longueur","eti_rayons","eti_perforations",
+    "mod_laize","mod_longueur","mod_nb_front",
+    # Échenillage et outils : acceptés à la création mais absents d'ici,
+    # leurs corrections étaient ignorées sans message (constat du
+    # 01/12/2026, en passant la fiche en feuille modifiable).
+    "lateral_ext","horizontal","lateral_int",
+    "outil1_forme","outil1_numero_sifa","outil1_laize","outil1_epaisseur",
+    "outil1_nb_dents","outil1_nb_front","outil1_nb_avance",
+    "outil2_forme","outil2_numero_sifa","outil2_epaisseur",
+    "outil2_nb_dents","outil2_nb_front","outil2_nb_avance",
+    "outil3_forme","outil3_numero_sifa","outil3_epaisseur",
+    "outil3_nb_dents","outil3_nb_front","outil3_nb_avance",
+    "support","matiere","glassine","laize_optimale","laize_optionnelle",
+    "epaisseur","adhesif","qte_au_mille",
+    "machine","nb_couleurs","recto","verso",
+    "tete1_pantone","tete1_couleur","tete1_anilox","tete1_composition",
+    "tete2_pantone","tete2_couleur","tete2_anilox","tete2_composition",
+    "tete3_pantone","tete3_couleur","tete3_anilox","tete3_composition",
+    "remarque","mandrin_dia","mandrin_longueur","enroulement","nb_etiq_bobin",
+    "dia_ext","poids","conditionnement","cales_sachets","cartons",
+    "nb_au_sol","nb_etage","nb_bobines_carton",
+    "palette_type","palette_nb_cartons_sol","palette_nb_cartons_hauteur","palette_hauteur_max",
+    "particularite","notes",
+    # Lien vers l'article de l'ERP. Stocké, pas redeviné : voir
+    # rvgi_rattachement.couper_reference.
+    "article_code1","article_code2","article_libelle",
+    "support_ref_id","glassine_ref_id","adhesif_ref_id",
+    "carton_ref_id","mandrin_ref_id","palette_ref_id",
+    "palette_type","grammage",
+})
+
+
+def _appliquer_fiche_en_attente(conn, fiche_maj: Any, qui: Optional[str]) -> Optional[dict]:
+    """Modifications de la fiche faites depuis l'OF, écrites avec lui.
+
+    Depuis l'OF, la fiche se modifie sur place mais rien n'est écrit tant que
+    l'OF n'est pas enregistré : abandonner l'OF abandonne aussi ces
+    modifications. `fiche_maj` = {id, valeurs: {col: val}, avant: {col: val}}.
+    `avant` est la fiche telle que l'OF l'a lue : si quelqu'un a changé une de
+    ces cases entre-temps, on refuse (409) plutôt que d'écraser son travail.
+    Appelée dans la transaction de l'OF : tout passe, ou rien.
+    """
+    if not fiche_maj:
+        return None
+    if not isinstance(fiche_maj, dict):
+        raise HTTPException(status_code=400, detail="Modifications de la fiche illisibles.")
+    try:
+        fid = int(fiche_maj.get("id") or 0)
+    except (TypeError, ValueError):
+        fid = 0
+    valeurs = fiche_maj.get("valeurs") or {}
+    avant = fiche_maj.get("avant") or {}
+    if not fid or not isinstance(valeurs, dict) or not isinstance(avant, dict):
+        raise HTTPException(status_code=400, detail="Modifications de la fiche illisibles.")
+    updates = {k: v for k, v in valeurs.items() if k in FICHE_EDITABLE}
+    if not updates:
+        return None
+    row = conn.execute("SELECT * FROM fiches_techniques WHERE id=?", (fid,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Fiche technique introuvable.")
+    actuelle = dict(row)
+    from app.services.documents_verite import libelle_champ, valeur_differente
+    conflits = []
+    for col in updates:
+        if col not in avant or col not in actuelle:
+            continue
+        a, b = avant.get(col), actuelle.get(col)
+        a = None if (isinstance(a, str) and not a.strip()) else a
+        b = None if (isinstance(b, str) and not b.strip()) else b
+        if valeur_differente(a, b):
+            conflits.append(libelle_champ(col))
+    if conflits:
+        raise HTTPException(
+            status_code=409,
+            detail="La fiche a été modifiée par ailleurs depuis l'ouverture de l'OF ("
+                   + ", ".join(conflits) + "). Rien n'a été enregistré : rouvrez l'OF "
+                   "pour repartir de la fiche à jour.",
+        )
+    _appliquer_references(conn, updates, REFERENCES_FT)
+    maj = appliquer_maj(
+        conn, "fiches_techniques", fid, updates,
+        origine="manuel", auteur=qui,
+        proteger_manuels=False,
+        marquer_manuels=True,
+        autoriser_effacement=True,
+    )
+    return {"id": fid, "updated_fields": maj["ecrits"],
+            "validation_retiree": maj["invalide"]}
+
+
 @router.patch("/api/fiches-techniques/{fiche_id}")
 async def update_fiche(fiche_id: int, request: Request):
     user = _require_of_access(request)
     body = await request.json()
-    EDITABLE = {
-        "reference","designation","client","format",
-        "eti_laize","eti_longueur","eti_rayons","eti_perforations",
-        "mod_laize","mod_longueur","mod_nb_front",
-        # Échenillage et outils : acceptés à la création mais absents d'ici,
-        # leurs corrections étaient ignorées sans message (constat du
-        # 01/12/2026, en passant la fiche en feuille modifiable).
-        "lateral_ext","horizontal","lateral_int",
-        "outil1_forme","outil1_numero_sifa","outil1_laize","outil1_epaisseur",
-        "outil1_nb_dents","outil1_nb_front","outil1_nb_avance",
-        "outil2_forme","outil2_numero_sifa","outil2_epaisseur",
-        "outil2_nb_dents","outil2_nb_front","outil2_nb_avance",
-        "outil3_forme","outil3_numero_sifa","outil3_epaisseur",
-        "outil3_nb_dents","outil3_nb_front","outil3_nb_avance",
-        "support","matiere","glassine","laize_optimale","laize_optionnelle",
-        "epaisseur","adhesif","qte_au_mille",
-        "machine","nb_couleurs","recto","verso",
-        "tete1_pantone","tete1_couleur","tete1_anilox","tete1_composition",
-        "tete2_pantone","tete2_couleur","tete2_anilox","tete2_composition",
-        "tete3_pantone","tete3_couleur","tete3_anilox","tete3_composition",
-        "remarque","mandrin_dia","mandrin_longueur","enroulement","nb_etiq_bobin",
-        "dia_ext","poids","conditionnement","cales_sachets","cartons",
-        "nb_au_sol","nb_etage","nb_bobines_carton",
-        "palette_type","palette_nb_cartons_sol","palette_nb_cartons_hauteur","palette_hauteur_max",
-        "particularite","notes",
-        # Lien vers l'article de l'ERP. Stocké, pas redeviné : voir
-        # rvgi_rattachement.couper_reference.
-        "article_code1","article_code2","article_libelle",
-        "support_ref_id","glassine_ref_id","adhesif_ref_id",
-        "carton_ref_id","mandrin_ref_id","palette_ref_id",
-        "palette_type","grammage",
-    }
-    updates = {k: v for k, v in body.items() if k in EDITABLE}
+    updates = {k: v for k, v in body.items() if k in FICHE_EDITABLE}
     if not updates:
         raise HTTPException(status_code=400, detail="Aucun champ modifiable.")
     qui = (user.get("nom") or user.get("email") or "").strip() or None
@@ -2417,11 +2479,16 @@ def of_proposition(request: Request):
         valeurs = json.loads(request.query_params.get("valeurs") or "{}")
     except ValueError:
         valeurs = {}
+    try:
+        fiche_maj = json.loads(request.query_params.get("fiche_maj") or "{}")
+    except ValueError:
+        fiche_maj = {}
     with get_db() as conn:
         res = proposer(conn, fiche_id, request.query_params.get("qte"),
                        arrondir=request.query_params.get("arrondir") == "1",
                        valeurs=valeurs if isinstance(valeurs, dict) else {},
-                       corriges=request.query_params.get("corriges"))
+                       corriges=request.query_params.get("corriges"),
+                       fiche_maj=fiche_maj if isinstance(fiche_maj, dict) else None)
     if not res:
         raise HTTPException(status_code=404, detail="Fiche technique introuvable.")
     return res
@@ -2782,7 +2849,9 @@ async def create_of(request: Request):
         note = "Écart fiche / commandes accepté par %s : %s" % (qui or "?", motif)
         champs["observations"] = ((champs.get("observations") or "").strip() + "\n" + note).strip()
 
+    fiche_ecrite = None
     with get_db() as conn:
+        fiche_ecrite = _appliquer_fiche_en_attente(conn, body.get("fiche_maj"), qui)
         # Le texte imprimé est posé AVANT l'insertion : la désignation de la
         # référence, puis le libellé de la fiche quand c'est sa matière.
         _appliquer_references(conn, champs, REFERENCES_OF)
@@ -2850,6 +2919,7 @@ async def create_of(request: Request):
     return {
         "created": True, "id": of_id, "of_numero": numero,
         "rattachement": rattachement, "linked_entries": linked,
+        "fiche": fiche_ecrite,
     }
 
 
