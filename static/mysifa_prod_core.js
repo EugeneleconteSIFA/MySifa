@@ -284,7 +284,7 @@
   // sous-onglet ou ouvrir un objet empile une entrée d'historique ; un
   // filtre ou un tri la remplace.
   var _PROD_SUB_TABS=['kpis','saisies','erreurs','retour','reunions'];
-  var _PROD_PAGES=['menu','production','suivi','historique','saisies','import','rentabilite','dossiers','traceabilite','of','scans','fiches'];
+  var _PROD_PAGES=['menu','production','suivi','historique','saisies','import','rentabilite','dossiers','traceabilite','of','scans','fiches','outils'];
   // Sous-onglets par page, le premier est le défaut (jamais écrit).
   var _SOUS_PAR_PAGE={
     production:_PROD_SUB_TABS,
@@ -355,6 +355,14 @@
       if(re.resp) p.resp=re.resp;
     }
     if(S.page==='scans'&&S.scansSous==='rattacher'&&S.scansScan) p.scan=S.scansScan;
+    // Outils : la nature est l'entrée de la barre latérale, donc un endroit.
+    // Filtre et tri remplacent ; l'outil ouvert empile (sans son numéro).
+    if(S.page==='outils'){
+      if(S.outilsNature){ p.nature=S.outilsNature; nav+=S.outilsNature; }
+      if(S.outilsFiltre&&S.outilsFiltre!=='tous') p.filtre=S.outilsFiltre;
+      if(S.outilsTri){ p.tri=S.outilsTri; if(S.outilsSens==='desc') p.sens='desc'; }
+      if(S.outilsOutil){ p.outil=S.outilsOutil; nav+='/outil'; }
+    }
     // Groupe affiché de « Dossiers sans OF » (29/11/2026), quand on l'a choisi.
     if(S.page==='of'&&S.ofSubTab==='sansof'&&S.sansOfGroupe) p.groupe=S.sansOfGroupe;
     if(S.page==='traceabilite'&&(S.tracaSubTab||'dossiers')==='dossiers'){
@@ -623,6 +631,17 @@
       var sc=u.get('scan',null);
       S.scansScan=(sc&&/^[0-9]+$/.test(sc))?Number(sc):null;
     }
+    if(page==='outils'){
+      // Nature : clé de outil_types, validée par motif (la liste vient de
+      // l'API et peut ne pas être encore chargée). Outil : numéro d'atelier,
+      // texte libre borné (« SH CO2 », « 897/0306 »).
+      var na=u.get('nature',null), ou=u.get('outil',null);
+      S.outilsNature=(na&&/^[a-z0-9_]{1,40}$/.test(na))?na:null;
+      S.outilsFiltre=u.get('filtre','tous',['tous','service','a_valider','retires']);
+      S.outilsTri=tri;
+      S.outilsSens=desc?'desc':'asc';
+      S.outilsOutil=(ou&&ou.length<=40&&!/[\u0000-\u001f<>]/.test(ou))?ou:null;
+    }
     if(page==='traceabilite'){
       S.tracFilters={ref:u.get('ref',''),client:u.get('client',''),machine:u.get('machine',''),statut:u.get('statut','')};
       S.tracSort=tri?{col:tri,dir:desc?'desc':'asc'}:{col:null,dir:'asc'};
@@ -865,6 +884,7 @@
       'credit-card': '<rect x="1" y="4" width="22" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>',
       // Scanner : plateau + capot + ligne de lecture. Distinct de 'printer',
       // qui sort du papier la ou celui-ci en avale.
+      'outil': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
       'scanner': '<rect x="3" y="13" width="18" height="7" rx="2"/><line x1="7" y1="16.5" x2="17" y2="16.5"/><path d="M6 10V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v5"/>',
       'file-text': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>',
       'grid': '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
@@ -1141,6 +1161,20 @@ async function loadPendingOfCount(){
     });
   }catch(e){
     set({pendingOfCount:0,pendingOfAmbigus:0,pendingOfSansOf:0});
+  }
+}
+
+// Natures d'outil de la barre latérale (MyProd › Outils). Un refus (rôle
+// sans accès) ou une erreur laisse la section absente, sans message.
+async function loadOutilsNatures(){
+  if(!window.MySifaProdOutils) return;
+  try{
+    const r=await window.MySifaProdOutils.natures();
+    const n=(r&&r.natures)||[];
+    if(JSON.stringify(n)===JSON.stringify(S.outilsNatures||[])) return;
+    set({outilsNatures:n});
+  }catch(e){
+    if((S.outilsNatures||[]).length) set({outilsNatures:[]});
   }
 }
 
@@ -19456,6 +19490,7 @@ function renderProdKpis(){
         // Badge "Mappings OF à valider" dans la sidebar
         try{ if(canAccessOfTab()) loadPendingOfCount(); }catch(e){}
         try{ loadDevisATraiterCount(); }catch(e){}
+        try{ loadOutilsNatures(); }catch(e){}
         // Fenêtre de détail demandée par l'adresse (?devis=, ?of=…).
         try{ render(); prodAppliquerModaleUrl(); }catch(e){}
         try{ loadProdEcartsCount(); }catch(e){}
@@ -19570,6 +19605,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
         // Badge "Mappings OF à valider" dans la sidebar
         try{ if(canAccessOfTab()) loadPendingOfCount(); }catch(e){}
         try{ loadDevisATraiterCount(); }catch(e){}
+        try{ loadOutilsNatures(); }catch(e){}
         // Fenêtre de détail demandée par l'adresse (?devis=, ?of=…).
         try{ render(); prodAppliquerModaleUrl(); }catch(e){}
         try{ loadProdEcartsCount(); }catch(e){}
@@ -19763,6 +19799,13 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             {key: 'fiches', label: 'Fiches techniques', icon: 'file-text'},
             {key: 'scans', label: 'Scans d\'OF', icon: 'scanner'},
           ] : []),
+          // Section : le parc d'outils de l'atelier, une entrée par nature
+          // active (outil_types, Paramètres). Rien n'est écrit en dur : une
+          // nature ajoutée apparaît ici sans release.
+          ...((S.outilsNatures || []).length ? [
+            {section: 'Outils'},
+            ...S.outilsNatures.map(n => ({key: 'outils', nature: n.cle, label: n.label_pluriel || n.label, icon: 'outil', aValider: n.nb_a_valider})),
+          ] : []),
         ];
     let sectionCourante = null;
     return h('nav', {className: 'sidebar msb-nav'},
@@ -19775,11 +19818,16 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
         // que la sidebar de MyStock (.nav-section-label), pour que les deux
         // applications ne divergent pas sur un detail qu'on voit tous les jours.
         if(i.section){ sectionCourante = i.section; return renderSidebarSection(i.section); }
+        const actif = S.page === i.key && (!i.nature || S.outilsNature === i.nature);
         const btn = h('button', {
-          className: 'nav-btn' + (S.page === i.key ? ' active' : ''),
+          className: 'nav-btn' + (actif ? ' active' : ''),
           onClick: () => {
             if(i.key === '_planning'){ window.location.href = '/planning'; return; }
             S.sidebarOpen = false;
+            if(i.nature){
+              set({page: 'outils', outilsNature: i.nature, outilsFiltre: 'tous', outilsTri: null, outilsSens: 'asc', outilsOutil: null});
+              return;
+            }
             set({page: i.key});
             nav();
           }
@@ -19799,6 +19847,12 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
           const nd = Number(S.devisATraiterCount || 0);
           if(nd > 0) btn.appendChild(rentPastilleNav(nd,
             nd + ' dossier' + (nd > 1 ? 's' : '') + ' \u00e0 venir sans devis'));
+        }
+        if(i.aValider > 0){
+          btn.appendChild(h('span', {
+            style: 'margin-left:auto;padding:1px 7px;border-radius:9px;background:var(--warn);color:#fff;font-size:10px;font-weight:700;line-height:1.5;flex-shrink:0',
+            title: i.aValider + ' outil' + (i.aValider > 1 ? 's' : '') + ' cr\u00e9\u00e9' + (i.aValider > 1 ? 's' : '') + ' au poste, \u00e0 valider dans Param\u00e8tres',
+          }, String(i.aValider)));
         }
         if(i.withPendingOfBadge){
           const cnt = Number(S.pendingOfCount || 0);
@@ -19878,6 +19932,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       try{ if(window.MySifaGuides) MySifaGuides.autoOpen('myprod-produits'); }catch(e){}
       window.MySifaProduitMemoire.openListe();
     }});
+    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsNature:null, outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null}); }});
     if(canAccessOfTab()) tiles.push({icon:'scanner', label:'Scans d OF', desc:'Deposer les OF termines scannes et traiter ceux a rattacher', go:function(){ set({page:'scans'}); nav(); }});
     if(canPlanningNav(u)) tiles.push({icon:'calendar', label:'Planning machine', desc:'Ordonnancement des dossiers par machine', go:function(){ window.location.href='/planning'; }});
 
@@ -19943,6 +19998,8 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
     const __keepScroll = __captureScroll();
     root.innerHTML = '';
     document.body.classList.toggle('sb-open', !!S.sidebarOpen);
+    // La fiche d'un outil vit sur body : elle part avec la page Outils.
+    if(S.page !== 'outils' && window.MySifaProdOutils) window.MySifaProdOutils.demonter();
 
     if(!S.user || S.app === 'login'){
       root.appendChild(renderLogin());
@@ -19994,6 +20051,31 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       }else{
         pageContent.appendChild(h('div', {style: 'color:var(--muted);font-size:13px;padding:24px'},
           'Module memoire produit indisponible.'));
+      }
+    }else if(S.page === 'outils'){
+      // Arrivée sans nature (lien ancien, adresse tapée) : la première.
+      const natures = S.outilsNatures || [];
+      if(!S.outilsNature && natures.length) S.outilsNature = natures[0].cle;
+      const nat = natures.filter(n => n.cle === S.outilsNature)[0];
+      pageTitle = nat ? (nat.label_pluriel || nat.label) : 'Outils';
+      pageSubtitle = 'Parc d\'outils de l\'atelier : r\u00e9f\u00e9rentiel MySifa et liste RVGI, avec les poses relev\u00e9es dans les saisies';
+      // Module autonome (mysifa_prod_outils.js), remonté à chaque rendu dans
+      // le contenant neuf, comme les Scans d'OF.
+      pageContent = h('div', {className: 'myprod-page-outils'});
+      const _cibleOutils = pageContent;
+      if(window.MySifaProdOutils){
+        requestAnimationFrame(function(){
+          if(!_cibleOutils.isConnected) return;
+          window.MySifaProdOutils.monterDans(_cibleOutils,
+            {nature: S.outilsNature, filtre: S.outilsFiltre, tri: S.outilsTri, sens: S.outilsSens, outil: S.outilsOutil},
+            function(e){
+              S.outilsFiltre = e.filtre; S.outilsTri = e.tri; S.outilsSens = e.sens; S.outilsOutil = e.outil;
+              prodSyncUrl();
+            });
+        });
+      }else{
+        pageContent.appendChild(h('div', {style: 'color:var(--muted);font-size:13px;padding:24px'},
+          'Module Outils indisponible.'));
       }
     }else if(S.page === 'fiches'){
       pageTitle = 'Fiches techniques';
