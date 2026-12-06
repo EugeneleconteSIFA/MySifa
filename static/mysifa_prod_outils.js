@@ -131,10 +131,13 @@
       '.pout-chip.is-ok{border-color:var(--success);color:var(--success)}',
       '.pout-empty{text-align:center;color:var(--muted);font-size:14px;padding:40px 12px}',
       '.pout-note{font-size:12px;color:var(--muted);margin:10px 2px 0}',
+      // Centrée dans la fenêtre : margin:auto plutôt qu'align-items:center, pour
+      // qu'une fiche plus haute que l'écran défile depuis son haut au lieu
+      // d'être coupée.
       '.pout-voile{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:900;display:flex;',
-      'align-items:flex-start;justify-content:center;padding:6vh 16px;overflow:auto}',
+      'justify-content:center;padding:32px 16px;overflow:auto;box-sizing:border-box}',
       '.pout-modal{background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;',
-      'max-width:760px;padding:20px 22px;box-sizing:border-box}',
+      'max-width:760px;padding:20px 22px;box-sizing:border-box;margin:auto 0}',
       '.pout-modal-hd{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}',
       '.pout-modal-t{font-size:20px;font-weight:800;color:var(--text)}',
       '.pout-modal-s{font-size:13px;color:var(--muted);margin-top:2px}',

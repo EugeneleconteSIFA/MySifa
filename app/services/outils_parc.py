@@ -265,12 +265,21 @@ def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
 def natures(conn) -> List[Dict[str, Any]]:
     """Les natures actives, avec le nombre d'outils locaux à valider."""
     sortie = []
+    icones = {}
+    try:
+        if "icone" in ref._colonnes(conn, ref.TABLE_TYPES):
+            icones = {r["cle"]: (r["icone"] or "").strip()
+                      for r in conn.execute(f"SELECT cle, icone FROM {ref.TABLE_TYPES}")}
+    except sqlite3.Error:
+        icones = {}
     for t in ref.list_types(conn):
         sortie.append({
             "cle": t["cle"],
             "label": t["label"],
             "label_pluriel": t["label_pluriel"],
             "nb_a_valider": ref.compter_a_valider(conn, t["cle"]),
+            # Migration `outil_types_icone` ; vide = pictogramme générique.
+            "icone": icones.get(t["cle"]) or None,
         })
     return sortie
 
