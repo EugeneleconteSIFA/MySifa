@@ -90,6 +90,7 @@ PLANNING_HTML = r"""<!DOCTYPE html>
 <link rel="stylesheet" href="/static/mysifa_theme.css?v=__V_LABEL__">
 <link rel="stylesheet" href="/static/mysifa_user_chip.css">
 <link rel="stylesheet" href="/static/mysifa_sidebar.css?v=__V_LABEL__">
+<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=1">
 <link rel="stylesheet" href="/static/motion.css">
 <!-- Cette feuille n'avait aucun cache-buster : une modification n'arrivait
      jamais sur un poste qui l'avait deja chargee. -->
@@ -1123,7 +1124,8 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_guides.js?v=__V_LABEL__-vl1"></script>
 <!-- Adresse de la page : machine, vue, horizon, semaine, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/planning_url.js?v=3"></script>
+<script src="/static/planning_url.js?v=4"></script>
+<script src="/static/planning_stock_matiere.js?v=1"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>
 // Handler d'erreurs installé *avant* le script principal (capte aussi les erreurs de parsing).
@@ -1734,6 +1736,9 @@ async function load(){
       S.entries = [];
     }
     await Promise.all([loadHolidays(),loadDayWorked(),loadDayHoraires(),loadCalendarComments()]);
+    // Stock matière des bobines : chargé à part, une panne n'empêche pas le
+    // planning de s'afficher (static/planning_stock_matiere.js).
+    psmApresChargement().catch(()=>{});
     // Cohésio 2: les horaires alternent paire/impair → ne pas les "figer" en base.
   }catch(e){console.error(e)}
   S.loading=false;render();
@@ -3025,6 +3030,7 @@ function render(){
             ${icon('search',14)}
           </button>
         </div>
+        ${psmBoutonsHtml()}
         <span id="tl-match-count" style="font-size:12px;font-weight:700;color:#67e8f9;font-family:var(--mono);display:none;white-space:nowrap"></span>
         <div id="tl-other-machines" style="display:none;align-items:center;gap:6px;flex-wrap:wrap"></div>
         <div id="tl-match-nav" style="display:none;align-items:center;gap:6px">
@@ -3520,10 +3526,13 @@ function setupTlDD(){
     if(target && !(_tlBloc||[_tlDragEid]).includes(+target.dataset.eid)){
       target.classList.add("tl-drop-over");
     }
+    // Stock matière : effet du déplacement annoncé avant de lâcher.
+    if(target) psmApercuDrag(ev,target); else psmApercuMasquer();
   });
   container.addEventListener("dragleave",ev=>{
     if(!container.contains(ev.relatedTarget)){
       document.querySelectorAll("#tl-blocks-container .slot.tl-drop-over").forEach(e=>e.classList.remove("tl-drop-over"));
+      psmApercuMasquer();
     }
   });
   container.addEventListener("drop",async ev=>{
@@ -3889,6 +3898,7 @@ function mkTL(mon,slots){
       data-deb="${escAttr(fdt(ss))}" data-fin="${escAttr(fdt(se))}" data-st="${escAttr(st)}" data-co="${escAttr(co)}"${termineTitle?` title="${escAttr(termineTitle)}"`:""}>
       ${destock?`<div style="position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:rgba(71,85,105,.9);pointer-events:none;z-index:5;flex-shrink:0"></div>`:""}
       ${resizeHandle}
+      ${psmSlotHtml(s)}
       ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
   });
 
@@ -4364,6 +4374,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
     ${d.annule==="1"?`<div class="tip-annule"><span class="k">Dossier annulé en production${(d.annuleCount&&+d.annuleCount>1)?" (×"+escHtml(d.annuleCount)+")":""}</span>${escHtml((d.annuleMotif||"").trim()||"Motif non renseigné")}${(d.annulePar||"").trim()?`<div style="margin-top:4px;font-size:10px;font-weight:600;color:var(--text2)">par ${escHtml(d.annulePar)}</div>`:""}</div>`:""}
     ${(exigTip && !isExpeVueTip)?`<div class="tip-exig"><span class="k">Exigences de production</span>${escHtml(exigTip)}</div>`:""}
     ${bodyHtml}
+    ${psmTipHtml(d.eid)}
     ${CAN_EDIT&&d.st!=="Terminé"?`<div style="margin-top:10px;font-size:10px;color:var(--muted);text-align:center;letter-spacing:.5px">↵ Entrée · double-clic pour modifier</div>`:""}`
   // Posée sur la page entière, en position fixe : rattachée à la frise, elle
   // était coupée en bas d'écran dès que le dossier survolé était bas

@@ -1082,6 +1082,27 @@ function congeJoursBitmask(userId, ws){
   });
   return mask;
 }
+// Jours lun–ven où la personne ne peut pas travailler : férié ou fermeture collective.
+function joursFermes(userId,ws){
+  const mon=weekMonday(ws), feries=window.PRH_FERIES||{};
+  let masque=0;
+  for(let i=0;i<5;i++){
+    const d=new Date(mon); d.setDate(mon.getDate()+i);
+    const iso=toLocalDateStr(d);
+    const ferme=feries[iso]||S.conges.some(c=>c.fermeture_id&&c.user_id===userId&&c.statut!=='refuse'&&c.date_debut<=iso&&c.date_fin>=iso);
+    if(ferme) masque|=1<<i;
+  }
+  return masque;
+}
+// Jours affichés d'une affectation : ceux enregistrés, moins les congés de la semaine
+// (comme la vue « Répartition par jour », où un congé l'emporte). Tous les jours ouverts
+// travaillés = semaine complète, rien à préciser (ex. lun–jeu quand le vendredi est férié).
+function joursAffiches(a,ws){
+  const sem=ws||a.semaine;
+  let j=(a.jours!==undefined?a.jours:31)&~congeJoursBitmask(a.user_id,sem);
+  if(((j&JOURS_MASK_WEEK)|joursFermes(a.user_id,sem))===JOURS_FULL_WEEK) j|=JOURS_FULL_WEEK;
+  return j;
+}
 
 // ── État global ────────────────────────────────────────
 const S = {
@@ -2006,8 +2027,8 @@ function buildPlanningGrid(){
 
           const assignments=getAssignments(mdef.code,cr.key,poste,ws);
           assignments.forEach(a=>{
-            // Jours travaillés (depuis le bitmask de l'affectation)
-            const joursVal=a.jours!==undefined?a.jours:31;
+            // Jours travaillés : affectation moins congés (joursAffiches)
+            const joursVal=joursAffiches(a,ws);
             const hasPartialJours=((joursVal&JOURS_MASK_WEEK)<JOURS_FULL_WEEK)||!!(joursVal&JOURS_BIT_SAMEDI);
 
             const chip=document.createElement('span');
@@ -2023,7 +2044,7 @@ function buildPlanningGrid(){
             if(hasPartialJours){
               const badge=document.createElement('span');
               badge.className='rh-conge-inline-badge';
-              badge.textContent=joursToList(joursVal).join(', ');
+              badge.textContent=joursToList(joursVal).join(', ')||'Absent';
               inner.appendChild(badge);
             }
             const hzBadge=(typeof prhBadgeHoraire==='function')?prhBadgeHoraire(a.user_id,ws):null;
@@ -2732,7 +2753,8 @@ function buildOperatorView(){
           sep.style.cssText='border-top:1px dashed var(--border);margin:8px 0;';
           planCard.appendChild(sep);
         }
-        const joursLbl=joursToDisplay(myPlan.jours!==undefined?myPlan.jours:31);
+        const joursVal=joursAffiches(myPlan);
+        const joursLbl=joursToDisplay(joursVal)||((joursVal&63)?'':'Absent');
         const rows=[
           {k:'Machine',v:myPlan.machine_nom||'—'},
           {k:'Poste',v:POSTE_LABELS[myPlan.poste]||myPlan.poste},
@@ -3260,25 +3282,10 @@ function buildPrintCongesList(weeks){
 function getPrenom(userNom){
   return userNom.trim().split(' ')[0];
 }
-// Jours lun–ven où la personne ne peut pas travailler : férié ou fermeture collective.
-function printJoursFermes(userId,ws){
-  const mon=weekMonday(ws), feries=window.PRH_FERIES||{};
-  let masque=0;
-  for(let i=0;i<5;i++){
-    const d=new Date(mon); d.setDate(mon.getDate()+i);
-    const iso=toLocalDateStr(d);
-    const ferme=feries[iso]||S.conges.some(c=>c.fermeture_id&&c.user_id===userId&&c.statut!=='refuse'&&c.date_debut<=iso&&c.date_fin>=iso);
-    if(ferme) masque|=1<<i;
-  }
-  return masque;
-}
 function formatPrintName(a){
   const prenom=getPrenom(a.user_nom);
-  let joursVal=a.jours!==undefined?a.jours:31;
-  // Tous les jours ouvrables de la semaine travaillés : rien à préciser (ex. lun–jeu avant Noël).
-  const fermes=a.semaine?printJoursFermes(a.user_id,a.semaine):0;
-  if(fermes&&((joursVal&JOURS_MASK_WEEK)|fermes)===JOURS_FULL_WEEK) joursVal|=JOURS_FULL_WEEK;
-  const lbl=joursToDisplay(joursVal);
+  const joursVal=joursAffiches(a);
+  const lbl=joursToDisplay(joursVal)||((joursVal&63)?'':'absent');
   if(lbl) return prenom+' ('+lbl+')';
   return prenom;
 }
