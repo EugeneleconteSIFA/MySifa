@@ -43,7 +43,7 @@ const _PLAN_MODALES={
   historique:{ok:/^(machine|toutes)$/,ouvrir:v=>openHistoriqueModal(v), fermer:()=>closeM(true)},
   // Recherche d'une matière (static/planning_stock_matiere.js) : la fenêtre,
   // pas le texte cherché.
-  matieres:{ok:/^(recherche|commandes|besoins)$/,ouvrir:v=>psmRechercheOuvrir(null,v),           fermer:()=>psmRechercheFermer(true)}
+  matieres:{ok:/^(dossiers|recherche|commandes|besoins)$/,ouvrir:v=>psmRechercheOuvrir(null,v),           fermer:()=>psmRechercheFermer(true)}
 };
 // Déclare la fenêtre qui vient de s'ouvrir (appelé en tête de chaque open…).
 function planningModaleOuverte(cle,id){ S.urlModale={cle,id:String(id)}; planningSyncUrl(); }
