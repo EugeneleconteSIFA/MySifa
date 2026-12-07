@@ -1434,6 +1434,14 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-prod-stock strong{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
 .mp-prod-stock span{font-size:12px;color:var(--muted)}
 .mp-prod-stock.alert strong{color:var(--danger)}
+.mp-laizes-stock{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+.mp-laizes-stock .lz{display:flex;justify-content:space-between;gap:10px;align-items:baseline;white-space:nowrap}
+.mp-laizes-stock .lz-l{font-size:12px;font-weight:600;color:var(--muted)}
+.mp-laizes-stock .lz-v{font-size:14px;font-weight:700;color:var(--text)}
+.mp-laizes-stock .lz-b{font-size:11px;font-weight:600;color:var(--muted);margin-left:6px}
+.mp-laizes-stock .lz-plus{font-size:11px;color:var(--muted)}
+.mp-laizes-stock.alert .lz-v{color:var(--danger)}
+.sc-stat .mp-laizes-stock .lz-v{font-size:18px}
 .mp-prod-laizes{display:flex;flex-wrap:wrap;gap:4px}
 .mp-prod-laize{position:relative;padding:2px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text)}
 .mp-prod-laize.zero{color:var(--muted);border-style:dashed;background:var(--card)}
@@ -7223,7 +7231,12 @@ function buildMatiereDetail() {
       ? el('div', { style: { fontSize: '12px', color: 'var(--muted)', marginTop: '6px' } }, meta.join(' · '))
       : null,
     el('div', { cls: 'sc-stats' },
-      el('div', { cls: 'sc-stat' },
+      mpLaizesStock(m)
+        ? el('div', { cls: 'sc-stat' },
+            el('div', { cls: 'sc-stat-label' }, 'Stock par laize'),
+            mpLaizesEl(m, { bobines: true }),
+          )
+        : el('div', { cls: 'sc-stat' },
         el('div', { cls: 'sc-stat-label' }, 'Stock actuel'),
         el('div', { cls: 'sc-stat-value' }, mpStockLine(m.quantite, m)),
         equiv
@@ -7234,7 +7247,7 @@ function buildMatiereDetail() {
       // temps : le magasin compte des objets, la production consomme de la
       // matière. Affiché seulement quand on sait le calculer — un « 0 m »
       // faute de métrage se lirait « il n'y en a plus ».
-      (m.stock_reel != null)
+      (m.stock_reel != null && !mpLaizesStock(m))
         ? el('div', { cls: 'sc-stat' },
             el('div', { cls: 'sc-stat-label' }, 'Stock réel'),
             el('div', { cls: 'sc-stat-value' }, mpFmtReel(m)),
@@ -10837,7 +10850,7 @@ function mpExportDonnees() {
     });
     return { colonnes, lignes, vue: (MP_GRAINS.find(g => g.id === grain) || {}).label };
   }
-  const colonnes = ['Catégorie', 'Désignation', 'Référence', 'Stock', 'Métrage', 'Seuil', 'Sous le seuil'];
+  const colonnes = ['Catégorie', 'Désignation', 'Référence', 'Stock', 'Métrage par laize', 'Seuil', 'Sous le seuil'];
   const lignes = [];
   mpGroupesAffichage(filterMatieresList()).forEach(g => {
     if (g.label != null) lignes.push({ groupe: true, cellules: [g.label + ' · ' + g.items.length] });
@@ -10848,7 +10861,7 @@ function mpExportDonnees() {
         mpTitre(m),
         mpSousTitre(m) || m.reference || '',
         mpStockLine(m.quantite, m),
-        (mpIsLaizeeCategory(m.categorie) && m.stock_reel != null) ? mpFmtReel(m) : '',
+        mpLaizesTexte(m) || '',
         seuil ? mpStockLine(seuil, m) : '',
         m.en_alerte ? 'Oui' : '',
       ] });
@@ -11074,9 +11087,9 @@ function buildMatieres() {
       infoChildren.push(el('div', { cls: 'mp-card-warn' },
         'Sous le seuil (min. ' + mpStockLine(seuil, m) + ')'));
     }
-    // Bobines, frontaux, glassines : le stock se lit en mètres (ce qu'on
-    // consomme), le nombre de bobines reste à côté (ce qu'on compte).
-    const enMetres = mpIsLaizeeCategory(m.categorie) && m.stock_reel != null;
+    // Frontaux, glassines, complexes : le stock se lit laize par laize, jamais
+    // en total tous laizes confondus.
+    const enMetres = !!mpLaizesStock(m);
     const enTubes = mpTubesParPalette(m) > 0;
     const topEnd = [
       enTubes
@@ -11086,11 +11099,7 @@ function buildMatieres() {
           }, mpFmtTubes(m.quantite, m),
           el('span', { cls: 'mp-card-stock-sub' }, mpStockLine(m.quantite, m)))
       : enMetres
-        ? el('span', {
-            cls: 'mp-card-stock-total' + alertCls,
-            attrs: { title: mpSourceReel(m) },
-          }, mpFmtReel(m),
-          el('span', { cls: 'mp-card-stock-sub' }, mpStockLine(m.quantite, m)))
+        ? mpLaizesEl(m, { max: 3 })
         : el('span', {
             cls: 'mp-card-stock-total' + alertCls,
             attrs: { title: mpStockTotalLabel(m) },
@@ -11294,11 +11303,7 @@ function mpCatalogueStock(m) {
       el('strong', null, mpFmtTubes(m.quantite, m)),
       el('span', null, mpStockLine(m.quantite, m)));
   }
-  if (mpIsLaizeeCategory(m.categorie) && m.stock_reel != null) {
-    return el('div', { cls: 'mp-prod-stock' + alerte, attrs: { title: mpSourceReel(m) } },
-      el('strong', null, mpFmtReel(m)),
-      el('span', null, mpStockLine(m.quantite, m)));
-  }
+  if (mpLaizesStock(m)) return mpLaizesEl(m, { max: 4, bobines: true });
   return el('div', { cls: 'mp-prod-stock' + alerte }, el('strong', null, mpStockLine(m.quantite, m)));
 }
 
@@ -20435,6 +20440,55 @@ function renderContent() {
 // mètres, des kilos). MySifa affiche les deux plutôt que d'en choisir un :
 // « 15 bobines » ne dit pas si l'on tient la semaine, « 270 000 m » ne dit pas
 // s'il faut de la place dans l'allée.
+
+// Frontal, glassine, complexe : un total en mètres tous laizes confondus ne
+// sert à rien (une bobine de 333 ne remplace pas une 410). Le stock se lit
+// laize par laize : mètres au métrage standard, et bobines.
+function mpLaizesStock(m) {
+  if (!mpIsLaizeeCategory(m.categorie) || !Array.isArray(m.stock_par_laize)) return null;
+  const ml = Number(m.metres_lineaires_par_bobine || 0);
+  return m.stock_par_laize
+    .filter(x => Number(x.quantite || 0) > 0)
+    .sort((a, b) => Number(a.valeur_mm || 0) - Number(b.valeur_mm || 0))
+    .map(x => {
+      const q = Number(x.quantite || 0);
+      return { label: x.label || (fN(x.valeur_mm) + ' mm'), quantite: q,
+               metres: ml > 0 ? Math.round(q * ml) : null };
+    });
+}
+
+function mpLaizeValeur(x, m) {
+  return x.metres != null ? fN(x.metres) + ' m' : mpStockLine(x.quantite, m);
+}
+
+function mpLaizesTexte(m) {
+  const lz = mpLaizesStock(m);
+  if (!lz) return null;
+  return lz.length ? lz.map(x => x.label + ' : ' + mpLaizeValeur(x, m)).join(' · ') : '0';
+}
+
+// Une ligne par laize en stock ; `max` coupe la liste (cartes) et le reste
+// passe en infobulle.
+function mpLaizesEl(m, opts) {
+  const o = opts || {};
+  const lz = mpLaizesStock(m) || [];
+  const box = el('div', { cls: 'mp-laizes-stock' + (m.en_alerte ? ' alert' : ''),
+    attrs: { title: lz.map(x => x.label + ' : ' + mpLaizeValeur(x, m) + ' (' + fN(x.quantite) + ' bob.)').join('\n') || 'Aucune laize en stock' } });
+  if (!lz.length) {
+    box.appendChild(el('div', { cls: 'lz' }, el('span', { cls: 'lz-v' }, 'Aucune laize en stock')));
+    return box;
+  }
+  const vues = o.max ? lz.slice(0, o.max) : lz;
+  vues.forEach(x => box.appendChild(el('div', { cls: 'lz' },
+    el('span', { cls: 'lz-l' }, x.label),
+    el('span', null, el('span', { cls: 'lz-v' }, mpLaizeValeur(x, m)),
+      (o.bobines && x.metres != null) ? el('span', { cls: 'lz-b' }, fN(x.quantite) + ' bob.') : null))));
+  if (vues.length < lz.length) {
+    const n = lz.length - vues.length;
+    box.appendChild(el('div', { cls: 'lz-plus' }, '+ ' + n + ' laize' + (n > 1 ? 's' : '')));
+  }
+  return box;
+}
 
 function mpFmtReel(m) {
   if (m.stock_reel == null) return '—';
