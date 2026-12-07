@@ -202,6 +202,13 @@
       '.pout-tbl tbody tr{cursor:pointer}',
       '.pout-tbl tbody tr:last-child td{border-bottom:none}',
       '.pout-tbl tbody tr:hover td{background:var(--bg);color:var(--text)}',
+      // Seuil d'usure dépassé : la ligne est entourée de rouge.
+      '.pout-tbl tbody tr.is-use td{border-top:2px solid var(--danger);border-bottom:2px solid var(--danger)}',
+      '.pout-tbl tbody tr.is-use td:first-child{border-left:2px solid var(--danger)}',
+      '.pout-tbl tbody tr.is-use td:last-child{border-right:2px solid var(--danger)}',
+      '.pout-chip.is-danger{border-color:var(--danger);color:var(--danger)}',
+      '.pout-kv.is-use{border:2px solid var(--danger)}',
+      '.pout-kv.is-use .pout-v{color:var(--danger)}',
       '.pout-num{font-weight:800;color:var(--text)}',
       '.pout-chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;',
       'border:1px solid var(--border);color:var(--muted);margin-left:6px;white-space:nowrap}',
@@ -497,7 +504,7 @@
         if (o.usage && o.usage.en_place) numero.appendChild(el('span', { className: 'pout-chip is-ok', text: 'en place' }));
         if (o.label && !o.rvgi) numero.appendChild(el('div', { style: 'font-size:12px;color:var(--muted)', text: o.label }));
         var u = o.usage || {};
-        var tr = el('tr', { onclick: function () { ouvrir(o.numero); } },
+        var tr = el('tr', { className: usee(o.metrage) ? 'is-use' : null, onclick: function () { ouvrir(o.numero); } },
           [numero, el('td', {}, [badgeEtat(o.etat)]),
            el('td', { text: o.nb_commentaires ? String(o.nb_commentaires) : '—',
                       title: o.nb_commentaires ? o.nb_commentaires + ' commentaire(s) : voir la fiche' : null })]
@@ -545,11 +552,17 @@
       else td.appendChild(el('span', { className: 'pout-chip', text: 'en partie fiche' }));
     }
     if (m.usure && m.usure.depasse) {
-      td.appendChild(el('span', { className: 'pout-chip is-warn', text: 'seuil dépassé',
-        title: fMetres(m.usure.depuis_remise) + ' depuis la dernière remise en service, seuil '
-          + fMetres(m.usure.seuil) }));
+      td.appendChild(el('span', { className: 'pout-chip is-danger', text: 'seuil dépassé',
+        title: phraseUsure(m.usure) }));
     }
     return td;
+  }
+
+  function usee(m) { return !!(m && m.usure && m.usure.depasse); }
+
+  function phraseUsure(u) {
+    return fMetres(u.metres) + (u.depuis_remise ? ' depuis la remise en service du ' + fDate(u.depuis_remise)
+      : ' depuis le début des relevés') + ' · seuil ' + fMetres(u.seuil);
   }
 
   // Section « Métrage » de la fiche : total, répartition, dossier par dossier.
@@ -563,12 +576,13 @@
     ].concat(m.par_fiche === false ? [] : [['D\'après la fiche', fMetres(m.fiche)]]);
     if (m.nb_dossiers != null) grille.push(['Dossiers', String(m.nb_dossiers)]);
     if (m.usure && m.usure.seuil) {
-      grille.push(['Depuis la remise en service', fMetres(m.usure.depuis_remise)]);
-      grille.push(['Seuil d\'usure', fMetres(m.usure.seuil) + (m.usure.depasse ? ' · dépassé' : '')]);
+      grille.push([m.usure.depuis_remise ? 'Depuis la remise du ' + fDate(m.usure.depuis_remise) : 'Compté pour l\'usure',
+                   fMetres(m.usure.metres), m.usure.depasse]);
+      grille.push(['Seuil d\'usure', fMetres(m.usure.seuil) + (m.usure.depasse ? ' · dépassé' : ''), m.usure.depasse]);
     }
     if (m.premiere) grille.push(['Période', fDate(m.premiere) + ' → ' + fDate(m.derniere)]);
     zone.appendChild(el('div', { className: 'pout-grid' }, grille.map(function (kv) {
-      return el('div', { className: 'pout-kv' }, [el('div', { className: 'pout-k', text: kv[0] }),
+      return el('div', { className: 'pout-kv' + (kv[2] ? ' is-use' : '') }, [el('div', { className: 'pout-k', text: kv[0] }),
                                                    el('div', { className: 'pout-v', text: kv[1] })]);
     })));
     if (sansDetail) return;
@@ -796,7 +810,9 @@
     var modal = el('div', { className: 'pout-modal', role: 'dialog', 'aria-modal': 'true' }, [
       el('div', { className: 'pout-modal-hd' }, [
         el('div', {}, [
-          el('div', { className: 'pout-modal-t', text: (type.label || 'Outil') + ' ' + o.numero }),
+          el('div', { className: 'pout-modal-t' }, [(type.label || 'Outil') + ' ' + o.numero,
+            usee(o.metrage) ? el('span', { className: 'pout-chip is-danger', style: 'vertical-align:middle',
+              text: 'seuil d\'usure dépassé', title: phraseUsure(o.metrage.usure) }) : null]),
           el('div', { className: 'pout-modal-s', text: o.rvgi ? 'Connu de RVGI' + (o.local ? ' et de MySifa' : '') : 'Connu de MySifa uniquement' }),
         ]),
         el('button', { type: 'button', className: 'pout-x', title: 'Fermer', text: '×', onclick: function () { fermer(); } }),
@@ -1154,15 +1170,15 @@
               onclick: function (e) { e.stopPropagation(); },
             }));
           } else dossier.textContent = '—';
-          return el('tr', { title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
+          return el('tr', { className: usee(p.metrage) ? 'is-use' : null,
+                            title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
             el('td', { className: 'is-court', text: fDateHeure(p.date) }),
             general ? el('td', { text: p.nature.label }) : null,
             num,
             el('td', { text: p.remplace || '—' }),
             el('td', { text: p.machine || '—' }),
             dossier,
-            el('td', { className: 'is-court', text: p.metres != null ? fMetres(p.metres) : '—',
-              title: p.metres != null ? 'Mètres faits par cet outil sur cette machine jusqu\'à la pose suivante' : null }),
+            p.metrage ? celluleMetrage(p.metrage) : el('td', { style: 'color:var(--muted)', text: '—' }),
             celluleHs(p),
           ]);
         })),
@@ -1171,8 +1187,8 @@
 
     c.appendChild(el('div', { className: 'pout-note', text:
       'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
-      + 'L\'outil en place est la dernière pose saisie sur la machine. Métrage : compteur machine de la pose '
-      + 'jusqu\'à la pose suivante de la même nature, calage compris.' }));
+      + 'L\'outil en place est la dernière pose saisie sur la machine. Métrage : total de l\'outil à ce jour, '
+      + 'calage compris ; encadré en rouge au-delà du seuil d\'usure.' }));
   }
 
   // ── Montage ─────────────────────────────────────────────────────────
