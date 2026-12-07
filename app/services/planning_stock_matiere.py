@@ -126,6 +126,8 @@ def projeter(conn) -> dict:
     mapping = _bm._load_mapping(conn)
     perte = stock_config_float(conn, "mandrin_perte_coupe_pct")
     pes = _bm._load_dossiers(conn)
+    laize_planning = {int(r["id"]): _f(r["laize"]) for r in conn.execute(
+        "SELECT id, laize FROM planning_entries WHERE statut IN ('attente', 'en_cours')")}
     stocks = stocks_bobines(conn)
     restant: dict = {}
     dossiers: dict = {}
@@ -139,7 +141,13 @@ def projeter(conn) -> dict:
             if b["kind"] not in KINDS:
                 continue
             mid = b.get("matiere_id")
-            lz = _f(b.get("laize_mm"))
+            # La laize est celle du planning, celle que la tuile affiche et que
+            # le responsable choisit. Besoins matières lit l'OF puis la fiche
+            # technique : quand l'OF n'en porte pas (la moitié des dossiers en
+            # décembre 2026), la fiche donne souvent une autre laize, et la
+            # jauge parlait d'une autre bobine que la tuile. Le métrage, lui,
+            # ne dépend pas de la laize.
+            lz = laize_planning.get(int(pe["id"])) or _f(b.get("laize_mm"))
             ligne = {
                 "kind": b["kind"],
                 "libelle": LIBELLE_KIND.get(b["kind"], b["kind"]),

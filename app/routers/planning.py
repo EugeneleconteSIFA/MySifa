@@ -1271,6 +1271,9 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "ft_mandrin_dia": (e.get("_ft_mandrin_dia") or "").strip() or None,
         # OF et fiche en désaccord : ce que l'infobulle doit signaler.
         "fiche_ecart": _fiche_ecart_payload(e.get("_accord")),
+        # Fiche technique retrouvée pour ce dossier (même jointure que les
+        # ft_*) : le contrôle « OF et fiches » du planning dit si elle manque.
+        "ft_id": _entier_ou_none(e.get("_ft_id")),
         # Infobulle en quatre sections (16/10/2026) : ce que la fiche technique
         # et l'OF disent du dossier, chacun dans sa section. Lus par la même
         # jointure que le reste — aucune requête de plus par créneau.

@@ -62,6 +62,8 @@ async function psmApresChargement() {
       if (!PSM._urlDit) {
         try { PSM.actif = localStorage.getItem(PSM_CLE_PREF) === "1"; } catch (_) {}
       }
+      // « OF et fiches » occupe déjà le pied des dossiers.
+      if (window.PCO && PCO.actif) PSM.actif = false;
     }
     render();
   }
@@ -97,6 +99,7 @@ function psmAppliquerClasse() {
 async function psmBasculer() {
   PSM.actif = !PSM.actif;
   try { localStorage.setItem(PSM_CLE_PREF, PSM.actif ? "1" : "0"); } catch (_) {}
+  if (PSM.actif && typeof pcoEteindre === "function") pcoEteindre();
   psmAppliquerClasse();
   render();
   if (typeof planningSyncUrl === "function") planningSyncUrl();

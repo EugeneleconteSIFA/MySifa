@@ -61,19 +61,19 @@ with get_db() as c:
     def machine(nom):
         return c.execute("INSERT INTO machines (nom, code) VALUES (?, ?)", (nom, nom.upper().replace(" ", ""))).lastrowid
 
-    def dossier(mid, ref, start, metrage, lz, mat, destock="todo"):
+    def dossier(mid, ref, start, metrage, lz, mat, destock="todo", lz_planning=None, lz_fiche=None):
         of = c.execute(
             """INSERT INTO of_imports (of_numero, metrage, laize, qte_etiquettes, matiere_ref_id, matiere)
                VALUES (?, ?, ?, 1000, ?, 'x')""", (ref, metrage, lz, mat)).lastrowid
         c.execute(
             """INSERT INTO fiches_techniques (reference, ref_produit_norm, support, support_ref_id, laize)
-               VALUES (?, ?, 'Vélin', ?, ?)""", ("P-" + ref, "p-" + ref.lower(), mat, lz))
+               VALUES (?, ?, 'Vélin', ?, ?)""", ("P-" + ref, "p-" + ref.lower(), mat, lz_fiche or lz))
         return c.execute(
             """INSERT INTO planning_entries (machine_id, reference, numero_of, statut, planned_start,
                                              position, of_import_id, destockage, client,
-                                             ref_produit, ref_produit_norm)
-               VALUES (?, ?, ?, 'attente', ?, 0, ?, ?, 'Client test', ?, ?)""",
-            (mid, ref, ref, start, of, destock, "P-" + ref, "p-" + ref.lower())).lastrowid
+                                             ref_produit, ref_produit_norm, laize)
+               VALUES (?, ?, ?, 'attente', ?, 0, ?, ?, 'Client test', ?, ?, ?)""",
+            (mid, ref, ref, start, of, destock, "P-" + ref, "p-" + ref.lower(), lz_planning)).lastrowid
 
     VELIN = matiere("Test Vélin 80 g/m²")
     PP = matiere("Test PP blanc 60")
@@ -88,12 +88,16 @@ with get_db() as c:
     d3 = dossier(C1, "OF3", "2026-12-10T06:00:00", 3000, 410, VELIN)
     d4 = dossier(C2, "OF4", "2026-12-10T08:00:00", 500, 330, VELIN)    # laize absente du stock
     dossier(C1, "OF0", "2026-12-07T06:00:00", 50000, 410, VELIN, destock="done")  # déjà sorti
+    # OF sans laize, fiche technique en 330, planning en 410 : la jauge suit
+    # le planning (la laize affichée sur la tuile).
+    d5 = dossier(C2, "OF5", "2026-12-11T06:00:00", 100, None, VELIN, lz_planning=410, lz_fiche=330)
     c.commit()
 
     p = psm.projeter(c)
     lig = {int(k): v["lignes"][0] for k, v in p["dossiers"].items()}
     check("ordre du planning, toutes machines", p["ordre"][:4], [d1, d2, d3, d4])
-    check("dossier déstocké : ignoré", len(p["ordre"]), 4)
+    check("dossier déstocké : ignoré", len(p["ordre"]), 5)
+    check("laize du planning prioritaire sur la fiche", lig[d5]["laize_mm"], 410.0)
     check("OF1 : 9 000 − 6 800 = 2 200 m, moins d'une bobine",
           (lig[d1]["avant"], lig[d1]["apres"], lig[d1]["etat"]), (9000.0, 2200.0, "juste"))
     check("OF2 (autre machine) part du reste d'OF1",
@@ -109,8 +113,8 @@ with get_db() as c:
     check("recherche sans accents, plusieurs mots", [m["matiere_id"] for m in r], [VELIN])
     lz = {l["laize_mm"]: l for l in r[0]["laizes"]}
     check("410 : stock, réservé, libre",
-          (lz[410.0]["stock_ml"], lz[410.0]["reserve_ml"], lz[410.0]["libre_ml"]), (9000.0, 10800.0, -1800.0))
-    check("410 : dossiers qui y puisent", [d["reference"] for d in lz[410.0]["dossiers"]], ["OF1", "OF2", "OF3"])
+          (lz[410.0]["stock_ml"], lz[410.0]["reserve_ml"], lz[410.0]["libre_ml"]), (9000.0, 10900.0, -1900.0))
+    check("410 : dossiers qui y puisent", [d["reference"] for d in lz[410.0]["dossiers"]], ["OF1", "OF2", "OF3", "OF5"])
     check("330 : laize réservée sans stock", (lz[330.0]["stock_ml"], lz[330.0]["libre_ml"]), (0.0, -500.0))
     check("recherche sans résultat", psm.rechercher(c, "introuvable"), [])
     check("PP sans besoin ni stock : trouvé, aucune laize", psm.rechercher(c, "pp blanc", avec_prix=False)[0]["laizes"], [])
@@ -152,7 +156,7 @@ with get_db() as c:
     r = psm.rechercher(c, "velin 80", avec_prix=False, achats=a)
     lz = {l["laize_mm"]: l for l in r[0]["laizes"]}
     check("recherche : à recevoir par laize", (lz[410.0]["a_recevoir_ml"], lz[330.0]["a_recevoir_ml"]), (12000.0, 4000.0))
-    check("recherche : les achats ne changent pas le stock libre", lz[410.0]["libre_ml"], -1800.0)
+    check("recherche : les achats ne changent pas le stock libre", lz[410.0]["libre_ml"], -1900.0)
     check("miroir absent : rien, sans erreur", psm.achats_a_venir(c)["present"], False)
 
 print()

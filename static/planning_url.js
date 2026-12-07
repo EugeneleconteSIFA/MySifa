@@ -55,6 +55,7 @@ function planningParams(){
   if(S.wo) p.semaine=_planLundiIso(S.wo);
   // Stock matière affiché sur les dossiers (static/planning_stock_matiere.js).
   if(window.PSM&&PSM.actif) p.stock="1";
+  if(window.PCO&&PCO.actif) p.of="1";
   let nav="m"+MID+"/"+(S.planningVue||"prod");
   const mo=S.urlModale;
   if(mo&&mo.cle&&mo.id!=null){ p[mo.cle]=mo.id; nav+="/"+mo.cle; }
@@ -82,6 +83,13 @@ function planningLireUrl(complet){
     const sv=u.get("stock",null,["1","0"]);
     if(sv){ PSM.actif=sv==="1"; PSM._urlDit=true; }
     else if(complet) PSM.actif=false;
+  }
+  if(window.PCO){
+    const ov=u.get("of",null,["1","0"]);
+    if(ov){ PCO.actif=ov==="1"; PCO._urlDit=true; }
+    else if(complet) PCO.actif=false;
+    // Les deux bandes se partagent le pied des dossiers : une seule à la fois.
+    if(PCO.actif&&window.PSM) PSM.actif=false;
   }
   _modaleUrl=null;
   Object.keys(_PLAN_MODALES).forEach(cle=>{
@@ -117,6 +125,7 @@ if(window.MySifaUrl){
       await load();
     }
     planningAppliquerModaleUrl();
+    if(typeof pcoAppliquerClasse==="function") pcoAppliquerClasse();
     if(typeof psmApresRetour==="function") psmApresRetour();
   });
 }
