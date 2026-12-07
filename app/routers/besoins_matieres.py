@@ -3436,8 +3436,14 @@ def _controle_donnees(pe: dict, lignes: list, alerte_reel: str | None = None) ->
     }
 
 
-def _destockage_lignes(conn, planning_id: int) -> dict:
-    """Prépare le déstockage d'un dossier : une ligne par matière consommée."""
+def _destockage_lignes(conn, planning_id: int, repartir_laizes: bool = True) -> dict:
+    """Prépare le déstockage d'un dossier : une ligne par matière consommée.
+
+    Une matière dont la laize a changé en cours de dossier (formulaire
+    « changement_laize ») sort sur une ligne par laize, au prorata des
+    métrages relevés. `repartir_laizes=False` rend la ligne d'origine, sur la
+    laize de départ — c'est ce que lit le formulaire du poste.
+    """
     dossiers = _load_dossiers(conn, _SQL_PE_UN, (planning_id,))
     if not dossiers:
         raise HTTPException(404, "Dossier introuvable.")
@@ -3539,6 +3545,21 @@ def _destockage_lignes(conn, planning_id: int) -> dict:
         })
 
     _, notes_composition = _composition_attendue(pe_calc, lignes)
+
+    no_dossier_sais = (pe.get("numero_of") or pe.get("reference") or "").strip()
+    if repartir_laizes and no_dossier_sais:
+        from app.services import changement_laize
+        try:
+            lignes = changement_laize.repartir_lignes(conn, no_dossier_sais, lignes)
+        except Exception:
+            # Répartition illisible : on ne sort pas sur une seule laize sans
+            # le dire. Les matières en bobine passent en réserve.
+            logger.exception("[destockage] répartition par laize impossible (%s)", no_dossier_sais)
+            for li in lignes:
+                if li.get("laizee"):
+                    li["destockable"] = False
+                    li["manque"] = list(li.get("manque") or []) + [
+                        "Répartition entre laizes illisible — à vérifier à la relecture"]
 
     deja = [dict(r) for r in conn.execute(
         """SELECT m.id, m.matiere_id, m.type_mouvement, m.quantite, m.quantite_apres,
