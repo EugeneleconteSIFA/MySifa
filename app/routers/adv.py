@@ -26,7 +26,7 @@ from app.services import adv_mise_en_forme as mef
 from app.services.audit_service import log_action
 from services.auth_service import effective_role, get_current_user
 from config import (ADV_ETATS, ADV_PREPA_STATUTS, ADV_REPIQUAGE_STATUTS, ROLES_ADV, ROLES_ADV_CARNET,
-                    ROLES_ADV_LECTURE, ROLES_ADV_PREPA)
+                    ROLES_ADV_LECTURE, ROLES_ADV_PREPA, ROLES_ADV_SANS_BULLE)
 from database import get_db
 
 router = APIRouter()
@@ -166,6 +166,9 @@ def _badges_invalider():
 @router.get("/api/adv/badges")
 def badges(request: Request):
     user = _exiger(request, ROLES_ADV_LECTURE)
+    role = effective_role(user)
+    if role in ROLES_ADV_SANS_BULLE:
+        return {"vue": None, "nombre": 0}
     if not _badges_cache["data"] or time.time() - _badges_cache["t"] > _BADGES_TTL:
         try:
             _badges_cache["data"] = adv.badges()
@@ -175,8 +178,8 @@ def badges(request: Request):
     d = _badges_cache["data"]
     # L'administration et les commerciaux : les commandes en retard (ce qui
     # demande une action, une commande comptée une fois) ; la logistique et
-    # l'expédition, les préparations urgentes.
-    role = effective_role(user)
+    # l'expédition, les préparations urgentes. L'administration technique,
+    # rien (ROLES_ADV_SANS_BULLE, plus haut).
     if role in ROLES_ADV or role not in ROLES_ADV_PREPA:
         return {"vue": "carnet", "nombre": d["retard_commandes"],
                 "retard_commandes": d["retard_commandes"], "retard": d["retard"]}

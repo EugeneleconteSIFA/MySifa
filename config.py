@@ -797,6 +797,10 @@ ROLES_ADV = set(ROLES_ADMIN)
 ROLES_ADV_PREPA = ROLES_ADV | {ROLE_LOGISTIQUE, ROLE_EXPEDITION}
 ROLES_ADV_CARNET = ROLES_ADV | {ROLE_COMMERCIAL, ROLE_EXPEDITION}
 ROLES_ADV_LECTURE = ROLES_ADV_PREPA | ROLES_ADV_CARNET
+# Rôles qui ouvrent l'appli sans en suivre les échéances : pas de bulle rouge
+# sur la tuile du portail (décision du 07/12/2026 : l'administration
+# technique n'est pas alertée des commandes en retard).
+ROLES_ADV_SANS_BULLE = {ROLE_ADMINISTRATION_TECHNIQUE}
 
 # Les cinq étapes de la chaîne d'une ligne de commande, dans l'ordre où elles
 # se franchissent, et les quatre états qu'une étape peut prendre.
