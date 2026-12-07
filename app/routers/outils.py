@@ -182,8 +182,9 @@ def prod_outils_derniers(request: Request, nature: str = "", type: str = "",
 
 @router.post("/api/prod/outils/constat")
 async def prod_outil_constat(request: Request):
-    """État d'un outil (neuf, en service, usé, HS) et/ou note libre, depuis sa
-    fiche. Ouvert à la fabrication : c'est l'atelier qui voit l'outil."""
+    """État déclaré d'un outil (usé, HS, remis en état) et/ou note libre,
+    depuis sa fiche. Neuf, en service et à surveiller se déduisent des
+    saisies. Ouvert à la fabrication : c'est l'atelier qui voit l'outil."""
     user = get_current_user(request)
     _check_fab_access(user)
     body = await request.json()
@@ -236,12 +237,38 @@ def settings_list_types(request: Request):
         return {"types": types}
 
 
+@router.put("/api/settings/outil-types/{type_cle}/seuil-usure")
+async def settings_seuil_usure(type_cle: str, request: Request):
+    """Métrage au-delà duquel un outil de la nature est « à surveiller ».
+    Vide : aucune alerte."""
+    user = require_settings(request)
+    body = await request.json()
+    with get_db() as conn:
+        avant = ref.get_type(conn, type_cle)
+        try:
+            t = ref.regler_seuil_usure(conn, type_cle, body.get("seuil_usure_m"))
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        log_action(
+            user=user, request=request, action="UPDATE", module="outils",
+            objet=f"Seuil d'usure · {t['label']}",
+            detail={"avant": (avant or {}).get("seuil_usure_m"), "apres": t["seuil_usure_m"]},
+        )
+        return {"type": t}
+
+
 @router.get("/api/settings/outils")
 def settings_list_outils(request: Request, type: str = "", q: str = "", inactifs: str = ""):
     require_settings(request)
+    from app.services.outils_metrage import est_mesurable
     with get_db() as conn:
+        types = ref.list_types(conn, inclure_inactifs=True)
+        for t in types:
+            t["mesurable"] = est_mesurable(t)  # le seuil d'usure ne vaut que là
         return {
-            "types": ref.list_types(conn, inclure_inactifs=True),
+            "types": types,
             "outils": ref.list_outils(
                 conn,
                 type_cle=(type or "").strip() or None,
