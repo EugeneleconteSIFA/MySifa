@@ -160,6 +160,7 @@ from app.routers.etiq_impression import router as etiq_impression_router
 from app.routers.etiq_atelier import router as etiq_atelier_router
 from app.routers.etiq_avance import router as etiq_avance_router
 from app.routers.besoins_matieres import router as besoins_matieres_router
+from app.routers.planning_stock_matiere import router as planning_stock_matiere_router
 from app.routers.taches import router as taches_api_router
 from app.web.taches_page import router as taches_page_router
 # ERP : lecture seule du miroir RVGI (data/erp_mirror.db), superadmin.
@@ -930,6 +931,7 @@ app.include_router(router_matiere_prix, prefix="/api/matiere")
 app.include_router(planning_router)
 app.include_router(router_stock)
 app.include_router(besoins_matieres_router)
+app.include_router(planning_stock_matiere_router)
 app.include_router(reconciliation_router)
 app.include_router(support_router)
 app.include_router(arret_seuils_router)

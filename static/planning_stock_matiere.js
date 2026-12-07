@@ -1,0 +1,591 @@
+/*
+ * MySifa — Planning › Stock matière.
+ *
+ * Besoin du responsable industriel (décembre 2026) : en construisant le
+ * planning, voir si la bobine d'un dossier sera encore en stock QUAND il
+ * passera, une fois servis les dossiers placés avant lui, toutes machines
+ * confondues ; chercher une matière (stock libre, emplacements, prix) sans
+ * ouvrir MyStock ; voir les bobines commandées aux fournisseurs et pas encore
+ * reçues (miroir RVGI), par matière et en liste.
+ *
+ * Les chiffres viennent de /api/planning/stock-matiere
+ * (app/services/planning_stock_matiere.py), qui reprend le calcul de Besoins
+ * matières. Ce fichier n'en refait qu'une chose : la projection pendant un
+ * glisser-déposer, pour annoncer l'effet d'un déplacement AVANT de lâcher.
+ * Les règles sont les mêmes que côté serveur (psmEtat ↔ _etat).
+ *
+ * Chargé AVANT le script principal du Planning : il ne fait que déclarer.
+ * S, MID, CAN_EDIT, apiAbs, escHtml, escAttr, render(), renderTL(),
+ * ordreAvecBloc(), showToast() appartiennent au script principal et ne sont
+ * lus qu'à l'appel.
+ */
+window.PSM = {
+  acces: false,
+  actif: false,
+  data: null,
+  achats: null,
+  chargement: null,
+  apercuCle: "",
+  rech: { q: "", res: null, charge: false, timer: null, seq: 0, onglet: "recherche", filtre: "" },
+};
+
+const PSM_CLE_PREF = "mysifa.planning.stock";
+const PSM_PAS_DE_CALCUL = { non_associee: "matière non associée", incalculable: "métrage non calculable", sans_laize: "laize inconnue", stock_inconnu: "stock non convertible" };
+
+function psmM(v) {
+  if (v == null || isNaN(v)) return "—";
+  return Math.round(Number(v)).toLocaleString("fr-FR") + " m";
+}
+function psmPrix(v) {
+  if (v == null || isNaN(v)) return "—";
+  return Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " €/m²";
+}
+function psmLaize(mm) {
+  return mm ? Math.round(Number(mm)) + " mm" : "laize ?";
+}
+
+/* ── Chargement ────────────────────────────────────────────────────── */
+
+// Appelé à la fin de load() : le planning vient de changer (réordonnancement,
+// ajout, saisie), la projection doit suivre.
+async function psmApresChargement() {
+  if (!PSM.acces) {
+    try {
+      const r = await apiAbs("/api/planning/stock-matiere/acces");
+      PSM.acces = !!(r && r.acces);
+    } catch (_) {
+      PSM.acces = false;
+    }
+    if (!PSM.acces) return;
+    if (!PSM._prefLue) {
+      PSM._prefLue = true;
+      if (!PSM._urlDit) {
+        try { PSM.actif = localStorage.getItem(PSM_CLE_PREF) === "1"; } catch (_) {}
+      }
+    }
+    render();
+  }
+  if (PSM.actif) await psmCharger();
+}
+
+async function psmCharger() {
+  if (PSM.chargement) return PSM.chargement;
+  PSM.chargement = (async () => {
+    try {
+      const [data, achats] = await Promise.all([
+        apiAbs("/api/planning/stock-matiere"),
+        apiAbs("/api/planning/stock-matiere/achats").catch(() => null),
+      ]);
+      PSM.data = data;
+      PSM.achats = achats;
+    } catch (e) {
+      PSM.data = null;
+      showToast("Stock matière indisponible.", "danger");
+    } finally {
+      PSM.chargement = null;
+    }
+    psmAppliquerClasse();
+    renderTL();
+  })();
+  return PSM.chargement;
+}
+
+function psmAppliquerClasse() {
+  document.body.classList.toggle("psm-on", !!(PSM.actif && PSM.data));
+}
+
+async function psmBasculer() {
+  PSM.actif = !PSM.actif;
+  try { localStorage.setItem(PSM_CLE_PREF, PSM.actif ? "1" : "0"); } catch (_) {}
+  psmAppliquerClasse();
+  render();
+  if (typeof planningSyncUrl === "function") planningSyncUrl();
+  if (PSM.actif) await psmCharger();
+}
+
+// Retour du navigateur : l'adresse a pu allumer ou éteindre le stock matière.
+function psmApresRetour() {
+  psmAppliquerClasse();
+  render();
+  if (PSM.actif && PSM.acces && !PSM.data) psmCharger();
+}
+
+/* ── Barre d'outils ────────────────────────────────────────────────── */
+
+function psmBoutonsHtml() {
+  if (!PSM.acces) return "";
+  const on = PSM.actif;
+  return `<button type="button" class="psm-btn${on ? " psm-btn-on" : ""}" onclick="psmBasculer()" aria-pressed="${on ? "true" : "false"}"
+      title="Afficher sur chaque dossier le stock de sa bobine après son passage">${psmIcone("layers")} Stock matière</button>
+    <button type="button" class="psm-btn" id="psm-rech-btn" onclick="psmRechercheOuvrir(this)"
+      title="Stock libre, emplacements, prix et commandes fournisseurs d'une matière">${psmIcone("search")} Matières</button>`;
+}
+
+function psmIcone(nom) {
+  const d = nom === "search"
+    ? '<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>'
+    : '<path d="m12 3 9 5-9 5-9-5 9-5Z"></path><path d="m3 13 9 5 9-5"></path>';
+  return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+}
+
+/* ── Jauge sur le dossier ──────────────────────────────────────────── */
+
+function psmLignePrincipale(d) {
+  if (!d || !d.lignes || !d.lignes.length) return null;
+  return d.lignes.find(l => l.kind === "support") || d.lignes[0];
+}
+
+// Ce que dit une ligne : classe de couleur, texte court, remplissage, titre.
+function psmVue(li) {
+  if (!li) return null;
+  const etat = li.etat || "stock_inconnu";
+  if (PSM_PAS_DE_CALCUL[etat]) {
+    return { cls: "na", txt: PSM_PAS_DE_CALCUL[etat], pct: 0 };
+  }
+  const st = (PSM.data && PSM.data.stocks && PSM.data.stocks[li.cle]) || {};
+  const initial = Number(st.stock_ml) || 0;
+  const apres = Number(li.apres);
+  let txt, pct;
+  if (etat === "manque") {
+    txt = "manque " + psmM(-apres);
+    pct = 100;
+  } else {
+    txt = "reste " + psmM(apres);
+    pct = initial > 0 ? Math.max(4, Math.min(100, (apres / initial) * 100)) : 0;
+  }
+  return { cls: etat, txt: psmLaize(li.laize_mm) + " · " + txt, pct };
+}
+
+// Commandes fournisseurs ouvertes sur une bobine (matière + laize).
+function psmAchatsPour(cle) {
+  if (!cle || !PSM.achats || !PSM.achats.lignes) return [];
+  return PSM.achats.lignes.filter(a => a.cle === cle);
+}
+
+// La première commande attendue au plus tard le jour où le dossier passe.
+// Une commande en retard compte : elle est attendue, pas annulée.
+function psmAchatAvant(li, d) {
+  const jour = String((d && d.planned_start) || "9999").slice(0, 10);
+  return psmAchatsPour(li && li.cle).find(a => !a.livraison || a.livraison <= jour) || null;
+}
+
+function psmJourCourt(iso) {
+  const p = String(iso || "").slice(0, 10).split("-");
+  return p.length === 3 ? p[2] + "/" + p[1] : "date ?";
+}
+
+function psmSlotHtml(s) {
+  if (!PSM.actif || !PSM.data || !s) return "";
+  const d = PSM.data.dossiers[String(s.entry_id)];
+  const li = psmLignePrincipale(d);
+  const v = psmVue(li);
+  if (!v) return "";
+  if (v.cls === "manque" || v.cls === "juste") {
+    const a = psmAchatAvant(li, d);
+    if (a) v.txt += " · cde " + psmJourCourt(a.livraison);
+  }
+  return `<div class="psm-foot psm-${v.cls}"><span class="psm-txt">${escHtml(v.txt)}</span><span class="psm-bar"><span class="psm-fill" style="width:${v.pct.toFixed(0)}%"></span></span></div>`;
+}
+
+/* ── Infobulle ─────────────────────────────────────────────────────── */
+
+function psmTipHtml(eid) {
+  if (!PSM.actif || !PSM.data || eid == null) return "";
+  const d = PSM.data.dossiers[String(eid)];
+  if (!d) return "";
+  const lignes = d.lignes.map(li => {
+    const v = psmVue(li);
+    const st = (PSM.data.stocks || {})[li.cle] || {};
+    const emp = (st.emplacements || []).map(e => e.emplacement).filter(Boolean);
+    const calc = !PSM_PAS_DE_CALCUL[li.etat];
+    return `<div class="psm-tip-l">
+      <div class="psm-tip-t"><span>${escHtml(li.libelle)} · ${escHtml(li.matiere || "—")} · ${escHtml(psmLaize(li.laize_mm))}</span></div>
+      ${calc ? `<div class="psm-tip-g">
+        <span>Besoin</span><b>${psmM(li.besoin)}</b>
+        <span>Stock libre avant</span><b>${psmM(li.avant)}</b>
+        <span>Après ce dossier</span><b class="psm-c-${escAttr(li.etat)}">${li.etat === "manque" ? "manque " + psmM(-li.apres) : psmM(li.apres)}</b>
+        ${emp.length ? `<span>Emplacements</span><b>${escHtml(emp.join(", "))}</b>` : ""}
+        ${psmTipAchats(li)}
+      </div>` : `<div class="psm-tip-na">${escHtml(v.txt)}</div>`}
+    </div>`;
+  }).join("");
+  return `<div class="psm-tip"><span class="k">Stock matière au passage</span>${lignes}
+    <div class="psm-tip-note">Stock MyStock moins ce que consomment les dossiers placés avant celui-ci, toutes machines. Les commandes fournisseurs ne sont pas comptées dans ce reste.</div></div>`;
+}
+
+function psmTipAchats(li) {
+  const cdes = psmAchatsPour(li.cle);
+  if (!cdes.length) return "";
+  const total = cdes.reduce((t, a) => t + (Number(a.reste_ml) || 0), 0);
+  const a = cdes[0];
+  const quand = a.livraison ? psmJour(a.livraison) + (a.retard_j ? " (retard " + a.retard_j + " j)" : "") : "date non fixée";
+  return `<span>Commandé</span><b>${psmM(total)}${cdes.length > 1 ? " · " + cdes.length + " lignes" : ""}</b>
+    <span>Prochaine livraison</span><b class="${a.retard_j ? "psm-c-juste" : ""}">${escHtml(quand)} · ${psmM(a.reste_ml)}</b>`;
+}
+
+/* ── Projection pendant un glisser-déposer ─────────────────────────── */
+
+function psmEtat(apres, ml) {
+  if (apres < -0.5) return "manque";
+  if (ml && apres < ml) return "juste";
+  return "ok";
+}
+
+// Rejoue la projection avec un nouvel ordre pour la machine affichée. Les
+// dossiers de cette machine reprennent, dans le nouvel ordre, les débuts
+// prévus qu'ils occupent déjà : l'ordre relatif aux autres machines est donc
+// approché, sans recalculer tout le calendrier.
+function psmProjeter(idsMachine) {
+  const D = PSM.data.dossiers;
+  const ici = idsMachine.filter(id => D[String(id)]).map(String);
+  const debuts = ici.map(id => D[id].planned_start || "9999").sort();
+  const debut = {};
+  ici.forEach((id, i) => { debut[id] = debuts[i]; });
+  const ordre = PSM.data.ordre.map((id, i) => {
+    const k = String(id);
+    return { k, i, t: debut[k] || D[k].planned_start || "9999" };
+  }).sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : a.i - b.i));
+  const restant = {};
+  const out = {};
+  ordre.forEach(({ k }) => {
+    out[k] = D[k].lignes.map(li => {
+      if (!li.cle || PSM_PAS_DE_CALCUL[li.etat]) return li;
+      if (!(li.cle in restant)) {
+        const st = PSM.data.stocks[li.cle];
+        restant[li.cle] = st ? st.stock_ml : 0;
+      }
+      const avant = restant[li.cle];
+      if (avant == null) return li;
+      const apres = avant - Number(li.besoin || 0);
+      restant[li.cle] = apres;
+      return { ...li, avant, apres, etat: psmEtat(apres, li.ml_bobine) };
+    });
+  });
+  return out;
+}
+
+function psmApercuDrag(ev, target) {
+  if (!PSM.actif || !PSM.data || !target || !_tlDragEid) {
+    psmApercuMasquer();
+    return;
+  }
+  const bloc = _tlBloc || [_tlDragEid];
+  const eid = +target.dataset.eid;
+  if (bloc.includes(eid)) { psmApercuMasquer(); return; }
+  const idsBefore = (S.entries || []).map(e => e.id);
+  const fromIdx = idsBefore.indexOf(bloc[0]);
+  const toIdx = idsBefore.indexOf(eid);
+  if (fromIdx < 0 || toIdx < 0) { psmApercuMasquer(); return; }
+  const st = target.dataset.statut || "";
+  const after = (st && st !== "attente") || fromIdx < toIdx;
+  const ids = ordreAvecBloc(idsBefore, bloc, eid, after);
+  if (!ids) { psmApercuMasquer(); return; }
+  const cle = ids.join(",");
+  if (cle !== PSM.apercuCle) {
+    PSM.apercuCle = cle;
+    PSM.apercuHtml = psmApercuContenu(psmProjeter(ids));
+  }
+  let el = document.getElementById("psm-apercu");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "psm-apercu";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  if (el._cle !== cle) { el.innerHTML = PSM.apercuHtml; el._cle = cle; }
+  const w = el.offsetWidth || 300, h = el.offsetHeight || 80;
+  let x = ev.clientX + 18, y = ev.clientY + 18;
+  if (x + w > window.innerWidth - 8) x = ev.clientX - 18 - w;
+  if (y + h > window.innerHeight - 8) y = ev.clientY - 18 - h;
+  el.style.left = Math.max(8, x) + "px";
+  el.style.top = Math.max(8, y) + "px";
+}
+
+function psmApercuContenu(proj) {
+  const D = PSM.data.dossiers;
+  const changes = [];
+  Object.keys(proj).forEach(k => {
+    proj[k].forEach((li, i) => {
+      const av = D[k].lignes[i];
+      if (!li.cle || PSM_PAS_DE_CALCUL[li.etat]) return;
+      if (li.etat === av.etat && Math.abs((li.apres || 0) - (av.apres || 0)) < 1) return;
+      if (li.etat === av.etat && li.etat === "ok") return;
+      changes.push({ d: D[k], li, av });
+    });
+  });
+  const poids = { manque: 0, juste: 1, ok: 2 };
+  changes.sort((a, b) => (poids[a.li.etat] ?? 3) - (poids[b.li.etat] ?? 3));
+  const txt = li => li.etat === "manque" ? "manque " + psmM(-li.apres) : "reste " + psmM(li.apres);
+  const lignes = changes.slice(0, 5).map(c => `<div class="psm-ap-l">
+      <b>${escHtml(c.d.reference || "—")}</b><span class="psm-ap-m">${escHtml((c.li.matiere || "") + " · " + psmLaize(c.li.laize_mm))}</span>
+      <span class="psm-ap-v"><span class="psm-c-${escAttr(c.av.etat)}">${escHtml(txt(c.av))}</span> → <span class="psm-c-${escAttr(c.li.etat)}">${escHtml(txt(c.li))}</span></span>
+    </div>`).join("");
+  const plus = changes.length > 5 ? `<div class="psm-ap-plus">+ ${changes.length - 5} autre${changes.length - 5 > 1 ? "s" : ""}</div>` : "";
+  return `<div class="psm-ap-t">Stock matière si le dossier est lâché ici</div>`
+    + (lignes ? lignes + plus : `<div class="psm-ap-vide">Aucun dossier ne change d'état.</div>`);
+}
+
+function psmApercuMasquer() {
+  PSM.apercuCle = "";
+  const el = document.getElementById("psm-apercu");
+  if (el) el.remove();
+}
+document.addEventListener("dragend", psmApercuMasquer, true);
+document.addEventListener("drop", psmApercuMasquer, true);
+
+/* ── Recherche d'une matière ───────────────────────────────────────── */
+
+// La fenêtre Matières est une fenêtre du Planning comme les autres :
+// `matieres=recherche` ou `matieres=commandes` dans l'adresse (planning_url.js),
+// selon l'onglet. Le texte saisi n'y va pas : c'est une saisie en cours.
+const PSM_ONGLETS = { recherche: "Chercher une matière", commandes: "Commandes à venir" };
+
+function psmRechercheOuvrir(btn, onglet) {
+  let root = document.getElementById("psm-rech");
+  if (root) { if (btn) psmRechercheFermer(); return; }
+  if (onglet && PSM_ONGLETS[onglet]) PSM.rech.onglet = onglet;
+  btn = btn || document.getElementById("psm-rech-btn");
+  root = document.createElement("div");
+  root.id = "psm-rech";
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-label", "Matières");
+  root.innerHTML = `<div class="psm-rech-tabs" role="tablist">${Object.keys(PSM_ONGLETS).map(k =>
+      `<button type="button" role="tab" class="psm-tab" data-onglet="${k}" onclick="psmOnglet('${k}')">${escHtml(PSM_ONGLETS[k])}<span class="psm-tab-n" data-n="${k}"></span></button>`).join("")}</div>
+    <div class="psm-rech-hdr">
+      <label class="psm-rech-champ">${psmIcone("search")}
+        <input type="text" id="psm-rech-q" autocomplete="off">
+      </label>
+      <button type="button" class="psm-rech-x" onclick="psmRechercheFermer()" aria-label="Fermer">×</button>
+    </div>
+    <div id="psm-rech-res" class="psm-rech-res"></div>`;
+  document.body.appendChild(root);
+  const r = btn ? btn.getBoundingClientRect() : { left: 24, bottom: 120 };
+  const w = Math.min(820, window.innerWidth - 16);
+  root.style.width = w + "px";
+  root.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+  root.style.top = (r.bottom + 6) + "px";
+  const inp = root.querySelector("#psm-rech-q");
+  inp.addEventListener("input", () => {
+    if (PSM.rech.onglet === "commandes") {
+      PSM.rech.filtre = inp.value;
+      psmCommandesRendu();
+      return;
+    }
+    PSM.rech.q = inp.value;
+    clearTimeout(PSM.rech.timer);
+    PSM.rech.timer = setTimeout(psmRechercheLancer, 200);
+  });
+  inp.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    if (!inp.value) { psmRechercheFermer(); return; }
+    inp.value = "";
+    if (PSM.rech.onglet === "commandes") {
+      PSM.rech.filtre = "";
+      psmCommandesRendu();
+    } else {
+      PSM.rech.q = "";
+      PSM.rech.res = null;
+      psmRechercheRendu();
+    }
+  });
+  setTimeout(() => document.addEventListener("mousedown", psmRechercheDehors, true), 0);
+  psmOnglet(PSM.rech.onglet, true);
+}
+
+// Passe d'un onglet à l'autre ; `ouverture` : premier dessin de la fenêtre.
+function psmOnglet(onglet, ouverture) {
+  const root = document.getElementById("psm-rech");
+  if (!root || !PSM_ONGLETS[onglet]) return;
+  PSM.rech.onglet = onglet;
+  root.querySelectorAll(".psm-tab").forEach(b => {
+    const on = b.dataset.onglet === onglet;
+    b.classList.toggle("psm-tab-on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const inp = root.querySelector("#psm-rech-q");
+  const cmd = onglet === "commandes";
+  inp.placeholder = cmd ? "Filtrer (matière, fournisseur, n° de commande, laize…)" : "Matière, référence… ex. vélin 80";
+  inp.setAttribute("aria-label", cmd ? "Filtrer les commandes à venir" : "Chercher une matière");
+  inp.value = cmd ? (PSM.rech.filtre || "") : (PSM.rech.q || "");
+  requestAnimationFrame(() => inp.focus());
+  if (typeof planningModaleOuverte === "function") planningModaleOuverte("matieres", onglet);
+  psmCompteCommandes();
+  if (cmd) {
+    psmCommandesRendu();
+    if (!PSM.achats) psmChargerAchats();
+  } else {
+    psmRechercheRendu();
+    if (ouverture && (PSM.rech.q || "").trim()) psmRechercheLancer();
+  }
+}
+
+async function psmChargerAchats() {
+  try {
+    PSM.achats = await apiAbs("/api/planning/stock-matiere/achats");
+  } catch (_) {
+    PSM.achats = { present: false, lignes: [], erreur: true };
+  }
+  psmCompteCommandes();
+  if (PSM.rech.onglet === "commandes") psmCommandesRendu();
+}
+
+function psmCompteCommandes() {
+  const n = document.querySelector('#psm-rech .psm-tab-n[data-n="commandes"]');
+  if (n) n.textContent = PSM.achats && PSM.achats.lignes && PSM.achats.lignes.length ? String(PSM.achats.lignes.length) : "";
+}
+
+// Liste des bobines commandées et pas encore reçues, filtrée à la frappe.
+function psmCommandesRendu() {
+  const el = document.getElementById("psm-rech-res");
+  if (!el || PSM.rech.onglet !== "commandes") return;
+  const A = PSM.achats;
+  if (!A) { el.innerHTML = `<div class="psm-rech-vide">Chargement des commandes…</div>`; return; }
+  if (A.erreur) { el.innerHTML = `<div class="psm-rech-vide">Commandes indisponibles.</div>`; return; }
+  if (!A.present) { el.innerHTML = `<div class="psm-rech-vide">Miroir RVGI absent : les commandes fournisseurs ne sont pas lisibles ici.</div>`; return; }
+  const mots = psmSansAccents(PSM.rech.filtre).split(/\s+/).filter(Boolean);
+  const lignes = (A.lignes || []).filter(a => {
+    if (!mots.length) return true;
+    const t = psmSansAccents([a.matiere, a.reference, a.designation, a.fournisseur, a.numero, a.article,
+      a.laize_mm ? Math.round(a.laize_mm) + " mm" : ""].join(" "));
+    return mots.every(m => t.includes(m));
+  });
+  const q = (PSM.rech.filtre || "").trim();
+  if (!lignes.length) {
+    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " »." : "Aucune bobine commandée en attente de livraison."}</div>`;
+    return;
+  }
+  PSM.rech.cmdVisibles = lignes;
+  const retard = lignes.filter(a => a.retard_j > 0);
+  const avenir = lignes.filter(a => !(a.retard_j > 0));
+  const ligne = a => `<div class="psm-cg${a.matiere_id ? " psm-cg-lien" : ""}"${a.matiere_id ? ` onclick="psmVoirMatiere(${lignes.indexOf(a)})" title="Voir le stock de cette matière"` : ""}>
+      <b class="${a.retard_j ? "psm-c-juste" : ""}">${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? `<small> +${a.retard_j} j</small>` : ""}</b>
+      <span class="psm-cg-m"><b>${escHtml(a.matiere || a.designation || "—")}</b>${a.matiere ? "" : `<small> · non associée à MyStock</small>`}</span>
+      <span>${escHtml(psmLaize(a.laize_mm))}</span>
+      <span><b>${psmM(a.reste_ml)}</b>${a.bobines ? " · " + escHtml(String(a.bobines).replace(".", ",")) + " bob." : ""}${a.recu_ml ? `<small> (reçu ${psmM(a.recu_ml)})</small>` : ""}</span>
+      <span class="psm-cg-f">${escHtml(a.fournisseur || "—")}<small> · cde ${escHtml(String(a.numero))}-${escHtml(String(a.ligne))}</small></span>
+    </div>`;
+  const entete = `<div class="psm-cg psm-rg-h"><span>Livraison</span><span>Matière</span><span>Laize</span><span>Reste à recevoir</span><span>Fournisseur</span></div>`;
+  el.innerHTML = (retard.length ? `<div class="psm-cg-t">Date dépassée · ${retard.length}</div>${entete}${retard.map(ligne).join("")}` : "")
+    + (avenir.length ? `<div class="psm-cg-t">À venir · ${avenir.length}</div>${entete}${avenir.map(ligne).join("")}` : "")
+    + `<div class="psm-rech-note">Commandes fournisseurs RVGI ouvertes, bobines seulement : commandé moins reçu. Non comptées dans le stock libre.${A.dormantes ? " " + A.dormantes + " ligne" + (A.dormantes > 1 ? "s" : "") + " en retard de plus de 90 jours, écartée" + (A.dormantes > 1 ? "s" : "") + " : à solder dans RVGI." : ""}</div>`;
+}
+
+function psmSansAccents(v) {
+  return String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+// Depuis la liste des commandes : ouvrir la matière dans l'onglet recherche.
+function psmVoirMatiere(i) {
+  const a = (PSM.rech.cmdVisibles || [])[i];
+  const ref = a && (a.reference || a.matiere);
+  if (!ref) return;
+  PSM.rech.q = ref;
+  psmOnglet("recherche");
+  psmRechercheLancer();
+}
+
+function psmRechercheDehors(e) {
+  const root = document.getElementById("psm-rech");
+  if (!root) return;
+  if (root.contains(e.target) || (e.target.closest && e.target.closest("#psm-rech-btn"))) return;
+  psmRechercheFermer();
+}
+
+function psmRechercheFermer(sansAdresse) {
+  const root = document.getElementById("psm-rech");
+  if (root) root.remove();
+  document.removeEventListener("mousedown", psmRechercheDehors, true);
+  if (sansAdresse === true) return;
+  if (S.urlModale && S.urlModale.cle === "matieres") {
+    S.urlModale = null;
+    if (typeof planningSyncUrl === "function") planningSyncUrl();
+  }
+}
+
+async function psmRechercheLancer() {
+  const q = (PSM.rech.q || "").trim();
+  const seq = ++PSM.rech.seq;
+  if (!q) { PSM.rech.res = null; psmRechercheRendu(); return; }
+  PSM.rech.charge = true;
+  PSM.rech.erreur = null;
+  psmRechercheRendu();
+  try {
+    const r = await apiAbs("/api/planning/stock-matiere/recherche?q=" + encodeURIComponent(q));
+    if (seq !== PSM.rech.seq) return;
+    PSM.rech.res = (r && r.matieres) || [];
+  } catch (e) {
+    if (seq !== PSM.rech.seq) return;
+    PSM.rech.res = null;
+    PSM.rech.erreur = "Recherche indisponible.";
+  }
+  PSM.rech.charge = false;
+  psmRechercheRendu();
+}
+
+function psmRechercheRendu() {
+  const el = document.getElementById("psm-rech-res");
+  if (!el || PSM.rech.onglet !== "recherche") return;
+  const q = (PSM.rech.q || "").trim();
+  if (!q) {
+    el.innerHTML = `<div class="psm-rech-vide">Plusieurs mots se combinent : « vélin 80 », « pp blanc ». Le stock libre tient compte de tous les dossiers au planning.</div>`;
+    return;
+  }
+  if (PSM.rech.charge && !PSM.rech.res) { el.innerHTML = `<div class="psm-rech-vide">Recherche…</div>`; return; }
+  if (PSM.rech.erreur && !PSM.rech.res) { el.innerHTML = `<div class="psm-rech-vide">${escHtml(PSM.rech.erreur)}</div>`; return; }
+  const res = PSM.rech.res || [];
+  if (!res.length) { el.innerHTML = `<div class="psm-rech-vide">Aucun résultat pour « ${escHtml(q)} » parmi les matières en bobine.</div>`; return; }
+  el.innerHTML = res.map((m, mi) => {
+    const lignes = (m.laizes || []).map((l, li) => {
+      const libre = l.libre_ml;
+      const cls = libre == null ? "na" : libre < -0.5 ? "manque" : (l.ml_bobine && libre < l.ml_bobine ? "juste" : "ok");
+      const libreTxt = libre == null ? "stock non convertible" : libre < -0.5 ? "manque " + psmM(-libre) : psmM(libre);
+      const nbOf = (l.dossiers || []).length;
+      const emp = (l.emplacements || []).map(e => e.emplacement).filter(Boolean);
+      const dossiers = (l.dossiers || []).map(d => `<li>${escHtml(d.reference || "—")} · ${escHtml(d.client || "")} · ${escHtml(d.machine || "")}${d.planned_start ? " · " + escHtml(psmJour(d.planned_start)) : ""} · ${psmM(d.besoin)}</li>`).join("");
+      return `<details class="psm-rl">
+        <summary class="psm-rg">
+          <b>${escHtml(psmLaize(l.laize_mm))}</b>
+          <b class="psm-c-${cls}">${escHtml(libreTxt)}</b>
+          <span>${psmM(l.stock_ml)}${l.bobines ? " · " + escHtml(String(Math.round(l.bobines * 10) / 10).replace(".", ",")) + " bob." : ""}</span>
+          <span>${nbOf ? psmM(l.reserve_ml) + " · " + nbOf + " OF" : "—"}</span>
+          <span>${(l.achats || []).length ? psmM(l.a_recevoir_ml) + `<small> · ${escHtml(psmJourCourt(l.achats[0].livraison))}</small>` : "—"}</span>
+          <span>${psmPrix(l.prix_m2)}</span>
+          <button type="button" class="psm-copier" onclick="event.preventDefault();event.stopPropagation();psmCopier(${mi},${li})" title="Copier le texte pour un commercial">Copier</button>
+        </summary>
+        <div class="psm-rd">
+          ${emp.length ? `<div><span>Emplacements</span> ${escHtml(emp.join(", "))}</div>` : ""}
+          ${l.fournisseur ? `<div><span>Fournisseur principal</span> ${escHtml(l.fournisseur)}</div>` : ""}
+          ${dossiers ? `<div><span>Dossiers au planning</span><ul>${dossiers}</ul></div>` : `<div><span>Aucun dossier du planning n'utilise cette laize.</span></div>`}
+          ${(l.achats || []).length ? `<div><span>Commandes fournisseurs</span><ul>${l.achats.map(a => `<li>${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? " (retard " + a.retard_j + " j)" : ""} · ${psmM(a.reste_ml)}${a.bobines ? " · " + escHtml(String(a.bobines).replace(".", ",")) + " bob." : ""} · ${escHtml(a.fournisseur || "")} · cde ${escHtml(String(a.numero))}</li>`).join("")}</ul></div>` : ""}
+        </div>
+      </details>`;
+    }).join("");
+    return `<div class="psm-rm">
+      <div class="psm-rm-t"><b>${escHtml(m.designation || m.reference || "—")}</b><span>${escHtml([m.reference, m.categorie].filter(Boolean).join(" · "))}</span></div>
+      ${lignes ? `<div class="psm-rg psm-rg-h"><span>Laize</span><span>Stock libre</span><span>En rayon</span><span>Réservé planning</span><span>À recevoir</span><span>Prix rendu</span><span></span></div>${lignes}`
+        : `<div class="psm-rech-vide">Ni stock, ni besoin au planning, ni commande en cours pour cette matière.</div>`}
+    </div>`;
+  }).join("") + `<div class="psm-rech-note">Stock libre = en rayon − ce que consomment les dossiers au planning ; les commandes à recevoir n'y sont pas comptées. Prix : achat + transport, fournisseur principal${res[0] && res[0].prix_maj_le ? ", revu le " + escHtml(psmJour(res[0].prix_maj_le)) : ""}.</div>`;
+}
+
+function psmJour(iso) {
+  const d = new Date(String(iso).slice(0, 10) + "T12:00:00");
+  return isNaN(d) ? String(iso).slice(0, 10) : d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
+}
+
+function psmCopier(mi, li) {
+  const m = (PSM.rech.res || [])[mi];
+  const l = m && (m.laizes || [])[li];
+  if (!l) return;
+  const libre = l.libre_ml == null ? "stock libre non calculable" : l.libre_ml < -0.5 ? "plus de stock libre" : psmM(l.libre_ml) + " libres";
+  const txt = `${m.designation || m.reference} — laize ${psmLaize(l.laize_mm)} : ${libre}`
+    + ((l.achats || []).length ? `, ${psmM(l.a_recevoir_ml)} en commande (livraison prévue ${psmJourCourt(l.achats[0].livraison)})` : "")
+    + (l.prix_m2 != null ? `. Prix rendu ${psmPrix(l.prix_m2)}.` : ".");
+  const ok = () => showToast("Texte copié.", "success");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(ok, () => showToast("Copie impossible.", "danger"));
+  } else {
+    showToast("Copie impossible.", "danger");
+  }
+}

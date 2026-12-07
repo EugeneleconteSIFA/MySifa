@@ -40,7 +40,10 @@ const _PLAN_MODALES={
   commentaire_semaine:{ok:_PLAN_JOUR,ouvrir:v=>{const m=getMon(_planJourDe(v));openWeekCommentModal(semaineKey(m),m.getTime());}, fermer:()=>closeM(true)},
   // Historique des modifications (static/planning_historique.js) ; ses filtres
   // sont dans les clés hist_*, relues à l'ouverture.
-  historique:{ok:/^(machine|toutes)$/,ouvrir:v=>openHistoriqueModal(v), fermer:()=>closeM(true)}
+  historique:{ok:/^(machine|toutes)$/,ouvrir:v=>openHistoriqueModal(v), fermer:()=>closeM(true)},
+  // Recherche d'une matière (static/planning_stock_matiere.js) : la fenêtre,
+  // pas le texte cherché.
+  matieres:{ok:/^(recherche|commandes)$/,ouvrir:v=>psmRechercheOuvrir(null,v),           fermer:()=>psmRechercheFermer(true)}
 };
 // Déclare la fenêtre qui vient de s'ouvrir (appelé en tête de chaque open…).
 function planningModaleOuverte(cle,id){ S.urlModale={cle,id:String(id)}; planningSyncUrl(); }
@@ -50,6 +53,8 @@ function planningParams(){
   if(S.planningVue&&S.planningVue!=="prod") p.vue=S.planningVue;
   if(S.view&&S.view!=="2w") p.horizon=S.view;
   if(S.wo) p.semaine=_planLundiIso(S.wo);
+  // Stock matière affiché sur les dossiers (static/planning_stock_matiere.js).
+  if(window.PSM&&PSM.actif) p.stock="1";
   let nav="m"+MID+"/"+(S.planningVue||"prod");
   const mo=S.urlModale;
   if(mo&&mo.cle&&mo.id!=null){ p[mo.cle]=mo.id; nav+="/"+mo.cle; }
@@ -73,6 +78,11 @@ function planningLireUrl(complet){
     const lundi=getMon(new Date(sem+"T00:00:00"));
     S.wo=Math.round((lundi-getMon(new Date()))/(7*86400000));
   }else if(complet) S.wo=0;
+  if(window.PSM){
+    const sv=u.get("stock",null,["1","0"]);
+    if(sv){ PSM.actif=sv==="1"; PSM._urlDit=true; }
+    else if(complet) PSM.actif=false;
+  }
   _modaleUrl=null;
   Object.keys(_PLAN_MODALES).forEach(cle=>{
     const v=u.get(cle,null);
@@ -107,5 +117,6 @@ if(window.MySifaUrl){
       await load();
     }
     planningAppliquerModaleUrl();
+    if(typeof psmApresRetour==="function") psmApresRetour();
   });
 }
