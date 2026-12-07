@@ -4565,6 +4565,9 @@ async def completer_changement_outil(saisie_id: int, request: Request):
     m_ctr = to_float(body.get("metrage_compteur"))
     o_avant = to_int(body.get("outil_avant_id"))
     o_apres = to_int(body.get("outil_apres_id"))
+    # « Signaler HS » coché sous l'outil démonté (décision du 08/12/2026).
+    hs_avant = body.get("hs_avant") in (True, 1, "1", "true")
+    hs_motif = str(body.get("hs_motif") or "").strip()[:1000] or None
 
     with get_db() as conn:
         row, outil_type, machine = _saisie_changement_outil(conn, saisie_id, user)
@@ -4599,6 +4602,18 @@ async def completer_changement_outil(saisie_id: int, request: Request):
                 WHERE id=?""",
             (m_ctr, o_avant, o_apres, commentaire, saisie_id),
         )
+        hs_signale = False
+        if hs_avant and o_avant:
+            # Dans la même transaction que la saisie, mais sans jamais la
+            # bloquer : un signalement raté se refait depuis MyProd.
+            try:
+                from app.services import outils_parc
+                hs_signale = outils_parc.signaler_hs(
+                    conn, outil_id=o_avant, motif=hs_motif,
+                    qui=(row["operateur"] or user.get("nom") or user.get("email") or ""),
+                    saisie_id=saisie_id)
+            except Exception:
+                logger.exception("signalement HS de l'outil %s non enregistré", o_avant)
         # Le compteur machine n'avance que s'il monte : corriger une saisie
         # ancienne ne doit pas faire reculer le compteur d'aujourd'hui.
         actuel = machine.get("dernier_metrage")
@@ -4617,10 +4632,10 @@ async def completer_changement_outil(saisie_id: int, request: Request):
     log_action(
         user=user, action="SAISIE", module="fabrication",
         objet=f"Changement d'outil · saisie {saisie_id} · {row['machine']}",
-        detail={"commentaire": commentaire},
+        detail={"commentaire": commentaire, "hs_avant": hs_signale or None},
         ip=request.client.host if request.client else None,
     )
-    return {"success": True, "saisie": saisie}
+    return {"success": True, "saisie": saisie, "hs_signale": hs_signale}
 
 
 @router.delete("/api/fabrication/saisie/{saisie_id}/changement-outil")

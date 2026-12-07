@@ -29,7 +29,7 @@ import sqlite3
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from config import OUTIL_REMISE, outil_etats
+from config import ETAT_HS, ETAT_VALIDE, OUTIL_REMISE, outil_etats
 from app.services import outils as ref
 from app.services import outils_metrage
 
@@ -431,100 +431,86 @@ def _constats(conn, outil_ids: Optional[Iterable[int]] = None) -> Dict[int, List
     return sortie
 
 
-_REMISES = (OUTIL_REMISE[0], "en_service")  # « en_service » : constats d'avant le 07/12
-
-
 def _constat_courant(constats: List[sqlite3.Row]) -> Optional[sqlite3.Row]:
-    """Le dernier constat qui pèse sur l'état : usé, HS, ou une remise en
-    état. Une note seule, ou un ancien « Neuf » cliqué, n'en change pas."""
-    index = _etats_index()
+    """Le dernier signalement HS ou remise en service (une note seule n'en
+    change pas). Les états des essais d'avant le 08/12/2026 (neuf, usé…)
+    sont ignorés."""
     for r in constats:
-        e = r["etat"] or ""
-        if e in _REMISES or (e in index and index[e]["origine"] == "constat"):
+        if (r["etat"] or "") in (ETAT_HS, OUTIL_REMISE[0]):
             return r
     return None
 
 
-def _debut_poses(conn) -> Optional[str]:
-    """Depuis quand les saisies disent quel outil est monté (nature sans
-    métrage) : premier changement d'outil ou première confirmation."""
-    dates = []
-    for sql in ("SELECT min(date_operation) FROM production_data"
-                " WHERE outil_apres_id IS NOT NULL AND COALESCE(est_annule,0) = 0",
-                "SELECT min(date_operation) FROM outils_demarrage"):
-        try:
-            r = conn.execute(sql).fetchone()
-            if r and r[0]:
-                dates.append(str(r[0]))
-        except sqlite3.Error:
-            pass
-    return min(dates) if dates else None
+def _ligne_saisie(conn, saisie_id: Optional[int]) -> Optional[sqlite3.Row]:
+    if not saisie_id:
+        return None
+    try:
+        return conn.execute("SELECT machine, no_dossier FROM production_data WHERE id = ?",
+                            (saisie_id,)).fetchone()
+    except sqlite3.Error:
+        return None
 
 
-def _fmt_m(v: float) -> str:
-    return f"{int(round(v)):,} m".replace(",", "\u202f")
-
-
-def _fmt_date(v: Any) -> str:
-    t = str(v or "")[:10]
-    return f"{t[8:10]}/{t[5:7]}/{t[:4]}" if len(t) == 10 else "—"
-
-
-def etat_outil(constats: List[sqlite3.Row], *, usage: Optional[Dict[str, Any]],
-               metrage: Optional[Dict[str, Any]], segments: Optional[List[Dict[str, Any]]],
-               cree_le: Any, debut: Optional[str], seuil: Optional[float]) -> Dict[str, Any]:
-    """L'état d'un outil (décision du 07/12/2026). Un constat Usé / HS fait
-    foi tant qu'il n'est pas levé par une remise en état. Sinon l'état se
-    déduit : jamais monté ni mesuré → Neuf (ou « Non utilisé » s'il existait
-    déjà au début des données : on ne sait rien de sa vie d'avant) ; au-delà
-    du seuil d'usure de sa nature, compté depuis la dernière remise en état
-    → À surveiller ; sinon En service."""
+def etat_outil(constats: List[sqlite3.Row]) -> Dict[str, Any]:
+    """Valide, sauf signalé HS (décision du 08/12/2026 : plus d'échelle
+    d'usure). Le HS tient jusqu'à une remise en service, faite depuis MyProd."""
     index = _etats_index()
     c = _constat_courant(constats)
-    remise = None
-    if c is not None:
-        if c["etat"] not in _REMISES:
-            return {**index[c["etat"]], "le": c["created_at"], "par": c["cree_par"],
-                    "detail": None}
-        remise = {"le": c["created_at"], "par": c["cree_par"]}
-    total = (metrage or {}).get("total") or 0
-    utilise = bool((usage or {}).get("nb_poses")) or bool(total) or remise is not None
-    if not utilise:
-        if debut and cree_le and str(cree_le)[:10] < str(debut)[:10]:
-            return {**index["inutilise"], "le": None, "par": None,
-                    "detail": f"Aucune pose ni métrage relevés depuis le {_fmt_date(debut)}."}
-        return {**index["neuf"], "le": None, "par": None,
-                "detail": "Aucune pose ni métrage relevés."}
-    detail = f"Remis en état le {_fmt_date(remise['le'])}" + (f" par {remise['par']}" if remise['par'] else "") + "." if remise else None
-    if seuil and metrage is not None:
-        depuis = sum(sg["metres"] for sg in (segments or [])
-                     if not remise or str(sg.get("fin") or "") > str(remise["le"]))
-        if depuis >= seuil:
-            quand = f"depuis la remise en état du {_fmt_date(remise['le'])}" if remise else "au total"
-            return {**index["a_surveiller"], "le": None, "par": None,
-                    "detail": f"{_fmt_m(depuis)} {quand}, seuil {_fmt_m(seuil)}."}
-    return {**index["en_service"], "le": remise["le"] if remise else None,
-            "par": remise["par"] if remise else None, "detail": detail}
+    if c is not None and c["etat"] == ETAT_HS:
+        return {**index[ETAT_HS], "le": c["created_at"], "par": c["cree_par"],
+                "motif": c["commentaire"]}
+    return {**index[ETAT_VALIDE], "le": None, "par": None, "motif": None}
+
+
+def _inserer_constat(conn, outil_id: int, etat: str, note: Optional[str], qui: str,
+                     saisie_id: Optional[int] = None) -> None:
+    cols = ["outil_id", "etat", "commentaire", "cree_par", "created_at"]
+    vals: List[Any] = [outil_id, etat, note, qui or None,
+                       datetime.now().strftime("%Y-%m-%dT%H:%M:%S")]
+    if saisie_id and "saisie_id" in ref._colonnes(conn, "outils_etats"):
+        cols.append("saisie_id")
+        vals.append(saisie_id)
+    conn.execute(f"INSERT INTO outils_etats ({', '.join(cols)}) VALUES "
+                 f"({', '.join('?' for _ in cols)})", vals)
+
+
+def _verifier_note(commentaire: Any) -> Optional[str]:
+    note = str(commentaire or "").strip() or None
+    if note and len(note) > COMMENTAIRE_MAX:
+        raise ValueError(f"Commentaire trop long — {COMMENTAIRE_MAX} caractères au plus.")
+    return note
+
+
+def signaler_hs(conn, *, outil_id: int, motif: Optional[str], qui: str,
+                saisie_id: Optional[int] = None) -> bool:
+    """Signale un outil HS depuis SaisieProd (outil démonté d'un changement).
+    Rend False sans rien écrire s'il l'est déjà : corriger le changement ne
+    doit pas empiler un second signalement. Ne commite pas : l'appelant écrit
+    la saisie dans la même transaction."""
+    if not ref._table_existe(conn, "outils_etats"):
+        return False
+    note = _verifier_note(motif)
+    c = _constat_courant(_constats(conn, [outil_id]).get(outil_id, []))
+    if c is not None and c["etat"] == ETAT_HS:
+        return False
+    _inserer_constat(conn, outil_id, ETAT_HS, note, qui, saisie_id)
+    return True
 
 
 def constater(conn, *, type_cle: str, numero: str, etat: Optional[str],
               commentaire: Optional[str], qui: str) -> Dict[str, Any]:
-    """Enregistre un constat sur un outil : un état, une note, ou les deux.
-    Un outil connu de RVGI seulement entre au référentiel local à cette
-    occasion (il existe, il n'est pas « à valider »)."""
+    """Depuis la fiche MyProd : signaler HS, remettre en service, ou laisser
+    une note. Un outil connu de RVGI seulement entre au référentiel local à
+    cette occasion (il existe, il n'est pas « à valider »)."""
     type_info = ref.get_type(conn, type_cle)
     if not type_info or not type_info["actif"]:
         raise LookupError("Nature d'outil inconnue.")
     etat = (etat or "").strip() or None
-    index = _etats_index()
-    if etat is not None and etat != OUTIL_REMISE[0] and (
-            etat not in index or index[etat]["origine"] != "constat"):
-        raise ValueError("État inconnu — se déclarent à la main : usé, HS, remis en état.")
-    note = str(commentaire or "").strip() or None
-    if note and len(note) > COMMENTAIRE_MAX:
-        raise ValueError(f"Commentaire trop long — {COMMENTAIRE_MAX} caractères au plus.")
+    if etat is not None and etat not in (ETAT_HS, OUTIL_REMISE[0]):
+        raise ValueError("État inconnu — seuls se déclarent : HS, remise en service.")
+    note = _verifier_note(commentaire)
     if not etat and not note:
-        raise ValueError("Choisir un état ou écrire un commentaire.")
+        raise ValueError("Signaler HS ou écrire un commentaire.")
     num = ref.normalize_numero(numero)
     outil = ref.trouver_par_numero(conn, type_cle, num)
     if not outil:
@@ -532,21 +518,17 @@ def constater(conn, *, type_cle: str, numero: str, etat: Optional[str],
             raise LookupError("Outil introuvable.")
         outil = ref.resoudre(conn, type_cle=type_cle, numero=num,
                              origine=ref.ORIGINE_RVGI, cree_par=qui)
-    if etat == OUTIL_REMISE[0]:
-        c = _constat_courant(_constats(conn, [outil["id"]]).get(outil["id"], []))
-        if c is None or c["etat"] in _REMISES:
-            raise ValueError("Cet outil n'est déclaré ni usé ni HS : rien à remettre en état.")
-    conn.execute(
-        "INSERT INTO outils_etats (outil_id, etat, commentaire, cree_par, created_at)"
-        " VALUES (?,?,?,?,?)",
-        (outil["id"], etat or "", note, qui or None,
-         datetime.now().strftime("%Y-%m-%dT%H:%M:%S")),
-    )
+    actuel = etat_outil(_constats(conn, [outil["id"]]).get(outil["id"], []))["cle"]
+    if etat == OUTIL_REMISE[0] and actuel != ETAT_HS:
+        raise ValueError("Cet outil n'est pas signalé HS.")
+    if etat == ETAT_HS and actuel == ETAT_HS:
+        raise ValueError("Cet outil est déjà signalé HS.")
+    _inserer_constat(conn, outil["id"], etat or "", note, qui)
     conn.commit()
     declare = None
     if etat:
         declare = ({"cle": etat, "label": OUTIL_REMISE[1]} if etat == OUTIL_REMISE[0]
-                   else index[etat])
+                   else _etats_index()[etat])
     return {"outil": outil, "etat": declare}
 
 
@@ -585,9 +567,6 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
     constats = _constats(conn, [o["id"] for o in locaux])
     coms = _commentaires_saisies(conn, type_cle=type_cle)
     metrage = _metrage(conn, type_info)
-    debut = metrage["debut_donnees"] if metrage else _debut_poses(conn)
-    seuil = type_info.get("seuil_usure_m") if metrage else None
-    crees = {o["id"]: o["created_at"] for o in locaux}
 
     def suivi(oid: Optional[int], infos_rvgi: Optional[Dict[str, Any]],
               numero: str) -> Dict[str, Any]:
@@ -596,17 +575,11 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
         if infos_rvgi and infos_rvgi.get("commentaire"):
             nb += 1
         out = {"nb_commentaires": nb}
-        cle = str(numero).strip().lower()
-        m = None
         if metrage:
-            m = metrage["par_outil"].get(cle)
+            m = metrage["par_outil"].get(str(numero).strip().lower())
             out["metrage"] = ({"total": m["total"], "saisi": m["saisi"], "fiche": m["fiche"]}
                               if m else {"total": 0, "saisi": 0, "fiche": 0})
-        cree_le = (infos_rvgi or {}).get("cree_le") or crees.get(oid)
-        out["etat"] = etat_outil(
-            cs, usage=usage.get(oid) if oid else None,
-            metrage=out.get("metrage"), segments=metrage["segments"].get(cle) if metrage else None,
-            cree_le=cree_le, debut=debut, seuil=seuil)
+        out["etat"] = etat_outil(cs)
         return out
 
     outils: List[Dict[str, Any]] = []
@@ -650,7 +623,6 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
         },
         "etats": outil_etats(),
         "remise": {"cle": OUTIL_REMISE[0], "label": OUTIL_REMISE[1]},
-        "seuil_usure_m": seuil,
         "metrage": outils_metrage.resume(metrage) if metrage else None,
         "outils": outils,
     }
@@ -695,27 +667,28 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
                 "conforme": (None if r["conforme"] is None else bool(r["conforme"])),
             })
     constats = _constats(conn, [outil["id"]]).get(outil["id"], [])
-    index = {**_etats_index(),
-             OUTIL_REMISE[0]: {"cle": OUTIL_REMISE[0], "label": OUTIL_REMISE[1],
-                               "ton": "neutre", "origine": "constat"}}
     commentaires = list(_commentaires_saisies(conn, [outil["id"]]).get(outil["id"], []))
+    gestes = {ETAT_HS: "Signalé HS", OUTIL_REMISE[0]: "Remis en service"}
     for r in constats:
-        if r["commentaire"]:
-            commentaires.append({
-                "date": r["created_at"], "texte": r["commentaire"], "origine": "fiche",
-                "moment": None, "machine": None, "dossier": None, "auteur": r["cree_par"],
-                "etat": (index.get(r["etat"]) or {}).get("label"),
-            })
+        geste = gestes.get(r["etat"] or "")
+        if not (r["commentaire"] or geste):
+            continue  # ancien état d'essai sans note
+        saisie = _ligne_saisie(conn, r["saisie_id"] if "saisie_id" in r.keys() else None)
+        commentaires.append({
+            "date": r["created_at"], "texte": r["commentaire"] or geste,
+            "origine": "saisie" if saisie else "fiche",
+            "moment": "demontage" if saisie else None,
+            "machine": saisie["machine"] if saisie else None,
+            "dossier": saisie["no_dossier"] if saisie else None,
+            "auteur": r["cree_par"],
+            "etat": geste if r["commentaire"] else None,
+        })
     commentaires.sort(key=lambda c: str(c["date"] or ""), reverse=True)
     metrage = _metrage_outil(conn, outil)
     return {
         "outil": outil,
         "evenements": evenements,
-        "etat": _etat_detail(conn, outil, constats, metrage),
-        "etats": [
-            {"etat": index[r["etat"]], "le": r["created_at"], "par": r["cree_par"]}
-            for r in constats if r["etat"] in index and index[r["etat"]]["origine"] == "constat"
-        ],
+        "etat": etat_outil(constats),
         "commentaires": commentaires,
         "metrage": metrage,
     }
@@ -724,19 +697,6 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
 def _metrage_outil(conn, outil: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     calcul = _metrage(conn, ref.get_type(conn, outil["type_cle"]))
     return outils_metrage.pour_outil(calcul, outil["numero"]) if calcul else None
-
-
-def _etat_detail(conn, outil: Dict[str, Any], constats: List[sqlite3.Row],
-                 metrage: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """Même état que la liste, pour un seul outil."""
-    type_info = ref.get_type(conn, outil["type_cle"]) or {}
-    infos = _lire_rvgi(type_info)["lignes"].get(outil["numero"].lower()) if type_info else None
-    return etat_outil(
-        constats, usage=_usage_par_outil(conn, outil["type_cle"]).get(outil["id"]),
-        metrage=metrage, segments=(metrage or {}).get("segments"),
-        cree_le=((infos[1] if infos else {}) or {}).get("cree_le") or outil.get("created_at"),
-        debut=(metrage or {}).get("debut_donnees") if metrage else _debut_poses(conn),
-        seuil=type_info.get("seuil_usure_m") if metrage else None)
 
 
 JOURNAL_PAR_PAGE = 50
