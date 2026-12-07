@@ -6714,6 +6714,19 @@ def list_matieres_premieres(request: Request, all: int = 0):
             }
         except sqlite3.OperationalError:
             recherche_par_mat = {}
+        # Fournisseur principal de chaque matière (variante principale active) :
+        # le catalogue l'affiche et le filtre sans ouvrir la fiche.
+        try:
+            principal_par_mat = {
+                int(r[0]): {"id": r[1], "nom": r[2]}
+                for r in conn.execute(
+                    """SELECT v.matiere_id, f.id, f.nom
+                         FROM mp_variantes v JOIN fournisseurs_fsc f ON f.id = v.fournisseur_id
+                        WHERE v.actif = 1 AND v.principal = 1"""
+                ).fetchall()
+            }
+        except sqlite3.OperationalError:
+            principal_par_mat = {}
     by_mat: dict[int, list[dict]] = {}
     for r in laize_rows:
         try:
@@ -6779,6 +6792,7 @@ def list_matieres_premieres(request: Request, all: int = 0):
             d["stock_reel_complet"] = complet
         d["emplacements"] = empl_par_mat.get(int(r["id"]), [])
         d["recherche"] = recherche_par_mat.get(int(r["id"]), "")
+        d["fournisseur_principal"] = principal_par_mat.get(int(r["id"]))
         out.append(d)
     return out
 
