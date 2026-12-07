@@ -127,6 +127,26 @@
     return n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
   }
 
+  function fMetres(v) {
+    var n = Number(v) || 0;
+    return Math.round(n).toLocaleString('fr-FR') + ' m';
+  }
+
+  // En-tête du métrage : sans la date de début, le chiffre n'a pas de sens.
+  function phraseMetrage(m, court) {
+    if (!m || !m.debut_donnees) return 'Métrage : aucun relevé de compteur exploitable.';
+    var t = 'Métrage compté depuis le ' + fDate(m.debut_donnees) + ', calage compris';
+    t += m.debut_saisie ? ' · plaque confirmée en saisie depuis le ' + fDate(m.debut_saisie)
+      + ', avant : d\'après la fiche technique' : ' · plaque d\'après la fiche technique';
+    if (court) return t + '.';
+    var reste = [];
+    if (m.sans_plaque && m.sans_plaque.metres) {
+      reste.push(fMetres(m.sans_plaque.metres) + ' sans plaque connue');
+    }
+    if (m.nb_ecartes) reste.push(m.nb_ecartes + ' relevé' + (m.nb_ecartes > 1 ? 's' : '') + ' écarté' + (m.nb_ecartes > 1 ? 's' : ''));
+    return t + (reste.length ? ' · ' + reste.join(' · ') : '') + '.';
+  }
+
   function valeurRvgi(o, col) {
     var v = o.rvgi ? o.rvgi[col.cle] : null;
     if (v == null || v === '') return '—';
@@ -295,6 +315,7 @@
     if (tri === 'nb_poses') return (o.usage && o.usage.nb_poses) || 0;
     if (tri === 'etat') return o.etat ? RANG_ETAT[o.etat.cle] || null : null;
     if (tri === 'commentaires') return o.nb_commentaires || null;
+    if (tri === 'metrage') return (o.metrage && o.metrage.total) || null;
     if (tri === 'numero' || !tri) return o.numero;
     return o.rvgi ? o.rvgi[tri] : null;
   }
@@ -397,7 +418,7 @@
       text: label + fleche,
       onclick: function () {
         if ((st.tri || 'numero') === cle) st.sens = st.sens === 'desc' ? 'asc' : 'desc';
-        else { st.tri = cle; st.sens = (cle === 'derniere_pose' || cle === 'nb_poses' || cle === 'etat' || cle === 'commentaires') ? 'desc' : 'asc'; }
+        else { st.tri = cle; st.sens = (cle === 'derniere_pose' || cle === 'nb_poses' || cle === 'etat' || cle === 'commentaires' || cle === 'metrage') ? 'desc' : 'asc'; }
         if (st.tri === 'numero' && st.sens === 'asc') st.tri = null;
         rendreListe(); signaler();
       },
@@ -421,7 +442,9 @@
                 : (st.filtre === 'tous' ? 'Aucun outil recensé pour cette nature.'
                                         : 'Aucun outil dans cette liste.') })]));
     } else {
+      var avecMetrage = !!donnees.metrage;
       var entetes = [enteteTri('numero', 'N°'), enteteTri('etat', 'État'), enteteTri('commentaires', 'Comm.')]
+        .concat(avecMetrage ? [enteteTri('metrage', 'Métrage')] : [])
         .concat(cols.map(function (col) { return enteteTri(col.cle, col.label); }))
         .concat([enteteTri('nb_poses', 'Poses MySifa'), enteteTri('derniere_pose', 'Dernière pose'),
                  el('th', { text: 'Machine · dossier', style: 'cursor:default' })]);
@@ -436,6 +459,7 @@
           [numero, el('td', {}, [badgeEtat(o.etat)]),
            el('td', { text: o.nb_commentaires ? String(o.nb_commentaires) : '—',
                       title: o.nb_commentaires ? o.nb_commentaires + ' commentaire(s) : voir la fiche' : null })]
+            .concat(avecMetrage ? [celluleMetrage(o.metrage)] : [])
             .concat(cols.map(function (col) { return el('td', { text: valeurRvgi(o, col) }); }))
             .concat([
               el('td', { text: u.nb_poses ? String(u.nb_poses) : '—' }),
@@ -444,6 +468,9 @@
             ]));
         return tr;
       });
+      if (avecMetrage) {
+        zone.appendChild(el('div', { className: 'pout-note pout-metrage-note', text: phraseMetrage(donnees.metrage) }));
+      }
       zone.appendChild(el('div', { className: 'pout-card' }, [
         el('table', { className: 'pout-tbl' }, [
           el('thead', {}, [el('tr', {}, entetes)]),
@@ -464,6 +491,67 @@
     }
     notes.push('État et commentaires se saisissent sur la fiche d\'un outil. Le référentiel s\'édite dans Paramètres › Outils.');
     zone.appendChild(el('div', { className: 'pout-note', text: notes.join(' ') }));
+  }
+
+  function celluleMetrage(m) {
+    if (!m || !m.total) return el('td', { style: 'color:var(--muted)', text: '—' });
+    var td = el('td', { style: 'white-space:nowrap', text: fMetres(m.total) });
+    if (m.fiche) {
+      td.title = fMetres(m.saisi) + ' confirmés en saisie, ' + fMetres(m.fiche) + ' d\'après la fiche technique';
+      if (!m.saisi) td.appendChild(el('span', { className: 'pout-chip', text: 'fiche' }));
+      else td.appendChild(el('span', { className: 'pout-chip', text: 'en partie fiche' }));
+    }
+    return td;
+  }
+
+  // Section « Métrage » de la fiche : total, répartition, dossier par dossier.
+  function rendreMetrage(zone, m, sansDetail) {
+    zone.innerHTML = '';
+    if (!m) { zone.appendChild(el('div', { className: 'pout-msg', text: 'Indisponible.' })); return; }
+    zone.appendChild(el('div', { className: 'pout-msg', style: 'margin-bottom:8px', text: phraseMetrage(m, true) }));
+    var grille = [
+      ['Total', fMetres(m.total)],
+      ['Confirmé en saisie', fMetres(m.saisi)],
+      ['D\'après la fiche', fMetres(m.fiche)],
+    ];
+    if (m.nb_dossiers != null) grille.push(['Dossiers', String(m.nb_dossiers)]);
+    if (m.premiere) grille.push(['Période', fDate(m.premiere) + ' → ' + fDate(m.derniere)]);
+    zone.appendChild(el('div', { className: 'pout-grid' }, grille.map(function (kv) {
+      return el('div', { className: 'pout-kv' }, [el('div', { className: 'pout-k', text: kv[0] }),
+                                                   el('div', { className: 'pout-v', text: kv[1] })]);
+    })));
+    if (sansDetail) return;
+    var segs = m.segments || [];
+    if (segs.length) {
+      zone.appendChild(el('div', { className: 'pout-card', style: 'margin-top:10px;max-height:320px;overflow:auto' }, [
+        el('table', { className: 'pout-tbl' }, [
+          el('thead', {}, [el('tr', {}, ['Dossier', 'Machine', 'Période', 'Mètres', 'Plaque d\'après']
+            .map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
+          el('tbody', {}, segs.map(function (sg) {
+            var metres = el('td', { style: 'white-space:nowrap', text: fMetres(sg.metres) });
+            if (sg.hors_dossier) {
+              metres.title = 'dont ' + fMetres(sg.hors_dossier) + ' relevés entre deux dossiers (compteur de fin recopié, ou calage avant le démarrage suivant)';
+              metres.appendChild(el('div', { style: 'font-size:11px;color:var(--muted)', text: 'dont ' + fMetres(sg.hors_dossier) + ' entre deux dossiers' }));
+            }
+            return el('tr', { style: 'cursor:default' }, [
+              el('td', { text: sg.dossier || '—' }),
+              el('td', { text: sg.machine || '—' }),
+              el('td', { style: 'white-space:nowrap', text: fDate(sg.debut) === fDate(sg.fin)
+                ? fDate(sg.debut) : fDate(sg.debut) + ' → ' + fDate(sg.fin) }),
+              metres,
+              el('td', { text: sg.origine === 'saisie' ? 'la saisie' : 'la fiche' }),
+            ]);
+          })),
+        ]),
+      ]));
+    }
+    var ec = m.ecartes_outil || [];
+    if (ec.length) {
+      zone.appendChild(el('div', { className: 'pout-msg', style: 'margin-top:10px', text:
+        'Non comptés (relevé de compteur incohérent, à vérifier dans les saisies) : ' + ec.map(function (e) {
+          return (e.dossier || '—') + ' · ' + e.machine + ' · ' + fDateHeure(e.fin) + ' · ' + e.raison;
+        }).join(' ; ') }));
+    }
   }
 
   function badgeEtat(e) {
@@ -526,6 +614,12 @@
       : 'Jamais monté depuis MySifa : aucune pose relevée dans les saisies.' })]);
     var coms = el('div', { className: 'pout-coms' }, [el('div', { className: 'pout-msg', text: o.id ? 'Chargement…'
       : 'Aucun commentaire.' })]);
+    var metrage = null;
+    if (donnees && donnees.metrage) {
+      metrage = el('div', {});
+      if (o.id) metrage.appendChild(el('div', { className: 'pout-msg', text: 'Chargement…' }));
+      else rendreMetrage(metrage, Object.assign({}, donnees.metrage, o.metrage || {}), true);
+    }
 
     var modal = el('div', { className: 'pout-modal', role: 'dialog', 'aria-modal': 'true' }, [
       el('div', { className: 'pout-modal-hd' }, [
@@ -536,13 +630,14 @@
         el('button', { type: 'button', className: 'pout-x', title: 'Fermer', text: '×', onclick: function () { fermer(); } }),
       ]),
       el('div', { className: 'pout-grid' }, grille),
+    ].concat(metrage ? [el('div', { className: 'pout-h', text: 'Métrage' }), metrage] : []).concat([
       el('div', { className: 'pout-h', text: 'État de l\'outil' }),
       formConstat(o, donnees),
       el('div', { className: 'pout-h', text: 'Commentaires' }),
       coms,
       el('div', { className: 'pout-h', text: 'Poses et déposes' }),
       histo,
-    ]);
+    ]));
     var voile = el('div', { className: 'pout-voile', id: 'pout-detail' }, [modal]);
     voile.addEventListener('mousedown', function (e) { if (e.target === voile) fermer(); });
     document.body.appendChild(voile);
@@ -552,6 +647,7 @@
       chargerHistorique(o.id).then(function (r) {
         if (!histo.isConnected) return;
         rendreCommentaires(coms, (r && r.commentaires) || []);
+        if (metrage) rendreMetrage(metrage, r && r.metrage);
         histo.innerHTML = '';
         var ev = (r && r.evenements) || [];
         if (r && r.erreur) { histo.appendChild(el('div', { className: 'pout-empty', text: r.erreur })); return; }

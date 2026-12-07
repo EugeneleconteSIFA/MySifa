@@ -1,0 +1,147 @@
+"""
+Métrage des plaques : le compteur machine suivi en continu.
+
+Ce que chaque cas protège (07/12/2026) :
+
+1. **Les mètres vont à la plaque en place** entre deux relevés, et une fiche à
+   deux plaques les donne en entier à chacune.
+2. **Sans confirmation, la fiche technique décide**, marquée « fiche » ; un
+   redémarrage du même dossier garde la plaque déjà en place.
+3. **Un changement de plaque coupe au compteur du changement.** Sans plaque
+   montée connue, la suite va en « plaque inconnue ».
+4. **Un compteur recopié ne perd pas ses mètres** : ils réapparaissent au
+   relevé suivant, comptés entre deux dossiers.
+5. **Un relevé faux isolé est ignoré** sans perdre les mètres autour ; un saut
+   impossible est écarté et listé avec la plaque concernée.
+6. **La date de début des données** est celle du premier écart compté.
+
+Lancer : python3 tests/test_outils_metrage.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+_tmp = tempfile.mkdtemp(prefix="mysifa_metrage_test_")
+os.environ["DB_PATH"] = os.path.join(_tmp, "test.db")
+os.environ["ERP_MIRROR_DB"] = os.path.join(_tmp, "erp_mirror.db")
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import database  # noqa: E402  (le shim d'abord, toujours)
+from database import get_db  # noqa: E402
+from app.services import outils as ref  # noqa: E402
+from app.services import outils_metrage as om  # noqa: E402
+
+M1, M2 = "Test Métrage 1", "Test Métrage 2"
+
+
+def _saisie(conn, quand, machine, dossier, code, debut=None, fin=None, compteur=None,
+            avant=None, apres=None):
+    cur = conn.execute(
+        """INSERT INTO production_data
+           (date_operation, machine, no_dossier, operation_code, operation, operateur,
+            metrage_total_debut, metrage_total_fin, metrage_compteur,
+            outil_avant_id, outil_apres_id, est_annule, data)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,0,'{}')""",
+        (f"2026-11-02T{quand}:00", machine, dossier, code, f"Op {code}", "Testeur",
+         debut, fin, compteur, avant, apres),
+    )
+    return cur.lastrowid
+
+
+def _confirmer(conn, saisie_id, rang, outil_id, machine, dossier):
+    conn.execute(
+        """INSERT INTO outils_demarrage (saisie_id, type_cle, rang, outil_id, machine,
+           no_dossier, date_operation, created_at)
+           VALUES (?, 'plaque', ?, ?, ?, ?, '2026-11-02T08:00:00', '2026-11-02T08:00:00')""",
+        (saisie_id, rang, outil_id, machine, dossier),
+    )
+
+
+def _fiche(conn, dossier, machine, *a, **k):
+    # Seul D2 a une fiche ; elle prévoit la plaque B1.
+    return {"id": 1, "outil1_numero_sifa": "B1", "outil1_forme": "Plaque"} if dossier == "D2" else None
+
+
+class TestMetragePlaques(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with get_db() as conn:
+            ids = {n: ref.creer_outil(conn, type_cle="plaque", numero=n)["id"]
+                   for n in ("A1", "A2", "B1", "C1")}
+            # Machine 1
+            s = _saisie(conn, "08:00", M1, "D1", "01", debut=1000)
+            _confirmer(conn, s, 1, ids["A1"], M1, "D1")
+            _confirmer(conn, s, 2, ids["A2"], M1, "D1")
+            _saisie(conn, "09:00", M1, "D1", "89", fin=6000)
+            _saisie(conn, "10:00", M1, "D2", "01", debut=6500)           # fiche : B1
+            _saisie(conn, "10:30", M1, "D2", "60", compteur=8000, avant=ids["B1"], apres=ids["C1"])
+            _saisie(conn, "11:00", M1, "D2", "89", fin=8000)             # compteur recopié
+            _saisie(conn, "12:00", M1, "D2", "01", debut=12000)          # reprise : garde C1
+            _saisie(conn, "12:30", M1, "D2", "89", fin=140000)           # chiffre en trop
+            _saisie(conn, "13:00", M1, "D3", "01", debut=14500)          # ni confirmation ni fiche
+            _saisie(conn, "14:00", M1, "D3", "89", fin=20000)
+            s = _saisie(conn, "15:00", M1, "D4", "01", debut=20000)
+            _confirmer(conn, s, 1, ids["A1"], M1, "D4")
+            _saisie(conn, "15:01", M1, "D4", "89", fin=900000)           # saut impossible
+            # Machine 2 : changement sans plaque montée connue
+            s = _saisie(conn, "08:00", M2, "E1", "01", debut=100)
+            _confirmer(conn, s, 1, ids["A1"], M2, "E1")
+            _saisie(conn, "08:30", M2, "E1", "60", compteur=300)
+            _saisie(conn, "09:00", M2, "E1", "89", fin=700)
+            conn.commit()
+            with patch("app.services.outils_demarrage.fiche_du_dossier", _fiche):
+                cls.res = om._calculer(conn, "plaque")
+
+    def outil(self, n):
+        return self.res["par_outil"].get(n.lower())
+
+    def test_1_plaques_confirmees_et_deux_plaques(self):
+        self.assertEqual(self.outil("A2")["total"], 5500)
+        self.assertEqual(self.outil("A2")["saisi"], 5500)
+        # A1 : 5 000 sur D1 + 500 entre D1 et D2 (machine 1) + 200 sur E1 (machine 2)
+        self.assertEqual(self.outil("A1")["total"], 5700)
+        self.assertEqual(self.outil("A1")["nb_dossiers"], 2)
+
+    def test_2_fiche_et_reprise(self):
+        b1 = self.outil("B1")
+        self.assertEqual((b1["total"], b1["fiche"], b1["saisi"]), (1500, 1500, 0))
+
+    def test_3_changement(self):
+        # C1 : 0 (8 000 → 8 000) + 4 000 retrouvés + 2 500 malgré le relevé faux
+        c1 = self.outil("C1")
+        self.assertEqual((c1["total"], c1["saisi"]), (6500, 6500))
+        # Plaque inconnue : D3 (5 500) et la suite du changement de E1 (400)
+        self.assertEqual(self.res["sans_plaque"]["metres"], 5900)
+        self.assertEqual(self.res["sans_plaque"]["dossiers"], 2)
+
+    def test_4_compteur_recopie_retrouve(self):
+        segs = self.res["segments"]["c1"]
+        d2 = [s for s in segs if s["dossier"] == "D2"][0]
+        self.assertEqual(d2["metres"], 6500)
+        self.assertEqual(d2["hors_dossier"], 4000)
+
+    def test_5_releves_faux(self):
+        self.assertEqual(len(self.res["ecartes"]), 1)
+        e = self.res["ecartes"][0]
+        self.assertEqual((e["dossier"], e["plaques"], e["metres"]), ("D4", ["A1"], 880000))
+        self.assertIn("saut de compteur", e["raison"])
+        detail = om.pour_outil(self.res, "A1")
+        self.assertEqual(len(detail["ecartes_outil"]), 1)
+
+    def test_6_debut_des_donnees(self):
+        self.assertEqual(self.res["debut_donnees"], "2026-11-02T08:00:00")
+        self.assertTrue(self.res["mesurable"])
+        with get_db() as conn:
+            self.assertFalse(om._calculer(conn, "contre_partie")["mesurable"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
