@@ -1197,7 +1197,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_url.js?v=7"></script>
 <script src="/static/mysifa_bulles.js?v=1"></script>
-<script src="/static/planning_stock_matiere.js?v=8"></script>
+<script src="/static/planning_stock_matiere.js?v=9"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>
