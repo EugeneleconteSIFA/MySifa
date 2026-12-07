@@ -718,6 +718,20 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
 #cw-panel-left{overflow-y:auto;overscroll-behavior:contain}
 #cw-panel-left .cw-list-section{flex:0 0 auto;min-height:auto;overflow:visible}
 #cw-panel-left #cw-channels,#cw-panel-left #cw-dms{flex:none;overflow:visible;min-height:0}
+/* Chaque section montre les 6 conversations les plus récentes (le serveur
+   trie par dernier message) ; les suivantes se trouvent en faisant défiler
+   la section. Le chevron replie la section. */
+#cw-panel-left #cw-channels,#cw-panel-left #cw-dms{max-height:calc(46px * 6);overflow-y:auto;overscroll-behavior:contain}
+#cw-panel-left .cw-section-collapsed #cw-channels,#cw-panel-left .cw-section-collapsed #cw-dms{display:none}
+.cw-section-toggle{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:0;border:none;
+  background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;text-align:left}
+.cw-section-toggle:hover .cw-section-label,.cw-section-toggle:hover .cw-section-chev{color:var(--text)}
+.cw-section-toggle .cw-section-label{flex:0 1 auto}
+.cw-section-chev{flex-shrink:0;color:var(--muted);transition:transform .15s}
+.cw-section-collapsed .cw-section-chev{transform:rotate(-90deg)}
+.cw-section-unread{display:none;min-width:16px;height:16px;padding:0 5px;border-radius:8px;
+  background:var(--accent);color:var(--bg);font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.cw-section-collapsed .cw-section-unread:not(.cw-hidden){display:inline-block}
 #cw-panel-left .cw-list-topbar{position:sticky;top:0;z-index:2}
 /* Téléphone : un fond plein sous la messagerie, plus haut et plus bas que
    l'écran. Quel que soit le calage au clavier (iOS ne réduit que la zone
@@ -1001,12 +1015,12 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       '<span id="cw-list-title">Messagerie</span>' +
       '<button type="button" id="cw-close-list" aria-label="Fermer la messagerie">×</button></div>' +
       '<div class="cw-list-section cw-list-section-channels">' +
-      '<div class="cw-section-row"><span class="cw-section-label">Canaux</span>' +
+      '<div class="cw-section-row">' + sectionToggleHtml('channels', 'Canaux') +
       '<button type="button" class="cw-section-add cw-hidden" id="cw-add-channel" title="Nouveau canal" aria-label="Nouveau canal">' +
       ICO_PLUS +
       '</button></div><div id="cw-channels"></div></div>' +
       '<div class="cw-list-section cw-list-section-dms">' +
-      '<div class="cw-section-row cw-section-discussion"><span class="cw-section-label">Discussion</span>' +
+      '<div class="cw-section-row cw-section-discussion">' + sectionToggleHtml('dms', 'Discussion') +
       '<button type="button" class="cw-section-add" id="cw-add-dm" title="Nouvelle discussion" aria-label="Nouvelle discussion">' +
       ICO_PLUS +
       '</button></div><div id="cw-dms"></div></div></div>' +
@@ -1105,6 +1119,10 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       document.getElementById('cw-dm-picker').classList.add('cw-hidden');
     });
     document.getElementById('cw-add-channel').addEventListener('click', () => openNewChannel());
+    panel.querySelectorAll('.cw-section-toggle').forEach((b) => {
+      b.addEventListener('click', () => toggleSection(b.dataset.section));
+    });
+    applySectionsCollapsed();
     document.getElementById('cw-channel-info').addEventListener('click', () => openChannelSettings());
     syncAdminButtons();
     const inp = document.getElementById('cw-input');
@@ -2258,6 +2276,35 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     if (box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
   }
 
+  /* Repli des sections Canaux / Discussion (chevron), mémorisé par poste. */
+  const CW_SECTIONS_KEY = 'cw-sections-replies';
+  function sectionsCollapsed() {
+    try { return JSON.parse(localStorage.getItem(CW_SECTIONS_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function sectionToggleHtml(key, label) {
+    return '<button type="button" class="cw-section-toggle" data-section="' + key + '" aria-expanded="true">' +
+      '<svg class="cw-section-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">' +
+      '<path d="M2.5 3.75 5 6.25 7.5 3.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<span class="cw-section-label">' + label + '</span>' +
+      '<span class="cw-section-unread cw-hidden" id="cw-section-unread-' + key + '"></span></button>';
+  }
+  function applySectionsCollapsed() {
+    const st = sectionsCollapsed();
+    document.querySelectorAll('#cw-panel-left .cw-section-toggle').forEach((b) => {
+      const k = b.dataset.section;
+      const sec = b.closest('.cw-list-section');
+      const shut = !!st[k];
+      if (sec) sec.classList.toggle('cw-section-collapsed', shut);
+      b.setAttribute('aria-expanded', shut ? 'false' : 'true');
+    });
+  }
+  function toggleSection(key) {
+    const st = sectionsCollapsed();
+    st[key] = !st[key];
+    try { localStorage.setItem(CW_SECTIONS_KEY, JSON.stringify(st)); } catch (e) {}
+    applySectionsCollapsed();
+  }
+
   function renderChannelItem(ch) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -2293,6 +2340,14 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     dms.forEach((c) => dmEl.appendChild(renderChannelItem(c)));
     if (!chans.length) chEl.innerHTML = '<p style="padding:8px 12px;font-size:12px;color:var(--muted);margin:0">—</p>';
     if (!dms.length) dmEl.innerHTML = '<p style="padding:8px 12px;font-size:12px;color:var(--muted);margin:0">—</p>';
+    // Non lus d'une section repliée : affichés à côté de son titre.
+    [['channels', chans], ['dms', dms]].forEach(([k, list]) => {
+      const el = document.getElementById('cw-section-unread-' + k);
+      if (!el) return;
+      const n = list.reduce((t, c) => t + (Number(c.unread_count) || 0), 0);
+      el.textContent = n > 99 ? '99+' : String(n);
+      el.classList.toggle('cw-hidden', n <= 0);
+    });
   }
 
   function syncAdminButtons() {
