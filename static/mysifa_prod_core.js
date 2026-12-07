@@ -9365,6 +9365,11 @@ function renderTracabiliteDossierDetail(){
       h('div',{className:'card-header'},
         h('h3',null,dos.reference||'Dossier'),
         h('div',{style:{display:'flex',alignItems:'center',gap:'8px'}},
+          // Discussion rattachée au dossier, dans la messagerie (chat_widget_plus.js).
+          (dos.reference && window.MySifaChat && window.MySifaChat.ouvrirDossier)
+            ? h('button',{className:'btn btn-sm btn-ghost',title:'Ouvrir la discussion du dossier',
+                onClick:()=>window.MySifaChat.ouvrirDossier(dos.reference)},'Discussion')
+            : null,
           h('span',{className:'badge badge-ok'},finRow?'Terminé':'En cours'),
           (dos.fsc_requis === 1 || dos.fsc_requis === true)
             ? h('button', {

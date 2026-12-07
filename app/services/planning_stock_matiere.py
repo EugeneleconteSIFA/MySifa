@@ -320,6 +320,101 @@ def achats_a_venir(conn, conn_erp=None, *, aujourdhui: Optional[str] = None) -> 
             "non_associees": non_assoc}
 
 
+# ── Besoins totaux du planning ──────────────────────────────────────────
+
+_RANG_ETAT = {MANQUE: 0, JUSTE: 1, OK: 2}
+
+
+def besoins_totaux(conn, achats: Optional[dict] = None) -> dict:
+    """Besoin matière de tout le planning, une ligne par matière et par laize.
+
+    Tous les dossiers en attente et en cours, non déstockés (ceux de
+    `projeter`), additionnés par bobine, avec le détail par machine. Les
+    machines sont celles des dossiers, jamais une liste écrite ici.
+
+    { machines: [{id, nom}], lignes: [...], non_calculables: [...] }
+    Une ligne : matière, laize, besoin total et par machine (clé = id de
+    machine en texte), stock en rayon (m et bobines), solde = rayon − besoin
+    et son état, à recevoir (commandes RVGI, montrées à part, jamais
+    ajoutées au solde), dossiers concernés. Les besoins qu'on ne sait pas
+    rattacher à une bobine (matière non associée, métrage incalculable, laize
+    inconnue) sont comptés à part, par matière et par raison.
+    """
+    proj = projeter(conn)
+    stocks = proj["stocks"]
+    machines: dict = {}
+    par_cle: dict = {}
+    hors: dict = {}
+    for eid in proj["ordre"]:
+        d = proj["dossiers"][str(eid)]
+        mk = str(d.get("machine_id") or "")
+        if mk and mk not in machines:
+            machines[mk] = d.get("machine") or ("Machine " + mk)
+        for li in d["lignes"]:
+            dos = {"id": d["id"], "reference": d["reference"], "client": d["client"],
+                   "machine_id": d.get("machine_id"), "machine": d.get("machine"),
+                   "planned_start": d["planned_start"], "besoin": li["besoin"]}
+            if not li["cle"]:
+                h = hors.setdefault((li["etat"], li["matiere"] or "—", li["laize_mm"]), {
+                    "etat": li["etat"], "matiere": li["matiere"] or "—",
+                    "libelle": li["libelle"], "laize_mm": li["laize_mm"],
+                    "besoin": 0.0, "dossiers": []})
+                h["besoin"] += float(li["besoin"] or 0)
+                h["dossiers"].append(dos)
+                continue
+            r = par_cle.get(li["cle"])
+            if r is None:
+                r = par_cle[li["cle"]] = {
+                    "cle": li["cle"], "matiere_id": li["matiere_id"],
+                    "matiere": li["matiere"], "reference": li["reference"],
+                    "libelle": li["libelle"], "laize_mm": li["laize_mm"],
+                    "ml_bobine": li["ml_bobine"], "besoin": 0.0,
+                    "par_machine": {}, "dossiers": []}
+            b = float(li["besoin"] or 0)
+            r["besoin"] += b
+            if mk:
+                r["par_machine"][mk] = r["par_machine"].get(mk, 0.0) + b
+            r["dossiers"].append(dos)
+
+    if achats is None:
+        achats = achats_a_venir(conn)
+    achats_cle: dict = {}
+    for a in achats.get("lignes") or []:
+        if a["cle"]:
+            achats_cle.setdefault(a["cle"], []).append(a)
+
+    cats = {int(x["id"]): (x["categorie"] or "") for x in conn.execute(
+        "SELECT id, categorie FROM matieres_premieres")}
+    lignes = []
+    for k, r in par_cle.items():
+        st = stocks.get(k) or {}
+        rayon = st.get("stock_ml") if st else 0.0
+        r["besoin"] = round(r["besoin"], 1)
+        r["par_machine"] = {m: round(v, 1) for m, v in r["par_machine"].items()}
+        r["stock_ml"] = None if rayon is None else round(rayon, 1)
+        r["bobines"] = st.get("bobines", 0.0) if st else 0.0
+        r["ml_bobine"] = r["ml_bobine"] or st.get("ml_bobine")
+        r["categorie"] = cats.get(int(r["matiere_id"])) if r["matiere_id"] else ""
+        if rayon is None:
+            r["solde_ml"], r["etat"] = None, INCONNU
+        else:
+            solde = rayon - r["besoin"]
+            r["solde_ml"], r["etat"] = round(solde, 1), _etat(solde, r["ml_bobine"])
+        ach = achats_cle.get(k) or []
+        r["a_recevoir_ml"] = round(sum(a["reste_ml"] for a in ach), 1)
+        r["achats"] = [{x: a[x] for x in ("numero", "ligne", "fournisseur", "livraison",
+                                          "retard_j", "reste_ml", "bobines")} for a in ach]
+        lignes.append(r)
+    lignes.sort(key=lambda r: (_RANG_ETAT.get(r["etat"], 3),
+                               _sans_accents(r["matiere"]), r["laize_mm"] or 0))
+    non_calc = sorted(hors.values(), key=lambda h: (h["etat"], _sans_accents(h["matiere"])))
+    for h in non_calc:
+        h["besoin"] = round(h["besoin"], 1)
+    return {"machines": [{"id": int(m) if m.isdigit() else m, "nom": n}
+                         for m, n in sorted(machines.items(), key=lambda x: _sans_accents(x[1]))],
+            "lignes": lignes, "non_calculables": non_calc}
+
+
 # ── Recherche d'une matière ─────────────────────────────────────────────
 
 

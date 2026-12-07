@@ -169,6 +169,32 @@ with get_db() as c:
     check("achats : ligne dormante écartée et comptée", a["dormantes"], 1)
     check("achats : triés par livraison", [x["numero"] for x in a["lignes"]], [6176, 6200, 6176])
 
+    # Besoins totaux : une ligne par matière et par laize, détail par machine.
+    # Matière inconnue de MyStock : besoin compté à part, pas dans une ligne.
+    dossier(C1, "OF6", "2026-12-12T06:00:00", 700, 410, None)
+    c.commit()
+    bt = psm.besoins_totaux(c, achats=a)
+    check("besoins : machines lues dans les dossiers",
+          [m["nom"] for m in bt["machines"]], ["Machine A", "Machine B"])
+    par = {(l["matiere_id"], l["laize_mm"]): l for l in bt["lignes"]}
+    v410 = par[(VELIN, 410.0)]
+    check("besoins : 410 additionné toutes machines", v410["besoin"], 10900.0)
+    check("besoins : 410 par machine",
+          (v410["par_machine"][str(C1)], v410["par_machine"][str(C2)]), (9800.0, 1100.0))
+    check("besoins : rayon, solde, état",
+          (v410["stock_ml"], v410["bobines"], v410["solde_ml"], v410["etat"]), (9000.0, 3.0, -1900.0, "manque"))
+    check("besoins : 4 dossiers sur la 410", len(v410["dossiers"]), 4)
+    check("besoins : à recevoir montré, solde inchangé",
+          (v410["a_recevoir_ml"], v410["solde_ml"]), (12000.0, -1900.0))
+    check("besoins : 330 jamais en stock",
+          (par[(VELIN, 330.0)]["stock_ml"], par[(VELIN, 330.0)]["solde_ml"]), (0.0, -500.0))
+    check("besoins : manque d'abord", bt["lignes"][0]["etat"], "manque")
+    check("besoins : dossier déstocké non compté",
+          any(d["reference"] == "OF0" for l in bt["lignes"] for d in l["dossiers"]), False)
+    check("besoins : matière non associée regroupée à part",
+          [(h["etat"], [d["reference"] for d in h["dossiers"]]) for h in bt["non_calculables"]],
+          [("non_associee", ["OF6"])])
+
     r = psm.rechercher(c, "velin 80", avec_prix=False, achats=a)
     lz = {l["laize_mm"]: l for l in r[0]["laizes"]}
     check("recherche : à recevoir par laize", (lz[410.0]["a_recevoir_ml"], lz[330.0]["a_recevoir_ml"]), (12000.0, 4000.0))

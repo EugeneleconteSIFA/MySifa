@@ -10272,6 +10272,18 @@ def get_valorisation_cloture(request: Request, date: str | None = None):
         # date, et l'écran le signale avant qu'on la rattache.
         stock_pf = _pf_stock_snapshot_at_date(conn, snapshot_date)
         stock_nl, stock_l = _mp_stock_snapshot_at_date(conn, snapshot_date)
+        # Un mouvement MP ne porte pas d'emplacement : on montre le dernier
+        # emplacement connu de la matière × laize, NC signalés, pour qu'on voie
+        # si une correction porte sur du stock en non-conformité.
+        from app.services.inventaire_matieres_export import est_nc
+        empl_mp: dict[tuple[int, int], list[dict]] = {}
+        for mid, lignes in _mp_emplacements_par_matiere(conn).items():
+            for e in lignes:
+                empl_mp.setdefault((mid, e["laize_id"] or 0), []).append({
+                    "emplacement": e["emplacement"],
+                    "quantite": round(e["quantite"], 4),
+                    "nc": est_nc(e["emplacement"]),
+                })
         for m in mouvements:
             parts = (m.get("cle_stock") or "").split(":")
             try:
@@ -10281,6 +10293,8 @@ def get_valorisation_cloture(request: Request, date: str | None = None):
                     q = stock_l.get((int(parts[1]), int(parts[2])), 0.0)
                 else:
                     q = stock_nl.get(int(parts[1]), 0.0)
+                if parts[0] == "mp":
+                    m["emplacements"] = empl_mp.get((int(parts[1]), int(parts[2] or 0)), [])
             except (IndexError, ValueError):
                 q = None
             m["stock_soir"] = round(float(q), 4) if q is not None else None

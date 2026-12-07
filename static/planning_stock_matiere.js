@@ -80,6 +80,8 @@ async function psmCharger() {
       ]);
       PSM.data = data;
       PSM.achats = achats;
+      // Onglet Besoins ouvert : le planning vient de changer, ses totaux aussi.
+      if (document.getElementById("psm-rech") && PSM.rech.onglet === "besoins") psmChargerBesoins();
     } catch (e) {
       PSM.data = null;
       showToast("Stock matière indisponible.", "danger");
@@ -337,9 +339,9 @@ document.addEventListener("drop", psmApercuMasquer, true);
 /* ── Recherche d'une matière ───────────────────────────────────────── */
 
 // La fenêtre Matières est une fenêtre du Planning comme les autres :
-// `matieres=recherche` ou `matieres=commandes` dans l'adresse (planning_url.js),
+// `matieres=recherche`, `commandes` ou `besoins` dans l'adresse (planning_url.js),
 // selon l'onglet. Le texte saisi n'y va pas : c'est une saisie en cours.
-const PSM_ONGLETS = { recherche: "Chercher une matière", commandes: "Commandes à venir" };
+const PSM_ONGLETS = { recherche: "Chercher une matière", besoins: "Besoins", commandes: "Commandes à venir" };
 
 function psmRechercheOuvrir(btn, onglet) {
   let root = document.getElementById("psm-rech");
@@ -368,6 +370,11 @@ function psmRechercheOuvrir(btn, onglet) {
   root.style.top = (r.bottom + 6) + "px";
   const inp = root.querySelector("#psm-rech-q");
   inp.addEventListener("input", () => {
+    if (PSM.rech.onglet === "besoins") {
+      PSM.rech.filtreB = inp.value;
+      psmBesoinsRendu();
+      return;
+    }
     if (PSM.rech.onglet === "commandes") {
       PSM.rech.filtre = inp.value;
       psmCommandesRendu();
@@ -382,7 +389,10 @@ function psmRechercheOuvrir(btn, onglet) {
     e.stopPropagation();
     if (!inp.value) { psmRechercheFermer(); return; }
     inp.value = "";
-    if (PSM.rech.onglet === "commandes") {
+    if (PSM.rech.onglet === "besoins") {
+      PSM.rech.filtreB = "";
+      psmBesoinsRendu();
+    } else if (PSM.rech.onglet === "commandes") {
       PSM.rech.filtre = "";
       psmCommandesRendu();
     } else {
@@ -407,15 +417,21 @@ function psmOnglet(onglet, ouverture) {
   });
   const inp = root.querySelector("#psm-rech-q");
   const cmd = onglet === "commandes";
-  inp.placeholder = cmd ? "Filtrer (matière, fournisseur, n° de commande, laize…)" : "Matière, référence, laize… ex. thermique 333";
+  const bes = onglet === "besoins";
+  inp.placeholder = cmd ? "Filtrer (matière, fournisseur, n° de commande, laize…)"
+    : bes ? "Filtrer (matière, référence, laize, n° de dossier…)" : "Matière, référence, laize… ex. thermique 333";
   const cats = root.querySelector("#psm-rech-cats");
-  if (cats) cats.hidden = cmd;
-  inp.setAttribute("aria-label", cmd ? "Filtrer les commandes à venir" : "Chercher une matière");
-  inp.value = cmd ? (PSM.rech.filtre || "") : (PSM.rech.q || "");
+  if (cats) cats.hidden = cmd || bes;
+  inp.setAttribute("aria-label", cmd ? "Filtrer les commandes à venir" : bes ? "Filtrer les besoins matière" : "Chercher une matière");
+  inp.value = cmd ? (PSM.rech.filtre || "") : bes ? (PSM.rech.filtreB || "") : (PSM.rech.q || "");
   requestAnimationFrame(() => inp.focus());
   if (typeof planningModaleOuverte === "function") planningModaleOuverte("matieres", onglet);
   psmCompteCommandes();
-  if (cmd) {
+  if (bes) {
+    // Rechargé à chaque ouverture de l'onglet : le planning a pu bouger.
+    psmBesoinsRendu();
+    psmChargerBesoins();
+  } else if (cmd) {
     psmCommandesRendu();
     if (!PSM.achats) psmChargerAchats();
   } else {
@@ -497,6 +513,90 @@ function psmCommandesRendu() {
   el.innerHTML = (avenir.length ? `<div class="psm-cg-t">À venir · ${avenir.length}</div>${entete}${avenir.map(ligne).join("")}` : "")
     + (retard.length ? `<div class="psm-cg-t">Date dépassée · ${retard.length}</div>${entete}${retard.map(ligne).join("")}` : "")
     + `<div class="psm-rech-note">Commandes fournisseurs RVGI ouvertes, bobines seulement : commandé moins reçu. Non comptées dans le stock libre.${A.dormantes ? " " + A.dormantes + " ligne" + (A.dormantes > 1 ? "s" : "") + " en retard de plus de 90 jours, écartée" + (A.dormantes > 1 ? "s" : "") + " : à solder dans RVGI." : ""}</div>`;
+}
+
+/* ── Besoins : tout le planning, une ligne par matière et par laize ──── */
+
+async function psmChargerBesoins() {
+  const seq = (PSM.rech.seqB = (PSM.rech.seqB || 0) + 1);
+  try {
+    const r = await apiAbs("/api/planning/stock-matiere/besoins");
+    if (seq !== PSM.rech.seqB) return;
+    PSM.besoins = r;
+  } catch (_) {
+    if (seq !== PSM.rech.seqB) return;
+    PSM.besoins = { erreur: true };
+  }
+  psmCompteBesoins();
+  if (PSM.rech.onglet === "besoins") psmBesoinsRendu();
+}
+
+// Pastille de l'onglet : le nombre de bobines en manque, pas le nombre de lignes.
+function psmCompteBesoins() {
+  const n = document.querySelector('#psm-rech .psm-tab-n[data-n="besoins"]');
+  const B = PSM.besoins;
+  const nb = B && B.lignes ? B.lignes.filter(l => l.etat === "manque").length : 0;
+  if (n) {
+    n.textContent = nb ? String(nb) : "";
+    n.title = nb ? nb + " bobine" + (nb > 1 ? "s" : "") + " en manque" : "";
+  }
+}
+
+function psmBesoinsRendu() {
+  const el = document.getElementById("psm-rech-res");
+  if (!el || PSM.rech.onglet !== "besoins") return;
+  const B = PSM.besoins;
+  if (!B) { el.innerHTML = `<div class="psm-rech-vide">Calcul des besoins…</div>`; return; }
+  if (B.erreur) { el.innerHTML = `<div class="psm-rech-vide">Besoins indisponibles.</div>`; return; }
+  const machines = B.machines || [];
+  const mots = psmSansAccents(PSM.rech.filtreB).split(/\s+/).filter(Boolean);
+  const texte = l => psmSansAccents([l.matiere, l.reference, l.libelle, l.categorie,
+    l.laize_mm ? Math.round(l.laize_mm) + " mm" : "",
+    ...(l.dossiers || []).map(d => [d.reference, d.client].join(" "))].join(" "));
+  const garde = l => !mots.length || mots.every(m => texte(l).includes(m));
+  const lignes = (B.lignes || []).filter(garde);
+  const hors = (B.non_calculables || []).filter(garde);
+  const q = (PSM.rech.filtreB || "").trim();
+  if (!lignes.length && !hors.length) {
+    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " »." : "Aucun besoin en bobine au planning."}</div>`;
+    return;
+  }
+  // Colonnes : matière, laize, une par machine (lues dans les dossiers), total,
+  // en rayon, solde, à recevoir.
+  const grille = `grid-template-columns:minmax(0,2fr) 62px repeat(${machines.length},minmax(0,.9fr)) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr)`;
+  const dossiersHtml = l => (l.dossiers || []).map(d => `<li><a class="psm-lien" target="_blank" rel="noopener" href="${escAttr(psmLienDossier(d))}" title="Ouvrir le dossier dans un nouvel onglet">${escHtml(d.reference || "—")} · ${escHtml(d.client || "")} · ${escHtml(d.machine || "")}${d.planned_start ? " · " + escHtml(psmJour(d.planned_start)) : ""} · ${psmM(d.besoin)}</a></li>`).join("");
+  const bob = v => v ? " · " + escHtml(String(Math.round(v * 10) / 10).replace(".", ",")) + " bob." : "";
+  const ligne = l => {
+    const cls = l.solde_ml == null ? "na" : (l.etat === "manque" || l.etat === "juste" || l.etat === "ok") ? l.etat : "na";
+    const solde = l.solde_ml == null ? "non convertible" : l.solde_ml < -0.5 ? "manque " + psmM(-l.solde_ml) : psmM(l.solde_ml);
+    const nb = (l.dossiers || []).length;
+    return `<details class="psm-rl">
+      <summary class="psm-bg" style="${grille}">
+        <span class="psm-cg-m"><b>${escHtml(l.matiere || "—")}</b><small> · ${escHtml(l.libelle || "")}</small></span>
+        <b>${escHtml(psmLaize(l.laize_mm))}</b>
+        ${machines.map(m => { const v = (l.par_machine || {})[String(m.id)]; return `<span class="psm-bg-mach">${v ? psmM(v) : "—"}</span>`; }).join("")}
+        <span><b>${psmM(l.besoin)}</b><small> · ${nb} OF</small></span>
+        <span>${l.stock_ml == null ? "—" : psmM(l.stock_ml)}<small>${bob(l.bobines)}</small></span>
+        <b class="psm-c-${cls}">${escHtml(solde)}</b>
+        <span>${l.a_recevoir_ml ? psmM(l.a_recevoir_ml) + (l.achats && l.achats[0] && l.achats[0].livraison ? `<small> · ${escHtml(psmJourCourt(l.achats[0].livraison))}</small>` : "") : "—"}</span>
+      </summary>
+      <div class="psm-rd">
+        ${l.reference ? `<div><span>Référence</span> ${escHtml(l.reference)}</div>` : ""}
+        <div><span>Dossiers au planning</span><ul>${dossiersHtml(l)}</ul></div>
+        ${(l.achats || []).length ? `<div><span>Commandes fournisseurs</span><ul>${l.achats.map(a => `<li><a class="psm-lien" target="_blank" rel="noopener" href="${escAttr(psmLienCommande(a))}" title="Ouvrir la commande dans l'ERP, nouvel onglet">${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? " (retard " + a.retard_j + " j)" : ""} · ${psmM(a.reste_ml)}${bob(a.bobines)} · ${escHtml(a.fournisseur || "")} · cde ${escHtml(String(a.numero))}</a></li>`).join("")}</ul></div>` : ""}
+      </div>
+    </details>`;
+  };
+  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Matière</span><span>Laize</span>${machines.map(m => `<span class="psm-bg-mach">${escHtml(m.nom)}</span>`).join("")}<span>Besoin total</span><span>En rayon</span><span>Solde</span><span>À recevoir</span></div>`;
+  const horsHtml = hors.length ? `<div class="psm-cg-t">Non rattachés à une bobine · ${hors.length}</div>` + hors.map(h => `<details class="psm-rl">
+      <summary class="psm-bg psm-bg-hors"><span class="psm-cg-m"><b>${escHtml(h.matiere || "—")}</b><small> · ${escHtml(h.libelle || "")}${h.laize_mm ? " · " + escHtml(psmLaize(h.laize_mm)) : ""}</small></span>
+        <span class="psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[h.etat] || h.etat || "")}</span>
+        <span>${h.besoin ? psmM(h.besoin) : "—"}<small> · ${(h.dossiers || []).length} OF</small></span></summary>
+      <div class="psm-rd"><div><span>Dossiers au planning</span><ul>${dossiersHtml(h)}</ul></div></div>
+    </details>`).join("") : "";
+  el.innerHTML = (lignes.length ? entete + lignes.map(ligne).join("") : "")
+    + horsHtml
+    + `<div class="psm-rech-note">Tous les dossiers en attente et en cours au planning, pas encore déstockés. Solde = en rayon − besoin total ; les commandes à recevoir n'y sont pas comptées. Mètres au métrage standard de la bobine.</div>`;
 }
 
 function psmSansAccents(v) {

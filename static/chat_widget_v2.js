@@ -792,7 +792,9 @@
       const bodyEl = wrap.querySelector('.cw-msg-mine, .cw-msg-theirs');
       if (bodyEl && msg.body) {
         const CM = window.ChatMentions;
-        const html = CM
+        const html = CW.formatBody
+          ? CW.formatBody((msg.body || '').trim())
+          : CM
           ? CM.formatBodyHtml((msg.body || '').trim(), channelMembers, CW.escCW)
           : CW.escCW((msg.body || '').trim()).replace(/\r\n/g, '\n').replace(/\n/g, '<br>')
               .replace(/@([A-Za-z0-9_]+)/g, '<span style="color:var(--accent);font-weight:700">@$1</span>');

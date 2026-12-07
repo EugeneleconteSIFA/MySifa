@@ -721,7 +721,7 @@ async def inject_staging_bandeau(request: Request, call_next):
 # Coût pour les autres rôles : un <script> de 20 Ko en cache navigateur, aucun
 # appel réseau tant que le raccourci n'a pas servi (le script résout le rôle
 # paresseusement). html2canvas n'est chargé qu'à la première capture.
-_TACHE_QUICK_TAG = b'<script src="/static/mysifa_tache_quick.js?v=5" defer></script>'
+_TACHE_QUICK_TAG = b'<script src="/static/mysifa_tache_quick.js?v=6" defer></script>'
 # Même logique pour la capture de blocs en widget d'accueil (mysifa_blocs.js) :
 # un bloc capturable doit l'être sur toutes les pages, sans liste à tenir.
 _BLOCS_TAG = f'<script src="/static/mysifa_blocs.js?v={APP_VERSION}" defer></script>'.encode()
@@ -761,6 +761,8 @@ _BOUTONS_JS = (
     (b"/static/chat_mentions.js", "messagerie"),
     (b"/static/chat_widget.js", "messagerie"),
     (b"/static/chat_widget_v2.js", "messagerie"),
+    # Historique, recherche, fils, sourdine, temps réel (points d'accroche de _CW).
+    (b"/static/chat_widget_plus.js", "messagerie"),
     # Conversation ouverte dans l'adresse (?chat=) : aucune page ne l'inclut.
     (b"/static/chat_url.js", "messagerie"),
     # « Écouter une réunion » : ouvre /reunions/ecoute.
@@ -774,7 +776,10 @@ _VERSION_ASSET = {
     b"/static/mysifa_ai_chat.css": b"?v=4",
     b"/static/mysifa_ai_chat.js": b"?v=4",
     b"/static/chat_url.js": b"?v=1",
-    b"/static/chat_widget.js": b"?v=22",
+    b"/static/chat_widget.js": b"?v=24",
+    b"/static/chat_widget_v2.js": b"?v=12",
+    b"/static/chat_widget_plus.js": b"?v=1",
+    b"/static/chat_mentions.js": b"?v=2",
     b"/static/mysifa_ecoute_fab.js": b"?v=1",
     b"/static/mysifa_dock.js": b"?v=5",
     b"/static/mysifa_dock_fenetres.js": b"?v=2",

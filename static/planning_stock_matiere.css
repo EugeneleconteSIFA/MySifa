@@ -83,6 +83,9 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
 .psm-cg-lien:hover{background:var(--bg)}
 .psm-cg-m,.psm-cg-f{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .psm-cg-f{color:var(--text2)}
+/* Onglet Besoins : colonnes posées en ligne (une par machine). */
+.psm-bg{display:grid;gap:10px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+.psm-bg-hors{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
 /* OF et fiches (static/planning_controle_of.js) : même pied, barre en deux
    moitiés, OF à gauche, fiche à droite. */
 .pco-bar{display:flex;gap:2px;height:3px}
@@ -94,6 +97,8 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
   .psm-rg{grid-template-columns:60px 1fr 1fr;row-gap:2px}
   .psm-cg{grid-template-columns:80px 1fr;row-gap:2px}
   .psm-rg-h{display:none}
+  .psm-bg{grid-template-columns:1fr 1fr !important;row-gap:2px}
+  .psm-bg-mach{display:none}
   .psm-rd{padding-left:8px}
 }
 

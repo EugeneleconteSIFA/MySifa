@@ -3275,9 +3275,9 @@ __SETTINGS_FAMILLES__
 <script src="/static/settings_reunion_types.js?v=1"></script>
 <link rel="stylesheet" href="/static/plan_site.css?v=2">
 <script src="/static/plan_site.js?v=2"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=23"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_notifs_admin.js?v=2"></script>
 <script>
