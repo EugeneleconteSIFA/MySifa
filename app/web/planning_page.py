@@ -1196,7 +1196,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <!-- Adresse de la page : machine, vue, horizon, semaine, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_url.js?v=7"></script>
-<script src="/static/planning_stock_matiere.js?v=4"></script>
+<script src="/static/planning_stock_matiere.js?v=5"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>

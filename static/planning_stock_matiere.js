@@ -123,12 +123,25 @@ function psmBoutonsHtml() {
   return `<button type="button" class="psm-btn${on ? " psm-btn-on" : ""}" onclick="psmBasculer()" aria-pressed="${on ? "true" : "false"}"
       title="Afficher sur chaque dossier le stock de sa bobine après son passage">${psmIcone("layers")} Stock matière</button>
     <button type="button" class="psm-btn" id="psm-rech-btn" onclick="psmRechercheOuvrir(this)"
-      title="Stock libre, emplacements, prix et commandes fournisseurs d'une matière">${psmIcone("search")} Matières</button>`;
+      title="Stock libre, emplacements, prix et commandes fournisseurs d'une matière">${psmIcone("search")} Matières</button>
+    <button type="button" class="psm-btn" id="psm-besoins-btn" onclick="psmBesoinsOuvrir(this)"
+      title="Besoin total du planning, une ligne par matière et par laize">${psmIcone("list")} Besoins</button>`;
+}
+
+// Raccourci vers l'onglet Besoins de la fenêtre Matières (retour du 07/12/2026 :
+// rangée sous Matières, la liste n'était pas trouvée depuis Stock matière).
+function psmBesoinsOuvrir(btn) {
+  const root = document.getElementById("psm-rech");
+  if (root && PSM.rech.onglet === "besoins") { psmRechercheFermer(); return; }
+  if (root) { psmOnglet("besoins"); return; }
+  psmRechercheOuvrir(btn, "besoins");
 }
 
 function psmIcone(nom) {
   const d = nom === "search"
     ? '<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>'
+    : nom === "list"
+    ? '<path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path>'
     : '<path d="m12 3 9 5-9 5-9-5 9-5Z"></path><path d="m3 13 9 5 9-5"></path>';
   return `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 }
@@ -616,7 +629,7 @@ function psmVoirMatiere(i) {
 function psmRechercheDehors(e) {
   const root = document.getElementById("psm-rech");
   if (!root) return;
-  if (root.contains(e.target) || (e.target.closest && e.target.closest("#psm-rech-btn"))) return;
+  if (root.contains(e.target) || (e.target.closest && e.target.closest("#psm-rech-btn, #psm-besoins-btn"))) return;
   psmRechercheFermer();
 }
 
