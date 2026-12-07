@@ -267,6 +267,7 @@ PATH_MODULES: dict[str, str] = {
     "/api/rh-outil": "rh_outil",
     "/api/saisies": "saisies",
     "/api/prod/ecarts": "saisies",
+    "/api/prod/outils": "outils",
     "/api/settings": "settings",
     "/api/fournisseurs": "settings",
     "/api/updates": "settings",

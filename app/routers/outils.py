@@ -180,6 +180,34 @@ def prod_outils_derniers(request: Request, nature: str = "", type: str = "",
             raise HTTPException(status_code=404, detail=str(e))
 
 
+@router.post("/api/prod/outils/constat")
+async def prod_outil_constat(request: Request):
+    """État d'un outil (neuf, en service, usé, HS) et/ou note libre, depuis sa
+    fiche. Ouvert à la fabrication : c'est l'atelier qui voit l'outil."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    body = await request.json()
+    type_cle = str(body.get("type") or "").strip()
+    from app.services import outils_parc
+    with get_db() as conn:
+        try:
+            r = outils_parc.constater(
+                conn, type_cle=type_cle, numero=body.get("numero"),
+                etat=body.get("etat"), commentaire=body.get("commentaire"), qui=_qui(user),
+            )
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        log_action(
+            user=user, request=request, action="UPDATE", module="outils",
+            objet=f"{ref.label_type(conn, type_cle)} {r['outil']['numero']}",
+            detail={"etat": (r["etat"] or {}).get("label") if body.get("etat") else None,
+                    "commentaire": bool(str(body.get("commentaire") or "").strip())},
+        )
+        return r
+
+
 @router.get("/api/prod/outils/{outil_id}/historique")
 def prod_outil_historique(outil_id: int, request: Request):
     """Poses et déposes d'un outil, d'après les saisies."""

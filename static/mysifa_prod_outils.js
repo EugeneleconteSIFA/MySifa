@@ -7,7 +7,10 @@
  * l'API. Le détail d'un outil montre ses poses et déposes relevées dans les
  * saisies (`GET /api/prod/outils/<id>/historique`).
  *
- * Lecture seule : le référentiel s'édite dans Paramètres.
+ * Le référentiel s'édite dans Paramètres. Seuls l'état d'un outil (neuf, en
+ * service, usé, HS) et les notes se saisissent ici, sur sa fiche
+ * (`POST /api/prod/outils/constat`). Les commentaires des conducteurs au
+ * changement d'outil s'y affichent aussi.
  *
  * Chaque nature a deux onglets : Historique (outil en place par machine et
  * journal des poses, 50 par page) et Liste (le parc). La Vue générale
@@ -28,9 +31,12 @@
   var FILTRES = [
     { cle: 'tous', label: 'Tous' },
     { cle: 'service', label: 'Utilisés' },
+    { cle: 'usure', label: 'Usés ou HS' },
+    { cle: 'commentes', label: 'Commentés' },
     { cle: 'a_valider', label: 'À valider' },
     { cle: 'retires', label: 'Retirés' },
   ];
+  var RANG_ETAT = { neuf: 1, en_service: 2, use: 3, hs: 4 };
 
   var st = {
     contenant: null,
@@ -77,6 +83,18 @@
         ? document.createTextNode(String(c)) : c);
     });
     return n;
+  }
+
+  function apiEcrire(url, corps) {
+    return fetch(url, {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.detail) || ('Erreur ' + r.status));
+        return j;
+      });
+    });
   }
 
   function api(url) {
@@ -189,6 +207,25 @@
       '.pout-pill:hover{border-color:var(--accent);color:var(--text)}',
       '.pout-pill.is-on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}',
       '.pout-sep{width:1px;height:20px;background:var(--border);margin:0 6px}',
+      '.pout-etat{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:20px;',
+      'border:1px solid var(--border);color:var(--text2);white-space:nowrap}',
+      '.pout-etat.is-ok{border-color:var(--success);color:var(--success)}',
+      '.pout-etat.is-warn{border-color:var(--warn);color:var(--warn)}',
+      '.pout-etat.is-danger{border-color:var(--danger);color:var(--danger)}',
+      '.pout-constat{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:16px}',
+      '.pout-choix{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}',
+      '.pout-choix .pout-pill.is-actuel{border-style:dashed}',
+      '.pout-zone{width:100%;box-sizing:border-box;min-height:60px;resize:vertical;background:var(--card);',
+      'border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);font-size:14px;font-family:inherit;outline:none}',
+      '.pout-zone:focus{border-color:var(--accent)}',
+      '.pout-actions{display:flex;align-items:center;gap:10px;margin-top:8px}',
+      '.pout-msg{font-size:13px;color:var(--muted)}',
+      '.pout-msg.is-err{color:var(--danger)}',
+      '.pout-btn.is-accent{background:var(--accent);border-color:var(--accent);color:#fff}',
+      '.pout-coms{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}',
+      '.pout-com{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 12px}',
+      '.pout-com-t{font-size:14px;color:var(--text);white-space:pre-wrap;overflow-wrap:break-word}',
+      '.pout-com-m{font-size:12px;color:var(--muted);margin-top:4px}',
       '.pout-vues{display:inline-flex;gap:4px;background:var(--card);border:1px solid var(--border);',
       'border-radius:12px;padding:4px;margin-bottom:16px}',
       '.pout-vue{background:transparent;border:none;border-radius:9px;padding:8px 18px;font-size:14px;font-weight:700;',
@@ -248,12 +285,16 @@
     if (!o.actif) return false;
     if (filtre === 'service') return !!(o.usage && o.usage.nb_poses);
     if (filtre === 'a_valider') return !!o.a_valider;
+    if (filtre === 'usure') return !!(o.etat && (o.etat.cle === 'use' || o.etat.cle === 'hs'));
+    if (filtre === 'commentes') return !!o.nb_commentaires;
     return true;
   }
 
   function cleTri(o, tri) {
     if (tri === 'derniere_pose') return (o.usage && o.usage.derniere_pose) || '';
     if (tri === 'nb_poses') return (o.usage && o.usage.nb_poses) || 0;
+    if (tri === 'etat') return o.etat ? RANG_ETAT[o.etat.cle] || null : null;
+    if (tri === 'commentaires') return o.nb_commentaires || null;
     if (tri === 'numero' || !tri) return o.numero;
     return o.rvgi ? o.rvgi[tri] : null;
   }
@@ -356,7 +397,7 @@
       text: label + fleche,
       onclick: function () {
         if ((st.tri || 'numero') === cle) st.sens = st.sens === 'desc' ? 'asc' : 'desc';
-        else { st.tri = cle; st.sens = (cle === 'derniere_pose' || cle === 'nb_poses') ? 'desc' : 'asc'; }
+        else { st.tri = cle; st.sens = (cle === 'derniere_pose' || cle === 'nb_poses' || cle === 'etat' || cle === 'commentaires') ? 'desc' : 'asc'; }
         if (st.tri === 'numero' && st.sens === 'asc') st.tri = null;
         rendreListe(); signaler();
       },
@@ -380,7 +421,7 @@
                 : (st.filtre === 'tous' ? 'Aucun outil recensé pour cette nature.'
                                         : 'Aucun outil dans cette liste.') })]));
     } else {
-      var entetes = [enteteTri('numero', 'N°')]
+      var entetes = [enteteTri('numero', 'N°'), enteteTri('etat', 'État'), enteteTri('commentaires', 'Comm.')]
         .concat(cols.map(function (col) { return enteteTri(col.cle, col.label); }))
         .concat([enteteTri('nb_poses', 'Poses MySifa'), enteteTri('derniere_pose', 'Dernière pose'),
                  el('th', { text: 'Machine · dossier', style: 'cursor:default' })]);
@@ -392,7 +433,9 @@
         if (o.label && !o.rvgi) numero.appendChild(el('div', { style: 'font-size:12px;color:var(--muted)', text: o.label }));
         var u = o.usage || {};
         var tr = el('tr', { onclick: function () { ouvrir(o.numero); } },
-          [numero]
+          [numero, el('td', {}, [badgeEtat(o.etat)]),
+           el('td', { text: o.nb_commentaires ? String(o.nb_commentaires) : '—',
+                      title: o.nb_commentaires ? o.nb_commentaires + ' commentaire(s) : voir la fiche' : null })]
             .concat(cols.map(function (col) { return el('td', { text: valeurRvgi(o, col) }); }))
             .concat([
               el('td', { text: u.nb_poses ? String(u.nb_poses) : '—' }),
@@ -419,8 +462,14 @@
     if (donnees.rvgi && !donnees.rvgi.source) {
       notes.push('Aucune liste RVGI pour cette nature : seuls les outils connus de MySifa sont listés.');
     }
-    notes.push('Lecture seule. Le référentiel s\'édite dans Paramètres › Outils.');
+    notes.push('État et commentaires se saisissent sur la fiche d\'un outil. Le référentiel s\'édite dans Paramètres › Outils.');
     zone.appendChild(el('div', { className: 'pout-note', text: notes.join(' ') }));
+  }
+
+  function badgeEtat(e) {
+    if (!e) return el('span', { style: 'color:var(--muted)', text: '—' });
+    return el('span', { className: 'pout-etat is-' + e.ton, text: e.label,
+      title: 'Constaté' + (e.par ? ' par ' + e.par : '') + (e.le ? ' le ' + fDate(e.le) : '') });
   }
 
   // ── Détail d'un outil ───────────────────────────────────────────────
@@ -465,7 +514,7 @@
     };
     var cols = (donnees.rvgi && donnees.rvgi.colonnes) || [];
     var u = o.usage || {};
-    var grille = [kv('État MySifa', etat)];
+    var grille = [kv('Référentiel', etat)];
     if (o.label) grille.push(kv('Libellé', o.label));
     cols.forEach(function (col) { grille.push(kv(col.label, valeurRvgi(o, col))); });
     grille.push(kv('Poses MySifa', u.nb_poses || 0));
@@ -475,6 +524,8 @@
 
     var histo = el('div', {}, [el('div', { className: 'pout-empty', text: o.id ? 'Chargement…'
       : 'Jamais monté depuis MySifa : aucune pose relevée dans les saisies.' })]);
+    var coms = el('div', { className: 'pout-coms' }, [el('div', { className: 'pout-msg', text: o.id ? 'Chargement…'
+      : 'Aucun commentaire.' })]);
 
     var modal = el('div', { className: 'pout-modal', role: 'dialog', 'aria-modal': 'true' }, [
       el('div', { className: 'pout-modal-hd' }, [
@@ -485,6 +536,10 @@
         el('button', { type: 'button', className: 'pout-x', title: 'Fermer', text: '×', onclick: function () { fermer(); } }),
       ]),
       el('div', { className: 'pout-grid' }, grille),
+      el('div', { className: 'pout-h', text: 'État de l\'outil' }),
+      formConstat(o, donnees),
+      el('div', { className: 'pout-h', text: 'Commentaires' }),
+      coms,
       el('div', { className: 'pout-h', text: 'Poses et déposes' }),
       histo,
     ]);
@@ -496,6 +551,7 @@
     if (o.id) {
       chargerHistorique(o.id).then(function (r) {
         if (!histo.isConnected) return;
+        rendreCommentaires(coms, (r && r.commentaires) || []);
         histo.innerHTML = '';
         var ev = (r && r.evenements) || [];
         if (r && r.erreur) { histo.appendChild(el('div', { className: 'pout-empty', text: r.erreur })); return; }
@@ -529,6 +585,81 @@
         ])]));
       });
     }
+  }
+
+  // État constaté + note libre. Un outil connu de RVGI seulement entre au
+  // référentiel MySifa à son premier constat.
+  function formConstat(o, donnees) {
+    var choisi = null;
+    var etats = (donnees && donnees.etats) || [];
+    var bloc = el('div', { className: 'pout-constat' });
+    var actuel = o.etat
+      ? el('div', {}, [badgeEtat(o.etat), el('span', { className: 'pout-msg', style: 'margin-left:8px',
+          text: 'constaté' + (o.etat.par ? ' par ' + o.etat.par : '') + (o.etat.le ? ' le ' + fDateHeure(o.etat.le) : '') })])
+      : el('div', { className: 'pout-msg', text: 'État non renseigné.' });
+    var boutons = etats.map(function (e) {
+      var b = el('button', { type: 'button', className: 'pout-pill' + (o.etat && o.etat.cle === e.cle ? ' is-actuel' : ''),
+        text: e.label, title: o.etat && o.etat.cle === e.cle ? 'État actuel' : null,
+        onclick: function () {
+          choisi = choisi === e.cle ? null : e.cle;
+          boutons.forEach(function (x, i) { x.classList.toggle('is-on', etats[i].cle === choisi); });
+        } });
+      return b;
+    });
+    var zone = el('textarea', { className: 'pout-zone', maxlength: '1000',
+      placeholder: 'Commentaire facultatif (usure, casse, réglage…)' });
+    var msg = el('span', { className: 'pout-msg', id: 'pout-constat-msg' });
+    var btn = el('button', { type: 'button', className: 'pout-btn is-accent', text: 'Enregistrer' });
+    btn.addEventListener('click', function () {
+      var note = zone.value.trim();
+      if (!choisi && !note) {
+        msg.className = 'pout-msg is-err';
+        msg.textContent = 'Choisir un état ou écrire un commentaire.';
+        return;
+      }
+      btn.disabled = true;
+      msg.className = 'pout-msg'; msg.textContent = 'Enregistrement…';
+      var nature = st.nature;
+      apiEcrire('/api/prod/outils/constat', { type: nature, numero: o.numero, etat: choisi, commentaire: note })
+        .then(function (r) {
+          // Le parc et l'historique ont changé : on relit, puis on rouvre la fiche.
+          delete st.cache[nature];
+          if (r && r.outil) delete st.histo[r.outil.id];
+          return charger(nature).then(function () {
+            if (st.nature !== nature) return;
+            if (st.onglet === 'liste') rendre(); else rendreDetail();
+            var m = document.getElementById('pout-constat-msg');
+            if (m) m.textContent = 'Enregistré.';
+          });
+        })
+        .catch(function (e) {
+          btn.disabled = false;
+          msg.className = 'pout-msg is-err'; msg.textContent = e.message;
+        });
+    });
+    bloc.appendChild(actuel);
+    bloc.appendChild(el('div', { className: 'pout-choix' }, boutons));
+    bloc.appendChild(zone);
+    bloc.appendChild(el('div', { className: 'pout-actions' }, [btn, msg]));
+    return bloc;
+  }
+
+  function rendreCommentaires(zone, liste) {
+    zone.innerHTML = '';
+    if (!liste.length) {
+      zone.appendChild(el('div', { className: 'pout-msg', text: 'Aucun commentaire.' }));
+      return;
+    }
+    liste.forEach(function (c) {
+      var ou = c.origine === 'fiche'
+        ? 'Sur la fiche' + (c.etat ? ' · état ' + c.etat : '')
+        : (c.moment === 'demontage' ? 'Au démontage' : 'Au montage')
+          + (c.machine ? ' · ' + c.machine : '') + (c.dossier ? ' · ' + c.dossier : '');
+      zone.appendChild(el('div', { className: 'pout-com' }, [
+        el('div', { className: 'pout-com-t', text: c.texte }),
+        el('div', { className: 'pout-com-m', text: fDateHeure(c.date) + ' · ' + ou + (c.auteur ? ' · ' + c.auteur : '') }),
+      ]));
+    });
   }
 
   // ── Vue générale et onglet Historique ────────────────────────────────
