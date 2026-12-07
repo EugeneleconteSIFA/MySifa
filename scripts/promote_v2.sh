@@ -30,6 +30,7 @@ set -uo pipefail
 
 # ─── Config ──────────────────────────────────────────────────────────
 V2_PATH="/home/sifa/production-saas"
+V1_PATH="/home/sifa/production-saas-v1"
 DB_PATH="${V2_PATH}/app/data/production.db"
 BACKUP_DIR="${V2_PATH}/data/backups"
 HEALTHZ_URL="http://localhost:8000/healthz"
@@ -378,12 +379,28 @@ log "    HEAD avant : ${PREV_HEAD:0:7} (v${VERSION_AVANT})"
 log "3/7 git fetch + merge staging→main + reset v2"
 gits fetch --all --quiet || fail "git fetch KO"
 
-# 3a. Si staging contient des commits non présents sur main, on merge sur origin
-DIFF_COUNT=$(gits rev-list --count origin/main..origin/staging 2>/dev/null || echo "0")
-if [[ "$DIFF_COUNT" -gt 0 ]]; then
-    log "    $DIFF_COUNT commit(s) sur staging à intégrer dans main"
+# 3a. La cible : le commit EN PLACE SUR v1, c'est-à-dire celui qu'on a testé.
+# Avant le 07/12/2026, la promotion prenait le sommet de staging, et le suivait
+# s'il avançait pendant l'attente de la CI : un push lancé pendant une
+# promotion partait en production sans être passé par v1, et relançait
+# l'attente d'une CI. Repli sur le sommet de staging si v1 est illisible ou si
+# son commit n'est pas sur staging (v1 en retard d'un force-push, par exemple).
+CIBLE=$(gits rev-parse origin/staging)
+TETE_V1=$(gits -C "$V1_PATH" rev-parse HEAD 2>/dev/null || true)
+if [[ -n "$TETE_V1" ]] && gits merge-base --is-ancestor "$TETE_V1" origin/staging 2>/dev/null; then
+    CIBLE="$TETE_V1"
+    EN_AVANCE=$(gits rev-list --count "${CIBLE}..origin/staging" 2>/dev/null || echo 0)
+    log "    Cible : ${CIBLE:0:7}, le commit en place sur v1"
+    [[ "$EN_AVANCE" -gt 0 ]] && log "    ($EN_AVANCE commit(s) plus récents sur staging restent pour la prochaine promotion)"
+else
+    log "    v1 illisible : cible = sommet de staging ${CIBLE:0:7}"
+fi
 
-    # Aligner main local sur origin/main, puis AVANCER sur origin/staging
+DIFF_COUNT=$(gits rev-list --count "origin/main..${CIBLE}" 2>/dev/null || echo "0")
+if [[ "$DIFF_COUNT" -gt 0 ]]; then
+    log "    $DIFF_COUNT commit(s) à intégrer dans main"
+
+    # Aligner main local sur origin/main, puis AVANCER sur la cible
     gits checkout main --quiet 2>/dev/null || gits checkout -B main origin/main --quiet
     gits reset --hard origin/main --quiet || fail "reset main local KO"
 
@@ -402,7 +419,7 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
     # Effet de bord voulu : main ne peut plus diverger. Un commit posé
     # directement sur main fait échouer le ff-only — CLAUDE.md l'interdit
     # déjà, ce garde-fou le rend effectif.
-    if ! gits merge --ff-only origin/staging --quiet; then
+    if ! gits merge --ff-only "$CIBLE" --quiet; then
         gits reset --hard "$PREV_HEAD" --quiet
         record_promotion "failed" "main a diverge de staging"
         fail "main a divergé de staging : la promotion n'est plus un simple
@@ -431,7 +448,6 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
     CI_ATTENTE_PAS=15
     CI_ATTENTE_MAX=600
     attendu=0
-    SOMMET=$(gits rev-parse HEAD)
     while :; do
         PUSH_ERR=$(gits push origin main 2>&1)
         PUSH_RC=$?
@@ -442,15 +458,8 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
         sleep "$CI_ATTENTE_PAS"
         attendu=$((attendu + CI_ATTENTE_PAS))
         log "    ... ${attendu} s, nouvel essai"
-        # Un push sur staging pendant l'attente annule le run en cours
-        # (concurrency du workflow) : le commit attendu ne serait jamais vert.
-        # On suit donc le sommet de staging — c'est lui qui sera promu.
-        gits fetch origin staging --quiet 2>/dev/null || true
-        if gits merge --ff-only origin/staging --quiet 2>/dev/null \
-           && [[ "$(gits rev-parse HEAD)" != "$SOMMET" ]]; then
-            SOMMET=$(gits rev-parse HEAD)
-            log "    staging a avancé : on promeut le nouveau sommet ${SOMMET:0:7}"
-        fi
+        # On attend le vert de CE commit, même si staging avance entre-temps :
+        # le workflow n'annule plus un run quand un push arrive.
     done
     if [[ $PUSH_RC -ne 0 ]]; then
         log "    git push origin main KO — rollback"
@@ -485,7 +494,7 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
             fi
             record_promotion "failed" "CI de staging rouge — promotion refusee"
             fail "Règle de branche sur main : le check obligatoire n'est pas vert
-       sur le commit à promouvoir, c'est-à-dire sur le sommet de staging.
+       sur le commit à promouvoir, c'est-à-dire celui en place sur v1.
 
        La promotion refuse de porter en production du code que les tests
        recalent. Ce n'est pas un blocage à contourner.
@@ -500,9 +509,9 @@ if [[ "$DIFF_COUNT" -gt 0 ]]; then
         fail "Push origin/main refusé. Le message de GitHub est ci-dessus."
     fi
 
-    log "    origin/main aligné avec origin/staging"
+    log "    origin/main avancé sur ${CIBLE:0:7}"
 else
-    log "    Rien à merger (staging déjà inclus dans main)"
+    log "    Rien à merger (le commit de v1 est déjà dans main)"
 fi
 
 # 3b. Reset v2 sur origin/main (qui contient maintenant staging)

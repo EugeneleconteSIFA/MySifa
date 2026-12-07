@@ -84,6 +84,10 @@ Deux instances FastAPI indépendantes sur le VPS, avec chacune sa base :
   s'en charge, sinon les permissions cassent.
 - **JAMAIS** de push direct sur `main`. Feature branch → PR vers `staging` →
   test sur v1 → bouton « Promouvoir ».
+- **Pousser vers staging : `scripts/pousser_staging.sh 'message'`** depuis la
+  branche feature (skill `mysifa-com-git`). Jamais `git checkout staging` dans
+  le dossier de travail : une autre conversation qui partage ce dossier se
+  retrouve sur la mauvaise branche. Une conversation = un worktree.
 - **JAMAIS** bumper `APP_VERSION` sans proposition explicite validée par Eugène.
 - Si une IA dans une autre conversation suggère de « git pull dans le dossier
   prod » ou de « restart le service mysifa », elle ignore cette stratégie —

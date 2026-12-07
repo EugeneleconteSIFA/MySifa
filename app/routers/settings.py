@@ -3610,12 +3610,34 @@ def _read_v2_app_version() -> Optional[str]:
         return None
 
 
+def _cible_promotion() -> str:
+    """Le commit que la promotion portera en production : celui en place sur v1.
+
+    C'est ce qu'on a testé. Le sommet de staging peut l'avoir dépassé (un push
+    arrivé depuis, pas encore tiré par le cron de v1) : le promouvoir mettait en
+    production du code jamais vu sur v1, et attendait sa CI. Même règle que
+    scripts/promote_v2.sh. Repli sur origin/staging si v1 est illisible ou si
+    son commit n'est pas sur staging.
+    """
+    try:
+        tete_v1 = _subprocess.check_output(
+            [_GIT_BIN, "-C", V1_REPO_PATH, "rev-parse", "HEAD"],
+            text=True, timeout=5, stderr=_subprocess.DEVNULL,
+        ).strip()
+        _subprocess.check_call(
+            [_GIT_BIN, "-C", V2_REPO_PATH, "merge-base", "--is-ancestor", tete_v1, "origin/staging"],
+            timeout=5, stdout=_subprocess.DEVNULL, stderr=_subprocess.DEVNULL,
+        )
+        return tete_v1
+    except Exception:
+        return "origin/staging"
+
+
 def _read_origin_app_version() -> Optional[str]:
-    """Lit APP_VERSION dans config.py côté origin/staging (ce qui sera promu).
-    Le script promote_v2.sh merge staging → main automatiquement avant le reset v2."""
+    """Lit APP_VERSION dans config.py du commit qui sera promu (celui de v1)."""
     try:
         out = _subprocess.check_output(
-            [_GIT_BIN, "-C", V2_REPO_PATH, "show", "origin/staging:config.py"],
+            [_GIT_BIN, "-C", V2_REPO_PATH, "show", f"{_cible_promotion()}:config.py"],
             text=True, timeout=10,
         )
         return _parse_version_from_text(out)
@@ -4097,10 +4119,10 @@ def promote_status(request: Request):
             [_GIT_BIN, "-C", V2_REPO_PATH, "rev-parse", "HEAD"],
             text=True, timeout=5,
         ).strip()
-        # On compare contre origin/staging : c'est ce qui sera réellement promu
-        # (le script promote_v2.sh merge staging → main avant le reset v2).
+        # On compare contre le commit en place sur v1 : c'est lui que
+        # promote_v2.sh porte en production, pas le sommet de staging.
         origin_ref = _subprocess.check_output(
-            [_GIT_BIN, "-C", V2_REPO_PATH, "rev-parse", "origin/staging"],
+            [_GIT_BIN, "-C", V2_REPO_PATH, "rev-parse", _cible_promotion()],
             text=True, timeout=5,
         ).strip()
     except Exception as exc:

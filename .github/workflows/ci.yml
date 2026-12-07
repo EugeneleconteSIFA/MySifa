@@ -12,12 +12,11 @@ on:
   pull_request:
     branches: [staging, main]
 
-# Un nouveau push sur staging rend le run precedent inutile : seul le sommet est
-# promu. Sans cette annulation, trois pushes rapproches mettaient trois runs en
-# file et le bouton Promouvoir attendait le dernier, derriere les deux autres.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+# Pas de groupe `concurrency` : chaque commit de staging garde son propre run.
+# La promotion porte en production le commit en place sur v1 (celui qu'on a
+# teste), plus le sommet de staging. Quand un push annulait le run en cours,
+# ce commit n'obtenait jamais son vert et la promotion attendait dans le vide
+# (07/12/2026). Les runs tournent en parallele, ~1 min chacun.
 
 jobs:
   verifier:
@@ -80,6 +79,15 @@ jobs:
           # `</dev/null` : un test qui lit stdin bloquerait le job jusqu'au
           # timeout. `timeout 300` : un test bloque ne fige pas les autres.
           dossier=$(mktemp -d)
+          # Base deja migree, construite une fois et copiee par chaque test
+          # (meme mecanique que scripts/ci_local.sh) : 6,7 s -> 1 s par test.
+          if DB_PATH="$dossier/base_migree.db" ERP_MIRROR_DB="$dossier/base_migree_erp.db" \
+             timeout 300 python -c "import database" </dev/null >"$dossier/base_migree.log" 2>&1; then
+            export MYSIFA_CI_BASE_MIGREE="$dossier/base_migree.db"
+          else
+            echo "::warning::Base migree non construite, chaque test migre sa base"
+            tail -20 "$dossier/base_migree.log"
+          fi
           for t in tests/test_*.py; do
             nom=$(basename "$t")
             echo "$quarantaine" | grep -qx "$nom" || echo "$t"
