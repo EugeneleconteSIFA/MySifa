@@ -184,69 +184,135 @@ def _lire_rvgi(type_info: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ── Usage réel, d'après les saisies ──────────────────────────────────────
+# Un événement est rattaché à la nature de l'OUTIL (jointure sur `outils`),
+# pas à celle du code opération : un outil rangé après coup dans une autre
+# nature (un sheeter saisi comme plaque) emporte ses poses avec lui.
 
-def _evenements_sql(conn, type_cle: str, outil_id: Optional[int] = None):
-    """Les poses et déposes d'outils d'une nature, en une requête UNION.
-    Rend (sql, params) ou (None, None) si aucune source n'existe."""
-    codes = [c for c, t in ref.codes_par_type(conn).items() if t == type_cle]
+def _evenements_sql(conn, type_cle: Optional[str] = None, outil_id: Optional[int] = None):
+    """Poses et déposes, en une requête UNION. Rend (sql, params) ou
+    (None, None) si aucune source n'existe.
+
+    Colonnes : oid, type_cle, sens (monte / demonte), origine (changement /
+    demarrage), dt, machine, dossier, operateur, operation, compteur, sid
+    (saisie), conforme, autre_oid (l'outil d'en face dans un changement)."""
+    codes = list(ref.codes_par_type(conn).keys())
     morceaux, params = [], []
-    filtre_pd = ""
+
+    def filtres(col_oid: str) -> str:
+        cond = ""
+        if type_cle is not None:
+            cond += " AND o.type_cle = ?"
+            params.append(type_cle)
+        if outil_id is not None:
+            cond += f" AND {col_oid} = ?"
+            params.append(outil_id)
+        return cond
+
     if codes:
         ph = ",".join("?" for _ in codes)
-        for sens, col in (("monte", "outil_apres_id"), ("demonte", "outil_avant_id")):
-            cond = f"pd.{col} = ?" if outil_id is not None else f"pd.{col} IS NOT NULL"
-            morceaux.append(
-                f"""SELECT pd.{col} AS oid, '{sens}' AS sens, 'changement' AS origine,
-                           pd.date_operation AS dt, pd.machine AS machine,
-                           pd.no_dossier AS dossier, pd.operateur AS operateur,
-                           pd.operation AS operation, pd.metrage_compteur AS compteur,
-                           pd.id AS sid, NULL AS conforme
-                    FROM production_data pd
-                    WHERE pd.operation_code IN ({ph}) AND {cond}
-                      AND COALESCE(pd.est_annule, 0) = 0"""
-            )
+        for sens, col, autre in (("monte", "outil_apres_id", "outil_avant_id"),
+                                 ("demonte", "outil_avant_id", "outil_apres_id")):
             params.extend(codes)
-            if outil_id is not None:
-                params.append(outil_id)
+            cond = filtres(f"pd.{col}")
+            morceaux.append(
+                f"""SELECT pd.{col} AS oid, o.type_cle AS type_cle, '{sens}' AS sens,
+                           'changement' AS origine, pd.date_operation AS dt,
+                           pd.machine AS machine, pd.no_dossier AS dossier,
+                           pd.operateur AS operateur, pd.operation AS operation,
+                           pd.metrage_compteur AS compteur, pd.id AS sid,
+                           NULL AS conforme, pd.{autre} AS autre_oid
+                    FROM production_data pd
+                    JOIN outils o ON o.id = pd.{col}
+                    WHERE pd.operation_code IN ({ph})
+                      AND COALESCE(pd.est_annule, 0) = 0{cond}"""
+            )
     if ref._table_existe(conn, "outils_demarrage"):
-        cond = "od.outil_id = ?" if outil_id is not None else "1 = 1"
+        cond = filtres("od.outil_id")
         morceaux.append(
-            f"""SELECT od.outil_id AS oid, 'monte' AS sens, 'demarrage' AS origine,
+            f"""SELECT od.outil_id AS oid, o.type_cle AS type_cle, 'monte' AS sens,
+                       'demarrage' AS origine,
                        COALESCE(pd.date_operation, od.date_operation) AS dt,
                        COALESCE(pd.machine, od.machine) AS machine,
                        COALESCE(pd.no_dossier, od.no_dossier) AS dossier,
                        COALESCE(pd.operateur, od.cree_par) AS operateur,
                        pd.operation AS operation, NULL AS compteur,
-                       od.saisie_id AS sid, od.conforme AS conforme
+                       od.saisie_id AS sid, od.conforme AS conforme, NULL AS autre_oid
                 FROM outils_demarrage od
+                JOIN outils o ON o.id = od.outil_id
                 LEFT JOIN production_data pd ON pd.id = od.saisie_id
-                WHERE od.type_cle = ? AND {cond}
-                  AND COALESCE(pd.est_annule, 0) = 0"""
+                WHERE COALESCE(pd.est_annule, 0) = 0{cond}"""
         )
-        params.append(type_cle)
-        if outil_id is not None:
-            params.append(outil_id)
     if not morceaux:
         return None, None
     return " UNION ALL ".join(morceaux), params
 
 
-def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
+def _lire_evenements(conn, type_cle: Optional[str] = None, *, ordre: str = "DESC",
+                     limite: Optional[int] = None) -> List[sqlite3.Row]:
     sql, params = _evenements_sql(conn, type_cle)
     if not sql:
-        return {}
+        return []
+    fin = f" LIMIT {int(limite)}" if limite else ""
     try:
-        rows = conn.execute(
-            f"SELECT * FROM ({sql}) WHERE oid IS NOT NULL ORDER BY dt DESC, sid DESC",
+        return conn.execute(
+            f"SELECT * FROM ({sql}) WHERE oid IS NOT NULL "
+            f"ORDER BY dt {ordre}, sid {ordre}, sens {'ASC' if ordre == 'DESC' else 'DESC'}{fin}",
             params,
         ).fetchall()
     except sqlite3.Error:
-        return {}
+        return []
+
+
+def _en_place(evenements_asc) -> Dict[tuple, Dict[int, Any]]:
+    """Ce qui est monté sur chaque machine, nature par nature, en rejouant
+    les saisies dans l'ordre.
+
+    - Un démarrage de dossier confirme le jeu d'outils de la fiche : il
+      remplace tout ce qu'un démarrage précédent avait posé sur la machine,
+      quelle qu'en soit la nature (un sheeter confirmé avec les plaques part
+      avec elles).
+    - Un changement d'outil retire l'outil démonté et ajoute l'outil monté.
+
+    Rend {(machine, type_cle): {outil_id: événement de pose}}. Avant cette
+    règle, une plaque restait « en place » tant qu'aucune saisie ne la
+    démontait — et le démarrage ne démonte jamais rien."""
+    etat: Dict[tuple, Dict[int, Any]] = {}
+    dernier_demarrage: Dict[str, Any] = {}
+    for r in evenements_asc:
+        machine = (r["machine"] or "").strip()
+        if not machine:
+            continue
+        monte = etat.setdefault((machine, r["type_cle"]), {})
+        oid = int(r["oid"])
+        if r["origine"] == "demarrage":
+            # Les lignes d'un même démarrage arrivent ensemble : la première
+            # retire de la machine ce que les démarrages précédents y avaient
+            # posé, les suivantes complètent le jeu.
+            if dernier_demarrage.get(machine) != r["sid"]:
+                dernier_demarrage[machine] = r["sid"]
+                for (m, _t), jeu in etat.items():
+                    if m != machine:
+                        continue
+                    for k in [k for k, ev in jeu.items() if ev["origine"] == "demarrage"]:
+                        del jeu[k]
+            monte[oid] = r
+        elif r["sens"] == "demonte":
+            monte.pop(oid, None)
+        else:
+            monte[oid] = r
+    return {cle: jeu for cle, jeu in etat.items() if jeu}
+
+
+def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
+    rows = _lire_evenements(conn, type_cle, ordre="ASC")
+    en_place = {
+        oid for jeu in _en_place(rows).values() for oid in jeu
+    }
     usage: Dict[int, Dict[str, Any]] = {}
-    for r in rows:
+    for r in reversed(rows):  # du plus récent au plus ancien
         u = usage.setdefault(int(r["oid"]), {
             "nb_poses": 0, "derniere_pose": None, "machine": None, "dossier": None,
-            "en_place": None,
+            "en_place": int(r["oid"]) in en_place,
         })
         if r["sens"] == "monte":
             u["nb_poses"] += 1
@@ -254,9 +320,6 @@ def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
                 u["derniere_pose"] = r["dt"]
                 u["machine"] = r["machine"]
                 u["dossier"] = r["dossier"]
-        # Le plus récent des événements dit si l'outil est encore en place.
-        if u["en_place"] is None:
-            u["en_place"] = r["sens"] == "monte"
     return usage
 
 
@@ -362,3 +425,63 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
                 "conforme": (None if r["conforme"] is None else bool(r["conforme"])),
             })
     return {"outil": outil, "evenements": evenements}
+
+
+def derniers(conn, limite: int = 300) -> Dict[str, Any]:
+    """Vue « Derniers utilisés » : ce qui est monté maintenant sur chaque
+    machine, et le journal des poses toutes natures confondues.
+
+    Seules les natures actives entrent. Une nature sans aucune saisie n'a
+    simplement pas de ligne : elle apparaîtra dès sa première pose saisie."""
+    types = {t["cle"]: t for t in natures(conn)}
+    rows = [r for r in _lire_evenements(conn, ordre="ASC") if r["type_cle"] in types]
+
+    ids = {int(r["oid"]) for r in rows} | {int(r["autre_oid"]) for r in rows if r["autre_oid"]}
+    outils: Dict[int, Dict[str, Any]] = {}
+    if ids:
+        ph = ",".join("?" for _ in ids)
+        for o in conn.execute(
+            f"SELECT id, type_cle, numero, label FROM {ref.TABLE} WHERE id IN ({ph})", list(ids)
+        ).fetchall():
+            outils[int(o["id"])] = {"numero": o["numero"], "label": o["label"]}
+
+    def nature(cle: str) -> Dict[str, Any]:
+        t = types.get(cle) or {}
+        return {"cle": cle, "label": t.get("label") or cle, "icone": t.get("icone")}
+
+    def pose(r) -> Dict[str, Any]:
+        o = outils.get(int(r["oid"]), {})
+        autre = outils.get(int(r["autre_oid"])) if r["autre_oid"] else None
+        return {
+            "date": r["dt"],
+            "nature": nature(r["type_cle"]),
+            "outil_id": int(r["oid"]),
+            "numero": o.get("numero"),
+            "label": o.get("label"),
+            "remplace": autre.get("numero") if autre else None,
+            "origine": r["origine"],
+            "machine": r["machine"],
+            "dossier": r["dossier"],
+            "operateur": r["operateur"],
+            "conforme": (None if r["conforme"] is None else bool(r["conforme"])),
+        }
+
+    # En place maintenant, machine par machine, natures dans l'ordre du référentiel.
+    ordre_types = list(types)
+    par_machine: Dict[str, List[Dict[str, Any]]] = {}
+    for (machine, type_cle), jeu in _en_place(rows).items():
+        for r in jeu.values():
+            par_machine.setdefault(machine, []).append(pose(r))
+    en_place = [
+        {"machine": m, "outils": sorted(
+            lst, key=lambda p: (ordre_types.index(p["nature"]["cle"]), p["numero"] or ""))}
+        for m, lst in sorted(par_machine.items())
+    ]
+
+    journal = [pose(r) for r in reversed(rows) if r["sens"] == "monte"][: max(1, min(int(limite), 1000))]
+    return {
+        "en_place": en_place,
+        "journal": journal,
+        "natures": [nature(c) for c in ordre_types],
+        "machines": sorted({(r["machine"] or "").strip() for r in rows if (r["machine"] or "").strip()}),
+    }

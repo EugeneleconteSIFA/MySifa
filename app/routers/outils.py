@@ -158,6 +158,17 @@ def prod_outils_parc(request: Request, type: str = ""):
             raise HTTPException(status_code=404, detail=str(e))
 
 
+@router.get("/api/prod/outils/derniers")
+def prod_outils_derniers(request: Request, limite: int = 300):
+    """Derniers outils utilisés : ce qui est en place sur chaque machine, et
+    le journal des poses toutes natures confondues."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    from app.services import outils_parc
+    with get_db() as conn:
+        return outils_parc.derniers(conn, limite=limite)
+
+
 @router.get("/api/prod/outils/{outil_id}/historique")
 def prod_outil_historique(outil_id: int, request: Request):
     """Poses et déposes d'un outil, d'après les saisies."""
