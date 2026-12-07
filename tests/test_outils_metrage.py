@@ -13,7 +13,13 @@ Ce que chaque cas protège (07/12/2026) :
    relevé suivant, comptés entre deux dossiers.
 5. **Un relevé faux isolé est ignoré** sans perdre les mètres autour ; un saut
    impossible est écarté et listé avec la plaque concernée.
-6. **La date de début des données** est celle du premier écart compté.
+6. **La date de début des données** est celle du premier écart attribué à un
+   outil.
+7. **Les autres natures posées par SaisieProd** (contre-parties, clichés…)
+   se mesurent par leurs changements : un nouveau dossier ne les démonte
+   pas ; un cliché inconnu au démontage s'ajoute aux autres.
+8. **Le journal des poses** donne à chaque pose les mètres de l'outil
+   jusqu'à la pose suivante de la même nature sur la machine.
 
 Lancer : python3 tests/test_outils_metrage.py
 """
@@ -140,7 +146,10 @@ class TestMetragePlaques(unittest.TestCase):
         self.assertEqual(self.res["debut_donnees"], "2026-11-02T08:00:00")
         self.assertTrue(self.res["mesurable"])
         with get_db() as conn:
-            self.assertFalse(om._calculer(conn, "contre_partie")["mesurable"])
+            # Une nature que SaisieProd ne pose jamais (aucun code de changement,
+            # pas de confirmation au démarrage) n'a pas de métrage.
+            self.assertFalse(om._calculer(conn, "sheeter")["mesurable"])
+            self.assertTrue(om._calculer(conn, "contre_partie")["mesurable"])
 
     def test_7_saisie_corrigee_recalcule(self):
         """Corriger un compteur ne change ni le nombre de saisies ni le
@@ -168,6 +177,57 @@ class TestMetragePlaques(unittest.TestCase):
             conn.execute("UPDATE production_data SET metrage_total_fin = 6000 WHERE id = ?", (rid,))
             conn.commit()
         self.assertEqual((res["a2"]["total"], res["b1"]["total"]), (5500, 1500))
+
+    def test_9_journal_metres_par_pose(self):
+        """Journal des poses : chaque pose reçoit les mètres de l'outil sur la
+        machine jusqu'à la pose suivante de la même nature (08/12/2026)."""
+        from app.services import outils_parc as op
+        with get_db() as conn, patch("app.services.outils_demarrage.fiche_du_dossier", _fiche):
+            lignes = op.derniers(conn, nature="plaque", machine=M1)["journal"]["lignes"]
+        vu = [(l["date"][11:16], l["numero"], l["metres"], l["etat"]["cle"]) for l in lignes]
+        self.assertEqual(vu, [("15:00", "A1", 0, "valide"),       # saut impossible écarté
+                              ("10:30", "C1", 6500, "valide"),    # jusqu'à la pose de 15:00
+                              ("08:00", "A2", 5500, "valide"),
+                              ("08:00", "A1", 5500, "valide")])   # coupé par le changement de 10:30
+
+class TestMetrageAutresNatures(unittest.TestCase):
+    """Contre-partie (un outil par machine) et cliché (plusieurs) : mesurés
+    par leurs seuls changements, sans fiche."""
+
+    @classmethod
+    def setUpClass(cls):
+        with get_db() as conn:
+            ids = {n: ref.creer_outil(conn, type_cle=t, numero=n)["id"]
+                   for t, n in (("contre_partie", "CP1"), ("contre_partie", "CP2"),
+                                ("cliche", "K1"), ("cliche", "K2"), ("cliche", "K3"))}
+            m = "Test Autres natures"
+            _saisie(conn, "06:00", m, "F1", "01", debut=50000)              # rien de connu
+            _saisie(conn, "06:10", m, "F1", "59", compteur=50100, avant=None, apres=ids["CP1"])
+            _saisie(conn, "06:20", m, "F1", "75", compteur=50200, avant=ids["K3"], apres=ids["K1"])
+            _saisie(conn, "06:30", m, "F1", "75", compteur=50300, avant=ids["K3"], apres=ids["K2"])
+            _saisie(conn, "07:00", m, "F1", "89", fin=51000)
+            _saisie(conn, "08:00", m, "F2", "01", debut=51000)              # garde CP1, K1, K2
+            _saisie(conn, "08:30", m, "F2", "59", compteur=52000, avant=ids["CP1"], apres=ids["CP2"])
+            _saisie(conn, "09:00", m, "F2", "89", fin=53000)
+            conn.commit()
+            cls.cp = om._calculer(conn, "contre_partie")
+            cls.k = om._calculer(conn, "cliche")
+            # Machine propre à ce cas : retirée, pour ne pas peser sur les
+            # « sans plaque » de l'autre classe.
+            conn.execute("DELETE FROM production_data WHERE machine = ?", (m,))
+            conn.commit()
+
+    def test_contre_partie_suit_les_changements(self):
+        tot = {k: v["total"] for k, v in self.cp["par_outil"].items()}
+        self.assertEqual(tot, {"cp1": 1900, "cp2": 1000})
+        self.assertEqual(self.cp["debut_donnees"], "2026-11-02T06:10:00")
+
+    def test_cliches_s_ajoutent(self):
+        tot = {k: v["total"] for k, v in self.k["par_outil"].items()}
+        # K1 dès 50 200, K2 dès 50 300, jusqu'à 53 000 : un nouveau dossier ne les démonte pas.
+        self.assertEqual(tot, {"k1": 2800, "k2": 2700})
+        self.assertEqual(len(self.k["intervalles"]["k2"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

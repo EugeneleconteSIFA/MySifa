@@ -90,10 +90,25 @@ def _compteur(r: sqlite3.Row, *champs: str) -> Optional[float]:
     return None
 
 
-def est_mesurable(type_info: Optional[Dict[str, Any]]) -> bool:
-    """Le métrage se calcule pour les outils de découpe : ceux que la fiche
-    technique prévoit et que le conducteur confirme au démarrage."""
+def lit_la_fiche(type_info: Optional[Dict[str, Any]]) -> bool:
+    """Nature que la fiche technique prévoit (outils de découpe) : sans
+    confirmation, la plaque d'un dossier se déduit de sa fiche."""
     return bool(type_info) and (type_info.get("source_table") or "") == "out_dec"
+
+
+def est_mesurable(type_info: Optional[Dict[str, Any]], conn=None) -> bool:
+    """Le métrage se calcule pour toute nature que SaisieProd sait poser :
+    plaques (fiche, confirmation au démarrage), et toute nature qui a un code
+    de changement d'outil ou se confirme au démarrage (décision du
+    08/12/2026 : un seuil d'usure par nature). Une nature jamais saisie
+    (sheeters) n'a pas de métrage : rien ne dit quand elle est montée."""
+    if not type_info:
+        return False
+    if lit_la_fiche(type_info) or type_info.get("au_demarrage"):
+        return True
+    if conn is None:
+        return False
+    return type_info.get("cle") in set(ref.codes_par_type(conn).values())
 
 
 def _signature(conn, type_cle: str) -> tuple:
@@ -210,10 +225,15 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
     from app.services import outils_demarrage as od
 
     type_info = ref.get_type(conn, type_cle)
-    if not est_mesurable(type_info):
+    if not est_mesurable(type_info, conn):
         return {"mesurable": False, "debut_donnees": None, "debut_saisie": None,
-                "par_outil": {}, "segments": {}, "ecartes": [],
+                "par_outil": {}, "segments": {}, "intervalles": {}, "ecartes": [],
                 "sans_plaque": {"metres": 0, "dossiers": 0}, "total": 0}
+    par_fiche = lit_la_fiche(type_info)
+    # Plusieurs outils de la nature sur une machine (clichés : un tapis par
+    # groupe d'impression) : un changement dont l'outil démonté est inconnu
+    # AJOUTE l'outil monté au lieu de remplacer le premier.
+    plusieurs = bool(type_info.get("meme_reference"))
 
     codes_changement = {c for c, k in ref.codes_par_type(conn).items() if k == type_cle}
     numeros = {int(r["id"]): r["numero"] for r in conn.execute(
@@ -234,6 +254,10 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
 
     par_outil: Dict[str, Dict[str, Any]] = {}
     segments: Dict[str, Dict[tuple, Dict[str, Any]]] = {}
+    # Chaque écart compté, par outil : (machine, début, fin, mètres). Sert au
+    # journal des poses (mètres d'une pose) et au seuil d'usure (mètres
+    # depuis une remise en service).
+    intervalles: Dict[str, List[Tuple[str, str, str, float]]] = {}
     ecartes: List[Dict[str, Any]] = []
     sans = {"metres": 0.0, "dossiers": set()}
     debut_donnees: Optional[str] = None
@@ -241,14 +265,20 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
     def verser(plaques, metres, machine, dossier, ouvert, d0, d1):
         """`ouvert` : le dossier était en cours (sinon : entre deux dossiers,
         rattaché au dernier dossier de la machine)."""
+        nonlocal debut_donnees
         if metres <= 0:
             return
         if not plaques:
             sans["metres"] += metres
             sans["dossiers"].add((machine, dossier))
             return
+        # Début des données : premier écart attribué à un outil. Pour une
+        # nature sans fiche, c'est le premier changement saisi, pas avril.
+        if d0 and (debut_donnees is None or str(d0) < debut_donnees):
+            debut_donnees = str(d0)
         for p in plaques:
             cle = str(p["numero"]).strip().lower()
+            intervalles.setdefault(cle, []).append((machine, str(d0 or ""), str(d1 or ""), metres))
             a = par_outil.setdefault(cle, {"numero": p["numero"], "total": 0.0, "saisi": 0.0,
                                            "fiche": 0.0, "dossiers": set(),
                                            "premiere": None, "derniere": None})
@@ -301,8 +331,6 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
                                         "raison": raison,
                                         "plaques": [p["numero"] for p in plaques]})
                     elif m > 0:
-                        if debut_donnees is None or str(prec[1]) < debut_donnees:
-                            debut_donnees = str(prec[1])
                         verser(plaques, m, machine, dossier or "—", prec_ouvert, prec[1], r["date_operation"])
                 prec = (v, r["date_operation"])
 
@@ -313,25 +341,32 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
                 if conf:
                     plaques = [{"numero": numeros[oid], "rang": rang, "origine": "saisie"}
                                for rang, oid in conf if oid in numeros]
-                elif not (dos == dossier and plaques):
+                elif par_fiche and not (dos == dossier and plaques):
                     plaques = plaques_fiche(dos, machine)
+                # Nature sans fiche : un nouveau dossier ne démonte rien, les
+                # outils en place le restent jusqu'au changement suivant.
                 dossier, ouvert = dos, True
             elif code in CODES_FIN:
                 ouvert = False
             elif code in codes_changement:
                 apres = numeros.get(int(r["outil_apres_id"])) if r["outil_apres_id"] else None
                 avant = numeros.get(int(r["outil_avant_id"])) if r["outil_avant_id"] else None
+                idx = next((i for i, p in enumerate(plaques)
+                            if avant and str(p["numero"]).lower() == str(avant).lower()), None)
                 if not apres:
-                    plaques = []  # plaque montée inconnue : la suite n'est à personne
+                    # Outil monté inconnu : la suite n'est à personne. Avec
+                    # plusieurs outils en place, seul le démonté sort.
+                    plaques = (plaques[:idx] + plaques[idx + 1:]
+                               if plusieurs and idx is not None else [])
                 else:
-                    idx = next((i for i, p in enumerate(plaques)
-                                if avant and str(p["numero"]).lower() == str(avant).lower()), None)
-                    if idx is None and plaques:
+                    if idx is None and plaques and not plusieurs:
                         idx = 0
                     rang = plaques[idx]["rang"] if idx is not None else 1
                     nouvelle = {"numero": apres, "rang": rang, "origine": "saisie"}
-                    plaques = ([nouvelle] if idx is None
-                               else plaques[:idx] + [nouvelle] + plaques[idx + 1:])
+                    if idx is not None:
+                        plaques = plaques[:idx] + [nouvelle] + plaques[idx + 1:]
+                    else:
+                        plaques = (plaques if plusieurs else []) + [nouvelle]
             if v is not None:
                 prec_ouvert = ouvert
 
@@ -363,6 +398,8 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
         "debut_saisie": debut_saisie,
         "par_outil": par_outil,
         "segments": segs_sortie,
+        "intervalles": intervalles,
+        "par_fiche": par_fiche,
         "ecartes": ecartes,
         "sans_plaque": {"metres": round(sans["metres"]), "dossiers": len(sans["dossiers"])},
         "total": round(sum(a["total"] for a in par_outil.values())),
@@ -374,6 +411,7 @@ def resume(calcul: Dict[str, Any]) -> Dict[str, Any]:
     """Ce que la liste affiche en tête : la période couverte et ce qui manque."""
     return {
         "mesurable": calcul["mesurable"],
+        "par_fiche": calcul.get("par_fiche", False),
         "debut_donnees": calcul["debut_donnees"],
         "debut_saisie": calcul["debut_saisie"],
         "nb_ecartes": len(calcul["ecartes"]),

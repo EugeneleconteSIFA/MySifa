@@ -370,6 +370,8 @@
       if(S.outilsFiltre&&S.outilsFiltre!=='tous') p.filtre=S.outilsFiltre;
       if(S.outilsTri){ p.tri=S.outilsTri; if(S.outilsSens==='desc') p.sens='desc'; }
       if(S.outilsOutil){ p.outil=S.outilsOutil; nav+='/outil'; }
+      // Fenêtre du seuil d'usure de la nature (08/12/2026).
+      if(S.outilsReglages){ p.reglages=S.outilsReglages; nav+='/reglages'; }
     }
     // Groupe affiché de « Dossiers sans OF » (29/11/2026), quand on l'a choisi.
     if(S.page==='of'&&S.ofSubTab==='sansof'&&S.sansOfGroupe) p.groupe=S.sansOfGroupe;
@@ -653,6 +655,7 @@
       S.outilsSens=desc?'desc':'asc';
       S.outilsOutil=(ou&&ou.length<=40&&!/[\u0000-\u001f<>]/.test(ou))?ou:null;
       S.outilsVue=u.get('vue',null,['derniers']);
+      S.outilsReglages=S.outilsVue?null:u.get('reglages',null,['seuil']);
       S.outilsOnglet=S.outilsVue?'historique':u.get('sous','historique',['historique','liste']);
       var om=u.get('machine',null), ot=u.get('type',null);
       // Machine : filtre du journal, en Vue générale comme dans l'onglet Historique.
@@ -19886,7 +19889,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             if(i.nature || i.vue){
               set({page: 'outils', outilsVue: i.vue || null, outilsNature: i.nature || S.outilsNature || null,
                    outilsOnglet: 'historique', outilsFiltre: 'tous', outilsTri: null, outilsSens: 'asc', outilsOutil: null,
-                   outilsMachine: null, outilsType: null});
+                   outilsMachine: null, outilsType: null, outilsReglages: null});
               return;
             }
             set({page: i.key});
@@ -19993,7 +19996,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       try{ if(window.MySifaGuides) MySifaGuides.autoOpen('myprod-produits'); }catch(e){}
       window.MySifaProduitMemoire.openListe();
     }});
-    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null}); }});
+    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null, outilsReglages:null}); }});
     if(canAccessOfTab()) tiles.push({icon:'scanner', label:'Scans d OF', desc:'Deposer les OF termines scannes et traiter ceux a rattacher', go:function(){ set({page:'scans'}); nav(); }});
     if(canPlanningNav(u)) tiles.push({icon:'calendar', label:'Planning machine', desc:'Ordonnancement des dossiers par machine', go:function(){ window.location.href='/planning'; }});
 
@@ -20134,7 +20137,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
           if(!_cibleOutils.isConnected) return;
           window.MySifaProdOutils.monterDans(_cibleOutils,
             {vue: S.outilsVue, nature: S.outilsNature, onglet: S.outilsOnglet, filtre: S.outilsFiltre, tri: S.outilsTri, sens: S.outilsSens,
-             outil: S.outilsOutil, machine: S.outilsMachine, type: S.outilsType},
+             outil: S.outilsOutil, machine: S.outilsMachine, type: S.outilsType, reglages: S.outilsReglages},
             function(e){
               // Passage d'une vue à l'autre (clic sur un outil du journal) :
               // titre et barre latérale changent, la page se redessine.
@@ -20142,6 +20145,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
               S.outilsVue = e.vue || null; S.outilsNature = e.nature; S.outilsOnglet = e.onglet || 'historique';
               S.outilsFiltre = e.filtre; S.outilsTri = e.tri; S.outilsSens = e.sens; S.outilsOutil = e.outil;
               S.outilsMachine = e.machine || null; S.outilsType = e.type || null;
+              S.outilsReglages = e.reglages || null;
               if(ailleurs) render(); else prodSyncUrl();
             });
         });
