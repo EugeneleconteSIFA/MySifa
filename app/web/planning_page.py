@@ -2528,7 +2528,7 @@ function renderSidebar(){
       // Section « Outils » de MyProd, une entree par nature active.
       ...(OUTILS_NATURES.length?[
         {section:"Outils"},
-        {key:"outils_derniers",label:"Derniers utilisés",icon:"activity",href:"/prod?page=outils&vue=derniers"},
+        {key:"outils_derniers",label:"Vue générale",icon:"activity",href:"/prod?page=outils&vue=derniers"},
         ...OUTILS_NATURES.map(n=>({key:"outils_"+n.cle,label:n.label_pluriel||n.label,icon:n.icone||"outil",href:"/prod?page=outils&nature="+encodeURIComponent(n.cle)})),
       ]:[]),
     ]),
