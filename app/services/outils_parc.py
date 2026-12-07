@@ -31,6 +31,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from config import outil_etats
 from app.services import outils as ref
+from app.services import outils_metrage
 
 # Plafond de lignes lues dans le miroir pour une nature. Le plus gros parc
 # (outils de découpe) compte moins de 3 000 lignes vivantes.
@@ -507,13 +508,20 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
     locaux = ref.list_outils(conn, type_cle=type_cle, inclure_inactifs=True, limite=2000)
     constats = _constats(conn, [o["id"] for o in locaux])
     coms = _commentaires_saisies(conn, type_cle=type_cle)
+    metrage = _metrage(conn, type_info)
 
-    def suivi(oid: Optional[int], infos_rvgi: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    def suivi(oid: Optional[int], infos_rvgi: Optional[Dict[str, Any]],
+              numero: str) -> Dict[str, Any]:
         cs = constats.get(oid, []) if oid else []
         nb = (len(coms.get(oid, [])) if oid else 0) + sum(1 for r in cs if r["commentaire"])
         if infos_rvgi and infos_rvgi.get("commentaire"):
             nb += 1
-        return {"etat": _etat_courant(cs), "nb_commentaires": nb}
+        out = {"etat": _etat_courant(cs), "nb_commentaires": nb}
+        if metrage:
+            m = metrage["par_outil"].get(str(numero).strip().lower())
+            out["metrage"] = ({"total": m["total"], "saisi": m["saisi"], "fiche": m["fiche"]}
+                              if m else {"total": 0, "saisi": 0, "fiche": 0})
+        return out
 
     outils: List[Dict[str, Any]] = []
     vus = set()
@@ -532,7 +540,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             "usage": usage.get(o["id"]),
             "cree_par": o["cree_par"],
             "created_at": o["created_at"],
-            **suivi(o["id"], r[1] if r else None),
+            **suivi(o["id"], r[1] if r else None, o["numero"]),
         })
     for cle, (numero, infos) in rvgi["lignes"].items():
         if cle in vus:
@@ -541,7 +549,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             "id": None, "numero": numero, "label": None,
             "actif": True, "a_valider": False, "local": False,
             "rvgi": infos, "usage": None, "cree_par": None, "created_at": None,
-            **suivi(None, infos),
+            **suivi(None, infos, numero),
         })
     return {
         "type": {
@@ -555,8 +563,20 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             "colonnes": rvgi["colonnes"],
         },
         "etats": outil_etats(),
+        "metrage": outils_metrage.resume(metrage) if metrage else None,
         "outils": outils,
     }
+
+
+def _metrage(conn, type_info: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Le calcul du métrage pour une nature qui s'y prête ; None sinon, ou si
+    le calcul échoue : la liste des outils s'affiche quand même."""
+    if not outils_metrage.est_mesurable(type_info):
+        return None
+    try:
+        return outils_metrage.calculer(conn, type_info["cle"])
+    except Exception:
+        return None
 
 
 def historique(conn, outil_id: int) -> Dict[str, Any]:
@@ -606,7 +626,13 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
             for r in constats if r["etat"] in index
         ],
         "commentaires": commentaires,
+        "metrage": _metrage_outil(conn, outil),
     }
+
+
+def _metrage_outil(conn, outil: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    calcul = _metrage(conn, ref.get_type(conn, outil["type_cle"]))
+    return outils_metrage.pour_outil(calcul, outil["numero"]) if calcul else None
 
 
 JOURNAL_PAR_PAGE = 50
