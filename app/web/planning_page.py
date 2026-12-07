@@ -2016,6 +2016,7 @@ function icon(name,size=16){
     'menu': '<line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line>',
     'bar-chart-2': '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
     'activity': '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+    'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
     'outil': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
     'outil-decoupe': '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="6.5" y="6.5" width="4" height="4" rx="1"/><rect x="13.5" y="6.5" width="4" height="4" rx="1"/><rect x="6.5" y="13.5" width="4" height="4" rx="1"/><rect x="13.5" y="13.5" width="4" height="4" rx="1"/>',
     'outil-cylindre': '<ellipse cx="6" cy="12" rx="3" ry="8"/><path d="M6 4h12c1.7 0 3 3.6 3 8s-1.3 8-3 8H6"/><ellipse cx="6" cy="12" rx="1" ry="2.5"/>',
@@ -5885,7 +5886,11 @@ function openEdit(id){
     ${destockIcon}
     <span>${destockLabel}</span>
   </button>`;
-  const headerAction=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${fscHdr}${statsBtn}${ofEyeBtn}${devisBtn}${destockActionBtn}</div>`;
+  // Signaler une erreur : ouvert à tous, lecture seule comprise — celui qui
+  // voit l'erreur n'est pas forcément celui qui la corrige. Le signalement
+  // rejoint MyProd › Erreurs & Qualité (file Cohérence, famille prod).
+  const signalerBtn=btnEntete(`ouvrirSignalerErreurDossier(${id})`,"Signaler une erreur sur ce dossier : elle rejoint « À traiter » dans MyProd › Erreurs & Qualité",icon('flag',15),"Signaler une erreur");
+  const headerAction=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${fscHdr}${statsBtn}${ofEyeBtn}${devisBtn}${destockActionBtn}${signalerBtn}</div>`;
 
   // Traçabilité création/modification
   const fmtDate=(iso)=>{
@@ -5968,6 +5973,57 @@ async function submitEdit(id){
     try{const j=await err.json();if(j&&j.detail)msg=typeof j.detail==="string"?j.detail:JSON.stringify(j.detail);}catch(x){}
     alert(msg);
   }
+}
+
+/* Signaler une erreur sur un dossier (fenêtre posée par-dessus celle du
+   dossier, sans la toucher). Étape d'un geste en cours : pas d'adresse. */
+function ouvrirSignalerErreurDossier(entryId){
+  const e=(S.entries||[]).find(x=>String(x.id)===String(entryId))||{};
+  const champ=document.getElementById('f-of');
+  const ref=String(e.numero_of||e.reference||(champ&&champ.value)||"").trim();
+  if(!ref){ showToast("Dossier sans numéro d'OF — rien à signaler.","danger"); return; }
+  fermerSignalerErreurDossier();
+  const ov=document.createElement('div');
+  ov.className='of-preview-overlay';
+  ov.id='signaler-erreur-overlay';
+  ov.onclick=function(evt){ if(evt.target===ov) fermerSignalerErreurDossier(); };
+  ov.innerHTML=`<div class="of-preview-modal" role="dialog" aria-modal="true" style="max-width:480px;width:92vw;height:auto">
+    <div class="of-preview-header">
+      <span class="of-preview-title" style="display:inline-flex;align-items:center;gap:8px">${icon('flag',15)} Signaler une erreur</span>
+      <button type="button" onclick="fermerSignalerErreurDossier()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:20px;line-height:1;font-family:inherit">×</button>
+    </div>
+    <div style="padding:14px 18px 18px">
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Dossier <strong style="color:var(--text)">${escHtml(ref)}</strong>. Le signalement rejoint « À traiter » dans MyProd › Erreurs &amp; Qualité.</p>
+      <textarea id="signaler-erreur-txt" rows="4" maxlength="800" placeholder="Ce qui est faux : client, format, laize, durée, date de livraison…"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:inherit;font-size:13px;resize:vertical"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button type="button" onclick="fermerSignalerErreurDossier()" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;font-size:13px;cursor:pointer">Annuler</button>
+        <button type="button" id="signaler-erreur-ok" style="padding:8px 16px;border-radius:8px;border:none;background:var(--accent);color:white;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">Signaler</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  const txt=document.getElementById('signaler-erreur-txt');
+  const ok=document.getElementById('signaler-erreur-ok');
+  ok.onclick=async ()=>{
+    const c=(txt.value||"").trim();
+    if(c.length<5){ showToast("Décrire l'erreur — 5 caractères minimum.","danger"); txt.focus(); return; }
+    ok.disabled=true;
+    try{
+      await apiAbs('/api/prod/ecarts/signaler',{method:'POST',body:JSON.stringify({no_dossier:ref,commentaire:c})});
+    }catch(err){ ok.disabled=false; showToast(apiErrorMessage(err,"Signalement impossible."),"danger"); return; }
+    fermerSignalerErreurDossier();
+    showToast("Erreur signalée.","success");
+  };
+  ov._clavier=evt=>{ if(evt.key==='Escape'){ evt.stopPropagation(); fermerSignalerErreurDossier(); } };
+  document.addEventListener('keydown',ov._clavier,true);
+  requestAnimationFrame(()=>txt.focus());
+}
+function fermerSignalerErreurDossier(){
+  const ov=document.getElementById('signaler-erreur-overlay');
+  if(!ov) return;
+  if(ov._clavier) document.removeEventListener('keydown',ov._clavier,true);
+  ov.remove();
 }
 
 async function openOfPreview(entryId){

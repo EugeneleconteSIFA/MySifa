@@ -87,6 +87,12 @@ REGLES: Dict[str, Regle] = {r.code: r for r in (
           "Heures du dossier de prod déclarées à la clôture qui n'ont pas pu être "
           "reportées sur les saisies : le temps de calage affiché reste celui des clics.",
           "moyenne", "/prod#erreurs"),
+    # Aucun contrôleur ne la produit : l'écart naît d'un signalement fait sur
+    # la fiche d'une matière dans MyStock, et vit jusqu'à ce qu'on le valide.
+    Regle("flux.matiere_signalee", "flux", "Erreur signalée sur une matière",
+          "Un utilisateur a signalé, depuis la fiche d'une matière dans MyStock, "
+          "une donnée qui ne colle pas (stock, laize, référence, prix…).",
+          "moyenne", "/stock?tab=matieres"),
     Regle("flux.bl_sans_depart", "flux", "BL RVGI sans départ MyExpé",
           "Bon de livraison émis dans RVGI qu'aucun départ MyExpé ne porte.",
           "moyenne", "/expe#suivi_departs"),
@@ -810,6 +816,8 @@ def lister(conn, famille: Optional[str] = None, statut: str = "ouvert", regle: O
         rg = REGLES.get(d["regle"])
         d["regle_titre"] = rg.titre if rg else d["regle"]
         d["lien"] = rg.lien if rg else ""
+        if d["regle"] == "flux.matiere_signalee" and str(d.get("objet_ref") or "").isdigit():
+            d["lien"] = f"/stock?tab=matieres&matiere={d['objet_ref']}"
         ecarts.append(d)
     par_regle = {r["regle"]: r["n"] for r in conn.execute(
         "SELECT regle, COUNT(*) AS n FROM coherence_ecarts WHERE statut='ouvert' GROUP BY regle")}
@@ -857,6 +865,28 @@ def signaler(conn, no_dossier: str, commentaire: str, qui: str,
            VALUES (?,?,?,?,?,?,?,?,?,'ouvert',?,?)""",
         (f"prod.signalement:{ref}:{horodatage}:{qui}", regle.code, regle.famille, "dossier", ref,
          titre, detail[:1000], json.dumps(donnees, ensure_ascii=False), regle.gravite,
+         horodatage, horodatage))
+    conn.commit()
+    return int(cur.lastrowid)
+
+
+def signaler_matiere(conn, matiere_id: int, libelle: str, commentaire: str, qui: str) -> int:
+    """Ouvre un écart « Erreur signalée sur une matière ». Rend son id.
+
+    Même principe que `signaler` : une clé par signalement, horodatée."""
+    regle = REGLES["flux.matiere_signalee"]
+    horodatage = _iso(maintenant())
+    ref = str(int(matiere_id))
+    titre = (libelle or "").strip() or f"Matière {ref}"
+    detail = f"{commentaire.strip()} — signalé par {qui}"
+    donnees = {"matiere_id": int(matiere_id), "libelle": titre,
+               "commentaire": commentaire.strip(), "par": qui}
+    cur = conn.execute(
+        """INSERT INTO coherence_ecarts (cle, regle, famille, objet_type, objet_ref, titre, detail,
+                  donnees_json, gravite, statut, premiere_vue, derniere_vue)
+           VALUES (?,?,?,?,?,?,?,?,?,'ouvert',?,?)""",
+        (f"flux.matiere_signalee:{ref}:{horodatage}:{qui}", regle.code, regle.famille, "matiere", ref,
+         titre[:200], detail[:1000], json.dumps(donnees, ensure_ascii=False), regle.gravite,
          horodatage, horodatage))
     conn.commit()
     return int(cur.lastrowid)
