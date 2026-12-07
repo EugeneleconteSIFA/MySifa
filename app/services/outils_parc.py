@@ -194,7 +194,8 @@ def _evenements_sql(conn, type_cle: Optional[str] = None, outil_id: Optional[int
 
     Colonnes : oid, type_cle, sens (monte / demonte), origine (changement /
     demarrage), dt, machine, dossier, operateur, operation, compteur, sid
-    (saisie), conforme, autre_oid (l'outil d'en face dans un changement)."""
+    (saisie), conforme, autre_oid (l'outil d'en face dans un changement),
+    rang (au démarrage : 1 pour le premier outil de la fiche, 2 pour le second)."""
     codes = list(ref.codes_par_type(conn).keys())
     morceaux, params = [], []
 
@@ -220,7 +221,7 @@ def _evenements_sql(conn, type_cle: Optional[str] = None, outil_id: Optional[int
                            pd.machine AS machine, pd.no_dossier AS dossier,
                            pd.operateur AS operateur, pd.operation AS operation,
                            pd.metrage_compteur AS compteur, pd.id AS sid,
-                           NULL AS conforme, pd.{autre} AS autre_oid
+                           NULL AS conforme, pd.{autre} AS autre_oid, NULL AS rang
                     FROM production_data pd
                     JOIN outils o ON o.id = pd.{col}
                     WHERE pd.operation_code IN ({ph})
@@ -236,7 +237,8 @@ def _evenements_sql(conn, type_cle: Optional[str] = None, outil_id: Optional[int
                        COALESCE(pd.no_dossier, od.no_dossier) AS dossier,
                        COALESCE(pd.operateur, od.cree_par) AS operateur,
                        pd.operation AS operation, NULL AS compteur,
-                       od.saisie_id AS sid, od.conforme AS conforme, NULL AS autre_oid
+                       od.saisie_id AS sid, od.conforme AS conforme, NULL AS autre_oid,
+                       od.rang AS rang
                 FROM outils_demarrage od
                 JOIN outils o ON o.id = od.outil_id
                 LEFT JOIN production_data pd ON pd.id = od.saisie_id
@@ -263,51 +265,54 @@ def _lire_evenements(conn, type_cle: Optional[str] = None, *, ordre: str = "DESC
         return []
 
 
-def _en_place(evenements_asc) -> Dict[tuple, Dict[int, Any]]:
-    """Ce qui est monté sur chaque machine, nature par nature, en rejouant
-    les saisies dans l'ordre.
+def _en_place(evenements_asc) -> Dict[tuple, Dict[str, Any]]:
+    """L'outil en place sur chaque machine, nature par nature : la DERNIÈRE
+    pose saisie. Une machine porte une référence par nature d'outil.
 
-    - Un démarrage de dossier confirme le jeu d'outils de la fiche : il
-      remplace tout ce qu'un démarrage précédent avait posé sur la machine,
-      quelle qu'en soit la nature (un sheeter confirmé avec les plaques part
-      avec elles).
-    - Un changement d'outil retire l'outil démonté et ajoute l'outil monté.
+    - Démarrage d'un dossier : l'outil de rang 1 de la fiche. Une fiche peut
+      prévoir un second outil de la même nature (deux plaques) ; il est rendu
+      à part, en `seconde`, et ne remplace pas le premier.
+    - Changement d'outil : l'outil monté. Un démontage sans outil monté vide
+      la place.
 
-    Rend {(machine, type_cle): {outil_id: événement de pose}}. Avant cette
-    règle, une plaque restait « en place » tant qu'aucune saisie ne la
-    démontait — et le démarrage ne démonte jamais rien."""
-    etat: Dict[tuple, Dict[int, Any]] = {}
-    dernier_demarrage: Dict[str, Any] = {}
+    Rend {(machine, type_cle): {"pose": événement, "seconde": événement|None}}.
+    Deux règles précédentes ont été abandonnées le 07/12/2026 : « en place
+    tant que pas démonté » (des dizaines de plaques en place), puis « un
+    démarrage remplace les outils du démarrage précédent » (un changement
+    d'outil restait en place pour toujours à côté des suivants)."""
+    etat: Dict[tuple, Dict[str, Any]] = {}
     for r in evenements_asc:
         machine = (r["machine"] or "").strip()
         if not machine:
             continue
-        monte = etat.setdefault((machine, r["type_cle"]), {})
-        oid = int(r["oid"])
+        cle = (machine, r["type_cle"])
+        cur = etat.get(cle)
         if r["origine"] == "demarrage":
-            # Les lignes d'un même démarrage arrivent ensemble : la première
-            # retire de la machine ce que les démarrages précédents y avaient
-            # posé, les suivantes complètent le jeu.
-            if dernier_demarrage.get(machine) != r["sid"]:
-                dernier_demarrage[machine] = r["sid"]
-                for (m, _t), jeu in etat.items():
-                    if m != machine:
-                        continue
-                    for k in [k for k, ev in jeu.items() if ev["origine"] == "demarrage"]:
-                        del jeu[k]
-            monte[oid] = r
-        elif r["sens"] == "demonte":
-            monte.pop(oid, None)
-        else:
-            monte[oid] = r
-    return {cle: jeu for cle, jeu in etat.items() if jeu}
+            rang = r["rang"] or 1
+            meme_saisie = cur is not None and cur["pose"]["sid"] == r["sid"]
+            if rang > 1:
+                if meme_saisie:
+                    cur["seconde"] = r
+                else:  # second outil sans premier : il tient la place
+                    etat[cle] = {"pose": r, "seconde": None}
+            elif meme_saisie and (cur["pose"]["rang"] or 1) > 1:
+                etat[cle] = {"pose": r, "seconde": cur["pose"]}
+            else:
+                etat[cle] = {"pose": r, "seconde": None}
+        elif r["sens"] == "monte":
+            etat[cle] = {"pose": r, "seconde": None}
+        elif cur is not None and int(cur["pose"]["oid"]) == int(r["oid"]) and not r["autre_oid"]:
+            del etat[cle]
+    return etat
 
 
 def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
     rows = _lire_evenements(conn, type_cle, ordre="ASC")
-    en_place = {
-        oid for jeu in _en_place(rows).values() for oid in jeu
-    }
+    en_place = set()
+    for place in _en_place(rows).values():
+        en_place.add(int(place["pose"]["oid"]))
+        if place["seconde"] is not None:
+            en_place.add(int(place["seconde"]["oid"]))
     usage: Dict[int, Dict[str, Any]] = {}
     for r in reversed(rows):  # du plus récent au plus ancien
         u = usage.setdefault(int(r["oid"]), {
@@ -466,22 +471,44 @@ def derniers(conn, limite: int = 300) -> Dict[str, Any]:
             "conforme": (None if r["conforme"] is None else bool(r["conforme"])),
         }
 
-    # En place maintenant, machine par machine, natures dans l'ordre du référentiel.
-    ordre_types = list(types)
-    par_machine: Dict[str, List[Dict[str, Any]]] = {}
-    for (machine, type_cle), jeu in _en_place(rows).items():
-        for r in jeu.values():
-            par_machine.setdefault(machine, []).append(pose(r))
-    en_place = [
-        {"machine": m, "outils": sorted(
-            lst, key=lambda p: (ordre_types.index(p["nature"]["cle"]), p["numero"] or ""))}
-        for m, lst in sorted(par_machine.items())
-    ]
+    # En place maintenant : une ligne par nature active, pour chaque machine
+    # où un outil a été saisi. Une nature sans pose dit pourquoi : pas de
+    # saisie prévue dans SaisieProd, ou saisie prévue mais jamais faite.
+    codes = ref.codes_par_type(conn)
+    au_demarrage = {t["cle"] for t in ref.list_types(conn) if t.get("au_demarrage")}
+    saisissables = set(codes.values()) | au_demarrage
+    places = _en_place(rows)
+    machines = sorted({m for (m, _t) in places} | {(r["machine"] or "").strip() for r in rows
+                                                     if (r["machine"] or "").strip()})
+    en_place = []
+    for m in machines:
+        lignes = []
+        for cle in types:
+            place = places.get((m, cle))
+            if cle not in saisissables:
+                # Aucune saisie prévue : l'information n'existe pas. Une pose
+                # relevée malgré tout (outil saisi sous une autre nature,
+                # rangé depuis) n'est rendue qu'à titre indicatif.
+                lignes.append({
+                    "nature": nature(cle), "etat": "sans_saisie", "pose": None, "seconde": None,
+                    "derniere_connue": pose(place["pose"]) if place else None,
+                })
+            elif place:
+                lignes.append({
+                    "nature": nature(cle), "etat": "ok", "pose": pose(place["pose"]),
+                    "seconde": (outils.get(int(place["seconde"]["oid"]), {}).get("numero")
+                                if place["seconde"] is not None else None),
+                })
+            else:
+                lignes.append({
+                    "nature": nature(cle), "etat": "non_saisi", "pose": None, "seconde": None,
+                })
+        en_place.append({"machine": m, "lignes": lignes})
 
     journal = [pose(r) for r in reversed(rows) if r["sens"] == "monte"][: max(1, min(int(limite), 1000))]
     return {
         "en_place": en_place,
         "journal": journal,
-        "natures": [nature(c) for c in ordre_types],
-        "machines": sorted({(r["machine"] or "").strip() for r in rows if (r["machine"] or "").strip()}),
+        "natures": [nature(c) for c in types],
+        "machines": machines,
     }
