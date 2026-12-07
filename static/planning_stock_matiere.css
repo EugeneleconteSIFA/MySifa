@@ -7,8 +7,8 @@
 .psm-btn-on{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
 
 /* Frise : un peu plus haute pour loger la jauge sous chaque dossier */
-body.psm-on .tl-bar{height:104px}
-body.psm-on .slot-inner{padding-bottom:16px}
+body.psm-on .tl-bar,body.pco-on .tl-bar{height:104px}
+body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
 .psm-foot{position:absolute;left:3px;right:3px;bottom:2px;display:flex;flex-direction:column;gap:2px;pointer-events:none;
   padding:2px 4px 3px;border-radius:4px;background:color-mix(in srgb,var(--bg) 78%,transparent)}
 .psm-txt{font-size:9.5px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text2)}
@@ -83,7 +83,13 @@ body.psm-on .slot-inner{padding-bottom:16px}
 .psm-cg-lien:hover{background:var(--bg)}
 .psm-cg-m,.psm-cg-f{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .psm-cg-f{color:var(--text2)}
-@media (max-width:900px){body.psm-on .tl-bar{height:98px}}
+/* OF et fiches (static/planning_controle_of.js) : même pied, barre en deux
+   moitiés, OF à gauche, fiche à droite. */
+.pco-bar{display:flex;gap:2px;height:3px}
+.pco-seg{flex:1;border-radius:2px;background:var(--muted)}
+.pco-ok{background:var(--success)} .pco-juste{background:var(--warn)} .pco-manque{background:var(--danger)}
+
+@media (max-width:900px){body.psm-on .tl-bar,body.pco-on .tl-bar{height:98px}}
 @media (max-width:700px){
   .psm-rg{grid-template-columns:60px 1fr 1fr;row-gap:2px}
   .psm-cg{grid-template-columns:80px 1fr;row-gap:2px}
