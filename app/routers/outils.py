@@ -23,7 +23,8 @@ from database import get_db
 from app.services import outils as ref
 from app.services.audit_service import log_action
 from app.services.auth_service import (
-    get_current_user, is_admin, is_fabrication, require_settings,
+    can_access_settings_fabrication, get_current_user, is_admin, is_fabrication,
+    require_settings, require_settings_fabrication,
 )
 
 logger = logging.getLogger(__name__)
@@ -153,9 +154,37 @@ def prod_outils_parc(request: Request, type: str = ""):
     from app.services import outils_parc
     with get_db() as conn:
         try:
-            return outils_parc.parc(conn, (type or "").strip())
+            r = outils_parc.parc(conn, (type or "").strip())
         except ValueError as e:
             raise HTTPException(status_code=404, detail=str(e))
+    # Le seuil d'usure est un réglage : il se lit partout, se règle avec les
+    # droits de Paramètres › Fabrication.
+    r["peut_regler"] = can_access_settings_fabrication(user)
+    return r
+
+
+@router.put("/api/prod/outils/seuil-usure")
+async def prod_outil_seuil_usure(request: Request):
+    """Seuil d'usure d'une nature, en mètres : au-delà, le métrage d'un outil
+    est signalé « seuil dépassé ». Vide : aucun seuil. Chaque nature a le
+    sien, réglé depuis sa section de MyProd › Outils."""
+    user = require_settings_fabrication(request)
+    body = await request.json()
+    type_cle = str(body.get("type") or "").strip()
+    with get_db() as conn:
+        avant = ref.get_type(conn, type_cle)
+        try:
+            t = ref.regler_seuil_usure(conn, type_cle, body.get("seuil_usure_m"))
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        log_action(
+            user=user, request=request, action="UPDATE", module="outils",
+            objet=f"Seuil d'usure · {t['label_pluriel']}",
+            detail={"avant": (avant or {}).get("seuil_usure_m"), "apres": t["seuil_usure_m"]},
+        )
+    return {"type": t}
 
 
 @router.get("/api/prod/outils/derniers")

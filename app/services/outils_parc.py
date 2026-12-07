@@ -451,6 +451,19 @@ def _ligne_saisie(conn, saisie_id: Optional[int]) -> Optional[sqlite3.Row]:
         return None
 
 
+def usure(intervalles: Optional[List[tuple]], constats: List[sqlite3.Row],
+          seuil: Optional[float]) -> Dict[str, Any]:
+    """Mètres depuis la dernière remise en service (sinon depuis le début des
+    données) comparés au seuil d'usure de la nature (décision du 08/12/2026).
+    Une remise en service remet le compte à zéro : l'outil a été réparé."""
+    remise = next((r["created_at"] for r in constats
+                   if (r["etat"] or "") == OUTIL_REMISE[0]), None)
+    depuis = sum(m for (_mach, d0, _d1, m) in (intervalles or [])
+                 if not remise or str(d0) >= str(remise))
+    return {"metres": round(depuis), "depuis_remise": remise, "seuil": seuil,
+            "depasse": bool(seuil) and depuis >= float(seuil)}
+
+
 def etat_outil(constats: List[sqlite3.Row]) -> Dict[str, Any]:
     """Valide, sauf signalé HS (décision du 08/12/2026 : plus d'échelle
     d'usure). Le HS tient jusqu'à une remise en service, faite depuis MyProd."""
@@ -567,6 +580,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
     constats = _constats(conn, [o["id"] for o in locaux])
     coms = _commentaires_saisies(conn, type_cle=type_cle)
     metrage = _metrage(conn, type_info)
+    seuil = type_info.get("seuil_usure_m")
 
     def suivi(oid: Optional[int], infos_rvgi: Optional[Dict[str, Any]],
               numero: str) -> Dict[str, Any]:
@@ -576,9 +590,11 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             nb += 1
         out = {"nb_commentaires": nb}
         if metrage:
-            m = metrage["par_outil"].get(str(numero).strip().lower())
+            cle = str(numero).strip().lower()
+            m = metrage["par_outil"].get(cle)
             out["metrage"] = ({"total": m["total"], "saisi": m["saisi"], "fiche": m["fiche"]}
                               if m else {"total": 0, "saisi": 0, "fiche": 0})
+            out["metrage"]["usure"] = usure(metrage["intervalles"].get(cle), cs, seuil)
         out["etat"] = etat_outil(cs)
         return out
 
@@ -623,6 +639,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
         },
         "etats": outil_etats(),
         "remise": {"cle": OUTIL_REMISE[0], "label": OUTIL_REMISE[1]},
+        "seuil_usure_m": seuil,
         "metrage": outils_metrage.resume(metrage) if metrage else None,
         "outils": outils,
     }
@@ -631,7 +648,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
 def _metrage(conn, type_info: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """Le calcul du métrage pour une nature qui s'y prête ; None sinon, ou si
     le calcul échoue : la liste des outils s'affiche quand même."""
-    if not outils_metrage.est_mesurable(type_info):
+    if not outils_metrage.est_mesurable(type_info, conn):
         return None
     try:
         return outils_metrage.calculer(conn, type_info["cle"])
@@ -684,7 +701,7 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
             "etat": geste if r["commentaire"] else None,
         })
     commentaires.sort(key=lambda c: str(c["date"] or ""), reverse=True)
-    metrage = _metrage_outil(conn, outil)
+    metrage = _metrage_outil(conn, outil, constats)
     return {
         "outil": outil,
         "evenements": evenements,
@@ -694,12 +711,50 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
     }
 
 
-def _metrage_outil(conn, outil: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    calcul = _metrage(conn, ref.get_type(conn, outil["type_cle"]))
-    return outils_metrage.pour_outil(calcul, outil["numero"]) if calcul else None
+def _metrage_outil(conn, outil: Dict[str, Any],
+                   constats: List[sqlite3.Row]) -> Optional[Dict[str, Any]]:
+    type_info = ref.get_type(conn, outil["type_cle"])
+    calcul = _metrage(conn, type_info)
+    if not calcul:
+        return None
+    m = outils_metrage.pour_outil(calcul, outil["numero"])
+    m["usure"] = usure(calcul["intervalles"].get(outil["numero"].strip().lower()),
+                       constats, (type_info or {}).get("seuil_usure_m"))
+    return m
 
 
 JOURNAL_PAR_PAGE = 50
+
+
+def _completer_journal(conn, rows, page_rows, pose) -> List[Dict[str, Any]]:
+    """Lignes du journal, avec les mètres de chaque pose et l'état de l'outil.
+
+    Mètres d'une pose : ceux que l'outil a reçus sur cette machine entre
+    cette pose et la pose suivante de la même nature sur la machine (le
+    dossier suivant, ou le changement suivant). Une pose encore en place
+    court jusqu'au dernier relevé."""
+    suivantes: Dict[tuple, List[str]] = {}
+    for r in rows:  # ordre chronologique
+        if r["sens"] == "monte":
+            suivantes.setdefault(((r["machine"] or "").strip(), r["type_cle"]), []).append(str(r["dt"]))
+    calculs: Dict[str, Optional[Dict[str, Any]]] = {}
+    for cle in {r["type_cle"] for r in page_rows}:
+        calculs[cle] = _metrage(conn, ref.get_type(conn, cle))
+    constats = _constats(conn, [int(r["oid"]) for r in page_rows])
+    lignes = []
+    for r in page_rows:
+        p = pose(r)
+        calcul = calculs.get(r["type_cle"])
+        p["metres"] = None
+        if calcul and p["numero"]:
+            mach, dt = (r["machine"] or "").strip(), str(r["dt"])
+            fin = next((d for d in suivantes.get((mach, r["type_cle"]), []) if d > dt), None)
+            p["metres"] = round(sum(
+                m for (im, d0, _d1, m) in calcul["intervalles"].get(p["numero"].strip().lower(), [])
+                if im == mach and d0 >= dt and (fin is None or d0 < fin)))
+        p["etat"] = etat_outil(constats.get(int(r["oid"]), []))
+        lignes.append(p)
+    return lignes
 
 
 def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = None,
@@ -802,10 +857,11 @@ def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = No
     pages = max(1, -(-total // par_page))
     page = max(1, min(int(page or 1), pages))
     debut = (page - 1) * par_page
+    lignes = _completer_journal(conn, rows, poses[debut:debut + par_page], pose)
     return {
         "en_place": en_place,
         "journal": {
-            "lignes": [pose(r) for r in poses[debut:debut + par_page]],
+            "lignes": lignes,
             "total": total, "page": page, "pages": pages, "par_page": par_page,
         },
         "natures": [nature_info(c) for c in natures_journal],

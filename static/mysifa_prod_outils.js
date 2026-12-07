@@ -7,8 +7,9 @@
  * l'API. Le détail d'un outil montre ses poses et déposes relevées dans les
  * saisies (`GET /api/prod/outils/<id>/historique`).
  *
- * Le référentiel s'édite dans Paramètres. Seuls l'état d'un outil (neuf, en
- * service, usé, HS) et les notes se saisissent ici, sur sa fiche
+ * Le référentiel s'édite dans Paramètres. Le signalement HS (sur la fiche
+ * ou dans le journal), les notes et le seuil d'usure de chaque nature
+ * (bouton réglages de la section) se saisissent ici
  * (`POST /api/prod/outils/constat`). Les commentaires des conducteurs au
  * changement d'outil s'y affichent aussi.
  *
@@ -18,8 +19,9 @@
  *
  * Module autonome monté dans la page (.claude/rules/url-etat.md) :
  *   MySifaProdOutils.monterDans(contenant, etat, surChange)
- *     etat      : {vue, nature, onglet, filtre, tri, sens, outil, machine, type}
- *                 (lu dans l'adresse)
+ *     etat      : {vue, nature, onglet, filtre, tri, sens, outil, machine, type,
+ *                  reglages} (lu dans l'adresse ; reglages = 'seuil' quand la
+ *                  fenêtre du seuil d'usure est ouverte)
  *     surChange : appelé à chaque changement avec le même objet, pour que
  *                 la page réécrive l'adresse.
  * La recherche texte et la page du journal restent hors adresse.
@@ -48,6 +50,7 @@
     tri: null,
     sens: 'asc',
     outil: null,          // numéro de l'outil ouvert
+    reglages: null,       // 'seuil' : fenêtre du seuil d'usure de la nature
     q: '',
     cache: {},            // nature -> réponse de l'API
     chargement: {},       // nature -> promesse
@@ -138,12 +141,16 @@
   function phraseMetrage(m, court) {
     if (!m || !m.debut_donnees) return 'Métrage : aucun relevé de compteur exploitable.';
     var t = 'Métrage compté depuis le ' + fDate(m.debut_donnees) + ', calage compris';
-    t += m.debut_saisie ? ' · plaque confirmée en saisie depuis le ' + fDate(m.debut_saisie)
-      + ', avant : d\'après la fiche technique' : ' · plaque d\'après la fiche technique';
+    if (m.par_fiche === false) t += ' · outil en place d\'après les changements saisis';
+    else {
+      t += m.debut_saisie ? ' · outil confirmé en saisie depuis le ' + fDate(m.debut_saisie)
+        + ', avant : d\'après la fiche technique' : ' · outil d\'après la fiche technique';
+    }
+    if (m.seuil_usure_m) t += ' · seuil d\'usure : ' + fMetres(m.seuil_usure_m);
     if (court) return t + '.';
     var reste = [];
     if (m.sans_plaque && m.sans_plaque.metres) {
-      reste.push(fMetres(m.sans_plaque.metres) + ' sans plaque connue');
+      reste.push(fMetres(m.sans_plaque.metres) + ' sans outil connu');
     }
     if (m.nb_ecartes) reste.push(m.nb_ecartes + ' relevé' + (m.nb_ecartes > 1 ? 's' : '') + ' écarté' + (m.nb_ecartes > 1 ? 's' : ''));
     return t + (reste.length ? ' · ' + reste.join(' · ') : '') + '.';
@@ -267,7 +274,18 @@
       '.pout-com-t{font-size:14px;color:var(--text);white-space:pre-wrap;overflow-wrap:break-word}',
       '.pout-com-m{font-size:12px;color:var(--muted);margin-top:4px}',
       '.pout-vues{display:inline-flex;gap:4px;background:var(--card);border:1px solid var(--border);',
-      'border-radius:12px;padding:4px;margin-bottom:16px}',
+      'border-radius:12px;padding:4px}',
+      '.pout-barre{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px}',
+      '.pout-engrenage{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;',
+      'background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text2);cursor:pointer}',
+      '.pout-engrenage:hover{border-color:var(--accent);color:var(--accent)}',
+      '.pout-modal.is-etroit{max-width:440px}',
+      '.pout-champ{width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--border);border-radius:10px;',
+      'padding:10px 14px;color:var(--text);font-size:14px;font-family:inherit;outline:none}',
+      '.pout-champ:focus{border-color:var(--accent)}',
+      '.pout-btn.is-petit{padding:4px 10px;font-size:12px}',
+      '.pout-hs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
+      '.pout-hs .pout-champ{padding:5px 8px;font-size:12px;width:150px;border-radius:8px}',
       '.pout-vue{background:transparent;border:none;border-radius:9px;padding:8px 18px;font-size:14px;font-weight:700;',
       'color:var(--muted);cursor:pointer;font-family:inherit}',
       '.pout-vue:hover{color:var(--text)}',
@@ -290,7 +308,7 @@
     if (typeof st.surChange !== 'function') return;
     try {
       st.surChange({ vue: st.vue, nature: st.nature, onglet: st.onglet, filtre: st.filtre, tri: st.tri, sens: st.sens,
-                     outil: st.outil, machine: st.machine, type: st.type });
+                     outil: st.outil, machine: st.machine, type: st.type, reglages: st.reglages });
     } catch (e) {}
   }
 
@@ -377,10 +395,14 @@
         },
       });
     };
-    c0.appendChild(el('div', { className: 'pout-vues' }, [
-      onglet('historique', 'Historique'),
-      onglet('liste', 'Liste des outils' + (nb != null ? ' (' + nb + ')' : '')),
+    c0.appendChild(el('div', { className: 'pout-barre', id: 'pout-barre' }, [
+      el('div', { className: 'pout-vues' }, [
+        onglet('historique', 'Historique'),
+        onglet('liste', 'Liste des outils' + (nb != null ? ' (' + nb + ')' : '')),
+      ]),
+      boutonReglages(donnees),
     ]));
+    rendreReglages();
     var c = el('div', { id: 'pout-corps' });
     c0.appendChild(c);
     if (st.onglet === 'historique') {
@@ -489,7 +511,8 @@
         return tr;
       });
       if (avecMetrage) {
-        zone.appendChild(el('div', { className: 'pout-note pout-metrage-note', text: phraseMetrage(donnees.metrage) }));
+        zone.appendChild(el('div', { className: 'pout-note pout-metrage-note',
+          text: phraseMetrage(Object.assign({ seuil_usure_m: donnees.seuil_usure_m }, donnees.metrage)) }));
       }
       zone.appendChild(el('div', { className: 'pout-card' }, [
         el('table', { className: 'pout-tbl' }, [
@@ -521,6 +544,11 @@
       if (!m.saisi) td.appendChild(el('span', { className: 'pout-chip', text: 'fiche' }));
       else td.appendChild(el('span', { className: 'pout-chip', text: 'en partie fiche' }));
     }
+    if (m.usure && m.usure.depasse) {
+      td.appendChild(el('span', { className: 'pout-chip is-warn', text: 'seuil dépassé',
+        title: fMetres(m.usure.depuis_remise) + ' depuis la dernière remise en service, seuil '
+          + fMetres(m.usure.seuil) }));
+    }
     return td;
   }
 
@@ -531,10 +559,13 @@
     zone.appendChild(el('div', { className: 'pout-msg', style: 'margin-bottom:8px', text: phraseMetrage(m, true) }));
     var grille = [
       ['Total', fMetres(m.total)],
-      ['Confirmé en saisie', fMetres(m.saisi)],
-      ['D\'après la fiche', fMetres(m.fiche)],
-    ];
+      ['Confirmé en saisie', fMetres(m.saisi)]
+    ].concat(m.par_fiche === false ? [] : [['D\'après la fiche', fMetres(m.fiche)]]);
     if (m.nb_dossiers != null) grille.push(['Dossiers', String(m.nb_dossiers)]);
+    if (m.usure && m.usure.seuil) {
+      grille.push(['Depuis la remise en service', fMetres(m.usure.depuis_remise)]);
+      grille.push(['Seuil d\'usure', fMetres(m.usure.seuil) + (m.usure.depasse ? ' · dépassé' : '')]);
+    }
     if (m.premiere) grille.push(['Période', fDate(m.premiere) + ' → ' + fDate(m.derniere)]);
     zone.appendChild(el('div', { className: 'pout-grid' }, grille.map(function (kv) {
       return el('div', { className: 'pout-kv' }, [el('div', { className: 'pout-k', text: kv[0] }),
@@ -583,6 +614,120 @@
     if (!e || e.cle !== 'hs') return 'Aucun signalement HS.';
     return 'Signalé HS' + (e.par ? ' par ' + e.par : '') + (e.le ? ' le ' + fDateHeure(e.le) : '')
       + (e.motif ? ' : ' + e.motif : '.');
+  }
+
+  // ── Seuil d'usure de la nature ──────────────────────────────────────
+  // Bouton en haut à droite de la section, pour qui a les droits de
+  // Paramètres › Fabrication. Chaque nature a son seuil (vide : aucun).
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  function iconeReglages() {
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('width', '18'); svg.setAttribute('height', '18'); svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor'); svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round'); svg.setAttribute('stroke-linejoin', 'round');
+    [['circle', { cx: '12', cy: '12', r: '3' }],
+     ['path', { d: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 '
+       + '1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83'
+       + 'l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82'
+       + 'l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51'
+       + ' 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4'
+       + 'h-.09a1.65 1.65 0 0 0-1.51 1z' }]].forEach(function (f) {
+      var n = document.createElementNS(SVG_NS, f[0]);
+      Object.keys(f[1]).forEach(function (k) { n.setAttribute(k, f[1][k]); });
+      svg.appendChild(n);
+    });
+    return svg;
+  }
+
+  function boutonReglages(donnees) {
+    if (!donnees || !donnees.peut_regler) return null;
+    var lib = ((donnees.type && donnees.type.label_pluriel) || 'outils').toLowerCase();
+    return el('button', { type: 'button', className: 'pout-engrenage', id: 'pout-engrenage',
+      title: 'Seuil d\'usure des ' + lib, 'aria-label': 'Réglages',
+      onclick: function () {
+        st.reglages = 'seuil';
+        var nature = st.nature;
+        charger(nature).then(function () { if (st.nature === nature) rendreReglages(); });
+        signaler();
+      } }, [iconeReglages()]);
+  }
+
+  // Le parc arrive après le premier rendu : on pose le bouton à ce moment-là.
+  function majBoutonReglages() {
+    var barre = document.getElementById('pout-barre');
+    if (!barre || document.getElementById('pout-engrenage')) return;
+    var b = boutonReglages(st.cache[st.nature]);
+    if (b) barre.appendChild(b);
+  }
+
+  function fermerReglages() {
+    st.reglages = null;
+    rendreReglages();
+    signaler();
+  }
+
+  function onEchapReglages(e) { if (e.key === 'Escape') fermerReglages(); }
+
+  function rendreReglages() {
+    var ancien = document.getElementById('pout-reglages');
+    if (ancien) ancien.remove();
+    document.removeEventListener('keydown', onEchapReglages);
+    if (st.reglages !== 'seuil' || st.vue === 'derniers' || !st.contenant || !st.contenant.isConnected) return;
+    var donnees = st.cache[st.nature];
+    if (!donnees || !donnees.peut_regler) return;  // parc pas encore chargé, ou pas les droits
+    var type = donnees.type || {};
+    var nature = st.nature;
+    var champ = el('input', { className: 'pout-champ', type: 'text', inputmode: 'numeric', id: 'pout-seuil',
+      placeholder: 'Aucun seuil' });
+    champ.value = donnees.seuil_usure_m ? String(Math.round(donnees.seuil_usure_m)) : '';
+    var msg = el('span', { className: 'pout-msg' });
+    var btn = el('button', { type: 'button', className: 'pout-btn is-accent', text: 'Enregistrer' });
+    function enregistrer() {
+      btn.disabled = true; msg.className = 'pout-msg'; msg.textContent = 'Enregistrement…';
+      fetch('/api/prod/outils/seuil-usure', {
+        method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: nature, seuil_usure_m: champ.value.trim() }),
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error((j && j.detail) || ('Erreur ' + r.status));
+          return j;
+        });
+      }).then(function () {
+        delete st.cache[nature];
+        st.histo = {};
+        st.reglages = null;
+        signaler();
+        return charger(nature).then(function () {
+          if (st.nature === nature) rendre();
+          if (typeof window.showToast === 'function') window.showToast('Seuil enregistré.', 'success');
+        });
+      }).catch(function (e) {
+        btn.disabled = false; msg.className = 'pout-msg is-err'; msg.textContent = e.message;
+      });
+    }
+    btn.addEventListener('click', enregistrer);
+    champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') enregistrer(); });
+    var modal = el('div', { className: 'pout-modal is-etroit', role: 'dialog', 'aria-modal': 'true' }, [
+      el('div', { className: 'pout-modal-hd' }, [
+        el('div', { style: 'flex:1' }, [
+          el('div', { className: 'pout-modal-t', text: 'Seuil d\'usure' }),
+          el('div', { className: 'pout-modal-s', text: type.label_pluriel || type.label || '' }),
+        ]),
+        el('button', { type: 'button', className: 'pout-x', title: 'Fermer', text: '×', onclick: function () { fermerReglages(); } }),
+      ]),
+      el('div', { className: 'pout-k', style: 'margin-bottom:6px', text: 'Mètres depuis la dernière remise en service' }),
+      champ,
+      el('div', { className: 'pout-msg', style: 'margin-top:8px', text:
+        'Au-delà, le métrage de l\'outil est marqué « seuil dépassé » dans la liste et sur sa fiche. '
+        + 'Vide : aucun seuil. Propre à cette nature d\'outil.' }),
+      el('div', { className: 'pout-actions', style: 'margin-top:14px' }, [btn,
+        el('button', { type: 'button', className: 'pout-btn', text: 'Annuler', onclick: function () { fermerReglages(); } }), msg]),
+    ]);
+    var voile = el('div', { className: 'pout-voile', id: 'pout-reglages' }, [modal]);
+    voile.addEventListener('mousedown', function (e) { if (e.target === voile) fermerReglages(); });
+    document.body.appendChild(voile);
+    document.addEventListener('keydown', onEchapReglages);
+    requestAnimationFrame(function () { champ.focus(); champ.select(); });
   }
 
   // ── Détail d'un outil ───────────────────────────────────────────────
@@ -879,6 +1024,47 @@
     rendreTableauDeBord(c);
   }
 
+  // Dernière colonne du journal : signaler l'outil HS sans quitter la liste.
+  // Le motif se tape dans la cellule (étape d'un geste : hors adresse).
+  function celluleHs(p) {
+    var td = el('td', { className: 'is-court', onclick: function (e) { e.stopPropagation(); } });
+    if (p.etat && p.etat.cle === 'hs') { td.appendChild(badgeEtat(p.etat)); return td; }
+    if (!p.numero || !p.nature) { td.textContent = '—'; return td; }
+    var bouton = el('button', { type: 'button', className: 'pout-btn is-petit', text: 'Signaler HS',
+      title: 'Signaler ' + p.numero + ' hors service' });
+    bouton.addEventListener('click', function () {
+      td.innerHTML = '';
+      var motif = el('input', { className: 'pout-champ', type: 'text', maxlength: '1000', placeholder: 'Motif (facultatif)' });
+      var ok = el('button', { type: 'button', className: 'pout-btn is-petit is-danger', text: 'Confirmer' });
+      var non = el('button', { type: 'button', className: 'pout-btn is-petit', text: '×', title: 'Annuler' });
+      var err = el('span', { className: 'pout-msg is-err' });
+      function envoyer() {
+        ok.disabled = true; non.disabled = true;
+        apiEcrire('/api/prod/outils/constat', { type: p.nature.cle, numero: p.numero, etat: 'hs',
+                                                commentaire: motif.value.trim() })
+          .then(function () {
+            // Le parc (liste, fiche, réglages) est relu aussitôt : la page en a besoin.
+            delete st.cache[p.nature.cle];
+            st.histo = {};
+            if (typeof window.showToast === 'function') window.showToast(p.numero + ' signalé HS.', 'success');
+            rafraichir(true);
+            if (st.vue !== 'derniers') charger(p.nature.cle);
+          })
+          .catch(function (e) { ok.disabled = false; non.disabled = false; err.textContent = e.message; });
+      }
+      ok.addEventListener('click', envoyer);
+      non.addEventListener('click', function () { td.innerHTML = ''; td.appendChild(bouton); });
+      motif.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') envoyer();
+        if (e.key === 'Escape') { e.stopPropagation(); td.innerHTML = ''; td.appendChild(bouton); }
+      });
+      td.appendChild(el('div', { className: 'pout-hs' }, [motif, ok, non, err]));
+      motif.focus();
+    });
+    td.appendChild(bouton);
+    return td;
+  }
+
   function rendreTableauDeBord(c) {
     var general = st.vue === 'derniers';
     c.innerHTML = '';
@@ -952,7 +1138,7 @@
         text: (st.machine || st.type) ? 'Aucune pose relevée pour ces filtres.' : 'Aucune pose relevée dans les saisies.' })]));
     } else {
       var entetes = ['Date'].concat(general ? ['Outil'] : [])
-        .concat(['N°', 'Remplace', 'Machine', 'Dossier', 'Conducteur', 'Saisie']);
+        .concat(['N°', 'Remplace', 'Machine', 'Dossier', 'Métrage', 'État']);
       c.appendChild(el('div', { className: 'pout-card' }, [el('table', { className: 'pout-tbl is-souple' }, [
         el('thead', {}, [el('tr', {}, entetes.map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
         el('tbody', {}, j.lignes.map(function (p) {
@@ -975,8 +1161,9 @@
             el('td', { text: p.remplace || '—' }),
             el('td', { text: p.machine || '—' }),
             dossier,
-            el('td', { text: p.operateur || '—' }),
-            el('td', { text: p.origine === 'demarrage' ? 'Démarrage dossier' : 'Changement d\'outil' }),
+            el('td', { className: 'is-court', text: p.metres != null ? fMetres(p.metres) : '—',
+              title: p.metres != null ? 'Mètres faits par cet outil sur cette machine jusqu\'à la pose suivante' : null }),
+            celluleHs(p),
           ]);
         })),
       ])]));
@@ -984,7 +1171,8 @@
 
     c.appendChild(el('div', { className: 'pout-note', text:
       'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
-      + 'L\'outil en place est la dernière pose saisie sur la machine.' }));
+      + 'L\'outil en place est la dernière pose saisie sur la machine. Métrage : compteur machine de la pose '
+      + 'jusqu\'à la pose suivante de la même nature, calage compris.' }));
   }
 
   // ── Montage ─────────────────────────────────────────────────────────
@@ -999,6 +1187,7 @@
     st.tri = etat.tri || null;
     st.sens = etat.sens === 'desc' ? 'desc' : 'asc';
     st.outil = etat.outil || null;
+    st.reglages = etat.reglages === 'seuil' && etat.vue !== 'derniers' ? 'seuil' : null;
     if (natureChange) st.q = '';
     var vue = etat.vue === 'derniers' ? 'derniers' : null;
     var machine = etat.machine || null, type = vue ? (etat.type || null) : null;
@@ -1008,6 +1197,7 @@
     st.onglet = etat.onglet === 'liste' ? 'liste' : 'historique';
     if (st.vue === 'derniers') {
       rendreDetail();  // aucune fiche ouverte sur cette vue
+      rendreReglages();
       rafraichir();
       return;
     }
@@ -1031,7 +1221,9 @@
           var b = st.contenant && st.contenant.querySelectorAll('.pout-vue')[1];
           var d = st.cache[nature];
           if (b && d) b.textContent = 'Liste des outils (' + (d.outils || []).filter(function (o) { return o.actif; }).length + ')';
+          majBoutonReglages();
           rendreDetail();
+          rendreReglages();
         }
       });
     } else if (focus) {
@@ -1048,7 +1240,10 @@
     demonter: function () {
       var d = document.getElementById('pout-detail');
       if (d) d.remove();
+      var r = document.getElementById('pout-reglages');
+      if (r) r.remove();
       document.removeEventListener('keydown', onEchap);
+      document.removeEventListener('keydown', onEchapReglages);
       st.contenant = null;
     },
   };

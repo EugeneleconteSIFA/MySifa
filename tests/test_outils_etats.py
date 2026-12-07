@@ -77,5 +77,37 @@ class TestEtatOutil(unittest.TestCase):
             self.assertEqual(e2["etat"]["cle"], "hs")
 
 
+
+class TestSeuilUsure(unittest.TestCase):
+    """Seuil d'usure par nature : mètres depuis la dernière remise en service
+    comparés au seuil de la nature (08/12/2026)."""
+
+    INTERVALLES = [("M", "2026-11-01T08:00:00", "2026-11-01T10:00:00", 3000),
+                   ("M", "2026-11-05T08:00:00", "2026-11-05T10:00:00", 2000)]
+
+    def test_usure_sans_remise(self):
+        u = op.usure(self.INTERVALLES, [], 4000)
+        self.assertEqual((u["metres"], u["depasse"]), (5000, True))
+        self.assertFalse(op.usure(self.INTERVALLES, [], None)["depasse"])
+
+    def test_remise_remet_a_zero(self):
+        u = op.usure(self.INTERVALLES, [constat("remis", "2026-11-03T00:00:00"), constat("hs")], 4000)
+        self.assertEqual((u["metres"], u["depasse"]), (2000, False))
+        self.assertEqual(u["depuis_remise"], "2026-11-03T00:00:00")
+
+    def test_reglage_par_nature(self):
+        with get_db() as conn:
+            self.assertEqual(ref.regler_seuil_usure(conn, "plaque", "150 000")["seuil_usure_m"], 150000)
+            self.assertEqual(ref.regler_seuil_usure(conn, "cliche", "80000,5")["seuil_usure_m"], 80000.5)
+            self.assertEqual(ref.get_type(conn, "plaque")["seuil_usure_m"], 150000)
+            for faux in ("abc", "0", "-3"):
+                with self.assertRaises(ValueError):
+                    ref.regler_seuil_usure(conn, "plaque", faux)
+            with self.assertRaises(LookupError):
+                ref.regler_seuil_usure(conn, "inconnue", "10")
+            self.assertIsNone(ref.regler_seuil_usure(conn, "plaque", "")["seuil_usure_m"])
+            self.assertEqual(op.parc(conn, "cliche")["seuil_usure_m"], 80000.5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
