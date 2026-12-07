@@ -90,7 +90,7 @@ PLANNING_HTML = r"""<!DOCTYPE html>
 <link rel="stylesheet" href="/static/mysifa_theme.css?v=__V_LABEL__">
 <link rel="stylesheet" href="/static/mysifa_user_chip.css">
 <link rel="stylesheet" href="/static/mysifa_sidebar.css?v=__V_LABEL__">
-<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=2">
+<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=3">
 <link rel="stylesheet" href="/static/motion.css">
 <!-- Cette feuille n'avait aucun cache-buster : une modification n'arrivait
      jamais sur un poste qui l'avait deja chargee. -->
@@ -424,6 +424,9 @@ body.light .badge-annule{background:#dc2626;color:#fff;border-color:rgba(255,255
 .tip-annule .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600}
 .tip-exig{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(251,191,36,.18);border:1.5px solid var(--warn);
   font-size:12px;font-weight:700;color:var(--warn);line-height:1.4}
+.tip-gel{margin-top:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:3px solid var(--warn);
+  font-size:12px;color:var(--text2);line-height:1.45}
+.tip-gel .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--warn);margin-bottom:3px;font-weight:700}
 .tip-exig .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600}
 .now-l{position:absolute;top:0;bottom:0;width:2px;background:var(--red);z-index:15;box-shadow:0 0 8px var(--red)}
 .now-d{position:absolute;top:-4px;left:-4px;width:10px;height:10px;border-radius:50%;background:var(--red)}
@@ -1165,8 +1168,8 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_guides.js?v=__V_LABEL__-vl1"></script>
 <!-- Adresse de la page : machine, vue, horizon, semaine, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/planning_url.js?v=5"></script>
-<script src="/static/planning_stock_matiere.js?v=2"></script>
+<script src="/static/planning_url.js?v=6"></script>
+<script src="/static/planning_stock_matiere.js?v=3"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>
@@ -4338,7 +4341,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
   const sTip=d.eid?_SLOTS_PAR_ID[d.eid]:null;
   if(sTip&&sTip.entry_id&&window.PCO&&PCO.actif&&typeof pcoTipHtml==="function"){
     tipEl.classList.add("tip-of","tip-ecran");
-    tipEl.innerHTML=tipHdr+pcoTipHtml(sTip);
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+pcoTipHtml(sTip);
     document.body.appendChild(tipEl);moveTip(ev);
     if(typeof pcoTipCharger==="function") pcoTipCharger(tipEl);
     return;
@@ -4346,7 +4349,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
   if(sTip&&sTip.entry_id&&window.PSM&&PSM.actif&&typeof psmTipHtml==="function"){
     const stk=psmTipHtml(d.eid);
     tipEl.classList.add("tip-ecran");
-    tipEl.innerHTML=tipHdr+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
     document.body.appendChild(tipEl);moveTip(ev);
     return;
   }
@@ -4440,6 +4443,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
         <div style="font-size:11px;color:${col};font-weight:600;margin-top:2px">${escHtml(etat)}</div>
       </div>`;
     })():""}
+    ${gelTipHtml(_SLOTS_PAR_ID[d.eid])}
     ${d.annule==="1"?`<div class="tip-annule"><span class="k">Dossier annulé en production${(d.annuleCount&&+d.annuleCount>1)?" (×"+escHtml(d.annuleCount)+")":""}</span>${escHtml((d.annuleMotif||"").trim()||"Motif non renseigné")}${(d.annulePar||"").trim()?`<div style="margin-top:4px;font-size:10px;font-weight:600;color:var(--text2)">par ${escHtml(d.annulePar)}</div>`:""}</div>`:""}
     ${(exigTip && !isExpeVueTip)?`<div class="tip-exig"><span class="k">Exigences de production</span>${escHtml(exigTip)}</div>`:""}
     ${bodyHtml}
@@ -5124,6 +5128,18 @@ function concBadgeHtml(s){
   return `<span class="slot-conc" title="${escAttr(tip)}"`
     +` style="display:inline-flex;align-items:center;color:var(--danger);background:var(--card);border:1px solid var(--danger);`
     +`border-radius:6px;padding:0 5px;margin:0 4px 0 6px;font-size:10px;font-weight:800;vertical-align:middle;line-height:15px">OF</span>`;
+}
+/* Le cadenas expliqué dans l'infobulle du dossier (retour du 07/12/2026) :
+   au survol du créneau, son title seul ne s'affichait jamais. */
+function gelTipHtml(s){
+  const g=s&&s.gel;
+  if(!g) return "";
+  const transp=(g.transporteur||"").trim();
+  const h=Number(g.gel_heures);
+  const fenetre=isFinite(h)?("à moins de "+String(h).replace(/[.,]0$/,"")+" h de l'enlèvement"):"proche de l'enlèvement";
+  return `<div class="tip-gel"><span class="k">Dossier gelé</span>`
+    +`Le camion part le ${escHtml(trFmtDate(g.date_enlevement))}${transp?" ("+escHtml(transp)+")":""} : le dossier est ${escHtml(fenetre)}. `
+    +`Le repousser ou le déplacer demande désormais un motif, pour ne pas manquer le départ.</div>`;
 }
 function gelBadgeHtml(s){
   const g=s&&s.gel;

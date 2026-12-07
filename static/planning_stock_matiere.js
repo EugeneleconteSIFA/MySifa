@@ -26,7 +26,7 @@ window.PSM = {
   achats: null,
   chargement: null,
   apercuCle: "",
-  rech: { q: "", res: null, charge: false, timer: null, seq: 0, onglet: "recherche", filtre: "" },
+  rech: { q: "", res: null, charge: false, timer: null, seq: 0, onglet: "recherche", filtre: "", cat: "", cats: null },
 };
 
 const PSM_CLE_PREF = "mysifa.planning.stock";
@@ -199,7 +199,6 @@ function psmTipHtml(eid) {
   const lignes = d.lignes.map(li => {
     const v = psmVue(li);
     const st = (PSM.data.stocks || {})[li.cle] || {};
-    const emp = (st.emplacements || []).map(e => e.emplacement).filter(Boolean);
     const calc = !PSM_PAS_DE_CALCUL[li.etat];
     return `<div class="psm-tip-l">
       <div class="psm-tip-t"><span>${escHtml(li.libelle)} · ${escHtml(li.matiere || "—")} · ${escHtml(psmLaize(li.laize_mm))}</span></div>
@@ -207,7 +206,6 @@ function psmTipHtml(eid) {
         <span>Besoin</span><b>${psmM(li.besoin)}</b>
         <span>Stock libre avant</span><b>${psmM(li.avant)}</b>
         <span>Après ce dossier</span><b class="psm-c-${escAttr(li.etat)}">${li.etat === "manque" ? "manque " + psmM(-li.apres) : psmM(li.apres)}</b>
-        ${emp.length ? `<span>Emplacements</span><b>${escHtml(emp.join(", "))}</b>` : ""}
         ${psmTipAchats(li)}
       </div>` : `<div class="psm-tip-na">${escHtml(v.txt)}</div>`}
     </div>`;
@@ -360,6 +358,7 @@ function psmRechercheOuvrir(btn, onglet) {
       </label>
       <button type="button" class="psm-rech-x" onclick="psmRechercheFermer()" aria-label="Fermer">×</button>
     </div>
+    <div id="psm-rech-cats" class="psm-rech-cats" role="group" aria-label="Type de matière"></div>
     <div id="psm-rech-res" class="psm-rech-res"></div>`;
   document.body.appendChild(root);
   const r = btn ? btn.getBoundingClientRect() : { left: 24, bottom: 120 };
@@ -408,7 +407,9 @@ function psmOnglet(onglet, ouverture) {
   });
   const inp = root.querySelector("#psm-rech-q");
   const cmd = onglet === "commandes";
-  inp.placeholder = cmd ? "Filtrer (matière, fournisseur, n° de commande, laize…)" : "Matière, référence… ex. vélin 80";
+  inp.placeholder = cmd ? "Filtrer (matière, fournisseur, n° de commande, laize…)" : "Matière, référence, laize… ex. thermique 333";
+  const cats = root.querySelector("#psm-rech-cats");
+  if (cats) cats.hidden = cmd;
   inp.setAttribute("aria-label", cmd ? "Filtrer les commandes à venir" : "Chercher une matière");
   inp.value = cmd ? (PSM.rech.filtre || "") : (PSM.rech.q || "");
   requestAnimationFrame(() => inp.focus());
@@ -418,9 +419,30 @@ function psmOnglet(onglet, ouverture) {
     psmCommandesRendu();
     if (!PSM.achats) psmChargerAchats();
   } else {
+    psmCategoriesRendu();
     psmRechercheRendu();
-    if (ouverture && (PSM.rech.q || "").trim()) psmRechercheLancer();
+    if ((ouverture && ((PSM.rech.q || "").trim() || PSM.rech.cat)) || !PSM.rech.cats) psmRechercheLancer();
   }
+}
+
+// Pastilles de type de matière (frontal, glassine, complexe…), lues dans
+// MyStock par le serveur. « Toutes » par défaut ; un second clic relâche.
+function psmCategoriesRendu() {
+  const el = document.getElementById("psm-rech-cats");
+  if (!el) return;
+  const cats = PSM.rech.cats || [];
+  if (!cats.length) { el.innerHTML = ""; return; }
+  const pas = (code, lib) => `<button type="button" class="psm-cat${PSM.rech.cat === code ? " psm-cat-on" : ""}" aria-pressed="${PSM.rech.cat === code ? "true" : "false"}" onclick="psmCategorie('${escAttr(code)}')">${escHtml(lib)}</button>`;
+  el.innerHTML = pas("", "Toutes") + cats.map(c => pas(c.code, c.libelle)).join("");
+}
+
+function psmCategorie(code) {
+  PSM.rech.cat = (code && PSM.rech.cat !== code) ? code : "";
+  psmCategoriesRendu();
+  psmRechercheLancer();
+  if (typeof planningSyncUrl === "function") planningSyncUrl();
+  const inp = document.getElementById("psm-rech-q");
+  if (inp) inp.focus();
 }
 
 async function psmChargerAchats() {
@@ -459,7 +481,10 @@ function psmCommandesRendu() {
     return;
   }
   PSM.rech.cmdVisibles = lignes;
-  const retard = lignes.filter(a => a.retard_j > 0);
+  // À venir d'abord, de la plus proche à la plus lointaine ; puis les dates
+  // dépassées, de la plus récente à la plus ancienne (retour du 07/12/2026).
+  const retard = lignes.filter(a => a.retard_j > 0)
+    .sort((x, y) => String(y.livraison || "").localeCompare(String(x.livraison || "")));
   const avenir = lignes.filter(a => !(a.retard_j > 0));
   const ligne = a => `<div class="psm-cg${a.matiere_id ? " psm-cg-lien" : ""}"${a.matiere_id ? ` onclick="psmVoirMatiere(${lignes.indexOf(a)})" title="Voir le stock de cette matière"` : ""}>
       <b class="${a.retard_j ? "psm-c-juste" : ""}">${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? `<small> +${a.retard_j} j</small>` : ""}</b>
@@ -469,8 +494,8 @@ function psmCommandesRendu() {
       <span class="psm-cg-f">${escHtml(a.fournisseur || "—")}<small> · cde ${escHtml(String(a.numero))}-${escHtml(String(a.ligne))}</small></span>
     </div>`;
   const entete = `<div class="psm-cg psm-rg-h"><span>Livraison</span><span>Matière</span><span>Laize</span><span>Reste à recevoir</span><span>Fournisseur</span></div>`;
-  el.innerHTML = (retard.length ? `<div class="psm-cg-t">Date dépassée · ${retard.length}</div>${entete}${retard.map(ligne).join("")}` : "")
-    + (avenir.length ? `<div class="psm-cg-t">À venir · ${avenir.length}</div>${entete}${avenir.map(ligne).join("")}` : "")
+  el.innerHTML = (avenir.length ? `<div class="psm-cg-t">À venir · ${avenir.length}</div>${entete}${avenir.map(ligne).join("")}` : "")
+    + (retard.length ? `<div class="psm-cg-t">Date dépassée · ${retard.length}</div>${entete}${retard.map(ligne).join("")}` : "")
     + `<div class="psm-rech-note">Commandes fournisseurs RVGI ouvertes, bobines seulement : commandé moins reçu. Non comptées dans le stock libre.${A.dormantes ? " " + A.dormantes + " ligne" + (A.dormantes > 1 ? "s" : "") + " en retard de plus de 90 jours, écartée" + (A.dormantes > 1 ? "s" : "") + " : à solder dans RVGI." : ""}</div>`;
 }
 
@@ -508,15 +533,23 @@ function psmRechercheFermer(sansAdresse) {
 
 async function psmRechercheLancer() {
   const q = (PSM.rech.q || "").trim();
+  const cat = PSM.rech.cat || "";
   const seq = ++PSM.rech.seq;
-  if (!q) { PSM.rech.res = null; psmRechercheRendu(); return; }
+  // Sans texte ni type : un appel quand même la première fois, pour les pastilles.
+  if (!q && !cat && PSM.rech.cats) { PSM.rech.res = null; psmRechercheRendu(); return; }
   PSM.rech.charge = true;
   PSM.rech.erreur = null;
   psmRechercheRendu();
   try {
-    const r = await apiAbs("/api/planning/stock-matiere/recherche?q=" + encodeURIComponent(q));
+    const r = await apiAbs("/api/planning/stock-matiere/recherche?q=" + encodeURIComponent(q)
+      + (cat ? "&categorie=" + encodeURIComponent(cat) : ""));
     if (seq !== PSM.rech.seq) return;
-    PSM.rech.res = (r && r.matieres) || [];
+    if (r && Array.isArray(r.categories)) {
+      PSM.rech.cats = r.categories;
+      if (PSM.rech.cat && !r.categories.some(c => c.code === PSM.rech.cat)) PSM.rech.cat = "";
+      psmCategoriesRendu();
+    }
+    PSM.rech.res = (q || cat) ? ((r && r.matieres) || []) : null;
   } catch (e) {
     if (seq !== PSM.rech.seq) return;
     PSM.rech.res = null;
@@ -530,25 +563,32 @@ function psmRechercheRendu() {
   const el = document.getElementById("psm-rech-res");
   if (!el || PSM.rech.onglet !== "recherche") return;
   const q = (PSM.rech.q || "").trim();
-  if (!q) {
-    el.innerHTML = `<div class="psm-rech-vide">Plusieurs mots se combinent : « vélin 80 », « pp blanc ». Le stock libre tient compte de tous les dossiers au planning.</div>`;
+  const catLib = ((PSM.rech.cats || []).find(c => c.code === PSM.rech.cat) || {}).libelle || "";
+  if (!q && !PSM.rech.cat) {
+    el.innerHTML = `<div class="psm-rech-vide">Plusieurs mots se combinent : « vélin 80 », « pp blanc ». Un nombre est une laize : « thermique 333 » ; à défaut, les laizes juste au-dessus sont proposées. Le stock libre tient compte de tous les dossiers au planning.</div>`;
     return;
   }
   if (PSM.rech.charge && !PSM.rech.res) { el.innerHTML = `<div class="psm-rech-vide">Recherche…</div>`; return; }
   if (PSM.rech.erreur && !PSM.rech.res) { el.innerHTML = `<div class="psm-rech-vide">${escHtml(PSM.rech.erreur)}</div>`; return; }
   const res = PSM.rech.res || [];
-  if (!res.length) { el.innerHTML = `<div class="psm-rech-vide">Aucun résultat pour « ${escHtml(q)} » parmi les matières en bobine.</div>`; return; }
+  if (!res.length) {
+    const ou = catLib ? "parmi les matières « " + escHtml(catLib.toLowerCase()) + " »" : "parmi les matières en bobine";
+    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " » " + ou : "Aucune matière " + ou.replace("parmi les matières ", "")}.</div>`;
+    return;
+  }
   el.innerHTML = res.map((m, mi) => {
     const lignes = (m.laizes || []).map((l, li) => {
       const libre = l.libre_ml;
       const cls = libre == null ? "na" : libre < -0.5 ? "manque" : (l.ml_bobine && libre < l.ml_bobine ? "juste" : "ok");
       const libreTxt = libre == null ? "stock non convertible" : libre < -0.5 ? "manque " + psmM(-libre) : psmM(libre);
       const nbOf = (l.dossiers || []).length;
-      const emp = (l.emplacements || []).map(e => e.emplacement).filter(Boolean);
-      const dossiers = (l.dossiers || []).map(d => `<li>${escHtml(d.reference || "—")} · ${escHtml(d.client || "")} · ${escHtml(d.machine || "")}${d.planned_start ? " · " + escHtml(psmJour(d.planned_start)) : ""} · ${psmM(d.besoin)}</li>`).join("");
+      // Cliquables (07/12/2026) : chaque dossier s'ouvre dans le planning de sa
+      // machine, fenêtre du dossier ouverte ; chaque commande dans l'ERP,
+      // filtrée sur son numéro. Toujours dans un nouvel onglet.
+      const dossiers = (l.dossiers || []).map(d => `<li><a class="psm-lien" target="_blank" rel="noopener" href="${escAttr(psmLienDossier(d))}" title="Ouvrir le dossier dans un nouvel onglet">${escHtml(d.reference || "—")} · ${escHtml(d.client || "")} · ${escHtml(d.machine || "")}${d.planned_start ? " · " + escHtml(psmJour(d.planned_start)) : ""} · ${psmM(d.besoin)}</a></li>`).join("");
       return `<details class="psm-rl">
         <summary class="psm-rg">
-          <b>${escHtml(psmLaize(l.laize_mm))}</b>
+          <b${l.proche ? ' title="Laize demandée absente : laize au-dessus, à refendre"' : ""}>${escHtml(psmLaize(l.laize_mm))}${l.proche ? '<small class="psm-proche"> au-dessus</small>' : ""}</b>
           <b class="psm-c-${cls}">${escHtml(libreTxt)}</b>
           <span>${psmM(l.stock_ml)}${l.bobines ? " · " + escHtml(String(Math.round(l.bobines * 10) / 10).replace(".", ",")) + " bob." : ""}</span>
           <span>${nbOf ? psmM(l.reserve_ml) + " · " + nbOf + " OF" : "—"}</span>
@@ -557,10 +597,9 @@ function psmRechercheRendu() {
           <button type="button" class="psm-copier" onclick="event.preventDefault();event.stopPropagation();psmCopier(${mi},${li})" title="Copier le texte pour un commercial">Copier</button>
         </summary>
         <div class="psm-rd">
-          ${emp.length ? `<div><span>Emplacements</span> ${escHtml(emp.join(", "))}</div>` : ""}
           ${l.fournisseur ? `<div><span>Fournisseur principal</span> ${escHtml(l.fournisseur)}</div>` : ""}
           ${dossiers ? `<div><span>Dossiers au planning</span><ul>${dossiers}</ul></div>` : `<div><span>Aucun dossier du planning n'utilise cette laize.</span></div>`}
-          ${(l.achats || []).length ? `<div><span>Commandes fournisseurs</span><ul>${l.achats.map(a => `<li>${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? " (retard " + a.retard_j + " j)" : ""} · ${psmM(a.reste_ml)}${a.bobines ? " · " + escHtml(String(a.bobines).replace(".", ",")) + " bob." : ""} · ${escHtml(a.fournisseur || "")} · cde ${escHtml(String(a.numero))}</li>`).join("")}</ul></div>` : ""}
+          ${(l.achats || []).length ? `<div><span>Commandes fournisseurs</span><ul>${l.achats.map(a => `<li><a class="psm-lien" target="_blank" rel="noopener" href="${escAttr(psmLienCommande(a))}" title="Ouvrir la commande dans l'ERP, nouvel onglet">${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? " (retard " + a.retard_j + " j)" : ""} · ${psmM(a.reste_ml)}${a.bobines ? " · " + escHtml(String(a.bobines).replace(".", ",")) + " bob." : ""} · ${escHtml(a.fournisseur || "")} · cde ${escHtml(String(a.numero))}</a></li>`).join("")}</ul></div>` : ""}
         </div>
       </details>`;
     }).join("");
@@ -570,6 +609,18 @@ function psmRechercheRendu() {
         : `<div class="psm-rech-vide">Ni stock, ni besoin au planning, ni commande en cours pour cette matière.</div>`}
     </div>`;
   }).join("") + `<div class="psm-rech-note">Stock libre = en rayon − ce que consomment les dossiers au planning ; les commandes à recevoir n'y sont pas comptées. Prix : achat + transport, fournisseur principal${res[0] && res[0].prix_maj_le ? ", revu le " + escHtml(psmJour(res[0].prix_maj_le)) : ""}.</div>`;
+}
+
+function psmLienDossier(d) {
+  const p = new URLSearchParams();
+  if (d.machine_id) p.set("machine", String(d.machine_id));
+  p.set("dossier", String(d.id));
+  return "/planning?" + p.toString();
+}
+
+// Écran Commandes fournisseurs de l'ERP, toutes positions, filtré sur le numéro.
+function psmLienCommande(a) {
+  return "/erp#/commandes_fournisseur?position=&fc.numero=" + encodeURIComponent("egal:" + a.numero);
 }
 
 function psmJour(iso) {
