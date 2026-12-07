@@ -459,7 +459,9 @@ bd = adv.badges()
 d = adv.construire()
 check("bulle logistique = urgences de la Prépa", bd["urgentes"],
       sum(1 for l in d["lignes"] if adv.urgence(l, adv.groupe_prepa(l), J)))
-check("bulle administration = tuiles retard + 7 jours du carnet",
+check("bulle administration = commandes en retard de la tuile du carnet",
+      bd["retard_commandes"], d["compteurs"]["retard"]["commandes"])
+check("lignes en retard et sous 7 jours gardées pour l'infobulle",
       (bd["retard"], bd["semaine"]), (d["compteurs"]["retard"]["lignes"], d["compteurs"]["semaine"]["lignes"]))
 
 # ── 8. Historique des préparations déjà faites ──────────────────────────────

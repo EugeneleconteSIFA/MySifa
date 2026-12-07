@@ -170,15 +170,16 @@ def badges(request: Request):
         try:
             _badges_cache["data"] = adv.badges()
         except FileNotFoundError:
-            _badges_cache["data"] = {"present": False, "urgentes": 0, "retard": 0, "semaine": 0}
+            _badges_cache["data"] = {"present": False, "urgentes": 0, "retard_commandes": 0, "retard": 0, "semaine": 0}
         _badges_cache["t"] = time.time()
     d = _badges_cache["data"]
-    # L'administration et les commerciaux suivent les expéditions (en retard
-    # + sous 7 jours) ; la logistique et l'expédition, les préparations urgentes.
+    # L'administration et les commerciaux : les commandes en retard (ce qui
+    # demande une action, une commande comptée une fois) ; la logistique et
+    # l'expédition, les préparations urgentes.
     role = effective_role(user)
     if role in ROLES_ADV or role not in ROLES_ADV_PREPA:
-        return {"vue": "carnet", "nombre": d["retard"] + d["semaine"],
-                "retard": d["retard"], "semaine": d["semaine"]}
+        return {"vue": "carnet", "nombre": d["retard_commandes"],
+                "retard_commandes": d["retard_commandes"], "retard": d["retard"]}
     return {"vue": "prepa", "nombre": d["urgentes"], "urgentes": d["urgentes"]}
 
 
