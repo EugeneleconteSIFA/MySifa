@@ -36,11 +36,15 @@ def stock_matiere_projection(request: Request):
 
 
 @router.get("/api/planning/stock-matiere/recherche")
-def stock_matiere_recherche(request: Request, q: str = Query("", max_length=80)):
-    """Matières laizées qui répondent à `q`, laize par laize, avec leur prix."""
+def stock_matiere_recherche(request: Request, q: str = Query("", max_length=80),
+                            categorie: str = Query("", max_length=30)):
+    """Matières laizées qui répondent à `q` (et à la catégorie choisie), laize
+    par laize, avec leur prix. Rend aussi les catégories pour les pastilles."""
     require_stock_matieres_admin(request)
     with get_db() as conn:
-        return {"q": q, "matieres": psm.rechercher(conn, q)}
+        return {"q": q, "categorie": categorie or None,
+                "categories": psm.categories_laizees(conn),
+                "matieres": psm.rechercher(conn, q, categorie=categorie or None)}
 
 
 @router.get("/api/planning/stock-matiere/achats")

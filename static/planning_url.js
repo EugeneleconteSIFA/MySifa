@@ -59,6 +59,8 @@ function planningParams(){
   let nav="m"+MID+"/"+(S.planningVue||"prod");
   const mo=S.urlModale;
   if(mo&&mo.cle&&mo.id!=null){ p[mo.cle]=mo.id; nav+="/"+mo.cle; }
+  // Type de matière choisi dans la recherche (pastilles) : un filtre.
+  if(mo&&mo.cle==="matieres"&&window.PSM&&PSM.rech.cat) p.matieres_type=PSM.rech.cat;
   if(mo&&mo.cle==="historique"&&typeof planningHistoriqueParams==="function") Object.assign(p,planningHistoriqueParams());
   return {params:p,nav};
 }
@@ -90,6 +92,10 @@ function planningLireUrl(complet){
     else if(complet) PCO.actif=false;
     // Les deux bandes se partagent le pied des dossiers : une seule à la fois.
     if(PCO.actif&&window.PSM) PSM.actif=false;
+  }
+  if(window.PSM){
+    const mt=u.get("matieres_type",null);
+    if(mt&&/^[a-z_]{2,30}$/.test(mt)) PSM.rech.cat=mt; else if(complet) PSM.rech.cat="";
   }
   _modaleUrl=null;
   Object.keys(_PLAN_MODALES).forEach(cle=>{

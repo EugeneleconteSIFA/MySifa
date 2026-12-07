@@ -119,6 +119,22 @@ with get_db() as c:
     check("recherche sans résultat", psm.rechercher(c, "introuvable"), [])
     check("PP sans besoin ni stock : trouvé, aucune laize", psm.rechercher(c, "pp blanc", avec_prix=False)[0]["laizes"], [])
 
+    # Recherche intelligente (07/12/2026) : un nombre est d'abord une laize.
+    r = psm.rechercher(c, "velin 410", avec_prix=False)
+    check("« velin 410 » : la seule laize 410", [l["laize_mm"] for l in r[0]["laizes"]], [410.0])
+    check("« 410mm » seul : laize, sans texte", [m["matiere_id"] for m in psm.rechercher(c, "410mm", avec_prix=False)], [VELIN])
+    check("« laize 330 » : mot vide ignoré", [l["laize_mm"] for l in psm.rechercher(c, "laize 330", avec_prix=False)[0]["laizes"]], [330.0])
+    r = psm.rechercher(c, "velin 300", avec_prix=False)
+    check("laize absente : la plus proche au-dessus, marquée proche",
+          [(l["laize_mm"], l["proche"]) for l in r[0]["laizes"]], [(330.0, True)])
+    check("laize trop loin : rien", psm.rechercher(c, "velin 100", avec_prix=False), [])
+    check("« vélin 80 » : 80 cherché dans le texte", [m["matiere_id"] for m in psm.rechercher(c, "vélin 80", avec_prix=False)], [VELIN])
+    check("faute de frappe d'une lettre", [m["matiere_id"] for m in psm.rechercher(c, "vellin", avec_prix=False)], [VELIN])
+    check("catégorie seule : toute la catégorie",
+          sorted(m["matiere_id"] for m in psm.rechercher(c, "", avec_prix=False, categorie="frontal")), sorted([VELIN, PP]))
+    check("autre catégorie : rien", psm.rechercher(c, "velin", avec_prix=False, categorie="glassine"), [])
+    check("catégories présentes", psm.categories_laizees(c), [{"code": "frontal", "libelle": "Frontal"}])
+
     # ── Achats à venir : miroir RVGI en mémoire ─────────────────────────
     c.execute("INSERT INTO erp_article_matiere (code1, code2, type_code, matiere_id) VALUES ('1091', '0001', 5, ?)", (VELIN,))
     c.commit()

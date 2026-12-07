@@ -24,6 +24,8 @@ repose dessus.
 from __future__ import annotations
 
 import logging
+import os
+import re
 import unicodedata
 from datetime import date, timedelta
 from typing import Optional
@@ -336,29 +338,89 @@ def _prix_m2(conn, declinaison_id: int, reglages) -> Optional[float]:
         return None
 
 
-def rechercher(conn, q: str, *, avec_prix: bool = True, limite: int = 8,
-               achats: Optional[dict] = None) -> list:
-    """Matières laizées dont la référence, la désignation ou un libellé
-    fournisseur contient TOUS les mots de `q` (sans accents ni casse).
+def categories_laizees(conn) -> list:
+    """Catégories de matières en bobine réellement présentes dans MyStock,
+    pour les pastilles de la recherche : [{code, libelle}]."""
+    vues = {str(m.get("categorie") or "").strip().lower()
+            for m in mystock_prix.list_materials(conn)
+            if mystock_prix.is_laizee(m.get("categorie"))}
+    return [{"code": c, "libelle": c.capitalize()} for c in sorted(vues) if c]
+
+
+def _distance_1(a: str, b: str) -> bool:
+    """Vrai si `a` et `b` diffèrent d'au plus une lettre (ajout, retrait,
+    remplacement ou inversion de deux voisines) : la faute de frappe courante."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diff = [k for k in range(la) if a[k] != b[k]]
+        if len(diff) == 1:
+            return True
+        return (len(diff) == 2 and diff[1] == diff[0] + 1
+                and a[diff[0]] == b[diff[1]] and a[diff[1]] == b[diff[0]])
+    if la > lb:
+        a, b = b, a
+    k = 0
+    while k < len(a) and a[k] == b[k]:
+        k += 1
+    return a[k:] == b[k + 1:]
+
+
+# Mots qui ne disent rien de la matière cherchée.
+_MOTS_VIDES = frozenset({"mm", "laize", "de", "du", "en", "la", "le", "les", "et", "a"})
+_RE_LAIZE = re.compile(r"^(\d{2,4}(?:[.,]\d)?)(?:mm)?$")
+# Laize absente : on propose les laizes au-dessus jusqu'à cet écart (à refendre).
+LAIZE_PROCHE_MM = float(os.getenv("PLANNING_LAIZE_PROCHE_MM", "60"))
+
+
+def _analyser(q: str) -> list:
+    """Découpe la recherche en mots utiles : « 333mm », « 333 mm » et
+    « laize 333 » donnent tous la laize 333."""
+    mots = []
+    for w in _sans_accents(q).replace("/", " ").split():
+        w = w.strip(".,;:")
+        if not w or w in _MOTS_VIDES:
+            continue
+        m = _RE_LAIZE.match(w)
+        mots.append({"mot": w, "nombre": float(m.group(1).replace(",", ".")) if m else None})
+    return mots
+
+
+def rechercher(conn, q: str, *, avec_prix: bool = True, limite: int = 12,
+               achats: Optional[dict] = None, categorie: Optional[str] = None) -> list:
+    """Matières laizées qui répondent à `q`, laize par laize.
+
+    Recherche « intelligente » (retour du 07/12/2026) :
+    - sans accents ni casse, tous les mots doivent se retrouver ;
+    - un nombre est d'abord une LAIZE : « thermique 333 » rend les matières
+      thermiques qui ont du 333, et seulement cette laize. À défaut de 333
+      exact, les laizes juste au-dessus (jusqu'à LAIZE_PROCHE_MM) sont
+      proposées, marquées `proche`. Sinon le nombre se cherche dans le texte
+      comme un mot entier (« vélin 80 ») ;
+    - une faute de frappe d'une lettre passe sur les mots de 5 lettres et plus ;
+    - `categorie` (frontal, glassine, complexe) restreint la liste ; seule,
+      sans texte, elle liste toute la catégorie ;
+    - classement : mots trouvés tels quels d'abord, puis stock libre.
 
     Par laize : stock en rayon, réservé par les dossiers du planning, stock
     libre, emplacements, achats à venir et prix rendu au m².
     `achats` : le résultat de `achats_a_venir`, lu dans le miroir s'il manque.
     """
-    mots = [m for m in _sans_accents(q).split() if m]
-    if not mots:
+    mots = _analyser(q)
+    cat = (categorie or "").strip().lower() or None
+    if not mots and not cat:
         return []
     mats = [m for m in mystock_prix.list_materials(conn)
-            if mystock_prix.is_laizee(m.get("categorie"))]
+            if mystock_prix.is_laizee(m.get("categorie"))
+            and (cat is None or str(m.get("categorie") or "").strip().lower() == cat)]
 
     def _texte(m):
         return " ".join(_sans_accents(x) for x in (
             m.get("reference"), m.get("designation"), m.get("sous_section"),
-            m.get("sous_categorie"), *(m.get("libelles_techniques") or [])))
-
-    trouves = [m for m in mats if all(w in _texte(m) for w in mots)][:limite]
-    if not trouves:
-        return []
+            m.get("sous_categorie"), m.get("categorie"), *(m.get("libelles_techniques") or [])))
 
     proj = projeter(conn)
     reserve: dict = {}
@@ -369,6 +431,7 @@ def rechercher(conn, q: str, *, avec_prix: bool = True, limite: int = 8,
                 r["besoin"] += float(li["besoin"])
                 r["dossiers"].append({
                     "id": d["id"], "reference": d["reference"], "client": d["client"],
+                    "machine_id": d.get("machine_id"),
                     "machine": d["machine"], "planned_start": d["planned_start"],
                     "besoin": li["besoin"], "apres": li["apres"], "etat": li.get("etat"),
                 })
@@ -378,6 +441,74 @@ def rechercher(conn, q: str, *, avec_prix: bool = True, limite: int = 8,
     for a in achats.get("lignes") or []:
         if a["cle"]:
             par_cle_achat.setdefault(a["cle"], []).append(a)
+
+    stocks_par_mat: dict = {}
+    for st in proj["stocks"].values():
+        if (st.get("bobines") or 0) > 0:
+            stocks_par_mat.setdefault(int(st["matiere_id"]), set()).add(round(st["laize_mm"], 1))
+
+    def _laizes(m) -> set:
+        mid = int(m["id"])
+        lz = {round(d["laize_mm"], 1) for d in (m.get("declinaisons") or []) if d.get("laize_mm")}
+        lz |= stocks_par_mat.get(mid, set())
+        lz |= {float(k.split("|")[1]) for k in reserve if int(k.split("|")[0]) == mid}
+        lz |= {float(k.split("|")[1]) for k in par_cle_achat if int(k.split("|")[0]) == mid}
+        return lz
+
+    def _correspond(m):
+        """None si la matière ne répond pas ; sinon (score, laizes retenues ou
+        None pour toutes, laizes proches)."""
+        texte = _texte(m)
+        mots_texte = texte.split()
+        laizes = _laizes(m)
+        score, retenues, proches = 0, None, set()
+        for w in mots:
+            n = w["nombre"]
+            if n is not None:
+                if n in laizes:
+                    retenues = (retenues or set()) | {n}
+                    score += 3
+                    continue
+                if re.search(r"(?<![0-9])" + re.escape(w["mot"]) + r"(?![0-9])", texte):
+                    score += 2
+                    continue
+                au_dessus = {lz for lz in laizes if n < lz <= n + LAIZE_PROCHE_MM}
+                if au_dessus:
+                    proches |= au_dessus
+                    retenues = (retenues or set()) | au_dessus
+                    score += 1
+                    continue
+                return None
+            if w["mot"] in texte:
+                score += 2 if w["mot"] in mots_texte else 1
+                continue
+            if len(w["mot"]) >= 5 and any(_distance_1(w["mot"], t) for t in mots_texte):
+                continue
+            return None
+        return score, retenues, proches
+
+    candidats = []
+    for m in mats:
+        c = _correspond(m) if mots else (0, None, set())
+        if c is not None:
+            candidats.append((m, c))
+    if not candidats:
+        return []
+
+    def _libre_total(m, retenues):
+        mid, tot = int(m["id"]), 0.0
+        for k, st in proj["stocks"].items():
+            if st["matiere_id"] != mid or st.get("stock_ml") is None:
+                continue
+            if retenues is not None and round(st["laize_mm"], 1) not in retenues:
+                continue
+            tot += float(st["stock_ml"]) - (reserve.get(k) or {"besoin": 0.0})["besoin"]
+        return tot
+
+    candidats.sort(key=lambda x: (-x[1][0], -_libre_total(x[0], x[1][1]),
+                                  _sans_accents(x[0].get("designation") or x[0].get("reference"))))
+    plafond = limite if any(w["nombre"] is None for w in mots) or not mots else max(limite, 30)
+    candidats = candidats[:plafond]
 
     reglages = None
     if avec_prix:
@@ -389,15 +520,13 @@ def rechercher(conn, q: str, *, avec_prix: bool = True, limite: int = 8,
             avec_prix = False
 
     out = []
-    for m in trouves:
+    for m, (_score, retenues, proches) in candidats:
         mid = int(m["id"])
         decl_par_laize = {round(d["laize_mm"], 1): d for d in (m.get("declinaisons") or [])
                           if d.get("laize_mm")}
-        laizes = set(decl_par_laize)
-        laizes |= {round(st["laize_mm"], 1) for st in proj["stocks"].values()
-                   if st["matiere_id"] == mid and (st["bobines"] or 0) > 0}
-        laizes |= {float(k.split("|")[1]) for k in reserve if int(k.split("|")[0]) == mid}
-        laizes |= {float(k.split("|")[1]) for k in par_cle_achat if int(k.split("|")[0]) == mid}
+        laizes = _laizes(m)
+        if retenues is not None:
+            laizes &= retenues
         lignes = []
         for lz in sorted(laizes):
             k = cle(mid, lz)
@@ -427,6 +556,7 @@ def rechercher(conn, q: str, *, avec_prix: bool = True, limite: int = 8,
                 "prix_m2": (_prix_m2(conn, dec["id"], reglages)
                             if (avec_prix and dec) else None),
                 "fournisseur": fourn if avec_prix else None,
+                "proche": lz in proches,
             })
         out.append({
             "matiere_id": mid,
