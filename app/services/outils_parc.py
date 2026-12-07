@@ -727,32 +727,34 @@ JOURNAL_PAR_PAGE = 50
 
 
 def _completer_journal(conn, rows, page_rows, pose) -> List[Dict[str, Any]]:
-    """Lignes du journal, avec les mètres de chaque pose et l'état de l'outil.
+    """Lignes du journal, avec le métrage de l'outil et son état.
 
-    Mètres d'une pose : ceux que l'outil a reçus sur cette machine entre
-    cette pose et la pose suivante de la même nature sur la machine (le
-    dossier suivant, ou le changement suivant). Une pose encore en place
-    court jusqu'au dernier relevé."""
-    suivantes: Dict[tuple, List[str]] = {}
-    for r in rows:  # ordre chronologique
-        if r["sens"] == "monte":
-            suivantes.setdefault(((r["machine"] or "").strip(), r["type_cle"]), []).append(str(r["dt"]))
+    Métrage : le total de l'outil, le même chiffre que la liste et la fiche,
+    avec son usure au regard du seuil de la nature (retour du 08/12/2026 :
+    les mètres « de la pose » se coupaient à chaque redémarrage du même
+    dossier, qui est saisi comme une nouvelle pose, et ne se comparaient à
+    rien de connu)."""
     calculs: Dict[str, Optional[Dict[str, Any]]] = {}
+    seuils: Dict[str, Any] = {}
     for cle in {r["type_cle"] for r in page_rows}:
-        calculs[cle] = _metrage(conn, ref.get_type(conn, cle))
+        t = ref.get_type(conn, cle)
+        calculs[cle] = _metrage(conn, t)
+        seuils[cle] = (t or {}).get("seuil_usure_m")
     constats = _constats(conn, [int(r["oid"]) for r in page_rows])
     lignes = []
     for r in page_rows:
         p = pose(r)
         calcul = calculs.get(r["type_cle"])
+        cs = constats.get(int(r["oid"]), [])
         p["metres"] = None
+        p["metrage"] = None
         if calcul and p["numero"]:
-            mach, dt = (r["machine"] or "").strip(), str(r["dt"])
-            fin = next((d for d in suivantes.get((mach, r["type_cle"]), []) if d > dt), None)
-            p["metres"] = round(sum(
-                m for (im, d0, _d1, m) in calcul["intervalles"].get(p["numero"].strip().lower(), [])
-                if im == mach and d0 >= dt and (fin is None or d0 < fin)))
-        p["etat"] = etat_outil(constats.get(int(r["oid"]), []))
+            cle = p["numero"].strip().lower()
+            m = calcul["par_outil"].get(cle) or {"total": 0, "saisi": 0, "fiche": 0}
+            p["metrage"] = {"total": m["total"], "saisi": m["saisi"], "fiche": m["fiche"],
+                            "usure": usure(calcul["intervalles"].get(cle), cs, seuils.get(r["type_cle"]))}
+            p["metres"] = m["total"]
+        p["etat"] = etat_outil(cs)
         lignes.append(p)
     return lignes
 

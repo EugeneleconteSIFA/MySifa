@@ -18,8 +18,8 @@ Ce que chaque cas protège (07/12/2026) :
 7. **Les autres natures posées par SaisieProd** (contre-parties, clichés…)
    se mesurent par leurs changements : un nouveau dossier ne les démonte
    pas ; un cliché inconnu au démontage s'ajoute aux autres.
-8. **Le journal des poses** donne à chaque pose les mètres de l'outil
-   jusqu'à la pose suivante de la même nature sur la machine.
+8. **Le journal des poses** porte le métrage total de l'outil, le même
+   chiffre que la liste et la fiche.
 
 Lancer : python3 tests/test_outils_metrage.py
 """
@@ -178,17 +178,18 @@ class TestMetragePlaques(unittest.TestCase):
             conn.commit()
         self.assertEqual((res["a2"]["total"], res["b1"]["total"]), (5500, 1500))
 
-    def test_9_journal_metres_par_pose(self):
-        """Journal des poses : chaque pose reçoit les mètres de l'outil sur la
-        machine jusqu'à la pose suivante de la même nature (08/12/2026)."""
+    def test_9_journal_metrage_de_l_outil(self):
+        """Journal des poses : chaque ligne porte le métrage total de l'outil,
+        le même que la liste et la fiche (retour v1 du 08/12/2026)."""
         from app.services import outils_parc as op
         with get_db() as conn, patch("app.services.outils_demarrage.fiche_du_dossier", _fiche):
             lignes = op.derniers(conn, nature="plaque", machine=M1)["journal"]["lignes"]
-        vu = [(l["date"][11:16], l["numero"], l["metres"], l["etat"]["cle"]) for l in lignes]
-        self.assertEqual(vu, [("15:00", "A1", 0, "valide"),       # saut impossible écarté
-                              ("10:30", "C1", 6500, "valide"),    # jusqu'à la pose de 15:00
-                              ("08:00", "A2", 5500, "valide"),
-                              ("08:00", "A1", 5500, "valide")])   # coupé par le changement de 10:30
+        vu = [(l["date"][11:16], l["numero"], l["metres"], l["metrage"]["usure"]["depasse"], l["etat"]["cle"])
+              for l in lignes]
+        self.assertEqual(vu, [("15:00", "A1", 5700, False, "valide"),
+                              ("10:30", "C1", 6500, False, "valide"),
+                              ("08:00", "A2", 5500, False, "valide"),
+                              ("08:00", "A1", 5700, False, "valide")])
 
 class TestMetrageAutresNatures(unittest.TestCase):
     """Contre-partie (un outil par machine) et cliché (plusieurs) : mesurés
