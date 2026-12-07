@@ -11,14 +11,25 @@ fusionne par numéro, comme la recherche du conducteur (`outils.rechercher`) :
   réel, lu dans les saisies : changements d'outil et confirmations au
   démarrage d'un dossier.
 
-Lecture seule. Le référentiel s'édite dans Paramètres, RVGI ne s'écrit jamais.
+Deux choses s'ajoutent à la fiche d'un outil :
+- son état (neuf, en service, usé, HS), constaté à la main dans
+  `outils_etats` : aucune source ne le connaît ;
+- les commentaires qu'on en a laissés : ceux des conducteurs au changement
+  d'outil (débarrassés de la trace automatique de SaisieProd) et ceux
+  écrits sur la fiche.
+
+Le référentiel s'édite dans Paramètres, RVGI ne s'écrit jamais. Seul le
+constat d'état écrit ici (`constater`).
 """
 
 from __future__ import annotations
 
+import re
 import sqlite3
-from typing import Any, Dict, List, Optional
+from datetime import datetime
+from typing import Any, Dict, Iterable, List, Optional
 
+from config import outil_etats
 from app.services import outils as ref
 
 # Plafond de lignes lues dans le miroir pour une nature. Le plus gros parc
@@ -328,6 +339,140 @@ def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
     return usage
 
 
+# ── Commentaires et état ─────────────────────────────────────────────────
+# SaisieProd écrit sa propre trace dans le commentaire d'un changement
+# d'outil (« Plaque 2710 → 2666 · compteur 8 406 988 m », ou « … remonté ·
+# compteur … »), et la clôture d'un calage y ajoute « Fin de calage ·
+# compteur … ». Le conducteur écrit APRÈS, séparé par « — ». Seul ce qu'il a
+# écrit est un commentaire.
+_TRACE_CHANGEMENT = re.compile(r"^.+ (?:→ .+|remonté) · compteur [\d\s\u00a0\u202f]+ m$")
+_SEP = " — "
+COMMENTAIRE_MAX = 1000
+
+
+def commentaire_conducteur(texte: Any) -> Optional[str]:
+    """Ce que le conducteur a écrit, sans les traces automatiques."""
+    morceaux = [m.strip() for m in str(texte or "").split(_SEP)]
+    reste = [m for m in morceaux if m
+             and not m.startswith("Fin de calage ·")
+             and not _TRACE_CHANGEMENT.match(m)]
+    return _SEP.join(reste) or None
+
+
+def _etats_index() -> Dict[str, Dict[str, Any]]:
+    return {e["cle"]: e for e in outil_etats()}
+
+
+def _commentaires_saisies(conn, outil_ids: Optional[Iterable[int]] = None,
+                          type_cle: Optional[str] = None) -> Dict[int, List[Dict[str, Any]]]:
+    """Commentaires des conducteurs aux changements d'outil, par outil. Un
+    commentaire concerne les deux outils du geste : celui qu'on démonte (le
+    plus souvent, c'est lui qui pose problème) et celui qu'on monte."""
+    codes = list(ref.codes_par_type(conn).keys())
+    if not codes:
+        return {}
+    ph = ",".join("?" for _ in codes)
+    params: List[Any] = list(codes)
+    cond = ""
+    if outil_ids is not None:
+        ids = [int(i) for i in outil_ids]
+        if not ids:
+            return {}
+        pi = ",".join("?" for _ in ids)
+        cond = f" AND (pd.outil_avant_id IN ({pi}) OR pd.outil_apres_id IN ({pi}))"
+        params += ids + ids
+    if type_cle is not None:
+        cond += (" AND EXISTS (SELECT 1 FROM outils o WHERE o.type_cle = ?"
+                 " AND o.id IN (pd.outil_avant_id, pd.outil_apres_id))")
+        params.append(type_cle)
+    try:
+        rows = conn.execute(
+            f"""SELECT pd.id, pd.date_operation, pd.machine, pd.no_dossier, pd.operateur,
+                       pd.commentaire, pd.outil_avant_id, pd.outil_apres_id
+                FROM production_data pd
+                WHERE pd.operation_code IN ({ph}) AND COALESCE(pd.est_annule, 0) = 0
+                  AND TRIM(COALESCE(pd.commentaire, '')) <> ''{cond}
+                ORDER BY pd.date_operation DESC, pd.id DESC""",
+            params,
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    sortie: Dict[int, List[Dict[str, Any]]] = {}
+    for r in rows:
+        texte = commentaire_conducteur(r["commentaire"])
+        if not texte:
+            continue
+        for col, moment in (("outil_avant_id", "demontage"), ("outil_apres_id", "montage")):
+            if r[col]:
+                sortie.setdefault(int(r[col]), []).append({
+                    "date": r["date_operation"], "texte": texte, "origine": "saisie",
+                    "moment": moment, "machine": r["machine"], "dossier": r["no_dossier"],
+                    "auteur": r["operateur"],
+                })
+    return sortie
+
+
+def _constats(conn, outil_ids: Optional[Iterable[int]] = None) -> Dict[int, List[sqlite3.Row]]:
+    """Constats d'état et notes de la fiche, du plus récent au plus ancien."""
+    if not ref._table_existe(conn, "outils_etats"):
+        return {}
+    sql = "SELECT * FROM outils_etats"
+    params: List[Any] = []
+    if outil_ids is not None:
+        ids = [int(i) for i in outil_ids]
+        if not ids:
+            return {}
+        sql += " WHERE outil_id IN (" + ",".join("?" for _ in ids) + ")"
+        params = ids
+    sortie: Dict[int, List[sqlite3.Row]] = {}
+    for r in conn.execute(sql + " ORDER BY id DESC", params).fetchall():
+        sortie.setdefault(int(r["outil_id"]), []).append(r)
+    return sortie
+
+
+def _etat_courant(constats: List[sqlite3.Row]) -> Optional[Dict[str, Any]]:
+    """Le dernier constat qui porte un état (une note seule n'en change pas)."""
+    index = _etats_index()
+    for r in constats:
+        e = index.get(r["etat"] or "")
+        if e:
+            return {**e, "le": r["created_at"], "par": r["cree_par"]}
+    return None
+
+
+def constater(conn, *, type_cle: str, numero: str, etat: Optional[str],
+              commentaire: Optional[str], qui: str) -> Dict[str, Any]:
+    """Enregistre un constat sur un outil : un état, une note, ou les deux.
+    Un outil connu de RVGI seulement entre au référentiel local à cette
+    occasion (il existe, il n'est pas « à valider »)."""
+    type_info = ref.get_type(conn, type_cle)
+    if not type_info or not type_info["actif"]:
+        raise LookupError("Nature d'outil inconnue.")
+    etat = (etat or "").strip() or None
+    if etat is not None and etat not in _etats_index():
+        raise ValueError("État inconnu.")
+    note = str(commentaire or "").strip() or None
+    if note and len(note) > COMMENTAIRE_MAX:
+        raise ValueError(f"Commentaire trop long — {COMMENTAIRE_MAX} caractères au plus.")
+    if not etat and not note:
+        raise ValueError("Choisir un état ou écrire un commentaire.")
+    num = ref.normalize_numero(numero)
+    outil = ref.trouver_par_numero(conn, type_cle, num)
+    if not outil:
+        if num.lower() not in _lire_rvgi(type_info)["lignes"]:
+            raise LookupError("Outil introuvable.")
+        outil = ref.resoudre(conn, type_cle=type_cle, numero=num,
+                             origine=ref.ORIGINE_RVGI, cree_par=qui)
+    conn.execute(
+        "INSERT INTO outils_etats (outil_id, etat, commentaire, cree_par, created_at)"
+        " VALUES (?,?,?,?,?)",
+        (outil["id"], etat or "", note, qui or None,
+         datetime.now().strftime("%Y-%m-%dT%H:%M:%S")),
+    )
+    conn.commit()
+    return {"outil": outil, "etat": _etat_courant(_constats(conn, [outil["id"]]).get(outil["id"], []))}
+
+
 # ── API du service ───────────────────────────────────────────────────────
 
 def natures(conn) -> List[Dict[str, Any]]:
@@ -360,6 +505,15 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
     rvgi = _lire_rvgi(type_info)
     usage = _usage_par_outil(conn, type_cle)
     locaux = ref.list_outils(conn, type_cle=type_cle, inclure_inactifs=True, limite=2000)
+    constats = _constats(conn, [o["id"] for o in locaux])
+    coms = _commentaires_saisies(conn, type_cle=type_cle)
+
+    def suivi(oid: Optional[int], infos_rvgi: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        cs = constats.get(oid, []) if oid else []
+        nb = (len(coms.get(oid, [])) if oid else 0) + sum(1 for r in cs if r["commentaire"])
+        if infos_rvgi and infos_rvgi.get("commentaire"):
+            nb += 1
+        return {"etat": _etat_courant(cs), "nb_commentaires": nb}
 
     outils: List[Dict[str, Any]] = []
     vus = set()
@@ -378,6 +532,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             "usage": usage.get(o["id"]),
             "cree_par": o["cree_par"],
             "created_at": o["created_at"],
+            **suivi(o["id"], r[1] if r else None),
         })
     for cle, (numero, infos) in rvgi["lignes"].items():
         if cle in vus:
@@ -386,6 +541,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             "id": None, "numero": numero, "label": None,
             "actif": True, "a_valider": False, "local": False,
             "rvgi": infos, "usage": None, "cree_par": None, "created_at": None,
+            **suivi(None, infos),
         })
     return {
         "type": {
@@ -398,6 +554,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
             "source": bool(rvgi["table"]),
             "colonnes": rvgi["colonnes"],
         },
+        "etats": outil_etats(),
         "outils": outils,
     }
 
@@ -429,7 +586,27 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
                 "compteur": r["compteur"],
                 "conforme": (None if r["conforme"] is None else bool(r["conforme"])),
             })
-    return {"outil": outil, "evenements": evenements}
+    constats = _constats(conn, [outil["id"]]).get(outil["id"], [])
+    index = _etats_index()
+    commentaires = list(_commentaires_saisies(conn, [outil["id"]]).get(outil["id"], []))
+    for r in constats:
+        if r["commentaire"]:
+            commentaires.append({
+                "date": r["created_at"], "texte": r["commentaire"], "origine": "fiche",
+                "moment": None, "machine": None, "dossier": None, "auteur": r["cree_par"],
+                "etat": (index.get(r["etat"]) or {}).get("label"),
+            })
+    commentaires.sort(key=lambda c: str(c["date"] or ""), reverse=True)
+    return {
+        "outil": outil,
+        "evenements": evenements,
+        "etat": _etat_courant(constats),
+        "etats": [
+            {"etat": index[r["etat"]], "le": r["created_at"], "par": r["cree_par"]}
+            for r in constats if r["etat"] in index
+        ],
+        "commentaires": commentaires,
+    }
 
 
 JOURNAL_PAR_PAGE = 50

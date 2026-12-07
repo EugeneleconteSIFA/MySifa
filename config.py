@@ -802,6 +802,21 @@ ROLES_ADV_LECTURE = ROLES_ADV_PREPA | ROLES_ADV_CARNET
 # technique n'est pas alertée des commandes en retard).
 ROLES_ADV_SANS_BULLE = {ROLE_ADMINISTRATION_TECHNIQUE}
 
+# État d'un outil de l'atelier (MyProd › Outils), constaté à la main : aucune
+# source ne le connaît. Clé, libellé, ton du badge (TONS_ETAT).
+OUTIL_ETATS = (
+    ("neuf", "Neuf", "ok"),
+    ("en_service", "En service", "neutre"),
+    ("use", "Usé", "warn"),
+    ("hs", "HS", "danger"),
+)
+
+
+def outil_etats() -> list:
+    """Les états d'outil, dans l'ordre d'usure."""
+    return [{"cle": c, "label": l, "ton": t} for c, l, t in OUTIL_ETATS]
+
+
 # Les cinq étapes de la chaîne d'une ligne de commande, dans l'ordre où elles
 # se franchissent, et les quatre états qu'une étape peut prendre.
 ADV_ETAPES = (

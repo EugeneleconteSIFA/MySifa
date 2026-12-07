@@ -648,7 +648,7 @@
       // texte libre borné (« SH CO2 », « 897/0306 »).
       var na=u.get('nature',null), ou=u.get('outil',null);
       S.outilsNature=(na&&/^[a-z0-9_]{1,40}$/.test(na))?na:null;
-      S.outilsFiltre=u.get('filtre','tous',['tous','service','a_valider','retires']);
+      S.outilsFiltre=u.get('filtre','tous',['tous','service','usure','commentes','a_valider','retires']);
       S.outilsTri=tri;
       S.outilsSens=desc?'desc':'asc';
       S.outilsOutil=(ou&&ou.length<=40&&!/[\u0000-\u001f<>]/.test(ou))?ou:null;
