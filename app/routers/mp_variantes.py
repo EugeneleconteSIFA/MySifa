@@ -73,6 +73,15 @@ def stock_fournisseurs(request: Request, matiere_id: int | None = None):
         return stock_par_fournisseur(conn, matiere_id)
 
 
+@router.get("/api/stock/commandes-matiere")
+def commandes_matiere(request: Request):
+    """Lignes de commande fournisseur RVGI non soldées, rattachées aux matières."""
+    require_stock(request)
+    from app.services.commandes_matiere import commandes_en_cours
+    with get_db() as conn:
+        return commandes_en_cours(conn)
+
+
 @router.post("/api/stock/matieres/{matiere_id}/variantes")
 async def creer_variante(matiere_id: int, request: Request):
     user = require_stock_matieres_admin(request)
