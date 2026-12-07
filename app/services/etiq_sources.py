@@ -255,12 +255,14 @@ def _ligne(conn, type_: str, where: str, params: tuple, cache: dict) -> Optional
     return dict(r) if r else None
 
 
-def _produit_pour(conn, ref, machine=None, laize=None, reference=None) -> Optional[int]:
-    if not (ref or reference):
+def _produit_pour(conn, ref, machine=None, laize=None, reference=None,
+                  dossier_id=None) -> Optional[int]:
+    if not (ref or reference or dossier_id):
         return None
     try:
         from app.services.fiche_choix import choisir_fiche
-        ft = choisir_fiche(conn, ref, machine, laize, reference, colonnes="id")
+        ft = choisir_fiche(conn, ref, machine, laize, reference, colonnes="id",
+                           dossier_id=dossier_id)
         return ft["id"] if ft else None
     except Exception:
         return None
@@ -301,7 +303,8 @@ def lire(conn, type_: str, id_, base_url: str = "") -> dict:
             of_id = r["id"] if r else None
         if of_id:
             poser("of", _ligne(conn, "of", "o.id = ?", (of_id,), cache))
-        fid = _produit_pour(conn, pe.get("ref_produit"), ligne.get("machine"), pe.get("laize"))
+        fid = _produit_pour(conn, pe.get("ref_produit"), ligne.get("machine"), pe.get("laize"),
+                            dossier_id=pe.get("id"))
         if fid:
             poser("produit", _ligne(conn, "produit", "ft.id = ?", (fid,), cache))
         if pe.get("client"):

@@ -216,6 +216,7 @@ def remplir():
             date_modif TEXT, date_import TEXT);
         CREATE TABLE planning_entries (
             id INTEGER PRIMARY KEY AUTOINCREMENT, machine_id INTEGER, position INTEGER,
+            fiche_technique_id INTEGER,
             reference TEXT, client TEXT, description TEXT, format_l REAL, format_h REAL,
             duree_heures REAL DEFAULT 8, statut TEXT DEFAULT 'attente', statut_force INTEGER DEFAULT 0,
             statut_reel TEXT DEFAULT 'reellement_en_attente', notes TEXT,

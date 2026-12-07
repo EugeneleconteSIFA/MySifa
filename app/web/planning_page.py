@@ -427,6 +427,13 @@ body.light .badge-annule{background:#dc2626;color:#fff;border-color:rgba(255,255
 .tip-gel{margin-top:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:3px solid var(--warn);
   font-size:12px;color:var(--text2);line-height:1.45}
 .tip-gel .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--warn);margin-bottom:3px;font-weight:700}
+.tip-conc{margin-top:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:3px solid var(--danger);
+  font-size:12px;color:var(--text2);line-height:1.45}
+.tip-conc .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--danger);margin-bottom:3px;font-weight:700}
+.tip-conc table{border-collapse:collapse;margin-top:2px}
+.tip-conc td{padding:1px 10px 1px 0;font-size:12px;vertical-align:top}
+.tip-conc td.l{color:var(--muted);font-weight:600}
+.tip-conc td.of{color:var(--danger);font-weight:700}
 .tip-exig .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600}
 .now-l{position:absolute;top:0;bottom:0;width:2px;background:var(--red);z-index:15;box-shadow:0 0 8px var(--red)}
 .now-d{position:absolute;top:-4px;left:-4px;width:10px;height:10px;border-radius:50%;background:var(--red)}
@@ -937,6 +944,26 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
   gap:14px;padding:48px 24px;text-align:center}
 .of-empty-state-icon{color:var(--muted);opacity:.5}
 .of-empty-state-msg{font-size:14px;color:var(--muted);line-height:1.6}
+/* Fiche technique d'un dossier : choisie à la main ou automatique (07/12/2026). */
+.ftc-barre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2)}
+.ftc-barre b{color:var(--text)}
+.ftc-mode{padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:var(--bg);border:1px solid var(--border);color:var(--muted)}
+.ftc-mode.main{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.ftc-barre .ftc-esp{flex:1}
+.ftc-btn{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.ftc-btn:hover{border-color:var(--accent);color:var(--accent)}
+.ftc-btn.prim{background:var(--accent);border-color:var(--accent);color:white}
+.ftc-btn.prim:hover{filter:brightness(1.05);color:white}
+.ftc-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ftc-choix{padding:12px 18px;border-bottom:1px solid var(--border)}
+.ftc-choix input{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:inherit;font-size:13px}
+.ftc-choix input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.ftc-res{max-height:280px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.ftc-ligne{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);cursor:pointer;text-align:left;font-family:inherit;color:var(--text)}
+.ftc-ligne:hover,.ftc-ligne.vise{border-color:var(--accent);background:var(--accent-bg)}
+.ftc-ligne small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.ftc-ligne .ftc-act{font-size:11px;font-weight:700;color:var(--accent);flex-shrink:0}
+.ftc-vide{font-size:12px;color:var(--muted);padding:8px 2px}
 .of-tabs-bar{display:flex;gap:0;border-bottom:1px solid var(--border);flex-shrink:0;padding:0 18px}
 .of-tab-btn{padding:10px 16px;font-size:13px;font-weight:600;color:var(--muted);background:none;
   border:none;border-bottom:2px solid transparent;cursor:pointer;font-family:inherit;
@@ -4341,7 +4368,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
   const sTip=d.eid?_SLOTS_PAR_ID[d.eid]:null;
   if(sTip&&sTip.entry_id&&window.PCO&&PCO.actif&&typeof pcoTipHtml==="function"){
     tipEl.classList.add("tip-of","tip-ecran");
-    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+pcoTipHtml(sTip);
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+pcoTipHtml(sTip);
     document.body.appendChild(tipEl);moveTip(ev);
     if(typeof pcoTipCharger==="function") pcoTipCharger(tipEl);
     return;
@@ -4349,7 +4376,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
   if(sTip&&sTip.entry_id&&window.PSM&&PSM.actif&&typeof psmTipHtml==="function"){
     const stk=psmTipHtml(d.eid);
     tipEl.classList.add("tip-ecran");
-    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
     document.body.appendChild(tipEl);moveTip(ev);
     return;
   }
@@ -4444,6 +4471,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
       </div>`;
     })():""}
     ${gelTipHtml(_SLOTS_PAR_ID[d.eid])}
+    ${concTipHtml(_SLOTS_PAR_ID[d.eid])}
     ${d.annule==="1"?`<div class="tip-annule"><span class="k">Dossier annulé en production${(d.annuleCount&&+d.annuleCount>1)?" (×"+escHtml(d.annuleCount)+")":""}</span>${escHtml((d.annuleMotif||"").trim()||"Motif non renseigné")}${(d.annulePar||"").trim()?`<div style="margin-top:4px;font-size:10px;font-weight:600;color:var(--text2)">par ${escHtml(d.annulePar)}</div>`:""}</div>`:""}
     ${(exigTip && !isExpeVueTip)?`<div class="tip-exig"><span class="k">Exigences de production</span>${escHtml(exigTip)}</div>`:""}
     ${bodyHtml}
@@ -5128,6 +5156,18 @@ function concBadgeHtml(s){
   return `<span class="slot-conc" title="${escAttr(tip)}"`
     +` style="display:inline-flex;align-items:center;color:var(--danger);background:var(--card);border:1px solid var(--danger);`
     +`border-radius:6px;padding:0 5px;margin:0 4px 0 6px;font-size:10px;font-weight:800;vertical-align:middle;line-height:15px">OF</span>`;
+}
+/* La pastille « OF » rouge expliquée dans l'infobulle (retour du 07/12/2026) :
+   comme le cadenas, son title ne s'affichait jamais sous l'infobulle. */
+function concTipHtml(s){
+  const c=(S.concordance||{})[String(s&&(s.entry_id||s.id))];
+  if(!c||!(c.ecarts||[]).length) return "";
+  const lignes=c.ecarts.map(e=>`<tr><td class="l">${escHtml(e.libelle||"")}</td>`
+    +`<td>${escHtml(e.avant==null||e.avant===""?"—":String(e.avant))}</td>`
+    +`<td class="of">${escHtml(e.apres==null||e.apres===""?"—":String(e.apres))}</td></tr>`).join("");
+  return `<div class="tip-conc"><span class="k">Écart avec l'OF${c.of_numero?" "+escHtml(c.of_numero):""}</span>`
+    +`<table><tr><td></td><td class="l">Dossier</td><td class="l">OF</td></tr>${lignes}</table>`
+    +`<div style="margin-top:4px;font-size:11px;color:var(--muted)">Le panneau OF du dossier propose de reporter les valeurs de l'OF.</div></div>`;
 }
 /* Le cadenas expliqué dans l'infobulle du dossier (retour du 07/12/2026) :
    au survol du créneau, son title seul ne s'affichait jamais. */
@@ -6152,6 +6192,8 @@ async function openOfPreview(entryId){
     pickerResults: [],
     pickerLoading: false,
     fiche_id: data.fiche_id || null,
+    fiche_forcee: !!data.fiche_forcee,
+    fiche_reference: data.fiche_reference || null,
     ref_produit: data.ref_produit || null,
     entry_numero_of: data.entry_numero_of || null,
   };
@@ -6178,7 +6220,9 @@ async function openOfPreview(entryId){
     // Chargée à la première ouverture de l'onglet, pas dans un onglet masqué :
     // Safari met un PDF chargé à 0 px à l'échelle de 0 px et l'affichait en
     // vignette au milieu du cadre (retour du 26/11/2026).
-    ficheTabContent=`<iframe class="of-preview-iframe" data-src="/api/fiches-techniques/${ficheId}/pdf-preview${ofQs}"></iframe>`;
+    ficheTabContent=ftcBarreHtml(entryId, data)
+      +`<div id="ftc-choix-zone"></div>`
+      +`<iframe class="of-preview-iframe" data-src="/api/fiches-techniques/${ficheId}/pdf-preview${ofQs}"></iframe>`;
   }else{
     const msgFiche = refProduit
       ? `Aucune fiche technique trouvée pour la référence <strong style="color:var(--text)">${escHtml(refProduit)}</strong>.`
@@ -6193,7 +6237,11 @@ async function openOfPreview(entryId){
         </svg>
       </div>
       <div class="of-empty-state-msg">${msgFiche}</div>
-    </div>`;
+      ${IS_OF_ADMIN ? `<div class="ftc-actions">
+        <button type="button" class="ftc-btn prim" onclick="ftcChoixOuvrir(${entryId})">Choisir une fiche existante</button>
+        <button type="button" class="ftc-btn" onclick="ftcCreer(${entryId})" title="Formulaire de création de MyProd, dans un nouvel onglet ; la fiche créée est reliée à ce dossier">Créer la fiche</button>
+      </div>` : ''}
+    </div><div id="ftc-choix-zone"></div>`;
   }
 
   // ── Titres header (titre OF = OF actif courant) ─────────────────
@@ -6204,7 +6252,9 @@ async function openOfPreview(entryId){
   const dlBtn = computePlanningOfDlBtn();
 
   // ── Barre d'onglets (masquée si pas de ref_produit) ───────────────
-  const showTabs = !!refProduit;
+  // Toujours affichés : un dossier sans référence produit doit pouvoir
+  // recevoir une fiche choisie à la main (07/12/2026).
+  const showTabs = true;
   // Stocker les titres dans une variable globale pour éviter tout pb d'échappement dans onclick
   // Feuille aide conducteur (07/12/2026) : conditionnement en gros caractères
   // et grille de suivi des palettes, depuis la fiche et l'OF actif.
@@ -6296,6 +6346,133 @@ function renderOfFicheAccord(a){
       ${lignes}
     </div>
   </div>`;
+}
+
+/* ── Fiche technique choisie à la main (07/12/2026) ─────────────────────
+   Comme pour l'OF : choisir une fiche existante, ou la créer dans MyProd.
+   Le choix est enregistré sur le dossier (PUT /api/of/planning/{id}/fiche)
+   et remplace le choix automatique partout : besoins matières, déstockage,
+   aide conducteur, étiquettes. */
+function ftcBarreHtml(entryId, data){
+  const ref = data.fiche_reference || '';
+  const main = !!data.fiche_forcee;
+  return `<div class="ftc-barre">
+    <span>Fiche <b>${escHtml(ref || ('#'+data.fiche_id))}</b></span>
+    <span class="ftc-mode${main?' main':''}" title="${main?'Choisie à la main sur ce dossier : elle sert à tous les calculs.':'Trouvée par la référence produit, la machine et la laize du dossier.'}">${main?'choisie à la main':'automatique'}</span>
+    <span class="ftc-esp"></span>
+    ${IS_OF_ADMIN ? `<button type="button" class="ftc-btn" onclick="ftcChoixOuvrir(${entryId})">Changer de fiche</button>
+    <button type="button" class="ftc-btn" onclick="ftcCreer(${entryId})" title="Formulaire de création de MyProd, dans un nouvel onglet ; la fiche créée est reliée à ce dossier">Créer une fiche</button>
+    ${main?`<button type="button" class="ftc-btn" onclick="ftcAuto(${entryId})" title="Oublier le choix et revenir à la fiche trouvée par la référence produit">Choix automatique</button>`:''}` : ''}
+  </div>`;
+}
+let _ftc = {entryId:null, rows:[], vise:-1, jeton:0, timer:null};
+function ftcChoixOuvrir(entryId){
+  const zone = document.getElementById('ftc-choix-zone');
+  if(!zone) return;
+  if(zone.firstChild){ zone.innerHTML=''; return; }
+  const st = window._ofPlanningState || {};
+  _ftc = {entryId, rows:[], vise:-1, jeton:0, timer:null};
+  zone.innerHTML = `<div class="ftc-choix">
+    <input type="text" id="ftc-q" autocomplete="off" placeholder="Rechercher une fiche (référence, format, support, machine…)" value="${escAttr(st.ref_produit||'')}">
+    <div class="ftc-res" id="ftc-res"><div class="ftc-vide">Recherche…</div></div>
+  </div>`;
+  const q = document.getElementById('ftc-q');
+  q.addEventListener('input', ()=>{ clearTimeout(_ftc.timer); _ftc.timer=setTimeout(ftcChercher,200); });
+  q.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); if(q.value){ q.value=''; ftcChercher(); } else zone.innerHTML=''; return; }
+    if(!_ftc.rows.length) return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      _ftc.vise = Math.max(0, Math.min(_ftc.rows.length-1, _ftc.vise + (e.key==='ArrowDown'?1:-1)));
+      ftcPeindre();
+    }else if(e.key==='Enter' && _ftc.vise>=0){
+      e.preventDefault(); ftcPrendre(_ftc.rows[_ftc.vise].id);
+    }
+  });
+  requestAnimationFrame(()=>{ q.focus(); q.select(); });
+  ftcChercher();
+}
+async function ftcChercher(){
+  const q = document.getElementById('ftc-q');
+  if(!q) return;
+  const t = q.value.trim(), monJeton = ++_ftc.jeton;
+  let r = null;
+  try{
+    const resp = await fetch('/api/fiches-techniques/list?limit=40'+(t?'&q='+encodeURIComponent(t):''), {credentials:'include'});
+    r = await resp.json();
+    if(!resp.ok) throw new Error((r&&r.detail)||'Recherche impossible.');
+  }catch(e){
+    if(monJeton===_ftc.jeton){ const res=document.getElementById('ftc-res'); if(res) res.innerHTML='<div class="ftc-vide" style="color:var(--danger)">'+escHtml(e.message||'Recherche impossible.')+'</div>'; }
+    return;
+  }
+  if(monJeton!==_ftc.jeton) return;
+  const actuelle = (window._ofPlanningState||{}).fiche_id;
+  _ftc.rows = ((r&&r.rows)||[]).sort((a,b)=>(b.id===actuelle)-(a.id===actuelle));
+  _ftc.vise = _ftc.rows.length?0:-1;
+  ftcPeindre(t);
+}
+function ftcPeindre(t){
+  const res = document.getElementById('ftc-res');
+  if(!res) return;
+  if(t===undefined){ const q=document.getElementById('ftc-q'); t=q?q.value.trim():''; }
+  if(!_ftc.rows.length){ res.innerHTML = `<div class="ftc-vide">${t?'Aucun résultat pour « '+escHtml(t)+' ».':'Aucune fiche.'}</div>`; return; }
+  const actuelle = (window._ofPlanningState||{}).fiche_id;
+  res.innerHTML = _ftc.rows.map((f,i)=>{
+    const det = [f.designation, f.format, f.support, f.machine, f.laize?('laize '+f.laize):''].filter(Boolean).map(x=>escHtml(String(x))).join(' · ');
+    return `<button type="button" class="ftc-ligne${i===_ftc.vise?' vise':''}" data-i="${i}">
+      <span style="min-width:0"><b>${escHtml(f.reference||('#'+f.id))}</b><small>${det||'—'}</small></span>
+      <span class="ftc-act">${f.id===actuelle?'Fiche actuelle':'Choisir'}</span></button>`;
+  }).join('');
+  res.querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',()=>ftcPrendre(_ftc.rows[Number(b.dataset.i)].id)));
+}
+async function ftcEnregistrer(entryId, ficheId){
+  const r = await fetch('/api/of/planning/'+encodeURIComponent(entryId)+'/fiche', {method:'PUT', credentials:'include',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({fiche_id: ficheId})});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.detail || 'Enregistrement impossible.');
+  return j;
+}
+// Rouvre la fenêtre sur l'onglet Fiche, avec la fiche à jour, et rafraîchit
+// le planning (survol « Infos techniques », stock matière).
+async function ftcRecharger(entryId){
+  closeOfPreview(true);
+  await openOfPreview(entryId);
+  switchOfPreviewTab('fiche');
+  try{ load(); }catch(e){}
+}
+async function ftcPrendre(ficheId){
+  const entryId = _ftc.entryId;
+  if(!entryId || !ficheId) return;
+  try{
+    const j = await ftcEnregistrer(entryId, ficheId);
+    showToast('Fiche '+(j.reference||'')+' reliée au dossier.', 'success');
+    await ftcRecharger(entryId);
+  }catch(e){ showToast((e&&e.message)||'Enregistrement impossible.', 'danger'); }
+}
+async function ftcAuto(entryId){
+  try{
+    await ftcEnregistrer(entryId, null);
+    showToast('Fiche : retour au choix automatique.', 'success');
+    await ftcRecharger(entryId);
+  }catch(e){ showToast((e&&e.message)||'Enregistrement impossible.', 'danger'); }
+}
+/* « Créer la fiche » : MyProd › Fiches techniques dans un nouvel onglet,
+   formulaire prérempli depuis le dossier ; la fiche enregistrée y est reliée
+   au dossier. Au retour sur cet onglet, la fenêtre se recharge. */
+function ftcCreer(entryId){
+  window.open('/prod?page=fiches&fiche=dossier-'+encodeURIComponent(entryId), '_blank', 'noopener');
+  if(!window._ftcRetourBranche){
+    window._ftcRetourBranche = true;
+    window.addEventListener('focus', function(){
+      const st = window._ofPlanningState;
+      const ov = document.getElementById('of-preview-overlay');
+      if(!st || !ov || st._ftcAttente == null) return;
+      const id = st._ftcAttente; st._ftcAttente = null;
+      ftcRecharger(id).catch(function(){});
+    });
+  }
+  const st = window._ofPlanningState;
+  if(st) st._ftcAttente = entryId;
 }
 
 function switchOfPreviewTab(tab){

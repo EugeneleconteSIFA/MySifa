@@ -1369,7 +1369,8 @@ _SQL_ENTRIES_ENRICHIES = """
             -- on retient celle dont `machine` correspond à la machine
             -- courante du planning. Fallback sur la référence textuelle
             -- complète pour les fiches non encore re-parsées.
-            LEFT JOIN fiches_techniques ft ON ft.id = (
+            -- Fiche choisie à la main dans le Planning : elle passe avant tout.
+            LEFT JOIN fiches_techniques ft ON ft.id = COALESCE(pe.fiche_technique_id, (
                 SELECT ft2.id FROM fiches_techniques ft2
                 WHERE COALESCE(NULLIF(TRIM(ft2.ref_produit_norm), ''),
                                LOWER(TRIM(ft2.reference)))
@@ -1386,7 +1387,7 @@ _SQL_ENTRIES_ENRICHIES = """
                   -- à rang égal, la plus récente (fiche_choix.recence)
                   ft2.date_modif DESC, ft2.date_import DESC, ft2.id DESC
                 LIMIT 1
-            )
+            ))
             WHERE pe.machine_id = ?
             ORDER BY pe.position ASC
             """
@@ -2349,6 +2350,9 @@ def list_entries(machine_id: int, request: Request):
         _manuel = _statut_manuel(conn, machine_id)
         rows = conn.execute("""
             SELECT pe.*,
+                   CASE WHEN pe.fiche_technique_id IS NOT NULL THEN
+                     (SELECT ft.support FROM fiches_techniques ft WHERE ft.id = pe.fiche_technique_id)
+                   ELSE
                    (SELECT ft.support FROM fiches_techniques ft
                     WHERE ft.ref_produit_norm IS NOT NULL
                       AND ft.ref_produit_norm = pe.ref_produit_norm
@@ -2359,7 +2363,10 @@ def list_entries(machine_id: int, request: Request):
                         ELSE 2
                       END,
                       ft.date_modif DESC, ft.date_import DESC, ft.id DESC
-                    LIMIT 1) AS ft_support,
+                    LIMIT 1) END AS ft_support,
+                   CASE WHEN pe.fiche_technique_id IS NOT NULL THEN
+                     (SELECT ft.adhesif FROM fiches_techniques ft WHERE ft.id = pe.fiche_technique_id)
+                   ELSE
                    (SELECT ft.adhesif FROM fiches_techniques ft
                     WHERE ft.ref_produit_norm IS NOT NULL
                       AND ft.ref_produit_norm = pe.ref_produit_norm
@@ -2370,7 +2377,7 @@ def list_entries(machine_id: int, request: Request):
                         ELSE 2
                       END,
                       ft.date_modif DESC, ft.date_import DESC, ft.id DESC
-                    LIMIT 1) AS ft_adhesif
+                    LIMIT 1) END AS ft_adhesif
             FROM planning_entries pe
             WHERE pe.machine_id = ?
             ORDER BY pe.position ASC
