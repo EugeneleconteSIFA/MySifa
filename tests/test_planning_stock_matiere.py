@@ -94,9 +94,15 @@ with get_db() as c:
     c.commit()
 
     p = psm.projeter(c)
-    lig = {int(k): v["lignes"][0] for k, v in p["dossiers"].items()}
-    check("ordre du planning, toutes machines", p["ordre"][:4], [d1, d2, d3, d4])
-    check("dossier déstocké : ignoré", len(p["ordre"]), 5)
+    lig = {int(k): v["lignes"][0] for k, v in p["dossiers"].items() if v["lignes"]}
+    avec = [e for e in p["ordre"] if p["dossiers"][str(e)]["lignes"]]
+    check("ordre du planning, toutes machines", avec[:4], [d1, d2, d3, d4])
+    # Panneau Matière (07/12/2026) : tous les dossiers à venir sont listés ;
+    # un dossier déjà déstocké l'est sans ligne, avec sa raison.
+    sorti = [d for d in p["dossiers"].values() if d["reference"] == "OF0"]
+    check("dossier déstocké : listé sans matière, raison donnée",
+          [(d["lignes"], d["sans_matiere"]) for d in sorti], [([], "déjà déstocké")])
+    check("dossier déstocké : hors du calcul", len(avec), 5)
     check("laize du planning prioritaire sur la fiche", lig[d5]["laize_mm"], 410.0)
     check("OF1 : 9 000 − 6 800 = 2 200 m, moins d'une bobine",
           (lig[d1]["avant"], lig[d1]["apres"], lig[d1]["etat"]), (9000.0, 2200.0, "juste"))

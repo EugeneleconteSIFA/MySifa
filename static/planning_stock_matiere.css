@@ -204,3 +204,43 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
 .psm-dos-mat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text2)}
 .psm-dos-plus{margin-left:6px;padding:0 6px;border-radius:9px;background:var(--bg);color:var(--muted);font-size:11px;font-weight:600}
 .psm-rd .psm-dos-l{grid-template-columns:auto minmax(0,2fr) 64px 92px 110px}
+/* Panneau Matière, 07/12/2026 : en-têtes lisibles et triables, surlignage,
+   non associée et document manquant en évidence, Relier. */
+#psm-rech .psm-tri-h{position:sticky;top:0;z-index:2;background:var(--card);padding:6px 10px 8px}
+.psm-tri{display:inline-flex;align-items:center;gap:5px;padding:4px 6px;margin:0 -6px;border:0;border-radius:6px;background:none;
+  font:inherit;font-size:12.5px;font-weight:700;letter-spacing:.2px;text-transform:none;color:var(--text2);cursor:pointer;text-align:left}
+.psm-tri.psm-bg-n{justify-content:flex-end}
+.psm-tri:hover{background:var(--bg);color:var(--text)}
+.psm-tri-fl{font-size:11px;color:var(--muted);opacity:.6}
+.psm-tri-on{color:var(--accent)} .psm-tri-on .psm-tri-fl{color:var(--accent);opacity:1}
+mark.psm-hl{background:var(--accent-bg);color:var(--accent);border-radius:3px;padding:0 1px;font-weight:700}
+.psm-pill-na,.psm-pill-doc{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.psm-pill-na{background:var(--warn);color:white}
+.psm-pill-doc{border:1px solid var(--warn);color:var(--warn)}
+.psm-rl-na{--psm-etat:var(--warn)} .psm-rl-doc{--psm-etat:var(--warn)}
+.psm-rl-na>summary{border-left-color:var(--warn)}
+.psm-grp-na>summary{color:var(--warn)}
+.psm-mat-lien{color:inherit;text-decoration:none;border-bottom:1px dotted var(--muted)}
+.psm-mat-lien:hover{color:var(--accent);border-bottom-color:var(--accent)}
+.psm-rd .psm-dos-l{grid-template-columns:auto minmax(0,2fr) 64px 92px 130px auto}
+.psm-dos-act{display:flex;gap:4px;justify-content:flex-end}
+.psm-rd-btn-ico{padding:5px 7px}
+.psm-btn-relier{border-color:var(--warn);color:var(--warn)}
+.psm-btn-relier:hover{background:var(--warn);color:white;border-color:var(--warn)}
+.psm-rech-dos-t{padding-top:18px}
+.psm-rel{width:min(560px,94vw)}
+.psm-rel .psm-rech-champ{border-color:var(--border)}
+.psm-rel-res{max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.psm-rel-l{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:8px 10px;border-radius:8px;
+  border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.psm-rel-l:hover{border-color:var(--accent)}
+.psm-rel-l span{color:var(--muted);font-size:12px}
+.psm-rel-creer>summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:12.5px}
+.psm-rel-form{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:10px;align-items:end}
+.psm-rel-form label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.psm-rel-form input,.psm-rel-form select{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);
+  font:inherit;font-size:13px;text-transform:none;letter-spacing:0}
+.psm-rel-large{grid-column:1 / -1}
+.psm-rd .psm-pill-na{color:white}
+.psm-rd .psm-pill-doc{color:var(--warn)}
+.psm-rel .psm-rech-champ{flex:none}

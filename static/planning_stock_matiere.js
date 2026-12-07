@@ -26,7 +26,7 @@ window.PSM = {
   achats: null,
   chargement: null,
   apercuCle: "",
-  rech: { grp: {}, q: "", res: null, charge: false, timer: null, seq: 0, onglet: "dossiers", filtreD: "", filtre: "", cat: "", cats: null },
+  rech: { tri: {}, grp: {}, q: "", res: null, charge: false, timer: null, seq: 0, onglet: "dossiers", filtreD: "", filtre: "", cat: "", cats: null },
 };
 
 const PSM_CLE_PREF = "mysifa.planning.stock";
@@ -84,6 +84,7 @@ async function psmCharger() {
       if (document.getElementById("psm-rech") && PSM.rech.onglet === "besoins") psmChargerBesoins();
       psmCompteDossiers();
       if (document.getElementById("psm-rech") && PSM.rech.onglet === "dossiers") psmDossiersRendu();
+      if (document.getElementById("psm-rech") && PSM.rech.onglet === "recherche") psmRechercheRendu();
     } catch (e) {
       PSM.data = null;
       showToast("Stock matière indisponible.", "danger");
@@ -134,6 +135,8 @@ function psmBoutonsHtml() {
 function psmIcone(nom) {
   const d = nom === "search"
     ? '<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>'
+    : nom === "link"
+    ? '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"></path><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"></path>'
     : nom === "flag"
     ? '<path d="M4 22V4"></path><path d="M4 4h12l-2 4 2 4H4"></path>'
     : nom === "list"
@@ -206,7 +209,7 @@ function psmSlotHtml(s) {
 function psmTipHtml(eid) {
   if (!PSM.actif || !PSM.data || eid == null) return "";
   const d = PSM.data.dossiers[String(eid)];
-  if (!d) return "";
+  if (!d || !(d.lignes || []).length) return "";
   const lignes = d.lignes.map(li => {
     const v = psmVue(li);
     const st = (PSM.data.stocks || {})[li.cle] || {};
@@ -579,7 +582,7 @@ function psmBesoinsRendu() {
   if (B.erreur) { el.innerHTML = `<div class="psm-rech-vide">Besoins indisponibles.</div>`; return; }
   const machines = B.machines || [];
   const nomMachine = id => (machines.find(m => String(m.id) === String(id)) || {}).nom || "";
-  const mots = psmSansAccents(PSM.rech.filtreB).split(/\s+/).filter(Boolean);
+  const mots = psmMots(PSM.rech.filtreB);
   const texte = l => psmSansAccents([l.matiere, l.reference, l.libelle, l.categorie,
     l.laize_mm ? Math.round(l.laize_mm) + " mm" : "",
     ...(l.dossiers || []).map(d => [d.reference, d.client].join(" "))].join(" "));
@@ -597,7 +600,7 @@ function psmBesoinsRendu() {
   // rayon, commandes et nombre d'OF passent au survol et dans la ligne dépliée.
   const grille = "grid-template-columns:minmax(0,3fr) 70px minmax(0,1fr) minmax(0,1fr)";
   const dossiersHtml = l => `<div class="psm-rd-dos">${(l.dossiers || []).map(d => `<a class="psm-rd-d" target="_blank" rel="noopener" href="${escAttr(psmLienDossier(d))}" title="Ouvrir le dossier dans un nouvel onglet">
-      <b>${escHtml(d.reference || "—")}</b><span class="psm-rd-cli">${escHtml(d.client || "")}</span>
+      <b>${psmHl(d.reference || "—", mots)}</b><span class="psm-rd-cli">${psmHl(d.client || "", mots)}</span>
       <span class="psm-rd-pill">${escHtml(d.machine || "")}</span><span class="psm-rd-j">${d.planned_start ? escHtml(psmJour(d.planned_start)) : ""}</span>
       <b class="psm-rd-m">${psmM(d.besoin)}</b></a>`).join("")}</div>`;
   const machinesHtml = l => {
@@ -616,24 +619,17 @@ function psmBesoinsRendu() {
     "en rayon " + (l.stock_ml == null ? "—" : psmM(l.stock_ml)),
     l.a_recevoir_ml ? "à recevoir " + psmM(l.a_recevoir_ml) + (l.achats && l.achats[0] && l.achats[0].livraison ? " le " + psmJourCourt(l.achats[0].livraison) : "") : "",
     nb + " OF"].filter(Boolean).join(" · ");
-  PSM.rech.besVisibles = [];
-  // Ouvrir la matière dans MyStock, signaler une erreur (rôle, catégorie,
-  // laize fausse…) : retour du 07/12/2026.
-  const actions = l => {
-    if (!l.matiere_id) return "";
-    const i = PSM.rech.besVisibles.push(l) - 1;
-    return `<span class="psm-rd-act">
-      <a class="psm-rd-btn" href="/stock?tab=matieres&matiere=${encodeURIComponent(l.matiere_id)}" target="_blank" rel="noopener" data-bulle="Ouvrir la fiche dans MyStock">${psmIcone("layers")} MyStock</a>
-      <button type="button" class="psm-rd-btn" onclick="psmSignaler(${i})" data-bulle="Signaler une erreur sur cette matière">${psmIcone("flag")} Signaler</button></span>`;
-  };
+  // Ouvrir la matière dans MyStock, la relier, signaler une erreur (rôle,
+  // catégorie, laize fausse…) : retour du 07/12/2026.
+  const actions = l => `<span class="psm-rd-act">${psmActionsMatiere(l)}</span>`;
   const ligne = l => {
     const cls = l.solde_ml == null ? "na" : (l.etat === "manque" || l.etat === "juste" || l.etat === "ok") ? l.etat : "na";
     const solde = l.solde_ml == null ? "non convertible" : l.solde_ml < -0.5 ? "manque " + psmM(-l.solde_ml) : psmM(l.solde_ml);
     const nb = (l.dossiers || []).length;
     return `<details class="psm-rl psm-rl-${cls}">
       <summary class="psm-bg" style="${grille}" data-bulle="${escAttr(survol(l, nb))}">
-        <span class="psm-cg-m">${escHtml(l.matiere || "—")}</span>
-        <span class="psm-bg-l">${escHtml(psmLaize(l.laize_mm))}</span>
+        <span class="psm-cg-m">${psmHl(l.matiere || "—", mots)}</span>
+        <span class="psm-bg-l">${psmHl(psmLaize(l.laize_mm), mots)}</span>
         <span class="psm-bg-n">${psmM(l.besoin)}</span>
         <span class="psm-bg-n"><b class="psm-solde psm-solde-${cls}">${escHtml(l.solde_ml != null && l.solde_ml < -0.5 ? "− " + psmM(-l.solde_ml) : solde)}</b></span>
       </summary>
@@ -649,43 +645,51 @@ function psmBesoinsRendu() {
       </div>
     </details>`;
   };
-  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Matière</span><span>Laize</span><span class="psm-bg-n">Besoin</span><span class="psm-bg-n" data-bulle="En rayon − besoin, sans les commandes à recevoir">Solde</span></div>`;
-  const horsLigne = h => `<details class="psm-rl">
+  const entete = psmEnteteHtml("besoins", grille, [
+    { cle: "matiere", lib: "Matière" }, { cle: "laize", lib: "Laize" }, { cle: "besoin", lib: "Besoin", num: true },
+    { cle: "solde", lib: "Solde", num: true, bulle: "En rayon − besoin, sans les commandes à recevoir" }]);
+  const triB = { matiere: l => l.matiere, laize: l => l.laize_mm == null ? null : Number(l.laize_mm),
+    besoin: l => l.besoin == null ? null : Number(l.besoin), solde: l => l.solde_ml == null ? null : Number(l.solde_ml) };
+  const horsLigne = h => `<details class="psm-rl psm-rl-${h.etat === "non_associee" ? "na" : "doc"}">
       <summary class="psm-bg" style="${grille}" data-bulle="${escAttr(psmIntitule(h) + " · " + (h.dossiers || []).length + " OF")}">
-        <span class="psm-cg-m">${escHtml(h.matiere || "—")}</span>
-        <span class="psm-bg-l">${h.laize_mm ? escHtml(psmLaize(h.laize_mm)) : ""}</span>
+        <span class="psm-cg-m">${psmHl(h.matiere || "—", mots)}</span>
+        <span class="psm-bg-l">${h.laize_mm ? psmHl(psmLaize(h.laize_mm), mots) : ""}</span>
         <span class="psm-bg-n">${h.besoin ? psmM(h.besoin) : "—"}</span>
-        <span class="psm-bg-n psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[h.etat] || h.etat || "")}</span></summary>
-      <div class="psm-rd"><div class="psm-rd-sec"><div class="psm-rd-t">Dossiers au planning · ${(h.dossiers || []).length}</div>${dossiersHtml(h)}</div></div>
+        <span class="psm-bg-n">${psmEtatHtml(h)}</span></summary>
+      <div class="psm-rd"><div class="psm-rd-tete"><span class="psm-rd-act">${psmActionsMatiere(h)}</span></div>
+        <div class="psm-rd-sec"><div class="psm-rd-t">Dossiers au planning · ${(h.dossiers || []).length}</div>${dossiersHtml(h)}</div></div>
     </details>`;
   // Seules les matières à traiter (manque, juste) restent sous les yeux ; les
   // couvertes et les non calculées se replient (ouvertes pendant un filtre).
-  const urgentes = lignes.filter(l => l.etat === "manque" || l.etat === "juste");
-  const couvertes = lignes.filter(l => !(l.etat === "manque" || l.etat === "juste"));
-  const groupe = (cle, titre, items, rendu) => items.length ? `<details class="psm-grp"${q || PSM.rech.grp[cle] ? " open" : ""} ontoggle="PSM.rech.grp['${cle}']=this.open">
+  const urgentes = psmTrier(lignes.filter(l => l.etat === "manque" || l.etat === "juste"), "besoins", triB);
+  const couvertes = psmTrier(lignes.filter(l => !(l.etat === "manque" || l.etat === "juste")), "besoins", triB);
+  const groupe = (cle, titre, items, rendu) => items.length ? `<details class="psm-grp psm-grp-${cle}"${q || PSM.rech.grp[cle] || (cle === "na" && PSM.rech.grp[cle] !== false) ? " open" : ""} ontoggle="PSM.rech.grp['${cle}']=this.open">
       <summary>${titre} <span>${items.length}</span></summary>${items.map(rendu).join("")}</details>` : "";
   el.innerHTML = entete
     + (urgentes.length ? urgentes.map(ligne).join("") : `<div class="psm-rech-vide">${q ? "Aucune matière à traiter pour « " + escHtml(q) + " »." : "Aucune matière en manque au planning."}</div>`)
     + groupe("ok", "Couvertes", couvertes, ligne)
-    + groupe("hors", "Non calculées", hors, horsLigne);
+    + groupe("na", "Matières non associées", hors.filter(h => h.etat === "non_associee"), horsLigne)
+    + groupe("hors", "Non calculées", hors.filter(h => h.etat !== "non_associee"), horsLigne);
 }
 
-// Signaler une erreur sur la matière d'une ligne de besoin : même file que le
-// signalement depuis la fiche MyStock (Cohérence). Étape d'un geste en cours :
-// pas d'adresse.
-function psmSignaler(i) {
-  const l = (PSM.rech.besVisibles || [])[i];
-  if (!l || !l.matiere_id) return;
+// Signaler une erreur : sur une matière (même file que la fiche MyStock,
+// Cohérence) ou sur un dossier (MyProd › Erreurs & Qualité, comme la fenêtre
+// du dossier). Étape d'un geste en cours : pas d'adresse.
+function psmSignaler(id) {
+  const c0 = (PSM.cibles || {})[id];
+  if (!c0) return;
+  const surDossier = c0.type === "dossier";
+  if (!surDossier && !c0.matiere_id) return;
   psmSignalerFermer();
   const ov = document.createElement("div");
   ov.id = "psm-signaler";
   ov.className = "psm-sig-voile";
   ov.onclick = e => { if (e.target === ov) psmSignalerFermer(); };
-  const contexte = [psmIntitule(l), l.laize_mm ? psmLaize(l.laize_mm) : ""].filter(Boolean).join(" · ");
+  const contexte = c0.contexte || "";
   ov.innerHTML = `<div class="psm-sig" role="dialog" aria-modal="true" aria-label="Signaler une erreur">
-      <div class="psm-sig-t">${psmIcone("flag")} Signaler une erreur</div>
+      <div class="psm-sig-t">${psmIcone("flag")} Signaler une erreur${surDossier ? " sur le dossier" : ""}</div>
       <div class="psm-sig-ctx">${escHtml(contexte)}</div>
-      <textarea id="psm-sig-txt" rows="4" maxlength="700" placeholder="Ce qui est faux : catégorie (frontal, complexe…), laize, référence…"></textarea>
+      <textarea id="psm-sig-txt" rows="4" maxlength="700" placeholder="${surDossier ? "Ce qui est faux : matière, laize, OF, fiche technique…" : "Ce qui est faux : catégorie (frontal, complexe…), laize, référence…"}"></textarea>
       <div class="psm-sig-pied"><button type="button" class="psm-sig-annul" onclick="psmSignalerFermer()">Annuler</button>
         <button type="button" class="psm-sig-ok" id="psm-sig-ok">Signaler</button></div>
     </div>`;
@@ -697,8 +701,13 @@ function psmSignaler(i) {
     if (c.length < 5) { showToast("Décrire l'erreur — 5 caractères minimum.", "danger"); txt.focus(); return; }
     ok.disabled = true;
     try {
-      await apiAbs(`/api/stock/matieres/${encodeURIComponent(l.matiere_id)}/signaler`, { method: "POST",
-        body: JSON.stringify({ commentaire: "Planning › Besoins (" + contexte + ") : " + c }) });
+      if (surDossier) {
+        await apiAbs("/api/prod/ecarts/signaler", { method: "POST",
+          body: JSON.stringify({ no_dossier: c0.ref, commentaire: "Planning › Matière (" + contexte + ") : " + c }) });
+      } else {
+        await apiAbs(`/api/stock/matieres/${encodeURIComponent(c0.matiere_id)}/signaler`, { method: "POST",
+          body: JSON.stringify({ commentaire: "Planning › Matière (" + contexte + ") : " + c }) });
+      }
     } catch (err) {
       ok.disabled = false;
       showToast(typeof apiErrorMessage === "function" ? apiErrorMessage(err, "Signalement impossible.") : "Signalement impossible.", "danger");
@@ -751,8 +760,9 @@ function psmDossiersListe() {
 
 function psmPireEtat(d) {
   const e = (d.lignes || []).map(li => li.etat);
-  return e.includes("manque") ? "manque" : e.includes("juste") ? "juste"
-    : e.some(x => PSM_PAS_DE_CALCUL[x]) ? "na" : "ok";
+  if (!e.length) return "doc";
+  return e.includes("manque") ? "manque" : e.includes("non_associee") ? "na" : e.includes("juste") ? "juste"
+    : e.some(x => PSM_PAS_DE_CALCUL[x]) ? "doc" : "ok";
 }
 
 function psmCompteDossiers() {
@@ -767,46 +777,285 @@ function psmDossiersRendu() {
   const el = document.getElementById("psm-rech-res");
   if (!el || PSM.rech.onglet !== "dossiers") return;
   if (!PSM.data) { el.innerHTML = `<div class="psm-rech-vide">${PSM.chargement ? "Calcul du stock matière…" : "Stock matière indisponible."}</div>`; return; }
-  const mots = psmSansAccents(PSM.rech.filtreD).split(/\s+/).filter(Boolean);
-  const texte = d => psmSansAccents([d.reference, d.client, d.machine,
-    ...(d.lignes || []).map(li => [li.matiere, li.reference, li.libelle, li.laize_mm ? Math.round(li.laize_mm) + " mm" : ""].join(" "))].join(" "));
+  const mots = psmMots(PSM.rech.filtreD);
   const q = (PSM.rech.filtreD || "").trim();
-  const liste = psmDossiersListe().filter(d => !mots.length || mots.every(m => texte(d).includes(m)));
+  const liste = psmTrier(psmDossiersListe().filter(d => psmDossierTrouve(d, mots)), "dossiers", PSM_TRI_DOS);
   if (!liste.length) {
-    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " »." : "Aucun dossier à venir avec de la matière au planning."}</div>`;
+    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " »." : "Aucun dossier à venir au planning."}</div>`;
     return;
   }
-  const grille = "grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)";
-  const reste = li => {
-    if (PSM_PAS_DE_CALCUL[li.etat]) return `<span class="psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[li.etat])}</span>`;
-    if (li.etat === "manque") return `<b class="psm-solde psm-solde-manque">− ${psmM(-li.apres)}</b>`;
-    return `<b class="psm-solde psm-solde-${escAttr(li.etat || "na")}">${psmM(li.apres)}</b>`;
-  };
-  const ligne = d => {
-    const p = psmLignePrincipale(d) || {};
-    const cls = psmPireEtat(d);
-    const autres = (d.lignes || []).length - 1;
-    return `<details class="psm-rl psm-rl-${cls}">
-      <summary class="psm-bg" style="${grille}" data-bulle="${escAttr([d.reference, d.client, d.machine].filter(Boolean).join(" · "))}">
-        <span class="psm-cg-m">${escHtml(d.reference || "—")}<small class="psm-dos-cli"> · ${escHtml(d.client || "")}</small></span>
+  el.innerHTML = psmDossiersEntete() + liste.map(d => psmDossierHtml(d, mots)).join("");
+}
+
+const PSM_GRILLE_DOS = "grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,2.2fr) minmax(0,1.1fr)";
+
+function psmDossiersEntete() {
+  return psmEnteteHtml("dossiers", PSM_GRILLE_DOS, [
+    { cle: "dossier", lib: "Dossier" }, { cle: "passage", lib: "Passage" }, { cle: "matiere", lib: "Matière" },
+    { cle: "reste", lib: "Reste", num: true, bulle: "Stock libre de la bobine après le passage du dossier" }]);
+}
+
+const PSM_TRI_DOS = {
+  dossier: d => d.reference, passage: d => d.planned_start,
+  matiere: d => (psmLignePrincipale(d) || {}).matiere,
+  reste: d => { const p = psmLignePrincipale(d); return p && p.apres != null && !PSM_PAS_DE_CALCUL[p.etat] ? Number(p.apres) : null; },
+};
+
+/* ── Tri des colonnes ──────────────────────────────────────────────── */
+
+// Un clic : croissant, puis décroissant, puis l'ordre naturel (planning pour
+// Dossiers, urgence pour Besoins). Les valeurs absentes restent en bas.
+function psmTri(onglet, cle) {
+  const t = PSM.rech.tri[onglet];
+  PSM.rech.tri[onglet] = !t || t.col !== cle ? { col: cle, sens: 1 } : t.sens === 1 ? { col: cle, sens: -1 } : null;
+  if (onglet === "dossiers") psmDossiersRendu();
+  else if (onglet === "besoins") psmBesoinsRendu();
+  if (PSM.rech.onglet === "recherche") psmRechercheRendu();
+}
+
+function psmTrier(liste, onglet, cles) {
+  const t = PSM.rech.tri[onglet];
+  const f = t && cles[t.col];
+  if (!f) return liste;
+  return liste.slice().sort((a, b) => {
+    const va = f(a), vb = f(b);
+    const na = va == null || va === "", nb = vb == null || vb === "";
+    if (na || nb) return na === nb ? 0 : na ? 1 : -1;
+    const c = typeof va === "number" && typeof vb === "number" ? va - vb
+      : String(va).localeCompare(String(vb), "fr", { numeric: true, sensitivity: "base" });
+    return c * t.sens;
+  });
+}
+
+function psmEnteteHtml(onglet, grille, cols) {
+  const t = PSM.rech.tri[onglet];
+  return `<div class="psm-bg psm-rg-h psm-tri-h" style="${grille}">${cols.map(c => {
+    const on = t && t.col === c.cle;
+    const fl = on ? (t.sens === 1 ? "↑" : "↓") : "↕";
+    return `<button type="button" class="psm-tri${c.num ? " psm-bg-n" : ""}${on ? " psm-tri-on" : ""}" onclick="psmTri('${onglet}','${c.cle}')"
+      aria-sort="${on ? (t.sens === 1 ? "ascending" : "descending") : "none"}"${c.bulle ? ` data-bulle="${escAttr(c.bulle)}"` : ""}>${escHtml(c.lib)}<span class="psm-tri-fl">${fl}</span></button>`;
+  }).join("")}</div>`;
+}
+
+function psmDossierTrouve(d, mots) {
+  if (!mots.length) return true;
+  const t = psmSansAccents([d.reference, d.client, d.machine, d.sans_matiere,
+    ...(d.lignes || []).map(li => [li.matiere, li.source_value, li.reference, li.libelle, li.raison,
+      li.laize_mm ? Math.round(li.laize_mm) + " mm" : ""].join(" "))].join(" "));
+  return mots.every(m => t.includes(m));
+}
+
+// Une ligne de dossier : n° et client, passage, matière principale, reste.
+// Dépliée : machine, ouvrir, signaler, et chaque matière consommée.
+function psmDossierHtml(d, mots) {
+  const p = psmLignePrincipale(d);
+  const cls = psmPireEtat(d);
+  const autres = (d.lignes || []).length - 1;
+  const idSig = psmCible({ type: "dossier", ref: d.reference,
+    contexte: [d.reference, d.client, d.machine].filter(Boolean).join(" · ") });
+  const matiere = p
+    ? `${psmHl(p.matiere || "—", mots)}<span class="psm-bg-l"> · ${psmHl(psmLaize(p.laize_mm), mots)}</span>${autres > 0 ? `<span class="psm-dos-plus">+${autres}</span>` : ""}`
+    : `<span class="psm-bg-l">—</span>`;
+  // Un poste sans matière ou un dossier déjà déstocké n'a rien à corriger :
+  // gris. Un OF ou une fiche qui manque, si : orange.
+  const aFaire = /^manque/.test(d.sans_matiere || "");
+  const reste = p ? psmEtatHtml(p) : `<span class="${aFaire ? "psm-pill-doc" : "psm-c-na"}">${escHtml(d.sans_matiere || "aucune matière")}</span>`;
+  return `<details class="psm-rl psm-rl-${cls}">
+      <summary class="psm-bg" style="${PSM_GRILLE_DOS}" data-bulle="${escAttr([d.reference, d.client, d.machine].filter(Boolean).join(" · "))}">
+        <span class="psm-cg-m">${psmHl(d.reference || "—", mots)}<small class="psm-dos-cli"> · ${psmHl(d.client || "", mots)}</small></span>
         <span class="psm-bg-l">${d.planned_start ? escHtml(psmJour(d.planned_start)) : "—"}</span>
-        <span class="psm-dos-mat">${escHtml(p.matiere || "—")}<span class="psm-bg-l"> · ${escHtml(psmLaize(p.laize_mm))}</span>${autres > 0 ? `<span class="psm-dos-plus">+${autres}</span>` : ""}</span>
-        <span class="psm-bg-n">${reste(p)}</span>
+        <span class="psm-dos-mat">${matiere}</span>
+        <span class="psm-bg-n">${reste}</span>
       </summary>
       <div class="psm-rd">
         <div class="psm-rd-tete"><span class="psm-rd-pill">${escHtml(d.machine || "")}</span>
-          <span class="psm-rd-act"><a class="psm-rd-btn" href="${escAttr(psmLienDossier(d))}" target="_blank" rel="noopener" data-bulle="Ouvrir le dossier dans un nouvel onglet">${psmIcone("list")} Dossier</a></span></div>
-        <div class="psm-rd-dos">${(d.lignes || []).map(li => `<div class="psm-rd-d psm-dos-l">
+          <span class="psm-rd-act"><a class="psm-rd-btn" href="${escAttr(psmLienDossier(d))}" target="_blank" rel="noopener" data-bulle="Ouvrir le dossier dans un nouvel onglet">${psmIcone("list")} Dossier</a>
+          <button type="button" class="psm-rd-btn" onclick="psmSignaler(${idSig})" data-bulle="Signaler une erreur sur ce dossier">${psmIcone("flag")} Signaler</button></span></div>
+        ${(d.lignes || []).length ? `<div class="psm-rd-dos">${d.lignes.map(li => `<div class="psm-rd-d psm-dos-l">
           <span class="psm-rd-pill">${escHtml(li.libelle || "")}</span>
-          <b>${escHtml(li.matiere || "—")}</b>
+          <b>${psmMatiereHtml(li, mots)}</b>
           <span class="psm-rd-j">${escHtml(psmLaize(li.laize_mm))}</span>
           <span class="psm-rd-m">${psmM(li.besoin)}</span>
-          <span class="psm-rd-m" data-bulle="Stock libre après ce dossier">${reste(li)}</span></div>`).join("")}</div>
+          <span class="psm-rd-m">${psmEtatHtml(li)}</span>
+          <span class="psm-dos-act">${psmActionsMatiere(li, true)}</span></div>`).join("")}</div>`
+          : `<div class="psm-rech-vide">${escHtml(d.sans_matiere || "Aucune matière lue.")}</div>`}
       </div>
     </details>`;
+}
+
+/* ── Outils communs du panneau ─────────────────────────────────────── */
+
+// Objets visés par un bouton (signaler, relier) : un numéro dans le HTML.
+function psmCible(o) {
+  PSM._nCible = (PSM._nCible || 0) + 1;
+  (PSM.cibles || (PSM.cibles = {}))[PSM._nCible] = o;
+  return PSM._nCible;
+}
+
+function psmMots(q) {
+  return psmSansAccents(q).split(/\s+/).filter(Boolean);
+}
+
+// Texte échappé, mots cherchés surlignés (sans tenir compte des accents ni de
+// la casse) : on voit ce qui a fait sortir la ligne (retour du 07/12/2026).
+function psmHl(texte, mots) {
+  const t = String(texte == null ? "" : texte);
+  if (!mots || !mots.length || !t) return escHtml(t);
+  const chars = Array.from(t);
+  const norm = chars.map(c => { const n = psmSansAccents(c); return n.length === 1 ? n : c.toLowerCase(); }).join("");
+  if (norm.length !== chars.length) return escHtml(t);
+  const on = new Array(chars.length).fill(false);
+  mots.forEach(m => {
+    let k = norm.indexOf(m);
+    while (m && k >= 0) { for (let x = k; x < k + m.length; x++) on[x] = true; k = norm.indexOf(m, k + 1); }
+  });
+  let out = "", dans = false;
+  chars.forEach((c, x) => {
+    if (on[x] && !dans) { out += '<mark class="psm-hl">'; dans = true; }
+    if (!on[x] && dans) { out += "</mark>"; dans = false; }
+    out += escHtml(c);
+  });
+  return out + (dans ? "</mark>" : "");
+}
+
+function psmLienStock(id) {
+  return "/stock?tab=matieres&matiere=" + encodeURIComponent(id);
+}
+
+// Nom de matière : lien vers sa fiche MyStock quand elle est associée.
+function psmMatiereHtml(li, mots) {
+  const txt = psmHl(li.matiere || li.source_value || "—", mots);
+  return li.matiere_id
+    ? `<a class="psm-mat-lien" href="${escAttr(psmLienStock(li.matiere_id))}" target="_blank" rel="noopener" data-bulle="Ouvrir la fiche dans MyStock">${txt}</a>`
+    : txt;
+}
+
+// État d'une ligne : reste coloré, ou ce qui empêche le calcul. « Non
+// associée » et « manque OF / fiche » se voient : ce sont des choses à faire.
+function psmEtatHtml(li) {
+  if (li.etat === "non_associee") return `<span class="psm-pill-na">non associée</span>`;
+  if (PSM_PAS_DE_CALCUL[li.etat]) return `<span class="psm-pill-doc">${escHtml(li.raison || PSM_PAS_DE_CALCUL[li.etat])}</span>`;
+  if (li.apres == null) return "—";
+  if (li.etat === "manque") return `<b class="psm-solde psm-solde-manque">− ${psmM(-li.apres)}</b>`;
+  return `<b class="psm-solde psm-solde-${escAttr(li.etat || "na")}">${psmM(li.apres)}</b>`;
+}
+
+// Boutons d'une matière : relier (non associée), MyStock, signaler.
+function psmActionsMatiere(li, compact) {
+  const ctx = [li.libelle, li.matiere || li.source_value, li.laize_mm ? psmLaize(li.laize_mm) : ""].filter(Boolean).join(" · ");
+  let h = "";
+  if (li.etat === "non_associee" && li.source_value && li.kind) {
+    const id = psmCible({ kind: li.kind, source_value: li.source_value, laize_mm: li.laize_mm });
+    h += `<button type="button" class="psm-rd-btn psm-btn-relier" onclick="psmRelier(${id})" data-bulle="Relier ce texte à une matière MyStock, ou la créer">${psmIcone("link")} Relier</button>`;
+  }
+  if (li.matiere_id) {
+    if (!compact) h += `<a class="psm-rd-btn" href="${escAttr(psmLienStock(li.matiere_id))}" target="_blank" rel="noopener" data-bulle="Ouvrir la fiche dans MyStock">${psmIcone("layers")} MyStock</a>`;
+    const id = psmCible({ type: "matiere", matiere_id: li.matiere_id, contexte: ctx });
+    h += `<button type="button" class="psm-rd-btn${compact ? " psm-rd-btn-ico" : ""}" onclick="psmSignaler(${id})" data-bulle="Signaler une erreur sur cette matière">${psmIcone("flag")}${compact ? "" : " Signaler"}</button>`;
+  }
+  return h;
+}
+
+/* ── Relier un texte d'OF / de fiche à une matière MyStock ─────────── */
+
+// Une matière « non associée » est un texte lu sur l'OF ou la fiche que
+// MyStock ne connaît pas. La relier crée la correspondance (même route que
+// MyStock › Besoins › Correspondances) : tous les documents qui portent ce
+// texte en profitent. Étape d'un geste en cours : pas d'adresse.
+function psmRelier(id) {
+  const c0 = (PSM.cibles || {})[id];
+  if (!c0) return;
+  psmSignalerFermer();
+  const ov = document.createElement("div");
+  ov.id = "psm-signaler";
+  ov.className = "psm-sig-voile";
+  ov.onclick = e => { if (e.target === ov) psmSignalerFermer(); };
+  const cats = (PSM.rech.cats || []).length ? PSM.rech.cats
+    : [{ code: "complexe", libelle: "Complexe" }, { code: "frontal", libelle: "Frontal" }, { code: "glassine", libelle: "Glassine" }];
+  const catDefaut = c0.kind === "glassine" ? "glassine" : "frontal";
+  ov.innerHTML = `<div class="psm-sig psm-rel" role="dialog" aria-modal="true" aria-label="Relier à une matière">
+      <div class="psm-sig-t">${psmIcone("link")} Relier à une matière MyStock</div>
+      <div class="psm-sig-ctx">Texte de l'OF ou de la fiche : <b>${escHtml(c0.source_value)}</b>${c0.laize_mm ? " · " + escHtml(psmLaize(c0.laize_mm)) : ""}</div>
+      <label class="psm-rech-champ">${psmIcone("search")}<input type="text" id="psm-rel-q" autocomplete="off" placeholder="Chercher la matière existante (désignation, référence…)"></label>
+      <div id="psm-rel-res" class="psm-rel-res"></div>
+      <details class="psm-rel-creer"><summary>Elle n'existe pas : la créer dans MyStock</summary>
+        <div class="psm-rel-form">
+          <label>Catégorie<select id="psm-rel-cat">${cats.map(c => `<option value="${escAttr(c.code)}"${c.code === catDefaut ? " selected" : ""}>${escHtml(c.libelle)}</option>`).join("")}</select></label>
+          <label>Référence<input type="text" id="psm-rel-ref" maxlength="80"></label>
+          <label class="psm-rel-large">Désignation<input type="text" id="psm-rel-des" maxlength="160" value="${escAttr(c0.source_value)}"></label>
+          <button type="button" class="psm-sig-ok" id="psm-rel-creer">Créer et relier</button>
+        </div>
+      </details>
+      <div class="psm-sig-pied"><button type="button" class="psm-sig-annul" onclick="psmSignalerFermer()">Fermer</button></div>
+    </div>`;
+  document.body.appendChild(ov);
+  const inp = document.getElementById("psm-rel-q");
+  const res = document.getElementById("psm-rel-res");
+  let seq = 0, minuteur = 0, trouvees = [];
+  const chercher = async () => {
+    const q = inp.value.trim();
+    const n = ++seq;
+    if (q.length < 2) { res.innerHTML = `<div class="psm-rech-vide">Tapez au moins deux caractères.</div>`; return; }
+    res.innerHTML = `<div class="psm-rech-vide">Recherche…</div>`;
+    try {
+      const r = await apiAbs("/api/planning/stock-matiere/recherche?q=" + encodeURIComponent(q));
+      if (n !== seq) return;
+      trouvees = (r && r.matieres) || [];
+      const mots = psmMots(q);
+      res.innerHTML = trouvees.length ? trouvees.map((m, i) => `<button type="button" class="psm-rel-l" onclick="psmRelierChoisir(${id}, ${i})">
+          <b>${psmHl(m.designation || m.reference || "—", mots)}</b><span>${psmHl([m.reference, m.categorie].filter(Boolean).join(" · "), mots)}</span></button>`).join("")
+        : `<div class="psm-rech-vide">Aucune matière pour « ${escHtml(q)} ». Créez-la ci-dessous.</div>`;
+      c0.trouvees = trouvees;
+    } catch (_) {
+      if (n === seq) res.innerHTML = `<div class="psm-rech-vide">Recherche impossible.</div>`;
+    }
   };
-  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Dossier</span><span>Passage</span><span>Matière</span><span class="psm-bg-n" data-bulle="Stock libre de la bobine après le passage du dossier">Reste</span></div>`;
-  el.innerHTML = entete + liste.map(ligne).join("");
+  inp.addEventListener("input", () => { clearTimeout(minuteur); minuteur = setTimeout(chercher, 200); });
+  // Point de départ : les mots du texte, sans les nombres (laize, grammage
+  // écrits autrement dans MyStock).
+  inp.value = String(c0.source_value || "").split(/\s+/).filter(w => !/^\d/.test(w)).slice(0, 3).join(" ");
+  chercher();
+  document.getElementById("psm-rel-creer").onclick = async e => {
+    const btn = e.currentTarget;
+    const corps = { categorie: document.getElementById("psm-rel-cat").value,
+      reference: document.getElementById("psm-rel-ref").value.trim(),
+      designation: document.getElementById("psm-rel-des").value.trim() };
+    if (!corps.reference) { showToast("Référence obligatoire.", "danger"); document.getElementById("psm-rel-ref").focus(); return; }
+    if (!corps.designation) { showToast("Désignation obligatoire.", "danger"); return; }
+    btn.disabled = true;
+    try {
+      const r = await apiAbs("/api/stock/matieres", { method: "POST", body: JSON.stringify(corps) });
+      await psmRelierEcrire(c0, r && r.id);
+    } catch (err) {
+      btn.disabled = false;
+      showToast(typeof apiErrorMessage === "function" ? apiErrorMessage(err, "Création impossible.") : "Création impossible.", "danger");
+    }
+  };
+  ov._clavier = e => { if (e.key === "Escape") { e.stopPropagation(); psmSignalerFermer(); } };
+  document.addEventListener("keydown", ov._clavier, true);
+  requestAnimationFrame(() => { inp.focus(); inp.select(); });
+}
+
+async function psmRelierChoisir(id, i) {
+  const c0 = (PSM.cibles || {})[id];
+  const m = c0 && (c0.trouvees || [])[i];
+  if (!m) return;
+  try { await psmRelierEcrire(c0, m.matiere_id); }
+  catch (err) { showToast(typeof apiErrorMessage === "function" ? apiErrorMessage(err, "Correspondance impossible.") : "Correspondance impossible.", "danger"); }
+}
+
+async function psmRelierEcrire(c0, matiereId) {
+  if (!matiereId) throw new Error("Matière introuvable.");
+  await apiAbs("/api/stock/besoins-matieres/mapping", { method: "POST", body: JSON.stringify({
+    kind: c0.kind, source_value: c0.source_value, matiere_id: matiereId,
+    notes: "Planning › Matière" }) });
+  psmSignalerFermer();
+  showToast("Matière reliée.", "success");
+  // Tout ce qui lisait ce texte change : projection, besoins.
+  PSM.data = null;
+  PSM.besoins = null;
+  await psmCharger();
+  if (PSM.rech.onglet === "besoins") psmChargerBesoins();
 }
 
 // Matières / Besoins allumé tant que le panneau est ouvert sur son onglet.
@@ -874,11 +1123,18 @@ function psmRechercheRendu() {
     return;
   }
   if (PSM.rech.charge && !PSM.rech.res) { el.innerHTML = `<div class="psm-rech-vide">Recherche…</div>`; return; }
+  const motsR = psmMots(q);
+  // Dossiers à venir dont l'OF ou la fiche cite ces mots, matière associée ou
+  // non (retour du 07/12/2026 : « Velin Manter P1000 » non associée restait
+  // invisible en cherchant p1000).
+  if (q && !PSM.data && !PSM.chargement) psmCharger();
+  const dosTrouves = q && PSM.data ? psmTrier(psmDossiersListe().filter(d => psmDossierTrouve(d, motsR)), "dossiers", PSM_TRI_DOS) : [];
+  const dosHtml = dosTrouves.length ? `<div class="psm-cg-t psm-rech-dos-t">Dossiers à venir · ${dosTrouves.length}</div>${psmDossiersEntete()}${dosTrouves.map(d => psmDossierHtml(d, motsR)).join("")}` : "";
   if (PSM.rech.erreur && !PSM.rech.res) { el.innerHTML = `<div class="psm-rech-vide">${escHtml(PSM.rech.erreur)}</div>`; return; }
   const res = PSM.rech.res || [];
   if (!res.length) {
     const ou = catLib ? "parmi les matières « " + escHtml(catLib.toLowerCase()) + " »" : "parmi les matières en bobine";
-    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " » " + ou : "Aucune matière " + ou.replace("parmi les matières ", "")}.</div>`;
+    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucune matière MyStock pour « " + escHtml(q) + " » " + ou : "Aucune matière " + ou.replace("parmi les matières ", "")}.</div>` + dosHtml;
     return;
   }
   el.innerHTML = res.map((m, mi) => {
@@ -909,11 +1165,11 @@ function psmRechercheRendu() {
       </details>`;
     }).join("");
     return `<div class="psm-rm">
-      <div class="psm-rm-t"><b>${escHtml(m.designation || m.reference || "—")}</b><span>${escHtml([m.reference, m.categorie].filter(Boolean).join(" · "))}</span></div>
+      <div class="psm-rm-t"><a class="psm-mat-lien" href="${escAttr(psmLienStock(m.matiere_id))}" target="_blank" rel="noopener" data-bulle="Ouvrir la fiche dans MyStock"><b>${psmHl(m.designation || m.reference || "—", motsR)}</b></a><span>${psmHl([m.reference, m.categorie].filter(Boolean).join(" · "), motsR)}</span></div>
       ${lignes ? `<div class="psm-rg psm-rg-h"><span>Laize</span><span>Stock libre</span><span>En rayon</span><span>Réservé planning</span><span>À recevoir</span><span>Prix rendu</span><span></span></div>${lignes}`
         : `<div class="psm-rech-vide">Ni stock, ni besoin au planning, ni commande en cours pour cette matière.</div>`}
     </div>`;
-  }).join("") + `<div class="psm-rech-note">Stock libre = en rayon − ce que consomment les dossiers au planning ; les commandes à recevoir n'y sont pas comptées. Prix : achat + transport, fournisseur principal${res[0] && res[0].prix_maj_le ? ", revu le " + escHtml(psmJour(res[0].prix_maj_le)) : ""}.</div>`;
+  }).join("") + `<div class="psm-rech-note">Stock libre = en rayon − ce que consomment les dossiers au planning ; les commandes à recevoir n'y sont pas comptées. Prix : achat + transport, fournisseur principal${res[0] && res[0].prix_maj_le ? ", revu le " + escHtml(psmJour(res[0].prix_maj_le)) : ""}.</div>` + dosHtml;
 }
 
 function psmLienDossier(d) {
