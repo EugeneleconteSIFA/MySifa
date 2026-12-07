@@ -40,6 +40,13 @@
     chargement: {},       // nature -> promesse
     erreur: {},
     histo: {},            // id -> réponse historique
+    // Vue « Derniers utilisés »
+    vue: null,            // 'derniers' ou null (parc d'une nature)
+    machine: null,        // filtre du journal
+    type: null,           // filtre du journal (nature)
+    derniers: null,       // réponse de /api/prod/outils/derniers
+    derniersLe: 0,        // horodatage du chargement
+    derniersErreur: null,
   };
 
   // ── Utilitaires ─────────────────────────────────────────────────────
@@ -151,6 +158,21 @@
       '.pout-h{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:6px 0 8px}',
       '.pout-lien{color:var(--accent);text-decoration:none;font-weight:700}',
       '.pout-lien:hover{text-decoration:underline}',
+      '.pout-section{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:4px 2px 10px}',
+      '.pout-machines{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:24px}',
+      '.pout-machine{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}',
+      '.pout-machine-t{font-size:15px;font-weight:800;color:var(--text);margin-bottom:8px}',
+      '.pout-place{display:flex;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);cursor:pointer}',
+      '.pout-place:first-of-type{border-top:none}',
+      '.pout-place:hover .pout-num{color:var(--accent)}',
+      '.pout-place-n{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);min-width:96px}',
+      '.pout-place-d{font-size:12px;color:var(--muted);margin-left:auto;text-align:right;white-space:nowrap}',
+      '.pout-filtres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center}',
+      '.pout-pill{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:13px;',
+      'font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit}',
+      '.pout-pill:hover{border-color:var(--accent);color:var(--text)}',
+      '.pout-pill.is-on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}',
+      '.pout-sep{width:1px;height:20px;background:var(--border);margin:0 6px}',
     ].join('');
     document.head.appendChild(el('style', { id: 'pout-style', text: css }));
   }
@@ -158,7 +180,8 @@
   function signaler() {
     if (typeof st.surChange !== 'function') return;
     try {
-      st.surChange({ nature: st.nature, filtre: st.filtre, tri: st.tri, sens: st.sens, outil: st.outil });
+      st.surChange({ vue: st.vue, nature: st.nature, filtre: st.filtre, tri: st.tri, sens: st.sens,
+                     outil: st.outil, machine: st.machine, type: st.type });
     } catch (e) {}
   }
 
@@ -451,6 +474,124 @@
     }
   }
 
+  // ── Vue « Derniers utilisés » ────────────────────────────────────────
+  var DERNIERS_FRAIS_MS = 60000;
+
+  function chargerDerniers(force) {
+    if (!force && st.derniers && Date.now() - st.derniersLe < DERNIERS_FRAIS_MS) {
+      return Promise.resolve(st.derniers);
+    }
+    return api('/api/prod/outils/derniers')
+      .then(function (r) { st.derniers = r; st.derniersLe = Date.now(); st.derniersErreur = null; return r; })
+      .catch(function (e) { st.derniersErreur = e.message; return null; });
+  }
+
+  // Un outil cliqué ouvre sa fiche dans la liste de sa nature.
+  function allerOutil(p) {
+    st.vue = null; st.nature = p.nature.cle; st.outil = p.numero;
+    st.filtre = 'tous'; st.tri = null; st.sens = 'asc';
+    st.machine = null; st.type = null;
+    signaler();
+  }
+
+  function detailPose(p) {
+    var bouts = [fDate(p.date)];
+    if (p.dossier) bouts.push(p.dossier);
+    return bouts.join(' · ');
+  }
+
+  function rendreDerniers() {
+    var c = st.contenant;
+    if (!c || !c.isConnected) return;
+    c.innerHTML = '';
+    var d = st.derniers;
+    if (!d) {
+      c.appendChild(el('div', { className: 'pout-empty', text: st.derniersErreur || 'Chargement…' }));
+      return;
+    }
+
+    // En place maintenant
+    c.appendChild(el('div', { className: 'pout-section', text: 'En place maintenant' }));
+    if (!d.en_place.length) {
+      c.appendChild(el('div', { className: 'pout-card', style: 'margin-bottom:24px' },
+        [el('div', { className: 'pout-empty', text: 'Aucun outil relevé sur les machines.' })]));
+    } else {
+      c.appendChild(el('div', { className: 'pout-machines' }, d.en_place.map(function (m) {
+        return el('div', { className: 'pout-machine' }, [
+          el('div', { className: 'pout-machine-t', text: m.machine }),
+        ].concat(m.outils.map(function (p) {
+          return el('div', { className: 'pout-place', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } }, [
+            el('span', { className: 'pout-place-n', text: p.nature.label }),
+            el('span', { className: 'pout-num', text: p.numero || '—' }),
+            el('span', { className: 'pout-place-d', text: 'depuis le ' + detailPose(p) }),
+          ]);
+        })));
+      })));
+    }
+
+    // Journal des poses
+    c.appendChild(el('div', { className: 'pout-section', text: 'Journal des poses' }));
+    var naturesPresentes = d.natures.filter(function (n) {
+      return d.journal.some(function (p) { return p.nature.cle === n.cle; });
+    });
+    var pill = function (label, actif, fn) {
+      return el('button', { type: 'button', className: 'pout-pill' + (actif ? ' is-on' : ''), text: label, onclick: fn });
+    };
+    var filtres = [pill('Toutes machines', !st.machine, function () { st.machine = null; rendreDerniers(); signaler(); })]
+      .concat(d.machines.map(function (m) {
+        return pill(m, st.machine === m, function () { st.machine = m; rendreDerniers(); signaler(); });
+      }));
+    if (naturesPresentes.length > 1) {
+      filtres.push(el('span', { className: 'pout-sep' }));
+      filtres.push(pill('Tous outils', !st.type, function () { st.type = null; rendreDerniers(); signaler(); }));
+      naturesPresentes.forEach(function (n) {
+        filtres.push(pill(n.label, st.type === n.cle, function () { st.type = n.cle; rendreDerniers(); signaler(); }));
+      });
+    }
+    c.appendChild(el('div', { className: 'pout-filtres' }, filtres));
+
+    var lignes = d.journal.filter(function (p) {
+      return (!st.machine || p.machine === st.machine) && (!st.type || p.nature.cle === st.type);
+    });
+    if (!lignes.length) {
+      c.appendChild(el('div', { className: 'pout-card' }, [el('div', { className: 'pout-empty',
+        text: 'Aucune pose relevée pour ces filtres.' })]));
+    } else {
+      c.appendChild(el('div', { className: 'pout-card' }, [el('table', { className: 'pout-tbl' }, [
+        el('thead', {}, [el('tr', {}, ['Date', 'Outil', 'N°', 'Remplace', 'Machine', 'Dossier', 'Conducteur', 'Saisie']
+          .map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
+        el('tbody', {}, lignes.map(function (p) {
+          var num = el('td', {}, [el('span', { className: 'pout-num', text: p.numero || '—' })]);
+          if (p.origine === 'demarrage' && p.conforme === false) {
+            num.appendChild(el('span', { className: 'pout-chip is-warn', text: 'différent de la fiche' }));
+          }
+          var dossier = el('td', {});
+          if (p.dossier) {
+            dossier.appendChild(el('a', {
+              className: 'pout-lien', text: p.dossier,
+              href: '/prod?page=traceabilite&dossier=' + encodeURIComponent(p.dossier),
+              onclick: function (e) { e.stopPropagation(); },
+            }));
+          } else dossier.textContent = '—';
+          return el('tr', { title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
+            el('td', { text: fDateHeure(p.date) }),
+            el('td', { text: p.nature.label }),
+            num,
+            el('td', { text: p.remplace || '—' }),
+            el('td', { text: p.machine || '—' }),
+            dossier,
+            el('td', { text: p.operateur || '—' }),
+            el('td', { text: p.origine === 'demarrage' ? 'Démarrage dossier' : 'Changement d\'outil' }),
+          ]);
+        })),
+      ])]));
+    }
+    c.appendChild(el('div', { className: 'pout-note', text:
+      'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
+      + 'Un démarrage remplace les outils confirmés au démarrage précédent sur la machine. '
+      + d.journal.length + ' dernières poses.' }));
+  }
+
   // ── Montage ─────────────────────────────────────────────────────────
   function monterDans(contenant, etat, surChange) {
     ensureStyle();
@@ -464,6 +605,16 @@
     st.sens = etat.sens === 'desc' ? 'desc' : 'asc';
     st.outil = etat.outil || null;
     if (natureChange) st.q = '';
+    var vueChange = (etat.vue || null) !== st.vue;
+    st.vue = etat.vue === 'derniers' ? 'derniers' : null;
+    st.machine = etat.machine || null;
+    st.type = etat.type || null;
+    if (st.vue === 'derniers') {
+      rendreDetail();  // aucune fiche ouverte sur cette vue
+      rendreDerniers();
+      chargerDerniers(vueChange).then(function () { if (st.vue === 'derniers') rendreDerniers(); });
+      return;
+    }
     if (!st.nature) {
       contenant.innerHTML = '';
       contenant.appendChild(el('div', { className: 'pout-empty', text: 'Aucune nature d\'outil active.' }));
