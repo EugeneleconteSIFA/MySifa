@@ -162,11 +162,17 @@
       '.pout-machines{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:24px}',
       '.pout-machine{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}',
       '.pout-machine-t{font-size:15px;font-weight:800;color:var(--text);margin-bottom:8px}',
-      '.pout-place{display:flex;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--border);cursor:pointer}',
-      '.pout-place:first-of-type{border-top:none}',
-      '.pout-place:hover .pout-num{color:var(--accent)}',
-      '.pout-place-n{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);min-width:96px}',
-      '.pout-place-d{font-size:12px;color:var(--muted);margin-left:auto;text-align:right;white-space:nowrap}',
+      '.pout-place{display:grid;grid-template-columns:108px minmax(0,1fr);gap:10px;align-items:start;',
+      'padding:9px 0;border-top:1px solid var(--border)}',
+      '.pout-machine-t + .pout-place{border-top:none}',
+      '.pout-place.is-ok{cursor:pointer}',
+      '.pout-place.is-ok:hover .pout-num{color:var(--accent)}',
+      '.pout-place-n{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);',
+      'padding-top:3px;line-height:1.3}',
+      '.pout-place-c{min-width:0}',
+      '.pout-place-ref{font-size:16px}',
+      '.pout-place-d{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35;overflow-wrap:anywhere}',
+      '.pout-place-vide{font-size:13px;color:var(--muted);padding-top:2px}',
       '.pout-filtres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center}',
       '.pout-pill{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:13px;',
       'font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit}',
@@ -500,6 +506,40 @@
     return bouts.join(' · ');
   }
 
+  // Une ligne par nature : la référence en place, ou pourquoi on ne la
+  // connaît pas. Le texte long passe à la ligne, jamais au-delà de la carte.
+  function ligneEnPlace(l) {
+    var nom = el('div', { className: 'pout-place-n', text: l.nature.label });
+    var p = l.pose;
+    if (l.etat === 'ok' && p) {
+      var detail = 'Depuis le ' + fDateHeure(p.date) + (p.dossier ? ' · ' + p.dossier : '');
+      var contenu = [
+        el('div', {}, [el('span', { className: 'pout-num pout-place-ref', text: p.numero || '—' })]),
+        el('div', { className: 'pout-place-d', title: detail, text: detail }),
+      ];
+      if (l.seconde) {
+        var sec = '2e ' + l.nature.label.toLowerCase() + ' de la fiche : ' + l.seconde;
+        contenu.push(el('div', { className: 'pout-place-d', title: sec, text: sec }));
+      }
+      return el('div', { className: 'pout-place is-ok', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } },
+        [nom, el('div', { className: 'pout-place-c' }, contenu)]);
+    }
+    var vide;
+    if (l.etat === 'sans_saisie') {
+      vide = [
+        el('div', {}, [el('span', { className: 'pout-chip is-warn', style: 'margin-left:0', text: 'Indisponible' })]),
+        el('div', { className: 'pout-place-d', text: 'Pas de saisie de cet outil dans SaisieProd.' }),
+      ];
+      if (l.derniere_connue) {
+        var dc = 'Dernière pose connue : ' + (l.derniere_connue.numero || '—') + ' le ' + fDate(l.derniere_connue.date);
+        vide.push(el('div', { className: 'pout-place-d', title: dc, text: dc }));
+      }
+    } else {
+      vide = [el('div', { className: 'pout-place-vide', text: 'Aucune référence saisie sur cette machine.' })];
+    }
+    return el('div', { className: 'pout-place' }, [nom, el('div', { className: 'pout-place-c' }, vide)]);
+  }
+
   function rendreDerniers() {
     var c = st.contenant;
     if (!c || !c.isConnected) return;
@@ -519,13 +559,7 @@
       c.appendChild(el('div', { className: 'pout-machines' }, d.en_place.map(function (m) {
         return el('div', { className: 'pout-machine' }, [
           el('div', { className: 'pout-machine-t', text: m.machine }),
-        ].concat(m.outils.map(function (p) {
-          return el('div', { className: 'pout-place', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } }, [
-            el('span', { className: 'pout-place-n', text: p.nature.label }),
-            el('span', { className: 'pout-num', text: p.numero || '—' }),
-            el('span', { className: 'pout-place-d', text: 'depuis le ' + detailPose(p) }),
-          ]);
-        })));
+        ].concat(m.lignes.map(ligneEnPlace)));
       })));
     }
 
