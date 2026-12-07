@@ -107,9 +107,6 @@ def _row_to_type(r) -> Dict[str, Any]:
         # Même référence démontée puis remontée admise (cliché : plusieurs
         # tapis d'encrage) : migration `outils_meme_reference`.
         "meme_reference": bool(champ("meme_reference")),
-        # Métrage au-delà duquel un outil est « à surveiller » : migration
-        # `outils_seuil_usure`. None = pas d'alerte.
-        "seuil_usure_m": champ("seuil_usure_m"),
     }
 
 
@@ -121,8 +118,6 @@ def list_types(conn, *, inclure_inactifs: bool = False) -> List[Dict[str, Any]]:
         src += ", au_demarrage"
     if "meme_reference" in cols:
         src += ", meme_reference"
-    if "seuil_usure_m" in cols:
-        src += ", seuil_usure_m"
     rows = conn.execute(
         f"""SELECT cle, label, label_pluriel, ordre, actif{src}
             FROM {TABLE_TYPES} {where} ORDER BY ordre, label"""
@@ -137,35 +132,12 @@ def get_type(conn, type_cle: str) -> Optional[Dict[str, Any]]:
         src += ", au_demarrage"
     if "meme_reference" in cols:
         src += ", meme_reference"
-    if "seuil_usure_m" in cols:
-        src += ", seuil_usure_m"
     r = conn.execute(
         f"""SELECT cle, label, label_pluriel, ordre, actif{src}
             FROM {TABLE_TYPES} WHERE cle = ?""",
         (type_cle,),
     ).fetchone()
     return _row_to_type(r) if r else None
-
-
-def regler_seuil_usure(conn, type_cle: str, seuil: Any) -> Dict[str, Any]:
-    """Pose (ou retire, avec une valeur vide) le seuil d'usure d'une nature."""
-    t = get_type(conn, type_cle)
-    if not t:
-        raise LookupError("Nature d'outil inconnue.")
-    if seuil in (None, ""):
-        valeur = None
-    else:
-        try:
-            valeur = float(str(seuil).replace(" ", "").replace("\u202f", "").replace(",", "."))
-        except ValueError:
-            raise ValueError("Seuil invalide — un nombre de mètres, ou vide pour aucun seuil.")
-        if not (0 < valeur <= 1e9):
-            raise ValueError("Seuil invalide — un nombre de mètres supérieur à 0.")
-    if "seuil_usure_m" not in _colonnes(conn, TABLE_TYPES):
-        raise ValueError("Seuil indisponible : migration outils_seuil_usure non passée.")
-    conn.execute(f"UPDATE {TABLE_TYPES} SET seuil_usure_m = ? WHERE cle = ?", (valeur, type_cle))
-    conn.commit()
-    return get_type(conn, type_cle)
 
 
 def type_existe(conn, type_cle: str) -> bool:

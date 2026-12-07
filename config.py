@@ -802,26 +802,22 @@ ROLES_ADV_LECTURE = ROLES_ADV_PREPA | ROLES_ADV_CARNET
 # technique n'est pas alertée des commandes en retard).
 ROLES_ADV_SANS_BULLE = {ROLE_ADMINISTRATION_TECHNIQUE}
 
-# État d'un outil de l'atelier (MyProd › Outils). Clé, libellé, ton du badge
-# (TONS_ETAT), origine. Décision du 07/12/2026 : ce que les saisies disent se
-# DÉDUIT (neuf, en service, à surveiller au-delà du seuil d'usure de la
-# nature) ; seul ce qui se voit à l'œil se DÉCLARE (usé, HS). « Remis en
-# état » (OUTIL_REMISE) lève un constat d'usure et remet à zéro le métrage
-# compté pour le seuil.
+# État d'un outil de l'atelier (MyProd › Outils). Décision du 08/12/2026 :
+# pas d'échelle d'usure, un outil est valide sauf signalé HS — depuis
+# SaisieProd (outil démonté d'un changement) ou sa fiche MyProd. Le HS se
+# lève depuis MyProd seulement (OUTIL_REMISE). Clé, libellé, ton (TONS_ETAT).
+ETAT_VALIDE = "valide"
+ETAT_HS = "hs"
 OUTIL_ETATS = (
-    ("neuf", "Neuf", "ok", "deduit"),
-    ("inutilise", "Non utilisé", "neutre", "deduit"),
-    ("en_service", "En service", "neutre", "deduit"),
-    ("a_surveiller", "À surveiller", "warn", "deduit"),
-    ("use", "Usé", "warn", "constat"),
-    ("hs", "HS", "danger", "constat"),
+    (ETAT_VALIDE, "Valide", "neutre"),
+    (ETAT_HS, "HS", "danger"),
 )
-OUTIL_REMISE = ("remis", "Remis en état")
+OUTIL_REMISE = ("remis", "Remettre en service")
 
 
 def outil_etats() -> list:
-    """Les états d'outil, dans l'ordre d'usure."""
-    return [{"cle": c, "label": l, "ton": t, "origine": o} for c, l, t, o in OUTIL_ETATS]
+    """Les états d'outil."""
+    return [{"cle": c, "label": l, "ton": t} for c, l, t in OUTIL_ETATS]
 
 
 # Les cinq étapes de la chaîne d'une ligne de commande, dans l'ordre où elles

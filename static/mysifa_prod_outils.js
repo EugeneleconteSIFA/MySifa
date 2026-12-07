@@ -31,14 +31,14 @@
   var FILTRES = [
     { cle: 'tous', label: 'Tous' },
     { cle: 'service', label: 'Utilisés' },
-    { cle: 'usure', label: 'Usure' },
+    { cle: 'usure', label: 'HS' },
     { cle: 'commentes', label: 'Commentés' },
     { cle: 'a_valider', label: 'À valider' },
     { cle: 'retires', label: 'Retirés' },
   ];
-  // Neuf, En service, À surveiller se déduisent des saisies ; Usé et HS se
-  // déclarent (décision du 07/12/2026). Rang = ordre d'usure, pour le tri.
-  var RANG_ETAT = { inutilise: 1, neuf: 2, en_service: 3, a_surveiller: 4, use: 5, hs: 6 };
+  // Un outil est valide sauf signalé HS (décision du 08/12/2026). La clé de
+  // filtre « usure » reste : elle est dans des adresses déjà posées.
+  var RANG_ETAT = { valide: 1, hs: 2 };
 
   var st = {
     contenant: null,
@@ -256,10 +256,12 @@
       '.pout-zone{width:100%;box-sizing:border-box;min-height:60px;resize:vertical;background:var(--card);',
       'border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--text);font-size:14px;font-family:inherit;outline:none}',
       '.pout-zone:focus{border-color:var(--accent)}',
-      '.pout-actions{display:flex;align-items:center;gap:10px;margin-top:8px}',
+      '.pout-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px}',
       '.pout-msg{font-size:13px;color:var(--muted)}',
       '.pout-msg.is-err{color:var(--danger)}',
       '.pout-btn.is-accent{background:var(--accent);border-color:var(--accent);color:#fff}',
+      '.pout-btn.is-danger{background:var(--danger);border-color:var(--danger);color:#fff}',
+      '.pout-btn.is-danger:hover:not([disabled]){border-color:var(--danger);color:#fff;filter:brightness(1.05)}',
       '.pout-coms{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}',
       '.pout-com{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 12px}',
       '.pout-com-t{font-size:14px;color:var(--text);white-space:pre-wrap;overflow-wrap:break-word}',
@@ -323,7 +325,7 @@
     if (!o.actif) return false;
     if (filtre === 'service') return !!(o.usage && o.usage.nb_poses);
     if (filtre === 'a_valider') return !!o.a_valider;
-    if (filtre === 'usure') return !!(o.etat && (o.etat.cle === 'use' || o.etat.cle === 'hs' || o.etat.cle === 'a_surveiller'));
+    if (filtre === 'usure') return !!(o.etat && o.etat.cle === 'hs');
     if (filtre === 'commentes') return !!o.nb_commentaires;
     return true;
   }
@@ -573,15 +575,14 @@
   }
 
   function badgeEtat(e) {
-    if (!e) return el('span', { style: 'color:var(--muted)', text: '—' });
+    if (!e || e.cle !== 'hs') return el('span', { style: 'color:var(--muted)', text: 'Valide' });
     return el('span', { className: 'pout-etat is-' + e.ton, text: e.label, title: sourceEtat(e) });
   }
 
   function sourceEtat(e) {
-    if (e.origine === 'constat') {
-      return 'Déclaré' + (e.par ? ' par ' + e.par : '') + (e.le ? ' le ' + fDateHeure(e.le) : '') + '.';
-    }
-    return 'D\'après les saisies' + (e.detail ? ' : ' + e.detail.charAt(0).toLowerCase() + e.detail.slice(1) : '.');
+    if (!e || e.cle !== 'hs') return 'Aucun signalement HS.';
+    return 'Signalé HS' + (e.par ? ' par ' + e.par : '') + (e.le ? ' le ' + fDateHeure(e.le) : '')
+      + (e.motif ? ' : ' + e.motif : '.');
   }
 
   // ── Détail d'un outil ───────────────────────────────────────────────
@@ -709,43 +710,35 @@
     }
   }
 
-  // État + note libre. Neuf, En service et À surveiller se déduisent des
-  // saisies : seuls Usé, HS et « Remis en état » se déclarent. Un outil connu
-  // de RVGI seulement entre au référentiel MySifa à son premier constat.
+  // Un outil est valide sauf signalé HS (décision du 08/12/2026). Ici : le
+  // signaler, lever le signalement (seulement depuis MyProd), ou laisser une
+  // note. Un outil connu de RVGI seulement entre au référentiel MySifa à son
+  // premier geste.
   function formConstat(o, donnees) {
-    var choisi = null;
-    var declarables = ((donnees && donnees.etats) || []).filter(function (e) { return e.origine === 'constat'; });
-    var use = o.etat && o.etat.origine === 'constat';
-    if (use && donnees.remise) declarables = declarables.concat([{ cle: donnees.remise.cle, label: donnees.remise.label }]);
-    var etats = declarables;
+    var hs = !!(o.etat && o.etat.cle === 'hs');
     var bloc = el('div', { className: 'pout-constat' });
-    var actuel = o.etat
-      ? el('div', {}, [badgeEtat(o.etat), el('span', { className: 'pout-msg', style: 'margin-left:8px', text: sourceEtat(o.etat) })])
-      : el('div', { className: 'pout-msg', text: 'État non renseigné.' });
-    var boutons = etats.map(function (e) {
-      var b = el('button', { type: 'button', className: 'pout-pill' + (o.etat && o.etat.cle === e.cle ? ' is-actuel' : ''),
-        text: e.label, title: o.etat && o.etat.cle === e.cle ? 'État actuel' : null,
-        onclick: function () {
-          choisi = choisi === e.cle ? null : e.cle;
-          boutons.forEach(function (x, i) { x.classList.toggle('is-on', etats[i].cle === choisi); });
-        } });
-      return b;
-    });
+    var actuel = el('div', {}, [badgeEtat(o.etat),
+      el('span', { className: 'pout-msg', style: 'margin-left:8px', text: sourceEtat(o.etat) })]);
     var zone = el('textarea', { className: 'pout-zone', maxlength: '1000',
-      placeholder: 'Commentaire facultatif (usure, casse, réglage…)' });
+      placeholder: hs ? 'Commentaire facultatif (réparation, erreur de signalement…)'
+                      : 'Motif du HS, ou simple commentaire (casse, réglage…)' });
     var msg = el('span', { className: 'pout-msg', id: 'pout-constat-msg' });
-    var btn = el('button', { type: 'button', className: 'pout-btn is-accent', text: 'Enregistrer' });
-    btn.addEventListener('click', function () {
+    var remise = (donnees && donnees.remise) || { cle: 'remis', label: 'Remettre en service' };
+    var btnEtat = el('button', { type: 'button', className: 'pout-btn ' + (hs ? 'is-accent' : 'is-danger'),
+      text: hs ? remise.label : 'Signaler HS' });
+    var btnNote = el('button', { type: 'button', className: 'pout-btn', text: 'Ajouter le commentaire' });
+
+    function envoyer(etat) {
       var note = zone.value.trim();
-      if (!choisi && !note) {
+      if (!etat && !note) {
         msg.className = 'pout-msg is-err';
-        msg.textContent = 'Choisir un état ou écrire un commentaire.';
+        msg.textContent = 'Écrire un commentaire.';
         return;
       }
-      btn.disabled = true;
+      btnEtat.disabled = true; btnNote.disabled = true;
       msg.className = 'pout-msg'; msg.textContent = 'Enregistrement…';
       var nature = st.nature;
-      apiEcrire('/api/prod/outils/constat', { type: nature, numero: o.numero, etat: choisi, commentaire: note })
+      apiEcrire('/api/prod/outils/constat', { type: nature, numero: o.numero, etat: etat, commentaire: note })
         .then(function (r) {
           // Le parc et l'historique ont changé : on relit, puis on rouvre la fiche.
           delete st.cache[nature];
@@ -754,21 +747,19 @@
             if (st.nature !== nature) return;
             if (st.onglet === 'liste') rendre(); else rendreDetail();
             var m = document.getElementById('pout-constat-msg');
-            if (m) m.textContent = 'Enregistré.';
+            if (m) m.textContent = etat === 'hs' ? 'Signalé HS.' : (etat ? 'Remis en service.' : 'Commentaire ajouté.');
           });
         })
         .catch(function (e) {
-          btn.disabled = false;
+          btnEtat.disabled = false; btnNote.disabled = false;
           msg.className = 'pout-msg is-err'; msg.textContent = e.message;
         });
-    });
+    }
+    btnEtat.addEventListener('click', function () { envoyer(hs ? remise.cle : 'hs'); });
+    btnNote.addEventListener('click', function () { envoyer(null); });
     bloc.appendChild(actuel);
-    bloc.appendChild(el('div', { className: 'pout-msg', style: 'margin:8px 0 4px', text: use
-      ? 'Déclarer un autre état, ou « Remis en état » après réparation :'
-      : 'À déclarer à l\'œil, si besoin :' }));
-    bloc.appendChild(el('div', { className: 'pout-choix' }, boutons));
     bloc.appendChild(zone);
-    bloc.appendChild(el('div', { className: 'pout-actions' }, [btn, msg]));
+    bloc.appendChild(el('div', { className: 'pout-actions' }, [btnEtat, btnNote, msg]));
     return bloc;
   }
 
@@ -779,10 +770,11 @@
       return;
     }
     liste.forEach(function (c) {
-      var ou = c.origine === 'fiche'
-        ? 'Sur la fiche' + (c.etat ? ' · état ' + c.etat : '')
+      var ou = (c.origine === 'fiche'
+        ? 'Sur la fiche'
         : (c.moment === 'demontage' ? 'Au démontage' : 'Au montage')
-          + (c.machine ? ' · ' + c.machine : '') + (c.dossier ? ' · ' + c.dossier : '');
+          + (c.machine ? ' · ' + c.machine : '') + (c.dossier ? ' · ' + c.dossier : ''))
+        + (c.etat ? ' · ' + c.etat.charAt(0).toLowerCase() + c.etat.slice(1) : '');
       zone.appendChild(el('div', { className: 'pout-com' }, [
         el('div', { className: 'pout-com-t', text: c.texte }),
         el('div', { className: 'pout-com-m', text: fDateHeure(c.date) + ' · ' + ou + (c.auteur ? ' · ' + c.auteur : '') }),

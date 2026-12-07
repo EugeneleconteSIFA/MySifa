@@ -480,5 +480,32 @@ class TestChangementOutil(unittest.TestCase):
         self.assertFalse(ctx["deja_complete"])
 
 
+    # ── 10. Signaler HS l'outil démonté (08/12/2026) ─────────────────────
+    def test_10_signaler_hs_au_demontage(self):
+        from database import get_db
+        from app.services import outils_parc
+
+        self._reset(None)
+        a = self._outil("T-1000")
+        b = self._outil("T-1001")
+        sid = self._clic().json()["id"]
+        r = self._completer(sid, metrage_compteur=900, outil_avant_id=a["id"],
+                            outil_apres_id=b["id"], hs_avant=True, hs_motif="dent cassée")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(r.json()["hs_signale"])
+        # Corriger le changement ne crée pas un second signalement.
+        r = self._completer(sid, metrage_compteur=950, outil_avant_id=a["id"],
+                            outil_apres_id=b["id"], hs_avant=True, hs_motif="dent cassée")
+        self.assertFalse(r.json()["hs_signale"])
+        with get_db() as conn:
+            h = outils_parc.historique(conn, a["id"])
+            self.assertEqual(h["etat"]["cle"], "hs")
+            self.assertEqual(h["etat"]["motif"], "dent cassée")
+            com = [c for c in h["commentaires"] if c["texte"] == "dent cassée"]
+            self.assertEqual(len(com), 1)
+            self.assertEqual((com[0]["moment"], com[0]["machine"]), ("demontage", MACHINE_NOM))
+            self.assertEqual(outils_parc.historique(conn, b["id"])["etat"]["cle"], "valide")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

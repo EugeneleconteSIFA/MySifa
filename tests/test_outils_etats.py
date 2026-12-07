@@ -1,12 +1,11 @@
 """
-État d'un outil : déduit des saisies, déclaré seulement à l'œil (07/12/2026).
+État d'un outil : valide sauf signalé HS (décision du 08/12/2026).
 
-- Jamais monté ni mesuré : Neuf, ou « Non utilisé » s'il existait déjà au
-  début des données (on ne sait rien de sa vie d'avant).
-- Monté ou mesuré : En service ; À surveiller au-delà du seuil d'usure,
-  compté depuis la dernière remise en état.
-- Usé / HS déclarés font foi jusqu'à une remise en état ; un ancien « Neuf »
-  cliqué ne compte pas ; « Remis en état » se refuse sur un outil sain.
+- Pas d'échelle d'usure : un outil jamais signalé est « Valide ».
+- HS se signale depuis SaisieProd (outil démonté) ou la fiche MyProd ; il
+  tient jusqu'à « Remettre en service », depuis MyProd seulement.
+- Les états des essais d'avant (neuf, usé, en service) ne pèsent pas.
+- On ne signale pas deux fois, on ne remet pas en service un outil valide.
 
 Lancer : python3 tests/test_outils_etats.py
 """
@@ -31,58 +30,51 @@ from app.services import outils as ref  # noqa: E402
 from app.services import outils_parc as op  # noqa: E402
 
 
-def constat(etat, le="2026-11-10T08:00:00", par="Atelier"):
-    return {"etat": etat, "created_at": le, "cree_par": par}
+def constat(etat, le="2026-11-10T08:00:00", par="Atelier", note=None):
+    return {"etat": etat, "created_at": le, "cree_par": par, "commentaire": note}
 
 
-SEGS = [{"metres": 300000, "fin": "2026-10-01T10:00:00"},
-        {"metres": 250000, "fin": "2026-11-20T10:00:00"}]
-DEBUT = "2026-04-02T06:00:00"
-
-
-def etat(constats=(), nb_poses=0, total=0, segs=None, cree="2026-06-01", seuil=None):
-    return op.etat_outil(list(constats), usage={"nb_poses": nb_poses} if nb_poses else None,
-                         metrage={"total": total}, segments=segs, cree_le=cree,
-                         debut=DEBUT, seuil=seuil)["cle"]
+def cle(*constats):
+    return op.etat_outil(list(constats))["cle"]
 
 
 class TestEtatOutil(unittest.TestCase):
-    def test_deduits(self):
-        self.assertEqual(etat(), "neuf")
-        self.assertEqual(etat(cree="2020-11-23"), "inutilise")
-        self.assertEqual(etat(nb_poses=1), "en_service")
-        self.assertEqual(etat(total=550000, segs=SEGS), "en_service")
+    def test_valide_par_defaut(self):
+        self.assertEqual(cle(), "valide")
+        self.assertEqual(cle(constat("use"), constat("neuf"), constat("en_service")), "valide")
 
-    def test_seuil_depuis_la_remise(self):
-        self.assertEqual(etat(total=550000, segs=SEGS, seuil=500000), "a_surveiller")
-        # Remis en état le 10/11 : seuls les 250 000 m d'après comptent.
-        self.assertEqual(etat([constat("remis")], total=550000, segs=SEGS, seuil=500000), "en_service")
-        self.assertEqual(etat([constat("remis")], total=550000, segs=SEGS, seuil=200000), "a_surveiller")
+    def test_hs_jusqu_a_la_remise(self):
+        e = op.etat_outil([constat("hs", note="dent cassée")])
+        self.assertEqual((e["cle"], e["motif"], e["par"]), ("hs", "dent cassée", "Atelier"))
+        # Plus récent d'abord : remis après le HS.
+        self.assertEqual(cle(constat("remis", "2026-11-12"), constat("hs")), "valide")
+        # Une note seule ne lève pas le HS.
+        self.assertEqual(cle(constat("", note="vu"), constat("hs")), "hs")
 
-    def test_declares(self):
-        self.assertEqual(etat([constat("use")], nb_poses=3), "use")
-        self.assertEqual(etat([constat("remis", "2026-11-12"), constat("hs")], nb_poses=3), "en_service")
-        # Un « Neuf » cliqué avant la décision ne pèse pas.
-        self.assertEqual(etat([constat("neuf")], nb_poses=2), "en_service")
-
-    def test_remise_refusee_sur_outil_sain(self):
+    def test_gestes_depuis_myprod(self):
         with get_db() as conn:
             ref.creer_outil(conn, type_cle="plaque", numero="E1")
             conn.commit()
+            gestes = lambda etat, note=None: op.constater(  # noqa: E731
+                conn, type_cle="plaque", numero="E1", etat=etat, commentaire=note, qui="t")
+            for interdit in ("remis", "neuf", "use"):
+                with self.assertRaises(ValueError):
+                    gestes(interdit)
+            gestes("hs", "coupe irrégulière")
             with self.assertRaises(ValueError):
-                op.constater(conn, type_cle="plaque", numero="E1", etat="remis", commentaire=None, qui="t")
-            with self.assertRaises(ValueError):
-                op.constater(conn, type_cle="plaque", numero="E1", etat="neuf", commentaire=None, qui="t")
-            op.constater(conn, type_cle="plaque", numero="E1", etat="hs", commentaire=None, qui="t")
-            r = op.constater(conn, type_cle="plaque", numero="E1", etat="remis", commentaire=None, qui="t")
-            self.assertEqual(r["etat"]["label"], "Remis en état")
+                gestes("hs")
+            self.assertEqual(gestes("remis")["etat"]["label"], "Remettre en service")
+            self.assertEqual(gestes(None, "affûtée")["etat"], None)
 
-    def test_seuil_parametrable(self):
+    def test_signaler_hs_ne_double_pas(self):
         with get_db() as conn:
-            self.assertEqual(ref.regler_seuil_usure(conn, "plaque", "2 000 000")["seuil_usure_m"], 2000000)
-            self.assertIsNone(ref.regler_seuil_usure(conn, "plaque", "")["seuil_usure_m"])
-            with self.assertRaises(ValueError):
-                ref.regler_seuil_usure(conn, "plaque", "-3")
+            o = ref.creer_outil(conn, type_cle="plaque", numero="E2")
+            self.assertTrue(op.signaler_hs(conn, outil_id=o["id"], motif=None, qui="t"))
+            self.assertFalse(op.signaler_hs(conn, outil_id=o["id"], motif=None, qui="t"))
+            conn.commit()
+            p = op.parc(conn, "plaque")
+            e2 = [x for x in p["outils"] if x["numero"] == "E2"][0]
+            self.assertEqual(e2["etat"]["cle"], "hs")
 
 
 if __name__ == "__main__":

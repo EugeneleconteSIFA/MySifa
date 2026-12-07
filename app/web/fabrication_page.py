@@ -1598,6 +1598,8 @@ let S = {
   outilResAvant: null,      // derniere reponse du moteur de recherche
   outilResApres: null,
   outilBusy: false,
+  outilHs: false,           // « Signaler HS » coché sous l'outil démonté
+  outilHsMotif: '',
   // Annulation de dossier (marche arriere avant production reelle)
   showAnnulModal: false,
   annulMotif: '',
@@ -8227,6 +8229,8 @@ function ouvrirFormulaireOutil(op, ctx){
     outilResAvant: null,
     outilResApres: null,
     outilBusy:false,
+    outilHs:false,
+    outilHsMotif:'',
   });
   fabPauseAutoRefresh(180000);
   render();
@@ -8237,6 +8241,7 @@ function fermerFormulaireOutil(){
     showOutilModal:false, outilOp:null, outilCtx:null, outilMetrage:'',
     outilAvant:null, outilApres:null, outilQAvant:'', outilQApres:'',
     outilResAvant:null, outilResApres:null, outilBusy:false,
+    outilHs:false, outilHsMotif:'',
   });
 }
 
@@ -8295,9 +8300,13 @@ async function enregistrerChangementOutil(){
         metrage_compteur: m,
         outil_avant_id: S.outilAvant.id,
         outil_apres_id: S.outilApres.id,
+        hs_avant: !!S.outilHs,
+        hs_motif: S.outilHs ? String(S.outilHsMotif||'').trim() : '',
       }),
     });
-    showToast('Changement enregistré.');
+    showToast(S.outilHs
+      ? 'Changement enregistré · HS signalé sur '+S.outilAvant.numero+'.'
+      : 'Changement enregistré.');
     fermerFormulaireOutil();
   }catch(e){
     showToast('Erreur : '+e.message,'danger');
@@ -8384,6 +8393,30 @@ function peuplerResultatsOutil(role){
   lignes.forEach(l=>hote.appendChild(l));
 }
 
+/* « Signaler HS » sous l'outil démonté (décision du 08/12/2026) : un outil
+   est valide sauf signalé HS. On le constate en le démontant. Le HS se lève
+   depuis MyProd › Outils, pas d'ici. */
+function champSignalerHs(){
+  const coche = !!S.outilHs;
+  const motif = coche ? h('input',{type:'text', id:'outil-hs-motif', maxlength:'1000',
+      placeholder:'Motif (dent cassée, coupe irrégulière…)', value:S.outilHsMotif||'',
+      style:{marginTop:'8px'},
+      onInput:e=>{ S.outilHsMotif = e.target.value; }}) : null;
+  return h('div',{style:{marginTop:'10px'}},
+    h('label',{style:{display:'flex',alignItems:'center',gap:'10px',cursor:'pointer',
+        padding:'10px 12px',borderRadius:'10px',fontWeight:'700',fontSize:'14px',
+        border:'1px solid '+(coche?'var(--danger)':'var(--border)'),
+        background:'var(--bg)', color:coche?'var(--danger)':'var(--text)'}},
+      h('input',{type:'checkbox', checked:coche, style:{width:'18px',height:'18px'},
+        onChange:e=>{
+          S.outilHs = e.target.checked;
+          render();
+          if(S.outilHs) requestAnimationFrame(()=>{ const m = document.getElementById('outil-hs-motif'); if(m) m.focus(); });
+        }}),
+      'Signaler HS'+(S.outilAvant ? ' ('+S.outilAvant.numero+')' : '')),
+    motif);
+}
+
 function champOutil(role, ctx){
   const nature = String(ctx.type_label||'Outil');
   const choisi = role==='avant' ? S.outilAvant : S.outilApres;
@@ -8431,7 +8464,8 @@ function champOutil(role, ctx){
       svgIcon('check',13),' ', choisi.numero,
       choisi.label ? h('span',{className:'fab-outil-lbl'},' — '+choisi.label) : null
     ) : null,
-    h('div',{className:'fab-outil-res', id:'outil-res-'+role})
+    h('div',{className:'fab-outil-res', id:'outil-res-'+role}),
+    role==='avant' && choisi ? champSignalerHs() : null
   );
 }
 
