@@ -362,6 +362,7 @@
       p.vue='derniers'; nav+='derniers';
       if(S.outilsMachine) p.machine=S.outilsMachine;
       if(S.outilsType) p.type=S.outilsType;
+      if(S.outilsHs){ p.hs=S.outilsHs; nav+='/hs'; }
     }else if(S.page==='outils'){
       if(S.outilsNature){ p.nature=S.outilsNature; nav+=S.outilsNature; }
       // Onglet de la nature : Historique par défaut, Liste écrite.
@@ -372,6 +373,8 @@
       if(S.outilsOutil){ p.outil=S.outilsOutil; nav+='/outil'; }
       // Fenêtre du seuil d'usure de la nature (08/12/2026).
       if(S.outilsReglages){ p.reglages=S.outilsReglages; nav+='/reglages'; }
+      // Fenêtre « Signaler HS » du journal : <nature>:<numéro>.
+      if(S.outilsHs){ p.hs=S.outilsHs; nav+='/hs'; }
     }
     // Groupe affiché de « Dossiers sans OF » (29/11/2026), quand on l'a choisi.
     if(S.page==='of'&&S.ofSubTab==='sansof'&&S.sansOfGroupe) p.groupe=S.sansOfGroupe;
@@ -656,6 +659,8 @@
       S.outilsOutil=(ou&&ou.length<=40&&!/[\u0000-\u001f<>]/.test(ou))?ou:null;
       S.outilsVue=u.get('vue',null,['derniers']);
       S.outilsReglages=S.outilsVue?null:u.get('reglages',null,['seuil']);
+      var oh=u.get('hs',null);
+      S.outilsHs=(oh&&/^[a-z0-9_]{1,40}:[^\u0000-\u001f<>]{1,40}$/.test(oh))?oh:null;
       S.outilsOnglet=S.outilsVue?'historique':u.get('sous','historique',['historique','liste']);
       var om=u.get('machine',null), ot=u.get('type',null);
       // Machine : filtre du journal, en Vue générale comme dans l'onglet Historique.
@@ -19889,7 +19894,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             if(i.nature || i.vue){
               set({page: 'outils', outilsVue: i.vue || null, outilsNature: i.nature || S.outilsNature || null,
                    outilsOnglet: 'historique', outilsFiltre: 'tous', outilsTri: null, outilsSens: 'asc', outilsOutil: null,
-                   outilsMachine: null, outilsType: null, outilsReglages: null});
+                   outilsMachine: null, outilsType: null, outilsReglages: null, outilsHs: null});
               return;
             }
             set({page: i.key});
@@ -19996,7 +20001,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       try{ if(window.MySifaGuides) MySifaGuides.autoOpen('myprod-produits'); }catch(e){}
       window.MySifaProduitMemoire.openListe();
     }});
-    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null, outilsReglages:null}); }});
+    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null, outilsReglages:null, outilsHs:null}); }});
     if(canAccessOfTab()) tiles.push({icon:'scanner', label:'Scans d OF', desc:'Deposer les OF termines scannes et traiter ceux a rattacher', go:function(){ set({page:'scans'}); nav(); }});
     if(canPlanningNav(u)) tiles.push({icon:'calendar', label:'Planning machine', desc:'Ordonnancement des dossiers par machine', go:function(){ window.location.href='/planning'; }});
 
@@ -20137,7 +20142,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
           if(!_cibleOutils.isConnected) return;
           window.MySifaProdOutils.monterDans(_cibleOutils,
             {vue: S.outilsVue, nature: S.outilsNature, onglet: S.outilsOnglet, filtre: S.outilsFiltre, tri: S.outilsTri, sens: S.outilsSens,
-             outil: S.outilsOutil, machine: S.outilsMachine, type: S.outilsType, reglages: S.outilsReglages},
+             outil: S.outilsOutil, machine: S.outilsMachine, type: S.outilsType, reglages: S.outilsReglages, hs: S.outilsHs},
             function(e){
               // Passage d'une vue à l'autre (clic sur un outil du journal) :
               // titre et barre latérale changent, la page se redessine.
@@ -20146,6 +20151,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
               S.outilsFiltre = e.filtre; S.outilsTri = e.tri; S.outilsSens = e.sens; S.outilsOutil = e.outil;
               S.outilsMachine = e.machine || null; S.outilsType = e.type || null;
               S.outilsReglages = e.reglages || null;
+              S.outilsHs = e.hs || null;
               if(ailleurs) render(); else prodSyncUrl();
             });
         });

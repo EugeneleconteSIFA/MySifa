@@ -20,8 +20,9 @@
  * Module autonome monté dans la page (.claude/rules/url-etat.md) :
  *   MySifaProdOutils.monterDans(contenant, etat, surChange)
  *     etat      : {vue, nature, onglet, filtre, tri, sens, outil, machine, type,
- *                  reglages} (lu dans l'adresse ; reglages = 'seuil' quand la
- *                  fenêtre du seuil d'usure est ouverte)
+ *                  reglages, hs} (lu dans l'adresse ; reglages = 'seuil' quand
+ *                  la fenêtre du seuil d'usure est ouverte, hs =
+ *                  '<nature>:<numéro>' pour la fenêtre « Signaler HS »)
  *     surChange : appelé à chaque changement avec le même objet, pour que
  *                 la page réécrive l'adresse.
  * La recherche texte et la page du journal restent hors adresse.
@@ -51,6 +52,7 @@
     sens: 'asc',
     outil: null,          // numéro de l'outil ouvert
     reglages: null,       // 'seuil' : fenêtre du seuil d'usure de la nature
+    hs: null,             // '<nature>:<numéro>' : fenêtre « Signaler HS » du journal
     q: '',
     cache: {},            // nature -> réponse de l'API
     chargement: {},       // nature -> promesse
@@ -202,13 +204,17 @@
       '.pout-tbl tbody tr{cursor:pointer}',
       '.pout-tbl tbody tr:last-child td{border-bottom:none}',
       '.pout-tbl tbody tr:hover td{background:var(--bg);color:var(--text)}',
-      // Seuil d'usure dépassé : la ligne est entourée de rouge.
-      '.pout-tbl tbody tr.is-use td{border-top:2px solid var(--danger);border-bottom:2px solid var(--danger)}',
-      '.pout-tbl tbody tr.is-use td:first-child{border-left:2px solid var(--danger)}',
-      '.pout-tbl tbody tr.is-use td:last-child{border-right:2px solid var(--danger)}',
+      // Jauge d'usure (décision du 08/12/2026) : se remplit jusqu'au seuil,
+      // orange à 80 %, rouge au-delà.
+      '.pout-jauge{height:5px;border-radius:3px;background:var(--border);margin-top:5px;overflow:hidden;min-width:70px;max-width:160px}',
+      '.pout-jauge>i{display:block;height:100%;background:var(--muted)}',
+      '.pout-jauge.is-warn>i{background:var(--warn)}',
+      '.pout-jauge.is-danger>i{background:var(--danger)}',
+      '.pout-pct{font-size:11px;font-weight:700;margin-left:6px}',
+      '.pout-pct.is-warn{color:var(--warn)}',
+      '.pout-pct.is-danger{color:var(--danger)}',
       '.pout-chip.is-danger{border-color:var(--danger);color:var(--danger)}',
-      '.pout-kv.is-use{border:2px solid var(--danger)}',
-      '.pout-kv.is-use .pout-v{color:var(--danger)}',
+      '.pout-zone.is-court{min-height:80px}',
       '.pout-num{font-weight:800;color:var(--text)}',
       '.pout-chip{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:20px;',
       'border:1px solid var(--border);color:var(--muted);margin-left:6px;white-space:nowrap}',
@@ -315,7 +321,7 @@
     if (typeof st.surChange !== 'function') return;
     try {
       st.surChange({ vue: st.vue, nature: st.nature, onglet: st.onglet, filtre: st.filtre, tri: st.tri, sens: st.sens,
-                     outil: st.outil, machine: st.machine, type: st.type, reglages: st.reglages });
+                     outil: st.outil, machine: st.machine, type: st.type, reglages: st.reglages, hs: st.hs });
     } catch (e) {}
   }
 
@@ -504,7 +510,7 @@
         if (o.usage && o.usage.en_place) numero.appendChild(el('span', { className: 'pout-chip is-ok', text: 'en place' }));
         if (o.label && !o.rvgi) numero.appendChild(el('div', { style: 'font-size:12px;color:var(--muted)', text: o.label }));
         var u = o.usage || {};
-        var tr = el('tr', { className: usee(o.metrage) ? 'is-use' : null, onclick: function () { ouvrir(o.numero); } },
+        var tr = el('tr', { onclick: function () { ouvrir(o.numero); } },
           [numero, el('td', {}, [badgeEtat(o.etat)]),
            el('td', { text: o.nb_commentaires ? String(o.nb_commentaires) : '—',
                       title: o.nb_commentaires ? o.nb_commentaires + ' commentaire(s) : voir la fiche' : null })]
@@ -543,18 +549,43 @@
     zone.appendChild(el('div', { className: 'pout-note', text: notes.join(' ') }));
   }
 
-  function celluleMetrage(m) {
-    if (!m || !m.total) return el('td', { style: 'color:var(--muted)', text: '—' });
-    var td = el('td', { style: 'white-space:nowrap', text: fMetres(m.total) });
+  var USURE_ALERTE = 0.8;  // part du seuil à partir de laquelle la jauge passe en orange
+
+  function niveauUsure(u) {
+    if (!u || !u.seuil) return null;
+    var r = (Number(u.metres) || 0) / Number(u.seuil);
+    return { ratio: r, ton: r >= 1 ? 'danger' : (r >= USURE_ALERTE ? 'warn' : '') };
+  }
+
+  // Jauge sous le métrage : remplie jusqu'au seuil de la nature. Sans seuil,
+  // rien. Le pourcentage s'affiche dès 80 %.
+  function jaugeUsure(u) {
+    var n = niveauUsure(u);
+    if (!n) return null;
+    var j = el('div', { className: 'pout-jauge' + (n.ton ? ' is-' + n.ton : ''), title: phraseUsure(u) },
+      [el('i', { style: 'width:' + Math.min(100, Math.round(n.ratio * 100)) + '%' })]);
+    return j;
+  }
+
+  function pctUsure(u) {
+    var n = niveauUsure(u);
+    if (!n || !n.ton) return null;
+    return el('span', { className: 'pout-pct is-' + n.ton, text: Math.round(n.ratio * 100) + ' %', title: phraseUsure(u) });
+  }
+
+  // compact : sans l'étiquette « fiche » (journal, où la place manque).
+  function celluleMetrage(m, compact) {
+    if (!m || !m.total) {
+      var vide = el('td', { style: 'color:var(--muted)', text: '—' });
+      return vide;
+    }
+    var td = el('td', { style: 'white-space:nowrap' }, [fMetres(m.total), pctUsure(m.usure)]);
     if (m.fiche) {
       td.title = fMetres(m.saisi) + ' confirmés en saisie, ' + fMetres(m.fiche) + ' d\'après la fiche technique';
-      if (!m.saisi) td.appendChild(el('span', { className: 'pout-chip', text: 'fiche' }));
-      else td.appendChild(el('span', { className: 'pout-chip', text: 'en partie fiche' }));
+      if (!compact) td.appendChild(el('span', { className: 'pout-chip', text: m.saisi ? 'en partie fiche' : 'fiche' }));
     }
-    if (m.usure && m.usure.depasse) {
-      td.appendChild(el('span', { className: 'pout-chip is-danger', text: 'seuil dépassé',
-        title: phraseUsure(m.usure) }));
-    }
+    var j = jaugeUsure(m.usure);
+    if (j) td.appendChild(j);
     return td;
   }
 
@@ -577,13 +608,14 @@
     if (m.nb_dossiers != null) grille.push(['Dossiers', String(m.nb_dossiers)]);
     if (m.usure && m.usure.seuil) {
       grille.push([m.usure.depuis_remise ? 'Depuis la remise du ' + fDate(m.usure.depuis_remise) : 'Compté pour l\'usure',
-                   fMetres(m.usure.metres), m.usure.depasse]);
-      grille.push(['Seuil d\'usure', fMetres(m.usure.seuil) + (m.usure.depasse ? ' · dépassé' : ''), m.usure.depasse]);
+                   fMetres(m.usure.metres), m.usure]);
+      grille.push(['Seuil d\'usure', fMetres(m.usure.seuil)]);
     }
     if (m.premiere) grille.push(['Période', fDate(m.premiere) + ' → ' + fDate(m.derniere)]);
     zone.appendChild(el('div', { className: 'pout-grid' }, grille.map(function (kv) {
-      return el('div', { className: 'pout-kv' + (kv[2] ? ' is-use' : '') }, [el('div', { className: 'pout-k', text: kv[0] }),
-                                                   el('div', { className: 'pout-v', text: kv[1] })]);
+      return el('div', { className: 'pout-kv' }, [el('div', { className: 'pout-k', text: kv[0] }),
+        el('div', { className: 'pout-v' }, [kv[1], kv[2] ? pctUsure(kv[2]) : null]),
+        kv[2] ? jaugeUsure(kv[2]) : null]);
     })));
     if (sansDetail) return;
     var segs = m.segments || [];
@@ -1040,45 +1072,88 @@
     rendreTableauDeBord(c);
   }
 
-  // Dernière colonne du journal : signaler l'outil HS sans quitter la liste.
-  // Le motif se tape dans la cellule (étape d'un geste : hors adresse).
+  // Dernière colonne du journal : « Signaler HS » ouvre une fenêtre (retour
+  // du 08/12/2026). Elle est dans l'adresse : hs=<nature>:<numéro>.
   function celluleHs(p) {
     var td = el('td', { className: 'is-court', onclick: function (e) { e.stopPropagation(); } });
     if (p.etat && p.etat.cle === 'hs') { td.appendChild(badgeEtat(p.etat)); return td; }
     if (!p.numero || !p.nature) { td.textContent = '—'; return td; }
-    var bouton = el('button', { type: 'button', className: 'pout-btn is-petit', text: 'Signaler HS',
-      title: 'Signaler ' + p.numero + ' hors service' });
-    bouton.addEventListener('click', function () {
-      td.innerHTML = '';
-      var motif = el('input', { className: 'pout-champ', type: 'text', maxlength: '1000', placeholder: 'Motif (facultatif)' });
-      var ok = el('button', { type: 'button', className: 'pout-btn is-petit is-danger', text: 'Confirmer' });
-      var non = el('button', { type: 'button', className: 'pout-btn is-petit', text: '×', title: 'Annuler' });
-      var err = el('span', { className: 'pout-msg is-err' });
-      function envoyer() {
-        ok.disabled = true; non.disabled = true;
-        apiEcrire('/api/prod/outils/constat', { type: p.nature.cle, numero: p.numero, etat: 'hs',
-                                                commentaire: motif.value.trim() })
-          .then(function () {
-            // Le parc (liste, fiche, réglages) est relu aussitôt : la page en a besoin.
-            delete st.cache[p.nature.cle];
-            st.histo = {};
-            if (typeof window.showToast === 'function') window.showToast(p.numero + ' signalé HS.', 'success');
-            rafraichir(true);
-            if (st.vue !== 'derniers') charger(p.nature.cle);
-          })
-          .catch(function (e) { ok.disabled = false; non.disabled = false; err.textContent = e.message; });
-      }
-      ok.addEventListener('click', envoyer);
-      non.addEventListener('click', function () { td.innerHTML = ''; td.appendChild(bouton); });
-      motif.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') envoyer();
-        if (e.key === 'Escape') { e.stopPropagation(); td.innerHTML = ''; td.appendChild(bouton); }
-      });
-      td.appendChild(el('div', { className: 'pout-hs' }, [motif, ok, non, err]));
-      motif.focus();
-    });
-    td.appendChild(bouton);
+    td.appendChild(el('button', { type: 'button', className: 'pout-btn is-petit', text: 'Signaler HS',
+      title: 'Signaler ' + p.numero + ' hors service',
+      onclick: function () { st.hs = p.nature.cle + ':' + p.numero; rendreHs(); signaler(); } }));
     return td;
+  }
+
+  function lireHs(v) {
+    var m = /^([a-z0-9_]{1,40}):(.{1,40})$/.exec(String(v || ''));
+    return m && !/[\u0000-\u001f<>]/.test(m[2]) ? { nature: m[1], numero: m[2] } : null;
+  }
+
+  function fermerHs() {
+    st.hs = null;
+    rendreHs();
+    signaler();
+  }
+
+  function onEchapHs(e) { if (e.key === 'Escape') fermerHs(); }
+
+  function rendreHs() {
+    var ancien = document.getElementById('pout-hs');
+    if (ancien) ancien.remove();
+    document.removeEventListener('keydown', onEchapHs);
+    var cible = lireHs(st.hs);
+    if (!cible || !st.contenant || !st.contenant.isConnected) return;
+    // Ce que l'on sait de l'outil : la ligne du journal, si elle est affichée.
+    var ligne = ((st.tb && st.tb.journal && st.tb.journal.lignes) || []).filter(function (p) {
+      return p.nature && p.nature.cle === cible.nature && String(p.numero).toLowerCase() === cible.numero.toLowerCase();
+    })[0];
+    var nat = (ligne && ligne.nature) || ((st.tb && st.tb.natures) || []).filter(function (n) { return n.cle === cible.nature; })[0];
+    var libelle = ((nat && nat.label) || 'Outil') + ' ' + cible.numero;
+    var infos = [];
+    if (ligne && ligne.metrage && ligne.metrage.total) infos.push('Métrage : ' + fMetres(ligne.metrage.total));
+    if (ligne && ligne.machine) infos.push('Dernière pose : ' + ligne.machine + (ligne.dossier ? ' · ' + ligne.dossier : ''));
+
+    var motif = el('textarea', { className: 'pout-zone is-court', maxlength: '1000', id: 'pout-hs-motif',
+      placeholder: 'Motif (facultatif) : casse, dent abîmée, défaut d\'impression…' });
+    var msg = el('span', { className: 'pout-msg' });
+    var ok = el('button', { type: 'button', className: 'pout-btn is-danger', text: 'Signaler HS' });
+    function envoyer() {
+      ok.disabled = true; msg.className = 'pout-msg'; msg.textContent = 'Enregistrement…';
+      apiEcrire('/api/prod/outils/constat', { type: cible.nature, numero: cible.numero, etat: 'hs',
+                                              commentaire: motif.value.trim() })
+        .then(function () {
+          delete st.cache[cible.nature];
+          st.histo = {};
+          st.hs = null;
+          rendreHs();
+          signaler();
+          if (typeof window.showToast === 'function') window.showToast(cible.numero + ' signalé HS.', 'success');
+          rafraichir(true);
+          if (st.vue !== 'derniers' && st.nature === cible.nature) charger(cible.nature);
+        })
+        .catch(function (e) { ok.disabled = false; msg.className = 'pout-msg is-err'; msg.textContent = e.message; });
+    }
+    ok.addEventListener('click', envoyer);
+    var modal = el('div', { className: 'pout-modal is-etroit', role: 'dialog', 'aria-modal': 'true' }, [
+      el('div', { className: 'pout-modal-hd' }, [
+        el('div', { style: 'flex:1' }, [
+          el('div', { className: 'pout-modal-t', text: 'Signaler HS' }),
+          el('div', { className: 'pout-modal-s', text: libelle }),
+        ]),
+        el('button', { type: 'button', className: 'pout-x', title: 'Fermer', text: '×', onclick: function () { fermerHs(); } }),
+      ]),
+      infos.length ? el('div', { className: 'pout-msg', style: 'margin-bottom:10px', text: infos.join(' · ') }) : null,
+      motif,
+      el('div', { className: 'pout-msg', style: 'margin-top:8px', text:
+        'L\'outil reste HS jusqu\'à sa remise en service, depuis sa fiche dans MyProd.' }),
+      el('div', { className: 'pout-actions', style: 'margin-top:14px' }, [ok,
+        el('button', { type: 'button', className: 'pout-btn', text: 'Annuler', onclick: function () { fermerHs(); } }), msg]),
+    ]);
+    var voile = el('div', { className: 'pout-voile', id: 'pout-hs' }, [modal]);
+    voile.addEventListener('mousedown', function (e) { if (e.target === voile) fermerHs(); });
+    document.body.appendChild(voile);
+    document.addEventListener('keydown', onEchapHs);
+    requestAnimationFrame(function () { motif.focus(); });
   }
 
   function rendreTableauDeBord(c) {
@@ -1170,15 +1245,14 @@
               onclick: function (e) { e.stopPropagation(); },
             }));
           } else dossier.textContent = '—';
-          return el('tr', { className: usee(p.metrage) ? 'is-use' : null,
-                            title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
+          return el('tr', { title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
             el('td', { className: 'is-court', text: fDateHeure(p.date) }),
             general ? el('td', { text: p.nature.label }) : null,
             num,
             el('td', { text: p.remplace || '—' }),
             el('td', { text: p.machine || '—' }),
             dossier,
-            p.metrage ? celluleMetrage(p.metrage) : el('td', { style: 'color:var(--muted)', text: '—' }),
+            p.metrage ? celluleMetrage(p.metrage, true) : el('td', { style: 'color:var(--muted)', text: '—' }),
             celluleHs(p),
           ]);
         })),
@@ -1188,7 +1262,7 @@
     c.appendChild(el('div', { className: 'pout-note', text:
       'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
       + 'L\'outil en place est la dernière pose saisie sur la machine. Métrage : total de l\'outil à ce jour, '
-      + 'calage compris ; encadré en rouge au-delà du seuil d\'usure.' }));
+      + 'calage compris ; la jauge se remplit jusqu\'au seuil d\'usure de la nature.' }));
   }
 
   // ── Montage ─────────────────────────────────────────────────────────
@@ -1204,6 +1278,7 @@
     st.sens = etat.sens === 'desc' ? 'desc' : 'asc';
     st.outil = etat.outil || null;
     st.reglages = etat.reglages === 'seuil' && etat.vue !== 'derniers' ? 'seuil' : null;
+    st.hs = lireHs(etat.hs) ? etat.hs : null;
     if (natureChange) st.q = '';
     var vue = etat.vue === 'derniers' ? 'derniers' : null;
     var machine = etat.machine || null, type = vue ? (etat.type || null) : null;
@@ -1214,6 +1289,7 @@
     if (st.vue === 'derniers') {
       rendreDetail();  // aucune fiche ouverte sur cette vue
       rendreReglages();
+      rendreHs();
       rafraichir();
       return;
     }
@@ -1224,6 +1300,7 @@
     }
     var focus = document.activeElement && document.activeElement.id === 'pout-q';
     rendre();
+    rendreHs();
     var nature = st.nature;
     if (st.onglet === 'historique') {
       chargerTb().then(function () { if (st.nature === nature && st.onglet === 'historique') rendreCourant(); });
@@ -1258,6 +1335,9 @@
       if (d) d.remove();
       var r = document.getElementById('pout-reglages');
       if (r) r.remove();
+      var h = document.getElementById('pout-hs');
+      if (h) h.remove();
+      document.removeEventListener('keydown', onEchapHs);
       document.removeEventListener('keydown', onEchap);
       document.removeEventListener('keydown', onEchapReglages);
       st.contenant = null;
