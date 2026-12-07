@@ -47,6 +47,15 @@ def stock_matiere_recherche(request: Request, q: str = Query("", max_length=80),
                 "matieres": psm.rechercher(conn, q, categorie=categorie or None)}
 
 
+@router.get("/api/planning/stock-matiere/besoins")
+def stock_matiere_besoins(request: Request):
+    """Besoin total du planning, une ligne par matière et par laize, avec le
+    détail par machine, le stock en rayon et le solde."""
+    require_stock_matieres_admin(request)
+    with get_db() as conn:
+        return psm.besoins_totaux(conn)
+
+
 @router.get("/api/planning/stock-matiere/achats")
 def stock_matiere_achats(request: Request):
     """Bobines commandées aux fournisseurs et pas encore reçues (miroir RVGI)."""

@@ -960,6 +960,17 @@ function openCreateModal(){
   _ncRenderNouveauxFichiers();
   document.getElementById('create-modal').style.display='flex';
   requestAnimationFrame(()=>document.getElementById('c-client').focus());
+  // « Créer une NC » depuis un message de la messagerie (chat_widget_plus.js) :
+  // le texte du message attend dans localStorage, deux minutes au plus.
+  try{
+    const brut=localStorage.getItem('mysifa-nc-depuis-message');
+    if(brut){
+      localStorage.removeItem('mysifa-nc-depuis-message');
+      const o=JSON.parse(brut);
+      const desc=document.getElementById('c-desc');
+      if(o&&o.texte&&desc&&Date.now()-Number(o.at||0)<120000) desc.value=String(o.texte).slice(0,4000);
+    }
+  }catch(e){}
 }
 function closeCreateModal(){document.getElementById('create-modal').style.display='none';S.ncNouveauxFichiers=[];}
 function ncAjouterNouveauxFichiers(list){

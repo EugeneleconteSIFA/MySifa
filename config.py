@@ -1505,6 +1505,45 @@ def public_base_url() -> str:
 # ─── Chat (GIPHY) ─────────────────────────────────────────────────
 GIPHY_API_KEY = os.getenv("GIPHY_API_KEY", "")
 
+# ─── Messagerie : références cliquables ──────────────────────────
+# Un mot écrit « #<référence> » dans un message devient un lien vers l'objet.
+# Chaque entrée : motif (expression régulière de la référence, sans le #),
+# url ({ref} remplacé par la référence encodée), libelle (infobulle).
+# Surchargeable par la variable CHAT_LIENS_REFERENCES (même structure en JSON).
+_CHAT_LIENS_REFERENCES_DEFAUT = [
+    {
+        "motif": r"[A-Za-z0-9][A-Za-z0-9._/-]{2,30}",
+        "url": "/prod?page=traceabilite&sous=dossiers&dossier={ref}",
+        "libelle": "Dossier",
+    },
+]
+
+
+def chat_liens_references():
+    """Référentiel des liens de la messagerie, validé (motif compilable)."""
+    brut = os.getenv("CHAT_LIENS_REFERENCES", "")
+    liste = _CHAT_LIENS_REFERENCES_DEFAUT
+    if brut:
+        try:
+            v = json.loads(brut)
+            if isinstance(v, list):
+                liste = v
+        except ValueError:
+            pass
+    propres = []
+    for e in liste:
+        if not isinstance(e, dict):
+            continue
+        motif, url = str(e.get("motif") or ""), str(e.get("url") or "")
+        if not motif or "{ref}" not in url or not url.startswith("/"):
+            continue
+        try:
+            re.compile(motif)
+        except re.error:
+            continue
+        propres.append({"motif": motif, "url": url, "libelle": str(e.get("libelle") or "")})
+    return propres
+
 # ─── MyExpé — parsing grilles tarifaires (IA) ───────────────────────
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 

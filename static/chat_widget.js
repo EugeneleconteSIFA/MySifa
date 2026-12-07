@@ -1078,7 +1078,10 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     });
     document.getElementById('cw-back-list')?.addEventListener('click', mobileBackToList);
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && CW.open) closePanel();
+      if (e.key !== 'Escape' || !CW.open) return;
+      // chat_widget_plus.js : vider la recherche, fermer un fil, annuler une réponse d'abord.
+      if (CW.onEscape && CW.onEscape(e)) return;
+      closePanel();
     });
     document.getElementById('cw-attach').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1127,6 +1130,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     syncAdminButtons();
     const inp = document.getElementById('cw-input');
     inp.addEventListener('keydown', (e) => {
+      if (CW.onInputKey && CW.onInputKey(e, inp)) return;
       const CM = window.ChatMentions;
       if (CM && CM.handleEnterKey) {
         CM.handleEnterKey(e, inp, sendMessage, null);
@@ -2014,7 +2018,9 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     const body = (msg.body || '').trim();
     let bodyHtml = '';
     if (body) {
-      if (window.ChatMentions && window.ChatMentions.formatBodyHtml) {
+      if (CW.formatBody) {
+        bodyHtml = CW.formatBody(body);
+      } else if (window.ChatMentions && window.ChatMentions.formatBodyHtml) {
         bodyHtml = window.ChatMentions.formatBodyHtml(body, [], escCW);
       } else {
         bodyHtml = escCW(body).replace(/\r\n/g, '\n').replace(/\n/g, '<br>');
@@ -2165,10 +2171,15 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     // Créer une tâche à partir du message — super admin uniquement, et
     // seulement si le module de création rapide est chargé (il l'est sur toutes
     // les pages via l'injection de main.py, mais on ne suppose rien).
-    if (CW.role === 'superadmin' && window.MySifaTacheRapide) {
+    if ((CW._peutTache || CW.role === 'superadmin') && window.MySifaTacheRapide) {
       menu.appendChild(mkItem(ICO.tache, 'Créer une tâche', '', () => {
         window.MySifaTacheRapide.depuisMessage(msg, ch ? (ch.display_name || ch.name || '') : '');
       }));
+    }
+    if (CW.menuExtras) {
+      try {
+        CW.menuExtras(msg, ch).forEach((x) => menu.appendChild(mkItem(x.ico || '', x.label, '', x.action)));
+      } catch (e) {}
     }
     if (canPin) menu.appendChild(mkItem(
       msg.pinned_at?ICO.unpin:ICO.pin,
@@ -2264,6 +2275,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     header.appendChild(menu);
     header.appendChild(headerText);
     wrap.insertBefore(header, wrap.firstChild);
+    if (CW.decorateMsg) { try { CW.decorateMsg(wrap, msg); } catch (e) {} }
     return wrap;
   }
 
@@ -2325,12 +2337,15 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
         : '') +
       '</span>';
     btn.addEventListener('click', () => selectChannel(ch.id));
+    if (CW.decorateChannelItem) { try { CW.decorateChannelItem(btn, ch); } catch (e) {} }
     return btn;
   }
 
   function renderChannelLists() {
-    const chans = CW.channels.filter((c) => c.type === 'channel');
-    const dms = CW.channels.filter((c) => c.type === 'direct');
+    // chat_widget_plus.js : épinglées en tête, filtre de la recherche.
+    const liste = CW.arrangeChannels ? CW.arrangeChannels(CW.channels) : CW.channels;
+    const chans = liste.filter((c) => c.type === 'channel');
+    const dms = liste.filter((c) => c.type === 'direct');
     const chEl = document.getElementById('cw-channels');
     const dmEl = document.getElementById('cw-dms');
     if (!chEl || !dmEl) return;
@@ -2344,10 +2359,11 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     [['channels', chans], ['dms', dms]].forEach(([k, list]) => {
       const el = document.getElementById('cw-section-unread-' + k);
       if (!el) return;
-      const n = list.reduce((t, c) => t + (Number(c.unread_count) || 0), 0);
+      const n = list.reduce((t, c) => t + (c.muted ? 0 : Number(c.unread_count) || 0), 0);
       el.textContent = n > 99 ? '99+' : String(n);
       el.classList.toggle('cw-hidden', n <= 0);
     });
+    if (CW.afterRenderLists) { try { CW.afterRenderLists(); } catch (e) {} }
   }
 
   function syncAdminButtons() {
@@ -2379,6 +2395,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       const show = !!(ch && ch.type === 'channel');
       infoBtn.classList.toggle('cw-hidden', !show);
     }
+    if (CW.afterHeader) { try { CW.afterHeader(ch); } catch (e) {} }
   }
 
   function closeOverlay() {
@@ -2412,6 +2429,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
 
   async function selectChannel(id) {
     stopTypingPolls();
+    if (CW.beforeSelect) { try { CW.beforeSelect(CW.activeId, id); } catch (e) {} }
     CW.activeId = id;
     CW.lastMsgId = 0;
     CW.pendingFile = null;
@@ -2444,9 +2462,10 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       }
       scrollMessagesBottom();
       fetchReadStatus(id);
+      if (CW.afterSelect) { try { CW.afterSelect(id, data); } catch (e) {} }
 
       if (CW.pollTimer) clearInterval(CW.pollTimer);
-      CW.pollTimer = setInterval(pollMessages, 5000);
+      CW.pollTimer = setInterval(pollMessages, CW.pollMs || 5000);
       startTypingPoll();
       await syncChatState(false);
     } catch (e) {
@@ -2465,6 +2484,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       let path = '/api/chat/channels/' + CW.activeId + '/messages';
       if (CW.lastMsgId > 0) path += '?after=' + CW.lastMsgId;
       const data = await api(path);
+      if (CW.onPollData) { try { CW.onPollData(data); } catch (e) {} }
       const incoming = data.messages || [];
       if (!incoming.length) return;
       const hint = box.querySelector('#cw-empty-hint');
@@ -2547,6 +2567,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       }
       stopTypingPolls();
       scrollMessagesBottom();
+      if (CW.afterSend) { try { CW.afterSend(CW.activeId); } catch (e) {} }
       fetchReadStatus(CW.activeId);
       await syncChatState(false);
     } catch (e) {
@@ -2621,7 +2642,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
 
   function startBgPoll() {
     if (CW.bgPollTimer) clearInterval(CW.bgPollTimer);
-    CW.bgPollTimer = setInterval(() => syncChatState(true), 5000);
+    CW.bgPollTimer = setInterval(() => syncChatState(true), CW.bgPollMs || 5000);
     syncChatState(false);
   }
 
@@ -3705,6 +3726,20 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
   CW.checkChatUpdates = checkChatUpdates;
   CW.resizeCwInput = resizeCwInput;
   CW.cancelReply = cwCancelReply;
+  // Utilisés par chat_widget_plus.js.
+  CW.pollMessages = pollMessages;
+  CW.syncChatState = syncChatState;
+  CW.renderChannelLists = renderChannelLists;
+  CW.openPanel = openPanel;
+  CW.loadChannels = loadChannels;
+  CW.startEdit = cwStartEdit;
+  CW.buildDateSep = cwBuildDateSep;
+  CW.dateKey = cwDateKey;
+  CW.toast = cwToast;
+  CW.isMobile = isCwMobile;
+  CW.startBgPoll = startBgPoll;
+  CW.refreshVisibleReactions = refreshVisibleReactions;
+  CW.renderChannelItem = renderChannelItem;
 
   boot();
   window._CW = CW;

@@ -556,6 +556,8 @@
   window.MySifaTacheRapide = {
     ouvrir: ouvrir,
     capturer: capturer,
+    /** Promesse : l'utilisateur peut-il créer une tâche (matrice d'accès). */
+    disponible: function () { return chargerNiveau().then(peutCreer); },
     /** Action « Créer une tâche » du menu ⋮ d'un message de la messagerie. */
     depuisMessage: function (msg, canal) {
       // Le corps d'un message de la messagerie est dans `body` (chat_widget.js) ;

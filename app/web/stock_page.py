@@ -2770,9 +2770,9 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <script src="/static/mysifa_haut_de_page.js?v=1" defer></script>
 <script src="/static/stock_url.js?v=9"></script>
 <script src="/static/mysifa_calc.js"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=23"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
 <script>
@@ -25091,33 +25091,9 @@ function valEnsureState() {
       exporting: false,
       mpCollapsed: false,
       pfCollapsed: false,
-      snapshotDate: null,
-      // Sparkline 30 jours de la valo totale (MP+PF). Charge en arriere-plan
-      // apres le loadValorisation initial. { points: [{date, total}], loading: bool }
-      trend: { points: [], loading: false } };
+      snapshotDate: null };
   }
   return S.valorisation;
-}
-
-async function loadValorisationTrend() {
-  const v = valEnsureState();
-  if (!v.trend) v.trend = { points: [], loading: false };
-  v.trend.loading = true;
-  try {
-    const data = await api('/api/stock/valorisation/trend?days=15');
-    v.trend.points = Array.isArray(data?.points) ? data.points : [];
-  } catch (e) {
-    // Silencieux : le sparkline est un plus, pas critique. Sur echec on ne
-    // toaste pas, on laisse juste la zone vide.
-    v.trend.points = [];
-  } finally {
-    v.trend.loading = false;
-    // Seules les cartes du haut portent la courbe : on ne reconstruit qu'elles.
-    // Un rendu complet refaisait tout le tableau des matières pour un graphe.
-    const kpis = document.querySelector('#scroll-area .val-kpis');
-    if (kpis && S.tab === 'valorisation') kpis.replaceWith(buildValorisationKpis());
-    else renderValorisationView(true);
-  }
 }
 
 async function loadValorisation() {
@@ -25136,13 +25112,6 @@ async function loadValorisation() {
   } finally {
     v.loading = false;
     renderValorisationView(true);
-    // Charge le trend en arriere-plan (fire-and-forget) : n'attend pas la
-    // reponse pour rendre. Le sparkline se remplira quand /trend repond.
-    // Conditions : (1) pas en mode date figee, (2) role Direction/superadmin
-    // (les autres roles ne voient pas le sparkline -- inutile de fetcher).
-    if (!v.snapshotDate && (S.user && (S.user.role === 'superadmin' || S.user.role === 'direction'))) {
-      loadValorisationTrend();
-    }
   }
 }
 
@@ -25262,249 +25231,6 @@ function valToggleSort(column) {
   renderValorisationView(true);
 }
 
-function buildValorisationSparkline() {
-  // Bloc "Tendance 30 derniers jours" : petit titre + sparkline lissee.
-  // - Courbe smoothed via Bezier cubique (Catmull-Rom → cubique) : pas d'angles
-  //   pointus, rendu fluide meme quand une valeur decroche.
-  // - Padding vertical genereux : l'amplitude ne colle pas aux bords.
-  // - Hover interactif : ligne verticale + point vert + tooltip flottant
-  //   (date + valeur formatee). Zone de capture = tout le SVG.
-  const v = valEnsureState();
-  const trend = v.trend || { points: [], loading: false };
-  const wrap = el('div', {
-    style: 'flex:1 1 auto;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:6px'
-  });
-  wrap.append(el('div', {
-    style: 'font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;text-align:right'
-  }, 'Tendance 15 derniers jours'));
-
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const W = 200, H = 60, padTop = 8, padBot = 8;
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.style.width = '100%';
-  svg.style.height = '60px';
-  svg.style.display = 'block';
-  svg.style.overflow = 'visible';
-
-  const pts = (trend.points || []).filter(p => p && typeof p.total === 'number');
-  if (pts.length < 2) {
-    // Placeholder discret : point de suspension quand data pas encore prete.
-    const placeholderText = document.createElementNS(svgNS, 'text');
-    placeholderText.setAttribute('x', String(W / 2));
-    placeholderText.setAttribute('y', String(H / 2 + 3));
-    placeholderText.setAttribute('text-anchor', 'middle');
-    placeholderText.setAttribute('fill', 'var(--muted)');
-    placeholderText.setAttribute('font-size', '10');
-    placeholderText.setAttribute('opacity', '0.5');
-    placeholderText.textContent = trend.loading ? '…' : '';
-    svg.appendChild(placeholderText);
-    wrap.append(svg);
-    return wrap;
-  }
-
-  const totals = pts.map(p => Number(p.total || 0));
-  const rawMin = Math.min.apply(null, totals);
-  const rawMax = Math.max.apply(null, totals);
-  // Marge de 8% en haut et en bas de l'amplitude pour eviter que la courbe
-  // colle aux bords (rendu plus doux visuellement, notamment quand une valeur
-  // "decroche" du reste).
-  const amplitude = (rawMax - rawMin) || Math.max(1, rawMax * 0.001);
-  const margin = amplitude * 0.08;
-  const min = rawMin - margin;
-  const max = rawMax + margin;
-  const range = (max - min) || 1;
-  const usableH = H - padTop - padBot;
-  const stepX = pts.length > 1 ? W / (pts.length - 1) : 0;
-  const y = (t) => padTop + usableH - ((t - min) / range) * usableH;
-  const coords = totals.map((t, i) => [i * stepX, y(t)]);
-
-  // ── Lissage Catmull-Rom → cubic Bezier ──
-  // Chaque segment devient une courbe C avec 2 points de controle deduits des
-  // voisins. Tension 0.18 : lisse mais pas mou -- garde la lisibilite des pics.
-  function smoothPath(coordArr) {
-    if (coordArr.length < 2) return '';
-    let d = 'M ' + coordArr[0][0].toFixed(2) + ' ' + coordArr[0][1].toFixed(2);
-    const T = 0.18;
-    for (let i = 0; i < coordArr.length - 1; i++) {
-      const p0 = coordArr[i - 1] || coordArr[i];
-      const p1 = coordArr[i];
-      const p2 = coordArr[i + 1];
-      const p3 = coordArr[i + 2] || p2;
-      const cp1x = p1[0] + (p2[0] - p0[0]) * T;
-      const cp1y = p1[1] + (p2[1] - p0[1]) * T;
-      const cp2x = p2[0] - (p3[0] - p1[0]) * T;
-      const cp2y = p2[1] - (p3[1] - p1[1]) * T;
-      d += ' C ' + cp1x.toFixed(2) + ' ' + cp1y.toFixed(2)
-        + ', ' + cp2x.toFixed(2) + ' ' + cp2y.toFixed(2)
-        + ', ' + p2[0].toFixed(2) + ' ' + p2[1].toFixed(2);
-    }
-    return d;
-  }
-  const smoothD = smoothPath(coords);
-
-  // Zone remplie sous la courbe (gradient très discret)
-  const gradId = 'val-spark-grad-' + Math.floor(Math.random() * 1e9);
-  const defs = document.createElementNS(svgNS, 'defs');
-  const grad = document.createElementNS(svgNS, 'linearGradient');
-  grad.setAttribute('id', gradId);
-  grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
-  grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
-  const s1 = document.createElementNS(svgNS, 'stop');
-  s1.setAttribute('offset', '0%');
-  s1.setAttribute('stop-color', '#16a34a');
-  s1.setAttribute('stop-opacity', '0.22');
-  const s2 = document.createElementNS(svgNS, 'stop');
-  s2.setAttribute('offset', '100%');
-  s2.setAttribute('stop-color', '#16a34a');
-  s2.setAttribute('stop-opacity', '0');
-  grad.appendChild(s1); grad.appendChild(s2);
-  defs.appendChild(grad);
-  svg.appendChild(defs);
-
-  const areaPath = document.createElementNS(svgNS, 'path');
-  // Reprend la courbe lissee et referme jusqu'a la baseline
-  const areaD = smoothD + ' L ' + coords[coords.length - 1][0].toFixed(2) + ' ' + H
-    + ' L ' + coords[0][0].toFixed(2) + ' ' + H + ' Z';
-  areaPath.setAttribute('d', areaD);
-  areaPath.setAttribute('fill', 'url(#' + gradId + ')');
-  svg.appendChild(areaPath);
-
-  // Ligne lissee
-  const linePath = document.createElementNS(svgNS, 'path');
-  linePath.setAttribute('d', smoothD);
-  linePath.setAttribute('fill', 'none');
-  linePath.setAttribute('stroke', '#16a34a');
-  linePath.setAttribute('stroke-width', '1.8');
-  linePath.setAttribute('stroke-linecap', 'round');
-  linePath.setAttribute('stroke-linejoin', 'round');
-  linePath.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.appendChild(linePath);
-
-  // Point sur la derniere valeur (aujourd'hui) -- toujours visible.
-  const last = coords[coords.length - 1];
-  const dot = document.createElementNS(svgNS, 'circle');
-  dot.setAttribute('cx', last[0].toFixed(2));
-  dot.setAttribute('cy', last[1].toFixed(2));
-  dot.setAttribute('r', '2.5');
-  dot.setAttribute('fill', '#16a34a');
-  dot.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.appendChild(dot);
-
-  // ── Hover interactif ──
-  // Elements masques par defaut, actives via mousemove sur le rect de capture.
-  const hoverLine = document.createElementNS(svgNS, 'line');
-  hoverLine.setAttribute('y1', String(padTop - 2));
-  hoverLine.setAttribute('y2', String(H - padBot + 2));
-  hoverLine.setAttribute('stroke', '#16a34a');
-  hoverLine.setAttribute('stroke-width', '1');
-  hoverLine.setAttribute('stroke-dasharray', '2 2');
-  hoverLine.setAttribute('opacity', '0.5');
-  hoverLine.setAttribute('vector-effect', 'non-scaling-stroke');
-  hoverLine.style.display = 'none';
-  svg.appendChild(hoverLine);
-
-  const hoverDot = document.createElementNS(svgNS, 'circle');
-  hoverDot.setAttribute('r', '3.5');
-  hoverDot.setAttribute('fill', '#16a34a');
-  hoverDot.setAttribute('stroke', 'var(--card)');
-  hoverDot.setAttribute('stroke-width', '1.5');
-  hoverDot.setAttribute('vector-effect', 'non-scaling-stroke');
-  hoverDot.style.display = 'none';
-  svg.appendChild(hoverDot);
-
-  // Rectangle transparent qui capture les evenements sur toute la surface
-  const captureRect = document.createElementNS(svgNS, 'rect');
-  captureRect.setAttribute('x', '0'); captureRect.setAttribute('y', '0');
-  captureRect.setAttribute('width', String(W));
-  captureRect.setAttribute('height', String(H));
-  captureRect.setAttribute('fill', 'transparent');
-  captureRect.style.cursor = 'crosshair';
-  svg.appendChild(captureRect);
-
-  // Tooltip HTML positionne absolu (plus flexible que du <text> SVG pour la
-  // typo et le passage au-dessus du bord).
-  const tooltip = el('div', {
-    style:
-      'position:absolute;pointer-events:none;background:var(--card);' +
-      'border:1px solid var(--border);border-radius:8px;' +
-      'padding:6px 10px;font-size:11px;line-height:1.35;' +
-      'box-shadow:0 4px 12px rgba(0,0,0,.12);' +
-      'white-space:nowrap;transform:translate(-50%, -100%);' +
-      'transition:opacity .1s;opacity:0;z-index:10'
-  });
-  const tooltipDate = el('div', {
-    style: 'font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px'
-  });
-  const tooltipValue = el('div', {
-    style: 'font-size:13px;font-weight:700;color:#16a34a;font-variant-numeric:tabular-nums'
-  });
-  tooltip.append(tooltipDate, tooltipValue);
-  wrap.append(tooltip);
-
-  // Formate "2026-07-21" en "21 juil." (mois court, sans zéro initial jour)
-  const MOIS_COURT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-                       'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  function fmtDateShort(iso) {
-    if (!iso || iso.length < 10) return iso || '';
-    const y = iso.slice(0, 4), m = parseInt(iso.slice(5, 7), 10), d = parseInt(iso.slice(8, 10), 10);
-    if (isNaN(m) || isNaN(d)) return iso;
-    return d + ' ' + (MOIS_COURT[m - 1] || '') + ' ' + y;
-  }
-
-  captureRect.addEventListener('mousemove', (ev) => {
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return;
-    // Convertit la coordonnee ecran -> coordonnee viewBox X (0..W)
-    const relX = ((ev.clientX - rect.left) / rect.width) * W;
-    // Trouve l'index le plus proche
-    let idx = Math.round(relX / stepX);
-    if (idx < 0) idx = 0;
-    if (idx >= coords.length) idx = coords.length - 1;
-    const [cx, cy] = coords[idx];
-    // Positionne indicators SVG (en viewBox coords)
-    hoverLine.setAttribute('x1', String(cx));
-    hoverLine.setAttribute('x2', String(cx));
-    hoverLine.style.display = '';
-    hoverDot.setAttribute('cx', String(cx));
-    hoverDot.setAttribute('cy', String(cy));
-    hoverDot.style.display = '';
-    // Positionne tooltip (en pixels ecran, relatif au wrap)
-    const wrapRect = wrap.getBoundingClientRect();
-    // Coord ecran du point hover
-    const screenX = rect.left + (cx / W) * rect.width;
-    const screenY = rect.top + (cy / H) * rect.height;
-    let tx = screenX - wrapRect.left;
-    let ty = screenY - wrapRect.top - 8; // 8px de marge au-dessus du point
-    tooltip.style.left = tx + 'px';
-    tooltip.style.top = ty + 'px';
-    tooltipDate.textContent = fmtDateShort(pts[idx].date);
-    tooltipValue.textContent = valFormatEuro(pts[idx].total);
-    tooltip.style.opacity = '1';
-    // Clamp horizontal : evite que le tooltip deborde a droite/gauche du wrap
-    // (mesure apres textContent pour avoir la vraie largeur)
-    requestAnimationFrame(() => {
-      const tRect = tooltip.getBoundingClientRect();
-      const wRect = wrap.getBoundingClientRect();
-      const halfW = tRect.width / 2;
-      let clampedX = tx;
-      if (screenX - wRect.left - halfW < 0) clampedX = halfW;
-      if (screenX - wRect.left + halfW > wRect.width) clampedX = wRect.width - halfW;
-      tooltip.style.left = clampedX + 'px';
-    });
-  });
-
-  captureRect.addEventListener('mouseleave', () => {
-    hoverLine.style.display = 'none';
-    hoverDot.style.display = 'none';
-    tooltip.style.opacity = '0';
-  });
-
-  wrap.append(svg);
-  return wrap;
-}
-
 // Sous-total d'achat d'une ligne : prix + taxe + transport (= colonne Valorisation).
 function valItemAchat(it) {
   const r = it.valorisation_reelle;
@@ -25605,17 +25331,10 @@ function buildValorisationKpis() {
       el('div', { style: 'font-size:24px;font-weight:800;color:var(--accent)' }, valFormatEuro(totalGlobal))
     );
   }
-  // Le sparkline "Tendance 15 derniers jours" n'est visible que pour
-  // Direction / superadmin (meme perimetre que les KPI reels / dedoublement).
-  // Les autres roles voient la card en layout classique (colonne unique).
   const kpiTotalLeft = el('div', {
-    style: 'display:flex;flex-direction:column;justify-content:center;min-width:0;' +
-           (canSeeUSD ? 'flex:0 0 auto' : 'flex:1 1 auto'),
+    style: 'display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto',
   }, ...kpiTotalLeftChildren);
   const kpiTotalContent = [kpiTotalLeft];
-  if (canSeeUSD) {
-    kpiTotalContent.push(buildValorisationSparkline());
-  }
   const kpiTotal = el('div', { style:
     'background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;' +
     'display:flex;align-items:stretch;gap:14px;overflow:hidden' },
@@ -26701,6 +26420,8 @@ async function exportValorisationExcel() {
 
 // ── Valorisation Produits Finis (PF + Négoce) ─────────────────────
 
+const VAL_PF_TRANCHE = 200;
+
 function valPFEnsureState() {
   const v = valEnsureState();
   if (!v.pf) {
@@ -26718,6 +26439,9 @@ function valPFEnsureState() {
       exporting: false,
       historique: null,
       historiqueLoading: false,
+      // Lignes dessinées : 4 000 références (dont la plupart à stock nul)
+      // coûtaient 1,2 s par rendu. On dessine par tranches.
+      limite: VAL_PF_TRANCHE,
     };
   }
   return v.pf;
@@ -26784,6 +26508,11 @@ function pfFilteredItems() {
       if (va > vb) return pf.sortDirection === 'asc' ? 1 : -1;
       return 0;
     });
+  } else {
+    // Sans tri choisi : les références en stock d'abord (tri stable). Le
+    // tableau se dessine par tranches, elles ne doivent pas y être noyées.
+    rows = rows.filter(r => Number(r.quantite || 0) > 0)
+      .concat(rows.filter(r => !(Number(r.quantite || 0) > 0)));
   }
   return rows;
 }
@@ -27325,7 +27054,24 @@ function buildValorisationPFTable() {
       el('td', { colspan: emptyColspan, style: 'padding:30px 20px;text-align:center;color:var(--muted);font-size:13px' }, msg),
     ));
   } else {
-    rows.forEach(item => tbody.appendChild(buildValorisationPFTableRow(item)));
+    const limite = Math.max(VAL_PF_TRANCHE, Number(pf.limite) || VAL_PF_TRANCHE);
+    rows.slice(0, limite).forEach(item => tbody.appendChild(buildValorisationPFTableRow(item)));
+    const reste = rows.length - limite;
+    if (reste > 0) {
+      const suite = Math.min(VAL_PF_TRANCHE, reste);
+      const btnStyle = 'padding:7px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text2);cursor:pointer;font-size:12px;font-weight:600';
+      tbody.appendChild(el('tr', null,
+        el('td', { colspan: emptyColspan, style: 'padding:14px 20px;text-align:center;color:var(--muted);font-size:12px;border-top:1px solid var(--border)' },
+          el('span', { style: 'margin-right:12px' }, limite + ' lignes affichées sur ' + rows.length),
+          el('button', { type: 'button', style: btnStyle,
+            on: { click: () => { pf.limite = limite + VAL_PF_TRANCHE; renderValorisationPFTableOnly(); } } },
+            'Afficher ' + suite + ' de plus'),
+          el('button', { type: 'button', style: btnStyle + ';margin-left:8px',
+            on: { click: () => { pf.limite = rows.length; renderValorisationPFTableOnly(); } } },
+            'Tout afficher'),
+        ),
+      ));
+    }
   }
 
   table.append(thead, tbody);
@@ -27871,6 +27617,25 @@ async function openValorisationSettingsModal() {
   box.appendChild(actions);
 }
 
+// Emplacements connus d'une matière × laize sous une correction de la clôture.
+// Un mouvement MP ne porte pas d'emplacement : c'est le dernier connu, et les
+// emplacements « NC … » (non-conformités, hors stock) sont signalés.
+function _clotureEmplacements(m) {
+  if (m.source !== 'mp') return null;
+  const empl = Array.isArray(m.emplacements) ? m.emplacements : [];
+  const q = (n) => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 });
+  if (!empl.length) return el('div', { style: 'color:var(--muted);font-style:italic' }, 'Aucun emplacement connu');
+  const ligne = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px;margin-top:3px' });
+  for (const e of empl) {
+    ligne.appendChild(el('span', {
+      style: 'padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid '
+        + (e.nc ? 'var(--danger);color:var(--danger)' : 'var(--border);color:var(--text2)'),
+      title: e.nc ? 'Non-conformité : hors stock, non valorisé' : 'Dernier emplacement connu',
+    }, e.emplacement + ' · ' + q(e.quantite)));
+  }
+  return ligne;
+}
+
 // Clôture d'inventaire d'une date passée : date limite des prix et mouvements
 // saisis après la date mais rattachés à elle (app/services/valo_cloture.py).
 async function openValorisationClotureModal() {
@@ -27962,7 +27727,7 @@ async function openValorisationClotureModal() {
   };
   const correspond = (m) => {
     if (!filtre) return true;
-    const t = (m.reference + ' ' + m.designation + ' ' + m.detail + ' ' + m.note + ' ' + m.par).toLowerCase();
+    const t = (m.reference + ' ' + m.designation + ' ' + m.detail + ' ' + m.note + ' ' + m.par + ' ' + (m.emplacements || []).map(e => e.emplacement).join(' ')).toLowerCase();
     return t.includes(filtre);
   };
 
@@ -28024,6 +27789,7 @@ async function openValorisationClotureModal() {
             el('div', { style: 'font-weight:600;color:var(--text)' }, (m.reference || '—') + (m.detail ? ' · ' + m.detail : '')),
             el('div', { style: 'color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' },
               m.designation + (m.par ? ' · ' + m.par : '') + (m.rattache_ailleurs ? ' · rattaché à la clôture du ' + frDate(m.rattache_ailleurs) : '')),
+            _clotureEmplacements(m),
             d ? el('div', { style: 'color:var(--danger);font-weight:600' },
               'Dépasse le stock du ' + frDate(date) + ' : ' + fmtQ(d.stock) + ' en stock, ' + fmtQ(d.somme) + ' rattachés') : null));
           row.appendChild(el('div', { style: 'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums' },
