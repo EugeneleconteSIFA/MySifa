@@ -358,7 +358,12 @@ const PSM_ONGLETS = { recherche: "Chercher une matière", besoins: "Besoins", co
 
 function psmRechercheOuvrir(btn, onglet) {
   let root = document.getElementById("psm-rech");
-  if (root) { if (btn) psmRechercheFermer(); return; }
+  if (root) {
+    if (!btn) return;
+    if (!onglet && PSM.rech.onglet === "besoins") { psmOnglet("recherche"); return; }
+    psmRechercheFermer();
+    return;
+  }
   if (onglet && PSM_ONGLETS[onglet]) PSM.rech.onglet = onglet;
   btn = btn || document.getElementById("psm-rech-btn");
   root = document.createElement("div");
@@ -375,12 +380,12 @@ function psmRechercheOuvrir(btn, onglet) {
     </div>
     <div id="psm-rech-cats" class="psm-rech-cats" role="group" aria-label="Type de matière"></div>
     <div id="psm-rech-res" class="psm-rech-res"></div>`;
+  // Panneau latéral droit, toute la hauteur (retour du 07/12/2026) : il reste
+  // ouvert pendant qu'on déplace les dossiers, ses totaux suivent le planning.
+  // Il se masque par ×, Échap ou un nouveau clic sur Matières / Besoins.
+  root.className = "psm-side";
   document.body.appendChild(root);
-  const r = btn ? btn.getBoundingClientRect() : { left: 24, bottom: 120 };
-  const w = Math.min(820, window.innerWidth - 16);
-  root.style.width = w + "px";
-  root.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
-  root.style.top = (r.bottom + 6) + "px";
+  requestAnimationFrame(() => root.classList.add("psm-side-vu"));
   const inp = root.querySelector("#psm-rech-q");
   inp.addEventListener("input", () => {
     if (PSM.rech.onglet === "besoins") {
@@ -414,7 +419,6 @@ function psmRechercheOuvrir(btn, onglet) {
       psmRechercheRendu();
     }
   });
-  setTimeout(() => document.addEventListener("mousedown", psmRechercheDehors, true), 0);
   psmOnglet(PSM.rech.onglet, true);
 }
 
@@ -439,6 +443,7 @@ function psmOnglet(onglet, ouverture) {
   inp.value = cmd ? (PSM.rech.filtre || "") : bes ? (PSM.rech.filtreB || "") : (PSM.rech.q || "");
   requestAnimationFrame(() => inp.focus());
   if (typeof planningModaleOuverte === "function") planningModaleOuverte("matieres", onglet);
+  psmBoutonsEtat();
   psmCompteCommandes();
   if (bes) {
     // Rechargé à chaque ouverture de l'onglet : le planning a pu bouger.
@@ -562,6 +567,7 @@ function psmBesoinsRendu() {
   if (!B) { el.innerHTML = `<div class="psm-rech-vide">Calcul des besoins…</div>`; return; }
   if (B.erreur) { el.innerHTML = `<div class="psm-rech-vide">Besoins indisponibles.</div>`; return; }
   const machines = B.machines || [];
+  const nomMachine = id => (machines.find(m => String(m.id) === String(id)) || {}).nom || "";
   const mots = psmSansAccents(PSM.rech.filtreB).split(/\s+/).filter(Boolean);
   const texte = l => psmSansAccents([l.matiere, l.reference, l.libelle, l.categorie,
     l.laize_mm ? Math.round(l.laize_mm) + " mm" : "",
@@ -574,42 +580,65 @@ function psmBesoinsRendu() {
     el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " »." : "Aucun besoin en bobine au planning."}</div>`;
     return;
   }
-  // Colonnes : matière, laize, une par machine (lues dans les dossiers), total,
-  // en rayon, solde, à recevoir.
-  const grille = `grid-template-columns:minmax(0,2fr) 62px repeat(${machines.length},minmax(0,.9fr)) minmax(0,.9fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr)`;
-  const dossiersHtml = l => (l.dossiers || []).map(d => `<li><a class="psm-lien" target="_blank" rel="noopener" href="${escAttr(psmLienDossier(d))}" title="Ouvrir le dossier dans un nouvel onglet">${escHtml(d.reference || "—")} · ${escHtml(d.client || "")} · ${escHtml(d.machine || "")}${d.planned_start ? " · " + escHtml(psmJour(d.planned_start)) : ""} · ${psmM(d.besoin)}</a></li>`).join("");
+  // Colonnes : matière, laize, besoin total, en rayon, solde, à recevoir. La
+  // répartition par machine passe dans la ligne dépliée (retour du 07/12/2026).
+  const grille = "grid-template-columns:minmax(0,2.4fr) 64px minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr)";
+  const dossiersHtml = l => `<div class="psm-rd-dos">${(l.dossiers || []).map(d => `<a class="psm-rd-d" target="_blank" rel="noopener" href="${escAttr(psmLienDossier(d))}" title="Ouvrir le dossier dans un nouvel onglet">
+      <b>${escHtml(d.reference || "—")}</b><span class="psm-rd-cli">${escHtml(d.client || "")}</span>
+      <span class="psm-rd-pill">${escHtml(d.machine || "")}</span><span class="psm-rd-j">${d.planned_start ? escHtml(psmJour(d.planned_start)) : ""}</span>
+      <b class="psm-rd-m">${psmM(d.besoin)}</b></a>`).join("")}</div>`;
+  const machinesHtml = l => {
+    const pm = Object.entries(l.par_machine || {}).filter(([, v]) => v);
+    return pm.length ? `<div class="psm-rd-mach">${pm.map(([id, v]) => `<span class="psm-rd-chip"><span>${escHtml(nomMachine(id))}</span><b>${psmM(v)}</b></span>`).join("")}</div>` : "";
+  };
+  // Couverture : part du besoin couverte par le stock en rayon, puis par les commandes.
+  const jauge = l => {
+    const b = Number(l.besoin || 0);
+    if (!b || l.stock_ml == null) return "";
+    const r = Math.min(1, Number(l.stock_ml || 0) / b), c = Math.min(1 - r, Number(l.a_recevoir_ml || 0) / b);
+    return `<div class="psm-rd-jauge" data-bulle="${escAttr("En rayon : " + Math.round(r * 100) + " % du besoin" + (c ? " · avec les commandes : " + Math.round((r + c) * 100) + " %" : ""))}"><i class="psm-j-r" style="width:${(r * 100).toFixed(1)}%"></i><i class="psm-j-c" style="width:${(c * 100).toFixed(1)}%"></i></div>`;
+  };
   const bob = v => v ? " · " + escHtml(String(Math.round(v * 10) / 10).replace(".", ",")) + " bob." : "";
   const ligne = l => {
     const cls = l.solde_ml == null ? "na" : (l.etat === "manque" || l.etat === "juste" || l.etat === "ok") ? l.etat : "na";
     const solde = l.solde_ml == null ? "non convertible" : l.solde_ml < -0.5 ? "manque " + psmM(-l.solde_ml) : psmM(l.solde_ml);
     const nb = (l.dossiers || []).length;
-    return `<details class="psm-rl">
+    return `<details class="psm-rl psm-rl-${cls}">
       <summary class="psm-bg" style="${grille}">
-        <span class="psm-cg-m"><b>${escHtml(l.matiere || "—")}</b><small> · ${escHtml(l.libelle || "")}</small></span>
+        <span class="psm-cg-m" data-bulle="${escAttr(psmIntitule(l))}"><b>${escHtml(l.matiere || "—")}</b><small> · ${escHtml(l.libelle || "")}</small></span>
         <b>${escHtml(psmLaize(l.laize_mm))}</b>
-        ${machines.map(m => { const v = (l.par_machine || {})[String(m.id)]; return `<span class="psm-bg-mach">${v ? psmM(v) : "—"}</span>`; }).join("")}
         <span><b>${psmM(l.besoin)}</b><small> · ${nb} OF</small></span>
         <span>${l.stock_ml == null ? "—" : psmM(l.stock_ml)}<small>${bob(l.bobines)}</small></span>
-        <b class="psm-c-${cls}">${escHtml(solde)}</b>
+        <span><b class="psm-solde psm-solde-${cls}" data-bulle="${escAttr(solde.charAt(0).toUpperCase() + solde.slice(1))}">${escHtml(l.solde_ml != null && l.solde_ml < -0.5 ? "− " + psmM(-l.solde_ml) : solde)}</b></span>
         <span>${l.a_recevoir_ml ? psmM(l.a_recevoir_ml) + (l.achats && l.achats[0] && l.achats[0].livraison ? `<small> · ${escHtml(psmJourCourt(l.achats[0].livraison))}</small>` : "") : "—"}</span>
       </summary>
       <div class="psm-rd">
-        ${l.reference ? `<div><span>Référence</span> ${escHtml(l.reference)}</div>` : ""}
-        <div><span>Dossiers au planning</span><ul>${dossiersHtml(l)}</ul></div>
-        ${(l.achats || []).length ? `<div><span>Commandes fournisseurs</span><ul>${l.achats.map(a => `<li><a class="psm-lien" target="_blank" rel="noopener" href="${escAttr(psmLienCommande(a))}" title="Ouvrir la commande dans l'ERP, nouvel onglet">${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}${a.retard_j ? " (retard " + a.retard_j + " j)" : ""} · ${psmM(a.reste_ml)}${bob(a.bobines)} · ${escHtml(a.fournisseur || "")} · cde ${escHtml(String(a.numero))}</a></li>`).join("")}</ul></div>` : ""}
+        <div class="psm-rd-tete">${l.reference ? `<span class="psm-rd-ref">${escHtml(l.reference)}</span>` : ""}${machinesHtml(l)}</div>
+        ${jauge(l)}
+        <div class="psm-rd-sec"><div class="psm-rd-t">Dossiers au planning · ${nb}</div>${dossiersHtml(l)}</div>
+        ${(l.achats || []).length ? `<div class="psm-rd-sec"><div class="psm-rd-t">Commandes fournisseurs · ${l.achats.length}</div><div class="psm-rd-dos">${l.achats.map(a => `<a class="psm-rd-d" target="_blank" rel="noopener" href="${escAttr(psmLienCommande(a))}" title="Ouvrir la commande dans l'ERP, nouvel onglet">
+            <b>${a.livraison ? escHtml(psmJour(a.livraison)) : "date ?"}</b><span class="psm-rd-cli">${escHtml(a.fournisseur || "")} · cde ${escHtml(String(a.numero))}</span>
+            ${a.retard_j ? `<span class="psm-rd-pill psm-rd-retard">retard ${a.retard_j} j</span>` : `<span></span>`}<span class="psm-rd-j">${bob(a.bobines).replace(/^ · /, "")}</span>
+            <b class="psm-rd-m">${psmM(a.reste_ml)}</b></a>`).join("")}</div></div>` : ""}
       </div>
     </details>`;
   };
-  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Matière</span><span>Laize</span>${machines.map(m => `<span class="psm-bg-mach">${escHtml(m.nom)}</span>`).join("")}<span>Besoin total</span><span>En rayon</span><span>Solde</span><span>À recevoir</span></div>`;
+  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Matière</span><span>Laize</span><span>Besoin total</span><span>En rayon</span><span>Solde</span><span>À recevoir</span></div>`;
   const horsHtml = hors.length ? `<div class="psm-cg-t">Non rattachés à une bobine · ${hors.length}</div>` + hors.map(h => `<details class="psm-rl">
-      <summary class="psm-bg psm-bg-hors"><span class="psm-cg-m"><b>${escHtml(h.matiere || "—")}</b><small> · ${escHtml(h.libelle || "")}${h.laize_mm ? " · " + escHtml(psmLaize(h.laize_mm)) : ""}</small></span>
+      <summary class="psm-bg psm-bg-hors"><span class="psm-cg-m" data-bulle="${escAttr(psmIntitule(h))}"><b>${escHtml(h.matiere || "—")}</b><small> · ${escHtml(h.libelle || "")}${h.laize_mm ? " · " + escHtml(psmLaize(h.laize_mm)) : ""}</small></span>
         <span class="psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[h.etat] || h.etat || "")}</span>
         <span>${h.besoin ? psmM(h.besoin) : "—"}<small> · ${(h.dossiers || []).length} OF</small></span></summary>
-      <div class="psm-rd"><div><span>Dossiers au planning</span><ul>${dossiersHtml(h)}</ul></div></div>
+      <div class="psm-rd"><div class="psm-rd-sec"><div class="psm-rd-t">Dossiers au planning · ${(h.dossiers || []).length}</div>${dossiersHtml(h)}</div></div>
     </details>`).join("") : "";
   el.innerHTML = (lignes.length ? entete + lignes.map(ligne).join("") : "")
     + horsHtml
     + `<div class="psm-rech-note">Tous les dossiers en attente et en cours au planning, pas encore déstockés. Solde = en rayon − besoin total ; les commandes à recevoir n'y sont pas comptées. Mètres au métrage standard de la bobine.</div>`;
+}
+
+// Intitulé exact d'une ligne de besoin, coupé dans la colonne Matière :
+// affiché en entier au survol (mysifa_bulles.js, retour du 07/12/2026).
+function psmIntitule(l) {
+  return [l.matiere, l.libelle].filter(Boolean).join(" · ") || "—";
 }
 
 function psmSansAccents(v) {
@@ -626,17 +655,22 @@ function psmVoirMatiere(i) {
   psmRechercheLancer();
 }
 
-function psmRechercheDehors(e) {
+// Matières / Besoins allumé tant que le panneau est ouvert sur son onglet.
+function psmBoutonsEtat() {
   const root = document.getElementById("psm-rech");
-  if (!root) return;
-  if (root.contains(e.target) || (e.target.closest && e.target.closest("#psm-rech-btn, #psm-besoins-btn"))) return;
-  psmRechercheFermer();
+  const o = root ? PSM.rech.onglet : "";
+  [["psm-rech-btn", o === "recherche" || o === "commandes"], ["psm-besoins-btn", o === "besoins"]].forEach(([id, on]) => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.classList.toggle("psm-btn-on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
 }
 
 function psmRechercheFermer(sansAdresse) {
   const root = document.getElementById("psm-rech");
   if (root) root.remove();
-  document.removeEventListener("mousedown", psmRechercheDehors, true);
+  psmBoutonsEtat();
   if (sansAdresse === true) return;
   if (S.urlModale && S.urlModale.cle === "matieres") {
     S.urlModale = null;
