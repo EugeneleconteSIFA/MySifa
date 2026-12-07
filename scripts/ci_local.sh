@@ -177,6 +177,19 @@ module_requis() {
 DOSSIER=$(mktemp -d "${TMPDIR:-/tmp}/mysifa_ci.XXXXXX")
 trap 'rm -rf "$DOSSIER"' EXIT
 debut=$(date +%s)
+# Base deja migree, construite UNE fois puis copiee par chaque test qui part
+# d'une base vide (app/core/database.py, _partir_de_la_base_ci). Sans elle,
+# chacun rejouait les ~300 migrations : 6,7 s contre 1 s par test, l'essentiel
+# des trois minutes (07/12/2026). Si la construction echoue, on n'exporte rien
+# et chaque test migre sa base comme avant : l'erreur sortira dans les tests.
+# Affectations en tete et pas `env` : avec_delai est une fonction du script.
+if MYSIFA_CI_BASE_MIGREE= DB_PATH="$DOSSIER/base_migree.db" ERP_MIRROR_DB="$DOSSIER/base_migree_erp.db" \
+       avec_delai 300 $PY_CMD $PY_ARG -c "import database" </dev/null >"$DOSSIER/base_migree.log" 2>&1; then
+    export MYSIFA_CI_BASE_MIGREE="$DOSSIER/base_migree.db"
+    echo "  base migree construite en $(( $(date +%s) - debut )) s"
+else
+    echo "  (base migree non construite : chaque test migre sa propre base)"
+fi
 for t in tests/test_*.py; do
     nom=$(basename "$t")
     if echo "$QUARANTAINE" | grep -qx "$nom"; then continue; fi
