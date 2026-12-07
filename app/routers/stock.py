@@ -140,6 +140,23 @@ def _produit_search_where_args(q: str) -> tuple[str, list]:
     return "(p.reference LIKE ? OR IFNULL(p.designation,'') LIKE ?)", [pattern, pattern]
 
 
+# Rang de pertinence d'un produit trouvé : la référence qui COMMENCE par le
+# texte tapé passe avant celle qui le contient. Taper « 83 » doit sortir les
+# 83/xxxx avant les 1183/xxxx, que l'ordre alphabétique mettait devant.
+_PRODUIT_RANG_SQL = (
+    f"CASE WHEN UPPER(p.reference) = ? THEN 0 "
+    f"WHEN UPPER(p.reference) LIKE ? THEN 1 "
+    f"WHEN {_NORM_REF_SQL} LIKE ? THEN 2 "
+    f"ELSE 3 END"
+)
+
+
+def _rang_args(q: str) -> list:
+    q = (q or "").strip().upper()
+    core = "".join(c for c in q if c not in "-/ ")
+    return [q, q + "%", (core or q) + "%"]
+
+
 def require_stock(request: Request) -> dict:
     user = get_current_user(request)
     if not user_has_app_access(user, "stock"):
@@ -380,6 +397,20 @@ def _mp_parse_conditionnement_adhesif(
     return _read("cartons_par_palette", "Cartons par palette"), _read("kg_par_carton", "Kg par carton")
 
 
+def _lire_poids_palette(body: dict) -> Optional[float]:
+    """Poids à vide d'une palette (kg). Vide = non renseigné (NULL)."""
+    v = body.get("poids_palette_kg")
+    if v in (None, ""):
+        return None
+    try:
+        f = float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "Poids de la palette invalide.") from None
+    if f <= 0 or f > 2000:
+        raise HTTPException(400, "Poids de la palette hors bornes (0–2000 kg).")
+    return f
+
+
 def _mp_row_dict(r, stock_par_laize: Optional[list[dict]] = None) -> dict:
     """Normalise une ligne matieres_premieres + stock pour l'API."""
     seuil = float(r["seuil_alerte"] or 0)
@@ -388,6 +419,8 @@ def _mp_row_dict(r, stock_par_laize: Optional[list[dict]] = None) -> dict:
     ppp = r["palettes_par_pile"] if "palettes_par_pile" in r.keys() else None
     palettes_par_pile = float(ppp) if ppp is not None and float(ppp) > 0 else None
     keys = set(r.keys())
+    ppk = r["poids_palette_kg"] if "poids_palette_kg" in keys else None
+    poids_palette_kg = float(ppk) if ppk is not None and float(ppk) > 0 else None
     metres = None
     prix_m2 = None
     if "metres_lineaires_par_bobine" in keys and r["metres_lineaires_par_bobine"] is not None:
@@ -529,6 +562,7 @@ def _mp_row_dict(r, stock_par_laize: Optional[list[dict]] = None) -> dict:
         "unite_comptage": unite_cpt if _mp_a_conditionnement(cat) else None,
         "unites_comptage": list(choix_cpt),
         "palettes_par_pile": palettes_par_pile,
+        "poids_palette_kg": poids_palette_kg,
         "couleur": (r["couleur"] or "").strip() if "couleur" in r.keys() and r["couleur"] else None,
         "laizee": laizee,
         "metres_lineaires_par_bobine": metres,
@@ -1753,9 +1787,9 @@ def search(request: Request, q: str = "", limit: int = 12, tout: int = 0):
                LEFT JOIN lots_stock l ON l.produit_id=p.id
                WHERE {prod_where}
                GROUP BY p.id
-               ORDER BY p.reference
+               ORDER BY {_PRODUIT_RANG_SQL}, p.reference
                LIMIT ?""",
-            (*prod_params, limit),
+            (*prod_params, *_rang_args(q), limit),
         ).fetchall()
 
         # Emplacements : stock réel + référentiel plan (grille A/B/… + numéro)
@@ -1831,9 +1865,13 @@ def _search_matieres(conn: sqlite3.Connection, q: str, limit: int) -> list[dict]
                                             OR UPPER(IFNULL(v.rvgi_code1,'') || '/' || IFNULL(v.rvgi_code2,'')) LIKE ?))
                        OR mp.id IN (SELECT e.matiere_id FROM mp_emplacements e
                                      WHERE e.quantite > 0 AND UPPER(e.emplacement) LIKE ?))
-                ORDER BY mp.reference
+                ORDER BY CASE WHEN UPPER(IFNULL(mp.reference,'')) = ? THEN 0
+                              WHEN UPPER(IFNULL(mp.reference,'')) LIKE ? THEN 1
+                              ELSE 2 END,
+                         mp.reference
                 LIMIT ?""",
-            (motif, motif, motif, motif, motif, motif, motif, motif, limit),
+            (motif, motif, motif, motif, motif, motif, motif, motif,
+             q.upper(), q.upper() + "%", limit),
         ).fetchall()
     except sqlite3.OperationalError:
         # Base sans mp_variantes / mp_emplacements : on retombe sur la fiche seule.
@@ -6585,7 +6623,7 @@ def list_matieres_premieres(request: Request, all: int = 0):
             f"""
             SELECT mp.id, mp.categorie, mp.reference, mp.designation,
                    mp.sous_categorie, mp.sous_categorie_en, mp.abbreviation,
-                   mp.seuil_alerte, mp.actif, mp.palettes_par_pile, mp.couleur,
+                   mp.seuil_alerte, mp.actif, mp.palettes_par_pile, mp.poids_palette_kg, mp.couleur,
                    mp.metres_lineaires_par_bobine, mp.prix_eur_m2,
                    COALESCE(mp.prix_par_laize, 0) AS prix_par_laize,
                    mp.unites_par_palette, mp.longueur_tube_mm,
@@ -6676,6 +6714,19 @@ def list_matieres_premieres(request: Request, all: int = 0):
             }
         except sqlite3.OperationalError:
             recherche_par_mat = {}
+        # Fournisseur principal de chaque matière (variante principale active) :
+        # le catalogue l'affiche et le filtre sans ouvrir la fiche.
+        try:
+            principal_par_mat = {
+                int(r[0]): {"id": r[1], "nom": r[2]}
+                for r in conn.execute(
+                    """SELECT v.matiere_id, f.id, f.nom
+                         FROM mp_variantes v JOIN fournisseurs_fsc f ON f.id = v.fournisseur_id
+                        WHERE v.actif = 1 AND v.principal = 1"""
+                ).fetchall()
+            }
+        except sqlite3.OperationalError:
+            principal_par_mat = {}
     by_mat: dict[int, list[dict]] = {}
     for r in laize_rows:
         try:
@@ -6741,6 +6792,7 @@ def list_matieres_premieres(request: Request, all: int = 0):
             d["stock_reel_complet"] = complet
         d["emplacements"] = empl_par_mat.get(int(r["id"]), [])
         d["recherche"] = recherche_par_mat.get(int(r["id"]), "")
+        d["fournisseur_principal"] = principal_par_mat.get(int(r["id"]))
         out.append(d)
     return out
 
@@ -7194,6 +7246,7 @@ async def create_matiere_premiere(request: Request):
                 400,
                 "Palettes par pile obligatoire (valeur positive).",
             )
+    poids_palette_kg = _lire_poids_palette(body) if categorie == "palette" else None
 
     if categorie not in _MP_CATEGORIES:
         raise HTTPException(400, "Catégorie invalide.")
@@ -7266,13 +7319,15 @@ async def create_matiere_premiere(request: Request):
                 INSERT INTO matieres_premieres (
                     categorie, reference, designation, seuil_alerte, palettes_par_pile, couleur, sous_section,
                     unites_par_palette, cartons_par_palette, kg_par_carton, abbreviation,
-                    sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm
+                    sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm,
+                    poids_palette_kg
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (categorie, reference, designation, seuil_alerte, palettes_par_pile, couleur, sous_section,
                  unites_par_palette, cartons_par_palette, kg_par_carton, abbreviation,
-                 sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm),
+                 sous_categorie, sous_categorie_en, weight_gsm, longueur_tube_mm,
+                 poids_palette_kg),
             )
             matiere_id = cur.lastrowid
             conn.execute(
@@ -7287,6 +7342,39 @@ async def create_matiere_premiere(request: Request):
                 400,
                 "Cette référence existe déjà dans cette catégorie.",
             ) from None
+
+
+@router.post("/api/stock/matieres/{matiere_id}/signaler")
+async def signaler_erreur_matiere(matiere_id: int, request: Request):
+    """Signaler une erreur sur une matière, depuis sa fiche.
+
+    Ouvert à tout compte qui voit MyStock : celui qui remarque l'erreur n'est
+    pas forcément celui qui la corrige. Le signalement rejoint la file
+    Cohérence (famille « Livraison, départ et stock »)."""
+    user = require_stock(request)
+    body = await request.json()
+    commentaire = str((body or {}).get("commentaire") or "").strip()
+    if len(commentaire) < 5:
+        raise HTTPException(400, "Décrire l'erreur — 5 caractères minimum.")
+    from app.services import coherence
+    with get_db() as conn:
+        mp = conn.execute(
+            "SELECT id, reference, designation FROM matieres_premieres WHERE id = ?", (matiere_id,)
+        ).fetchone()
+        if not mp:
+            raise HTTPException(404, "Matière introuvable.")
+        if "coherence_ecarts" not in coherence._tables(conn):
+            raise HTTPException(503, "File des écarts indisponible.")
+        libelle = " · ".join(x for x in ((mp["reference"] or "").strip(), (mp["designation"] or "").strip()) if x)
+        qui = user.get("nom") or user.get("email") or ""
+        ecart_id = coherence.signaler_matiere(conn, matiere_id, libelle, commentaire[:800], qui)
+    log_action(
+        user=user, action="CREATE", module="stock",
+        objet=f"Erreur signalée · matière {libelle or matiere_id}",
+        detail={"ecart_id": ecart_id, "commentaire": commentaire[:800]},
+        ip=request.client.host if request.client else None,
+    )
+    return {"success": True, "ecart_id": ecart_id}
 
 
 @router.put("/api/stock/matieres/{matiere_id}")
@@ -7317,6 +7405,9 @@ async def update_matiere_premiere(matiere_id: int, request: Request):
     if "palettes_par_pile" in body:
         sets.append("palettes_par_pile=?")
         params.append(float(body.get("palettes_par_pile") or 0))
+    if "poids_palette_kg" in body:
+        sets.append("poids_palette_kg=?")
+        params.append(_lire_poids_palette(body))
     if "actif" in body:
         sets.append("actif=?")
         params.append(1 if body.get("actif") else 0)
@@ -7513,6 +7604,11 @@ async def update_matiere_premiere(matiere_id: int, request: Request):
                     400,
                     "Palettes par pile doit être une valeur positive.",
                 )
+        if "poids_palette_kg" in body and row["categorie"] != "palette":
+            raise HTTPException(
+                400,
+                "Poids de la palette uniquement pour les références palette.",
+            )
         if ("unites_par_palette" in body
                 and not _mp_a_conditionnement(row["categorie"])
                 and not _mp_is_adhesif(row["categorie"])):
@@ -10176,6 +10272,18 @@ def get_valorisation_cloture(request: Request, date: str | None = None):
         # date, et l'écran le signale avant qu'on la rattache.
         stock_pf = _pf_stock_snapshot_at_date(conn, snapshot_date)
         stock_nl, stock_l = _mp_stock_snapshot_at_date(conn, snapshot_date)
+        # Un mouvement MP ne porte pas d'emplacement : on montre le dernier
+        # emplacement connu de la matière × laize, NC signalés, pour qu'on voie
+        # si une correction porte sur du stock en non-conformité.
+        from app.services.inventaire_matieres_export import est_nc
+        empl_mp: dict[tuple[int, int], list[dict]] = {}
+        for mid, lignes in _mp_emplacements_par_matiere(conn).items():
+            for e in lignes:
+                empl_mp.setdefault((mid, e["laize_id"] or 0), []).append({
+                    "emplacement": e["emplacement"],
+                    "quantite": round(e["quantite"], 4),
+                    "nc": est_nc(e["emplacement"]),
+                })
         for m in mouvements:
             parts = (m.get("cle_stock") or "").split(":")
             try:
@@ -10185,6 +10293,8 @@ def get_valorisation_cloture(request: Request, date: str | None = None):
                     q = stock_l.get((int(parts[1]), int(parts[2])), 0.0)
                 else:
                     q = stock_nl.get(int(parts[1]), 0.0)
+                if parts[0] == "mp":
+                    m["emplacements"] = empl_mp.get((int(parts[1]), int(parts[2] or 0)), [])
             except (IndexError, ValueError):
                 q = None
             m["stock_soir"] = round(float(q), 4) if q is not None else None

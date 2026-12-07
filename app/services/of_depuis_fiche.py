@@ -88,7 +88,7 @@ def _dossier_de_l_of(conn, of_id: Any) -> Optional[Dict[str, Any]]:
         return None
     try:
         r = conn.execute(
-            """SELECT pe.ref_produit, pe.laize, m.nom AS machine_nom
+            """SELECT pe.id, pe.ref_produit, pe.laize, m.nom AS machine_nom
                  FROM planning_entries pe
                  LEFT JOIN machines m ON m.id = pe.machine_id
                 WHERE pe.of_import_id = ?
@@ -164,7 +164,8 @@ def completer_of(conn, of_row: Dict[str, Any]) -> Dict[str, Any]:
         return of
 
     fiche = choisir_fiche(conn, norm, machine=machine, laize=laize,
-                          reference=ref_of or None)
+                          reference=ref_of or None,
+                          dossier_id=(dossier or {}).get("id"))
 
     # La référence imprimée est la clé produit. Un OF dont la « référence »
     # est son propre numéro, ou le libellé complet de la fiche, s'imprimait

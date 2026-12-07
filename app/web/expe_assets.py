@@ -143,6 +143,23 @@ tr:hover .expe-trp-contact-acts,
 .expe-grille-statut{font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;letter-spacing:.3px;text-transform:uppercase}
 .expe-grille-statut.active{background:color-mix(in srgb,var(--success) 15%,transparent);color:var(--success)}
 .expe-grille-statut.brouillon{background:color-mix(in srgb,var(--warn) 15%,transparent);color:var(--warn)}
+.expe-grille-carte.programmee{border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
+.expe-grille-statut.programmee{background:var(--accent-bg);color:var(--accent)}
+.expe-revalo{border:1px solid var(--accent);border-radius:12px;padding:12px 14px;background:var(--card);margin-bottom:14px}
+.expe-revalo-ligne{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.expe-revalo label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.expe-revalo input[type=number],.expe-revalo input[type=date]{background:var(--card);border:1px solid var(--border);border-radius:8px;
+  padding:7px 10px;color:var(--text);font-size:13px}
+.expe-revalo input[type=number]{width:90px}
+.expe-revalo input:focus{outline:none;border-color:var(--accent)}
+.expe-revalo-coches{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.expe-revalo .expe-revalo-coche{flex-direction:row;align-items:center;gap:8px;font-size:12.5px;font-weight:400;
+  color:var(--text2);text-transform:none;letter-spacing:0;cursor:pointer}
+.expe-revalo-btn{background:var(--bg);border:1px solid var(--border);color:var(--text2)}
+.expe-revalo-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.expe-revalo-btn.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.expe-revalo-btn:disabled{opacity:.45;cursor:default}
+.expe-revalo-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .expe-grille-statut.archivee{background:color-mix(in srgb,var(--muted) 18%,transparent);color:var(--muted)}
 .expe-grille-meta{font-size:12px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
 .expe-grille-comp{font-size:12.5px;color:var(--text2);margin-top:6px;font-weight:600}
@@ -615,6 +632,7 @@ function _tarifsReset(){
   T.tarifs_q='';
   T.tarifs_offset=0;
   T.tarifs_avert=[];
+  T.tarifs_revalo=null;
 }
 
 async function loadTarifsTransporteur(transporteurId){
@@ -657,7 +675,7 @@ function _tarifDate(iso){
 const _TARIF_METHODES={
   pdf_tableau:'tableau PDF',excel_tableau:'tableau Excel',csv:'CSV MySifa',csv_tableau:'tableau CSV',
   excel_compte100346:'Excel (Compte 100346)',excel_ceva:'Excel (CEVA)',excel_transbenelux:'Excel (TRANSBENELUX)',
-  ia:'assistant IA',reprise:'reprise des tarifs existants'
+  ia:'assistant IA',reprise:'reprise des tarifs existants',revalorisation:'revalorisation d\'une grille active'
 };
 
 async function importerGrilleTarif(file){
@@ -757,7 +775,7 @@ function expeGrilleMatriceEl(){
     wrap.appendChild(h('p',{className:'expe-grille-vide'},T.tarifs_q?'Aucune zone pour « '+T.tarifs_q+' ».':'Grille vide.'));
     return wrap;
   }
-  const brouillon=m.grille&&m.grille.statut==='brouillon';
+  const brouillon=m.grille&&(m.grille.statut==='brouillon'||m.grille.statut==='programmee');
   const head=h('tr',null,h('th',{className:'expe-grille-zone'},'Zone'),
     ...m.tranches.map(t=>h('th',{title:t.unite==='au_100kg'?'Prix aux 100 kg':(t.unite==='au_kg'?'Prix au kg':'Forfait')},
       t.libelle,h('span',{className:'expe-grille-unite'},t.unite==='au_100kg'?'/100 kg':(t.unite==='au_kg'?'/kg':'forfait')))));
@@ -787,7 +805,100 @@ function expeGrilleMatriceEl(){
   return wrap;
 }
 
-const _TARIF_STATUTS={brouillon:['Brouillon','brouillon'],active:['Active','active'],archivee:['Archivée','archivee']};
+const _TARIF_STATUTS={brouillon:['Brouillon','brouillon'],programmee:['Programmée','programmee'],active:['Active','active'],archivee:['Archivée','archivee']};
+
+// ─── Revalorisation : hausse en % des grilles actives, à date d'effet ──
+// Le transporteur annonce « +6 % au 1er janvier » sans grille neuve : les
+// grilles actives sont copiées, prix multipliés, et s'activent seules ce jour-là.
+
+function _revaloDateDefaut(){
+  const d=new Date();
+  return (d.getFullYear()+1)+'-01-01';
+}
+
+function expeRevaloOuvrir(){
+  T.tarifs_revalo={pct:'',date:_revaloDateDefaut(),frais:false,exclues:{},envoi:false};
+  render();
+  requestAnimationFrame(()=>{const el=document.getElementById('expe-revalo-pct');if(el)el.focus();});
+}
+
+function expeRevaloFermer(){
+  T.tarifs_revalo=null;
+  render();
+}
+
+async function expeRevaloEnvoyer(){
+  const r=T.tarifs_revalo;
+  if(!r||r.envoi||T.editId==null)return;
+  // Le champ fait foi : après un rechargement, le navigateur peut y remettre
+  // la saisie précédente sans déclencher d'événement.
+  const elP=document.getElementById('expe-revalo-pct'), elD=document.getElementById('expe-revalo-date');
+  if(elP)r.pct=elP.value;
+  if(elD)r.date=elD.value;
+  const pct=parseFloat(String(r.pct).replace(',','.'));
+  if(isNaN(pct)||pct===0||pct<=-50||pct>100){showToast('Pourcentage invalide — valeur entre -50 et 100, différente de 0.','danger');return;}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||'')){showToast('Date d\'effet obligatoire.','danger');return;}
+  const actives=(T.tarifs_grilles||[]).filter(g=>g.statut==='active');
+  const ids=actives.filter(g=>!r.exclues[g.id]).map(g=>g.id);
+  if(!ids.length){showToast('Aucune grille cochée.','danger');return;}
+  r.envoi=true;
+  render();
+  try{
+    const res=await api('/api/expe/transporteurs/'+T.editId+'/tarifs/revaloriser',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({pct:pct,date_effet:r.date,frais:!!r.frais,grilles:ids})
+    });
+    const n=(res.grilles||[]).length;
+    showToast(res.activees
+      ?n+' grille(s) revalorisée(s), en vigueur dès aujourd\'hui.'
+      :n+' grille(s) programmée(s) au '+_tarifDate(r.date)+'.','success');
+    T.tarifs_revalo=null;
+  }catch(e){
+    showToast(e.message||'Revalorisation impossible.','danger');
+    if(T.tarifs_revalo)T.tarifs_revalo.envoi=false;
+  }
+  await loadTarifsTransporteur(T.editId);
+}
+
+function expeRevaloPanneau(){
+  const r=T.tarifs_revalo;
+  const actives=(T.tarifs_grilles||[]).filter(g=>g.statut==='active');
+  const fraisFixes=(T.tarifs_frais||[]).filter(f=>f.mode==='forfait_expedition'||f.mode==='par_palette');
+  const pct=h('input',{type:'number',id:'expe-revalo-pct',step:'0.1',min:'-49',max:'100',value:r.pct,placeholder:'6'});
+  pct.addEventListener('input',e=>{r.pct=e.target.value;});
+  pct.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void expeRevaloEnvoyer();}});
+  const date=h('input',{type:'date',id:'expe-revalo-date',value:r.date});
+  date.addEventListener('input',e=>{r.date=e.target.value;});
+  const coche=(checked,libelle,surChange)=>{
+    const c=h('input',{type:'checkbox',checked:checked});
+    c.addEventListener('change',e=>surChange(e.target.checked));
+    return h('label',{className:'expe-revalo-coche'},c,libelle);
+  };
+  const coches=actives.map(g=>coche(!r.exclues[g.id],
+    (g.libelle||'')+' · '+(g.nb_actives||0).toLocaleString('fr-FR')+' prix',
+    v=>{if(v)delete r.exclues[g.id];else r.exclues[g.id]=true;}));
+  if(fraisFixes.length){
+    coches.push(coche(!!r.frais,
+      'Appliquer aussi aux frais annexes fixes ('+fraisFixes.map(f=>f.libelle).join(', ')+')',
+      v=>{r.frais=v;}));
+  }
+  return h('div',{className:'expe-revalo'},
+    h('div',{className:'expe-trp-tarif-sec-h'},'Revaloriser les tarifs'),
+    h('div',{className:'expe-revalo-ligne'},
+      h('label',null,'Hausse (%)',pct),
+      h('label',null,'Date d\'effet',date)
+    ),
+    h('div',{className:'expe-revalo-coches'},...coches),
+    h('p',{className:'expe-grille-aide',style:{margin:'10px 0 0'}},
+      'Chaque grille cochée est copiée, prix et minimums augmentés. La copie s\'active seule à la date d\'effet ; '
+      +'l\'archiver ensuite rétablit les prix actuels. Les frais en pourcentage (gasoil) ne sont pas relevés : ils suivent le prix.'),
+    h('div',{className:'expe-revalo-acts'},
+      h('button',{type:'button',className:'btn btn-accent',disabled:!!r.envoi,onClick:()=>void expeRevaloEnvoyer()},
+        r.envoi?'Revalorisation…':'Programmer la hausse'),
+      h('button',{type:'button',className:'expe-grille-btn',onClick:expeRevaloFermer},'Annuler')
+    )
+  );
+}
 
 function expeGrilleCarte(g){
   const [stLib,stCls]=_TARIF_STATUTS[g.statut]||[g.statut,''];
@@ -807,7 +918,13 @@ function expeGrilleCarte(g){
     ),
     h('div',{className:'expe-grille-meta'},meta)
   ];
-  if(g.statut==='brouillon'&&g.comparaison){
+  if(g.statut==='programmee'){
+    kids.push(h('div',{className:'expe-grille-comp'},
+      'S\'active le '+_tarifDate(g.date_effet)
+      +(g.revalo_pct!=null?' · revalorisation '+_tarifPct(g.revalo_pct):'')
+      +(Number(g.revalo_frais)?', frais annexes fixes compris':'')));
+  }
+  if((g.statut==='brouillon'||g.statut==='programmee')&&g.comparaison){
     const c=g.comparaison;
     const txt=c.cellules_comparees
       ?'Par rapport aux prix actifs : '+_tarifPct(c.ecart_moyen_pct)+' en moyenne (de '+_tarifPct(c.ecart_min_pct)+' à '+_tarifPct(c.ecart_max_pct)+'), sur '+c.cellules_comparees+' prix comparés'
@@ -826,6 +943,9 @@ function expeGrilleCarte(g){
         ...[['messagerie','Messagerie'],['affretement','Affrètement'],['ramasse','Ramasse'],['express_intl','Express international']]
           .map(([v,l])=>h('option',{value:v,selected:v===g.type_envoi},l))));
       acts.push(h('button',{type:'button',className:'btn btn-accent expe-grille-cta',onClick:()=>void changerEtatGrille(g,'activer')},'Activer'));
+      acts.push(h('button',{type:'button',className:'expe-grille-btn danger',onClick:()=>void changerEtatGrille(g,'supprimer')},'Supprimer'));
+    }else if(g.statut==='programmee'){
+      acts.push(h('button',{type:'button',className:'expe-grille-btn',onClick:()=>void changerEtatGrille(g,'activer')},'Activer maintenant'));
       acts.push(h('button',{type:'button',className:'expe-grille-btn danger',onClick:()=>void changerEtatGrille(g,'supprimer')},'Supprimer'));
     }else if(g.statut==='active'){
       acts.push(h('button',{type:'button',className:'expe-grille-btn',onClick:()=>void changerEtatGrille(g,'archiver')},'Archiver'));
@@ -880,6 +1000,10 @@ function renderTarifsOnglet(){
     kids.push(h('div',{className:'expe-trp-tarif-actions'},
       h('button',{type:'button',className:'btn btn-accent',disabled:!!T.tarifs_import,onClick:()=>inp.click()},
         iconEl('upload',13),' ',T.tarifs_import?'Lecture du fichier…':'Importer une grille'),
+      h('button',{type:'button',className:'btn expe-revalo-btn'+(T.tarifs_revalo?' on':''),
+        disabled:!(T.tarifs_grilles||[]).some(g=>g.statut==='active')||!!T.tarifs_import,
+        title:'Hausse en % des grilles actives, à une date d\'effet',
+        onClick:()=>T.tarifs_revalo?expeRevaloFermer():expeRevaloOuvrir()},'Revaloriser'),
       h('button',{type:'button',className:'btn btn-danger',disabled:!aTarifs||!!T.tarifs_import,
         onClick:()=>void viderTarifsTransporteur()},'Vider les tarifs'),
       inp
@@ -887,6 +1011,7 @@ function renderTarifsOnglet(){
     kids.push(h('p',{className:'expe-grille-aide'},
       'PDF, Excel ou CSV. Le fichier est lu sur le serveur ; chaque tableau de prix devient une grille en brouillon, '
       +'inutilisée par le comparateur tant qu\'elle n\'est pas activée.'));
+    if(T.tarifs_revalo)kids.push(expeRevaloPanneau());
   }
   if((T.tarifs_avert||[]).length){
     kids.push(h('div',{className:'expe-trp-tarif-banner'},
@@ -4526,6 +4651,8 @@ span.expe-bl-etat{cursor:default}
   letter-spacing: 0.6px;
   color: var(--text2);
 }
+.expe-day-sep-label--rdv{color:var(--accent)}
+.expe-cartes .msf-daybar--rdv b{color:var(--accent)}
 /* Cellule d'actions : une seule rangee, Modifier, Documents, menu « ⋯ »,
    puis Valider / Invalider. Les autres gestes sont nommes dans le menu (voir
    expeDepartActionsRangee). `width:max-content` + `margin-left:auto` : la
@@ -5115,6 +5242,21 @@ function renderExpePoids(){
   const fKg=v=>v.toFixed(3)+'\u00a0kg';
   const wNum=x=>{const v=parseFloat(x);return Number.isFinite(v)?v:0;};
 
+  // Palettes : une ligne par style (un envoi mélange souvent Europe, perdue…).
+  if(!(S.expePaletteTypes||[]).length) void loadExpePaletteTypes();
+  if(!Array.isArray(S.expePoidsPalLignes)||!S.expePoidsPalLignes.length) S.expePoidsPalLignes=[{mid:'',nb:'',kg:''}];
+  const palLignes=S.expePoidsPalLignes;
+  const palTypes=S.expePaletteTypes||[];
+  const palType=mid=>palTypes.find(t=>String(t.id)===String(mid))||null;
+  // Poids unitaire : celui de la référence MyStock, sinon la saisie de la ligne.
+  const _palKg=l=>{
+    const t=l&&l.mid&&l.mid!=='autre'?palType(l.mid):null;
+    const v=t&&parseFloat(t.poids_palette_kg);
+    if(v>0) return v;
+    return wNum(l&&l.kg);
+  };
+  const palLigneEls=[];
+
   // Recalcul sans rerender (garde le focus dans les inputs)
   const weightEls=[];
   let etiqTotalEl=null, palTotalEl=null, grandTotalEl=null, grandPalPartEl=null;
@@ -5133,9 +5275,17 @@ function renderExpePoids(){
         weightEls[i].style.fontWeight = w!=null ? '600' : 'normal';
       }
     }
-    const palNb=wNum(S.expoPoidsPalNb)||0;
-    const palKg=wNum(S.expoPoidsPalKg)||0;
-    const palTotal=palNb*palKg;
+    let palTotal=0;
+    for(let i=0;i<palLignes.length;i++){
+      const l=palLignes[i]||{};
+      const nb=wNum(l.nb), kg=_palKg(l);
+      const t=(nb>0&&kg>0)?nb*kg:null;
+      if(t!=null) palTotal+=t;
+      if(palLigneEls[i]){
+        palLigneEls[i].textContent = t!=null ? fKg(t) : '—';
+        palLigneEls[i].style.opacity = t!=null ? '1' : '0.25';
+      }
+    }
     const grandTotal=etiqTotal+palTotal;
     if(etiqTotalEl) etiqTotalEl.textContent = etiqTotal>0 ? fKg(etiqTotal) : '—';
     if(palTotalEl) palTotalEl.textContent = palTotal>0 ? fKg(palTotal) : '—';
@@ -5205,7 +5355,8 @@ function renderExpePoids(){
 
   const resetBtn=h('button',{className:'btn-ghost',style:{padding:'0.25rem 0.65rem',fontSize:'0.8rem',marginRight:'0.4rem'}},'Remettre à 0');
   resetBtn.addEventListener('click',()=>{
-    set({expePoidsRows:[{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''}]});
+    set({expePoidsRows:[{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''}],
+         expePoidsPalLignes:[{mid:'',nb:'',kg:''}]});
   });
   const addBtn=h('button',{style:{padding:'0.25rem 0.65rem',fontSize:'0.8rem',borderRadius:'6px',cursor:'pointer',
     border:'1px solid var(--border)',background:'transparent',color:'var(--fg)'}},'+\u00a0Ligne');
@@ -5230,30 +5381,70 @@ function renderExpePoids(){
     })()
   );
 
+  const palInpStyle={width:'100%',padding:'0.3rem 0.5rem',borderRadius:'6px',border:'1px solid var(--border)',
+    background:'var(--card)',color:'var(--fg)',fontSize:'0.85rem',boxSizing:'border-box'};
+  const palBody=h('tbody',null,...palLignes.map((l,i)=>{
+    const t=l.mid&&l.mid!=='autre'?palType(l.mid):null;
+    const kgRef=t&&parseFloat(t.poids_palette_kg)>0?parseFloat(t.poids_palette_kg):null;
+    const sel=h('select',{className:'form-sel',style:palInpStyle},
+      h('option',{value:'',selected:!l.mid},S.expePaletteTypesLoading?'Chargement…':'Choisir une palette'),
+      ...palTypes.map(pt=>h('option',{value:String(pt.id),selected:String(pt.id)===String(l.mid)},
+        (pt.reference||'')+(pt.designation&&pt.designation!==pt.reference?' · '+pt.designation:'')
+        +(parseFloat(pt.poids_palette_kg)>0?' ('+fN(parseFloat(pt.poids_palette_kg))+' kg)':''))),
+      h('option',{value:'autre',selected:l.mid==='autre'},'Autre (poids saisi)')
+    );
+    sel.addEventListener('change',e=>{
+      const lignes=S.expePoidsPalLignes.slice();
+      lignes[i]={...lignes[i],mid:e.target.value};
+      set({expePoidsPalLignes:lignes});
+    });
+    const nbEl=h('input',{type:'number',min:'0',step:'1',placeholder:'0',value:l.nb,style:palInpStyle});
+    nbEl.addEventListener('input',e=>{S.expePoidsPalLignes[i].nb=e.target.value;recalc();});
+    let kgCell;
+    if(kgRef!=null){
+      kgCell=h('span',{title:'Poids renseigné sur la référence dans MyStock',style:{fontSize:'0.85rem'}},fN(kgRef)+' kg');
+    }else{
+      kgCell=h('input',{type:'number',min:'0',step:'any',placeholder:t?'Non renseigné':'0',value:l.kg,style:palInpStyle,
+        title:t?'Poids absent de la référence MyStock : saisir le poids, ou le renseigner dans MyStock › Matières premières':''});
+      kgCell.addEventListener('input',e=>{S.expePoidsPalLignes[i].kg=e.target.value;recalc();});
+    }
+    const totEl=h('span',null,'—');
+    palLigneEls[i]=totEl;
+    const delEl=palLignes.length>1?h('button',{type:'button',title:'Retirer cette ligne','aria-label':'Retirer cette ligne',
+      style:{padding:'0.15rem 0.45rem',borderRadius:'6px',cursor:'pointer',border:'1px solid var(--border)',
+             background:'var(--bg)',color:'var(--muted)',fontSize:'0.85rem'},
+      onClick:()=>set({expePoidsPalLignes:S.expePoidsPalLignes.filter((_,k)=>k!==i)})},'×'):null;
+    return h('tr',null,
+      h('td',{style:{...tdStyle,minWidth:'180px'}},sel),
+      h('td',{style:{...tdStyle,width:'80px'}},nbEl),
+      h('td',{style:{...tdStyle,width:'110px'}},kgCell),
+      h('td',{style:{...tdStyle,textAlign:'right',opacity:0.25,fontSize:'0.85rem',whiteSpace:'nowrap'}},totEl),
+      h('td',{style:{...tdStyle,width:'2rem',textAlign:'center'}},delEl)
+    );
+  }));
+  const palAddBtn=h('button',{type:'button',style:{padding:'0.25rem 0.65rem',fontSize:'0.8rem',borderRadius:'6px',cursor:'pointer',
+    border:'1px solid var(--border)',background:'var(--bg)',color:'var(--fg)'},
+    onClick:()=>set({expePoidsPalLignes:[...S.expePoidsPalLignes,{mid:'',nb:'',kg:''}]})},'+ Palette');
   const palCard=h('div',{className:'card',style:{marginBottom:'1rem'}},
-    h('div',{className:'card-header'},h('span',null,'Palette (optionnel)')),
-    h('div',{style:{padding:'1rem',display:'flex',gap:'1rem',flexWrap:'wrap',alignItems:'flex-end'}},
-      h('div',{style:{flex:'0 0 100px'}},
-        h('label',{style:{display:'block',fontSize:'0.75rem',opacity:0.65,marginBottom:'0.4rem'}},'Nb palettes'),
-        (()=>{const el=h('input',{type:'number',min:'0',step:'1',placeholder:'0',value:S.expoPoidsPalNb,
-          style:{width:'100%',padding:'0.3rem 0.5rem',borderRadius:'6px',border:'1px solid var(--border)',
-                 background:'var(--card)',color:'var(--fg)',fontSize:'0.85rem'}});
-          el.addEventListener('input',e=>{S.expoPoidsPalNb=e.target.value;recalc();});return el;})()
-      ),
-      h('div',{style:{flex:'0 0 120px'}},
-        h('label',{style:{display:'block',fontSize:'0.75rem',opacity:0.65,marginBottom:'0.4rem'}},'Poids / palette (kg)'),
-        (()=>{const el=h('input',{type:'number',min:'0',step:'any',placeholder:'0',value:S.expoPoidsPalKg,
-          style:{width:'100%',padding:'0.3rem 0.5rem',borderRadius:'6px',border:'1px solid var(--border)',
-                 background:'var(--card)',color:'var(--fg)',fontSize:'0.85rem'}});
-          el.addEventListener('input',e=>{S.expoPoidsPalKg=e.target.value;recalc();});return el;})()
-      ),
-      (()=>{
-        palTotalEl=h('strong',null,'—');
-        return h('div',{style:{paddingBottom:'0.2rem',fontSize:'0.88rem',opacity:0.75}},
-          'Sous-total\u00a0: ',palTotalEl
-        );
-      })()
-    )
+    h('div',{className:'card-header',style:{display:'flex',alignItems:'center',justifyContent:'space-between'}},
+      h('span',null,'Palettes (optionnel)'),palAddBtn),
+    h('div',{style:{overflowX:'auto',padding:'0.25rem 0.75rem 0.75rem'}},
+      h('table',{className:'expe-poids-table',style:{width:'100%',borderCollapse:'collapse',fontSize:'0.88rem'}},
+        h('thead',null,h('tr',null,
+          h('th',{style:thStyle},'Référence palette'),
+          h('th',{style:thStyle},'Nb'),
+          h('th',{style:thStyle},'Poids / palette'),
+          h('th',{style:{...thStyle,textAlign:'right'}},'Poids (kg)'),
+          h('th',{style:thStyle},'')
+        )),
+        palBody)
+    ),
+    (()=>{
+      palTotalEl=h('strong',null,'—');
+      return h('div',{style:{padding:'0.1rem 1rem 0.75rem',textAlign:'right',fontSize:'0.88rem',opacity:0.75}},
+        'Poids total des palettes : ',palTotalEl
+      );
+    })()
   );
 
   const totalCard=h('div',{className:'card',style:{textAlign:'center',padding:'1.5rem 1rem',
@@ -5484,6 +5675,7 @@ function expeOpenDepartModal(prefill, mode){
       sans_dossier_motif: src.sans_dossier_motif || '',
       sans_dossier_note: src.sans_dossier_note || '',
       palette_europe: src.palette_europe ? 1 : 0,
+      rdv_transporteur: Number(src.rdv_transporteur) ? 1 : 0,
     }
   });
 }
@@ -6110,7 +6302,8 @@ function renderExpeDepartModal(){
       sans_dossier: S.expeDepartForm.sans_dossier ? 1 : 0,
       sans_dossier_motif:(S.expeDepartForm.sans_dossier_motif||'').trim()||null,
       sans_dossier_note:(S.expeDepartForm.sans_dossier_note||'').trim()||null,
-      palette_europe: S.expeDepartForm.palette_europe ? 1 : 0
+      palette_europe: S.expeDepartForm.palette_europe ? 1 : 0,
+      rdv_transporteur: S.expeDepartForm.rdv_transporteur ? 1 : 0
     };
     if(!body.date_enlevement){toast("Date d'enlèvement obligatoire",'error');return;}
     // Colisage multi-types : les lignes ajoutées + la ligne principale.
@@ -6204,6 +6397,23 @@ function renderExpeDepartModal(){
       h('label',{htmlFor:'expe-form-pal-europe'},'Suivre le retour dans l\'onglet Palettes Europe')
     )
   ) : null;
+
+  // Prise de RDV par transporteur : le transporteur fixe la date de livraison
+  // avec le client. Le départ quitte alors les sections par jour du suivi et
+  // passe dans la section « Prise de RDV », jusqu'à ce qu'on décoche.
+  const rdvCheck = h('input',{type:'checkbox',id:'expe-form-rdv-trp'});
+  rdvCheck.checked = !!(f.rdv_transporteur);
+  rdvCheck.addEventListener('change',e=>{
+    S.expeDepartForm.rdv_transporteur = e.target.checked ? 1 : 0;
+    expeScheduleSaveLocal();
+  });
+  const rdvField = h('div',{className:'expe-field'},
+    h('label',null,'Prise de RDV'),
+    h('div',{className:'expe-check'},
+      rdvCheck,
+      h('label',{htmlFor:'expe-form-rdv-trp'},'Prise de RDV par transporteur')
+    )
+  );
 
   // ── Rattachement production ────────────────────────────────────
   // Un départ remonte à un dossier de fabrication, ou dit pourquoi il n'y
@@ -6337,6 +6547,7 @@ function renderExpeDepartModal(){
     // « Enlevement », avant « Client et livraison » qu'elle alimente.
     sec('Enlèvement et transport',
       mk("Date d'enlèvement",'date_enlevement','date'),
+      rdvField,
       mk('Transporteur','transporteur'),
       mk('Affréteurs','affreteurs'),
       mk('N° Récépissé','no_cde_transport')
@@ -7328,7 +7539,7 @@ function renderExpeSuiviDeparts(){
   // Bloc capturable en widget d'accueil (app/services/blocs_registre.py).
   const blocAttrs={'data-bloc':'expe.departs.programmes','data-bloc-valeur-lignes':String((S.expeDepartList||[]).length)};
   if(expeEnCartes()) return h('div',blocAttrs,topBar,expeCartesDeparts('jour'));
-  const rows=S.expeDepartList||[];
+  const rows=expeDepartsOrdonnes(S.expeDepartList);
   // Sept colonnes au lieu de quatorze. Le reste n'a pas disparu : il est dans
   // le dépliant. Quatorze colonnes dont la moitié est tronquée par une ellipse
   // ne renseignent sur rien — un n° de BL coupé à « 993870… » ne permet ni de
@@ -7342,15 +7553,18 @@ function renderExpeSuiviDeparts(){
   const bodyRows=[];
   rows.forEach(r=>{
     const dateEnl=(r.date_enlevement||'').slice(0,10);
-    if(dateEnl!==prevDate){
+    const groupe=expeDepartGroupe(r);
+    if(groupe!==prevDate){
       bodyRows.push(
         h('tr',{className:'expe-day-sep-row'},
           h('td',{colSpan:COLSPAN,className:'expe-day-sep-cell'},
-            h('span',{className:'expe-day-sep-label'},formatDateFr(dateEnl))
+            groupe==='rdv'
+              ? h('span',{className:'expe-day-sep-label expe-day-sep-label--rdv'},EXPE_RDV_LIBELLE)
+              : h('span',{className:'expe-day-sep-label'},formatDateFr(dateEnl))
           )
         )
       );
-      prevDate=dateEnl;
+      prevDate=groupe;
     }
     const isHl=S.expeDepartHighlightId&&Number(S.expeDepartHighlightId)===Number(r.id);
     const ouvert = expeRowIsOpen(r.id);
@@ -7387,6 +7601,19 @@ function renderExpeSuiviDeparts(){
     h('div',{className:'expe-departs-tbl-wrap'},h('table',{className:'table-std expe-departs-table'},colgroup,h('thead',null,head),h('tbody',null,...body)))
   );
   return h('div',blocAttrs,topBar,listCard);
+}
+
+// ── Prise de RDV par transporteur ────────────────────────────────
+// Un départ coché « Prise de RDV par transporteur » attend que le transporteur
+// fixe la date avec le client : il n'appartient à aucun jour. Le suivi le range
+// dans une section à part, en tête, avant les sections par jour.
+const EXPE_RDV_LIBELLE='Prise de RDV par transporteur';
+function expeDepartGroupe(r){
+  return Number(r&&r.rdv_transporteur) ? 'rdv' : (r&&r.date_enlevement||'').slice(0,10);
+}
+function expeDepartsOrdonnes(rows){
+  const l=Array.isArray(rows)?rows:[];
+  return l.filter(r=>Number(r.rdv_transporteur)).concat(l.filter(r=>!Number(r.rdv_transporteur)));
 }
 
 // Libellés des claims — copie locale du référentiel de config.py. MyExpé ne
@@ -7629,6 +7856,7 @@ function expeDetailPaires(r){
     ['Poids total', r.poids_total_kg!=null?(r.poids_total_kg+' kg'):null],
     ['Livraison prévue', (r.date_livraison||'').slice(0,10)],
     ['Chargement', (r.date_chargement||'').slice(0,10)],
+    ['Prise de RDV', Number(r.rdv_transporteur)?'Par le transporteur':'—'],
     ['Palette Europe', Number(r.palette_europe)?'Suivie au retour':'—']
   ];
 }
@@ -8043,7 +8271,7 @@ function expeCarteDepart(r, ctx){
 
 function expeCartesDeparts(ctx){
   const hist = ctx==='historique';
-  const rows = (hist ? S.expeDepartHist : S.expeDepartList) || [];
+  const rows = hist ? (S.expeDepartHist || []) : expeDepartsOrdonnes(S.expeDepartList);
   const chargement = hist ? S.expeDepartHistLoading : S.expeDepartLoading;
   if(!rows.length){
     return h('div',{className:'msf-empty'},
@@ -8054,12 +8282,12 @@ function expeCartesDeparts(ctx){
   let prev=null;
   rows.forEach(r=>{
     if(!hist){
-      const d=(r.date_enlevement||'').slice(0,10);
+      const d=expeDepartGroupe(r);
       if(d!==prev){
-        const jour=rows.filter(x=>(x.date_enlevement||'').slice(0,10)===d);
+        const jour=rows.filter(x=>expeDepartGroupe(x)===d);
         const nbPal=jour.reduce((t,x)=>t+(Number(x.nb_palette)||0),0);
-        out.push(h('div',{className:'msf-daybar'},
-          h('b',null,expeDateFr(d)),
+        out.push(h('div',{className:'msf-daybar'+(d==='rdv'?' msf-daybar--rdv':'')},
+          h('b',null,d==='rdv'?EXPE_RDV_LIBELLE:expeDateFr(d)),
           h('span',null,jour.length+(jour.length>1?' départs':' départ')+(nbPal?' · '+nbPal+' pal.':''))));
         prev=d;
       }

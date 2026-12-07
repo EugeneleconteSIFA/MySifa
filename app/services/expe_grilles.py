@@ -8,6 +8,9 @@ même import pour un type d'envoi et une base de calcul. Elle vit en trois
 - **brouillon** : lignes à `actif=0`, ignorées par le comparateur ;
 - **active** : ses lignes à `actif=1` sont celles que lit la recherche de
   tarif (`_trouver_ligne_tarif`, inchangée) ;
+- **programmée** : comme un brouillon, mais s'active seule à sa date
+  d'effet (`activer_programmees`, appelée par le comparateur et l'onglet
+  Tarifs) ;
 - **archivée** : plus aucune ligne active.
 
 Activer une grille retire les lignes actives qu'elle remplace : même type
@@ -21,6 +24,7 @@ L'écran ne charge jamais toutes les lignes : il lit le résumé des grilles
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from typing import Any, Iterable, Optional
 from zoneinfo import ZoneInfo
@@ -47,6 +51,10 @@ class GrilleErreur(Exception):
 
 def _maintenant() -> str:
     return datetime.now(_PARIS).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _aujourdhui() -> str:
+    return datetime.now(_PARIS).strftime("%Y-%m-%d")
 
 
 def libelle_defaut(type_envoi: str, base_calcul: str) -> str:
@@ -262,7 +270,8 @@ def lister(conn, transporteur_id: int) -> list[dict]:
              LEFT JOIN expe_tarifs t ON t.grille_id = g.id
             WHERE g.transporteur_id = ?
             GROUP BY g.id
-            ORDER BY CASE g.statut WHEN 'brouillon' THEN 0 WHEN 'active' THEN 1 ELSE 2 END,
+            ORDER BY CASE g.statut WHEN 'programmee' THEN 0 WHEN 'brouillon' THEN 1
+                                   WHEN 'active' THEN 2 ELSE 3 END,
                      g.type_envoi, g.base_calcul, g.id DESC""",
         (transporteur_id,),
     ).fetchall()
@@ -271,7 +280,7 @@ def lister(conn, transporteur_id: int) -> list[dict]:
         d = dict(g)
         d["nb_actives"] = int(d["nb_actives"] or 0)
         d["nb_remplacees"] = int(d["nb_remplacees"] or 0)
-        if d["statut"] == "brouillon":
+        if d["statut"] in ("brouillon", "programmee"):
             d["comparaison"] = comparaison(conn, d["id"])
         out.append(d)
     return out
@@ -336,7 +345,7 @@ def matrice(
             i = index.get((r["tranche_min"], r["tranche_max"], r["unite"]))
             if i is not None:
                 par_zone[(r["zone_type"], r["zone_valeur"])]["prix"][i] = r["prix"]
-        if g["statut"] == "brouillon":
+        if g["statut"] in ("brouillon", "programmee"):
             for r in conn.execute(
                 f"""SELECT zone_type, zone_valeur, tranche_min, tranche_max, unite, prix
                       FROM expe_tarifs
@@ -389,7 +398,62 @@ def activer(conn, transporteur_id: int, grille_id: int, email: Optional[str]) ->
         (now, email, grille_id),
     )
     archivees = _archiver_grilles_vides(conn, transporteur_id, now)
-    return {"activees": activees, "remplacees": remplacees, "grilles_archivees": archivees}
+    frais = _revaloriser_frais(conn, g)
+    return {"activees": activees, "remplacees": remplacees, "grilles_archivees": archivees,
+            "frais_revalorises": frais}
+
+
+# Un frais en pourcentage du transport (gasoil…) suit déjà le prix revalorisé :
+# le relever aussi compterait la hausse deux fois.
+_MODES_FRAIS_FIXES = ("forfait_expedition", "par_palette")
+
+
+def _facteur(g) -> Optional[float]:
+    pct = g["revalo_pct"] if "revalo_pct" in g.keys() else None
+    return None if pct is None else 1 + float(pct) / 100
+
+
+def _revaloriser_frais(conn, g) -> int:
+    """Applique la hausse aux frais fixes, à l'activation d'une grille qui le demande.
+
+    Les valeurs d'avant sont gardées sur la grille : l'archiver les rétablit.
+    """
+    f = _facteur(g)
+    if f is None or not g["revalo_frais"] or g["revalo_frais_avant"]:
+        return 0
+    avant = {}
+    for fr in conn.execute(
+        "SELECT id, mode, valeur, mini FROM expe_tarifs_frais WHERE transporteur_id = ?",
+        (g["transporteur_id"],),
+    ).fetchall():
+        if fr["mode"] not in _MODES_FRAIS_FIXES or fr["valeur"] is None:
+            continue
+        avant[str(fr["id"])] = [fr["valeur"], fr["mini"]]
+        conn.execute(
+            "UPDATE expe_tarifs_frais SET valeur = ?, mini = ? WHERE id = ?",
+            (round(float(fr["valeur"]) * f, 2),
+             None if fr["mini"] is None else round(float(fr["mini"]) * f, 2), fr["id"]),
+        )
+    conn.execute(
+        "UPDATE expe_tarif_grilles SET revalo_frais_avant = ? WHERE id = ?",
+        (json.dumps(avant), g["id"]),
+    )
+    return len(avant)
+
+
+def _retablir_frais(conn, g) -> int:
+    """Remet les frais d'avant la hausse, sauf ceux modifiés à la main depuis."""
+    f = _facteur(g)
+    if f is None or not g["revalo_frais_avant"]:
+        return 0
+    n = 0
+    for fid, (val, mini) in json.loads(g["revalo_frais_avant"]).items():
+        n += conn.execute(
+            "UPDATE expe_tarifs_frais SET valeur = ?, mini = ? WHERE id = ? AND valeur = ?",
+            (val, mini, int(fid), round(float(val) * f, 2)),
+        ).rowcount or 0
+    conn.execute("UPDATE expe_tarif_grilles SET revalo_frais_avant = NULL WHERE id = ?", (g["id"],))
+    return n
 
 
 def _archiver_grilles_vides(conn, transporteur_id: int, now: str) -> int:
@@ -437,7 +501,8 @@ def archiver(conn, transporteur_id: int, grille_id: int) -> dict:
         "UPDATE expe_tarif_grilles SET statut = 'archivee', archivee_le = ? WHERE id = ?",
         (_maintenant(), grille_id),
     )
-    return {"retirees": retirees, "retablies": retablies}
+    frais = _retablir_frais(conn, g)
+    return {"retirees": retirees, "retablies": retablies, "frais_retablis": frais}
 
 
 def supprimer(conn, transporteur_id: int, grille_id: int) -> int:
@@ -488,6 +553,109 @@ def modifier(conn, transporteur_id: int, grille_id: int, champs: dict) -> dict:
     if "date_effet" in maj:
         conn.execute("UPDATE expe_tarifs SET valid_from = ? WHERE grille_id = ?", (maj["date_effet"], grille_id))
     return dict(_grille(conn, transporteur_id, grille_id))
+
+
+# ─── Revalorisation et activation programmée ─────────────────────────
+
+
+def _pct_libelle(pct: float) -> str:
+    txt = f"{pct:+.2f}".rstrip("0").rstrip(".").replace(".", ",")
+    return f"{txt} %"
+
+
+def revaloriser(
+    conn,
+    transporteur_id: int,
+    *,
+    pct: Any,
+    date_effet: Any,
+    frais: bool,
+    email: Optional[str],
+    grille_ids: Optional[Iterable[int]] = None,
+) -> dict:
+    """Copie les grilles actives, prix × (1 + pct/100), programmées à leur date d'effet.
+
+    Seules les lignes en vigueur de chaque grille sont copiées : une ligne déjà
+    remplacée par une grille plus récente ne doit pas revenir, augmentée, le
+    jour de l'activation. La hausse des frais annexes fixes, si demandée, est
+    portée par la première grille créée, pour n'être appliquée qu'une fois.
+    """
+    p = _num(pct)
+    if p is None or p == 0 or p <= -50 or p > 100:
+        raise GrilleErreur("Pourcentage invalide — valeur entre -50 et 100, différente de 0.")
+    d = str(date_effet or "").strip()
+    try:
+        datetime.strptime(d, "%Y-%m-%d")
+    except ValueError:
+        raise GrilleErreur("Date d'effet obligatoire — format AAAA-MM-JJ.")
+    sources = conn.execute(
+        "SELECT * FROM expe_tarif_grilles WHERE transporteur_id = ? AND statut = 'active' ORDER BY id",
+        (transporteur_id,),
+    ).fetchall()
+    if grille_ids is not None:
+        voulues = {int(i) for i in grille_ids}
+        sources = [g for g in sources if g["id"] in voulues]
+    if not sources:
+        raise GrilleErreur("Aucune grille active à revaloriser.")
+    for g in sources:
+        if conn.execute(
+            "SELECT 1 FROM expe_tarif_grilles WHERE revalo_source_id = ? AND statut = 'programmee'",
+            (g["id"],),
+        ).fetchone():
+            raise GrilleErreur(
+                f"Une revalorisation de « {g['libelle']} » est déjà programmée — la supprimer d'abord."
+            )
+
+    f = 1 + p / 100
+    now = _maintenant()
+    ids = []
+    for i, g in enumerate(sources):
+        gid = conn.execute(
+            """INSERT INTO expe_tarif_grilles
+                   (transporteur_id, libelle, type_envoi, base_calcul, statut, date_effet,
+                    source_filename, methode_lecture, created_at, created_by_email,
+                    revalo_pct, revalo_source_id, revalo_frais)
+               VALUES (?,?,?,?,'programmee',?,?,'revalorisation',?,?,?,?,?)""",
+            (transporteur_id, f"{(g['libelle'] or '').strip()} {_pct_libelle(p)}"[:120],
+             g["type_envoi"], g["base_calcul"], d, g["source_filename"], now, email,
+             p, g["id"], 1 if (frais and i == 0) else 0),
+        ).lastrowid
+        conn.execute(
+            """INSERT INTO expe_tarifs
+                   (transporteur_id, grille_id, type_envoi, base_calcul, zone_type,
+                    zone_valeur, tranche_min, tranche_max, prix, unite,
+                    mini_perception, valid_from, actif, source_filename,
+                    created_at, created_by_email)
+               SELECT transporteur_id, ?, type_envoi, base_calcul, zone_type,
+                      zone_valeur, tranche_min, tranche_max, ROUND(prix * ?, 4), unite,
+                      CASE WHEN mini_perception IS NULL THEN NULL
+                           ELSE ROUND(mini_perception * ?, 2) END,
+                      ?, 0, source_filename, ?, ?
+                 FROM expe_tarifs WHERE grille_id = ? AND actif = 1""",
+            (gid, f, f, d, now, email, g["id"]),
+        )
+        ids.append(gid)
+    activees = activer_programmees(conn, transporteur_id)
+    return {"grilles": ids, "activees": len(activees)}
+
+
+def activer_programmees(conn, transporteur_id: Optional[int] = None) -> list[int]:
+    """Active les grilles programmées dont la date d'effet est atteinte.
+
+    Appelée à la lecture (comparateur, onglet Tarifs) : pas de tâche planifiée
+    à surveiller, et aucune grille ne peut être lue avant d'avoir été activée.
+    """
+    sql = """SELECT id, transporteur_id FROM expe_tarif_grilles
+              WHERE statut = 'programmee' AND date_effet IS NOT NULL AND date_effet <= ?"""
+    params: list[Any] = [_aujourdhui()]
+    if transporteur_id is not None:
+        sql += " AND transporteur_id = ?"
+        params.append(transporteur_id)
+    faites = []
+    for r in conn.execute(sql + " ORDER BY date_effet, id", params).fetchall():
+        activer(conn, r["transporteur_id"], r["id"], "date d'effet")
+        faites.append(r["id"])
+    return faites
 
 
 def vider(conn, transporteur_id: int) -> dict:

@@ -1399,6 +1399,77 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-tuile-alerte{font-size:12px;font-weight:600;color:var(--warn)}
 .mp-tuile-tout{border-style:dashed}
 .mp-tuiles-titre{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:14px 2px 8px}
+/* Catalogue des matières premières : filtres à gauche, cartes sans image */
+.mp-cat-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start;margin-top:12px}
+.mp-facettes{position:sticky;top:12px;display:flex;flex-direction:column;gap:14px;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:12px;max-height:calc(100vh - 40px);overflow:auto}
+.mp-facette{display:flex;flex-direction:column;gap:2px}
+.mp-facette-titre{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:0 0 4px 2px}
+.mp-facette-btn{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;background:var(--card);border:1px solid transparent;border-radius:8px;font:inherit;font-size:13px;color:var(--text);text-align:left;cursor:pointer}
+.mp-facette-btn:hover{background:var(--bg)}
+.mp-facette-btn.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.mp-facette-lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-facette-n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mp-facette-alerte{font-size:11px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--danger);color:white}
+.mp-facette-chips{display:flex;flex-wrap:wrap;gap:6px}
+.mp-facette-chip{padding:4px 9px;background:var(--bg);border:1px solid var(--border);border-radius:999px;font:inherit;font-size:12px;font-weight:600;color:var(--text);cursor:pointer;font-variant-numeric:tabular-nums}
+.mp-facette-chip:hover{border-color:var(--accent)}
+.mp-facette-chip.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.mp-facette-effacer{align-self:flex-start;padding:6px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;font-weight:600;color:var(--text);cursor:pointer}
+.mp-facette-effacer:hover{color:var(--accent);border-color:var(--accent)}
+.mp-cat-main{min-width:0}
+.mp-cat-barre{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
+.mp-cat-info{font-size:12px;color:var(--muted)}
+.mp-prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.mp-prod{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:12px;font:inherit;color:var(--text);text-align:left;cursor:pointer;transition:border-color .15s}
+.mp-prod:hover{border-color:var(--accent)}
+.mp-prod.alerte{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--card));box-shadow:inset 3px 0 0 var(--danger)}
+.mp-prod-badges{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mp-prod-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.3px}
+.mp-prod-badge.seuil{background:var(--danger);color:white}
+.mp-prod-badge.commande{background:var(--accent-bg);color:var(--accent)}
+.mp-prod-badge.commande.retard{background:var(--warn);color:white}
+.mp-prod-nom{font-size:15px;font-weight:700;line-height:1.25}
+.mp-prod-ref{font-size:12px;color:var(--muted);margin-top:-4px}
+.mp-prod-stock{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.mp-prod-stock strong{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.mp-prod-stock span{font-size:12px;color:var(--muted)}
+.mp-prod-stock.alert strong{color:var(--danger)}
+.mp-laizes-stock{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+.mp-laizes-stock .lz{display:flex;justify-content:space-between;gap:10px;align-items:baseline;white-space:nowrap}
+.mp-laizes-stock .lz-l{font-size:12px;font-weight:600;color:var(--muted)}
+.mp-laizes-stock .lz-v{font-size:14px;font-weight:700;color:var(--text)}
+.mp-laizes-stock .lz-b{font-size:11px;font-weight:600;color:var(--muted);margin-left:6px}
+.mp-laizes-stock .lz-plus{font-size:11px;color:var(--muted)}
+.mp-laizes-stock.alert .lz-v{color:var(--danger)}
+.sc-stat .mp-laizes-stock .lz-v{font-size:18px}
+.mp-prod-laizes{display:flex;flex-wrap:wrap;gap:4px}
+.mp-prod-laize{position:relative;padding:2px 7px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text)}
+.mp-prod-laize.zero{color:var(--muted);border-style:dashed;background:var(--card)}
+.mp-prod-laize.attendue{border-color:var(--accent);color:var(--accent)}
+.mp-prod-laize.plus{color:var(--muted)}
+.mp-prod-vide{font-size:12px;font-weight:600;color:var(--warn)}
+.mp-prod-pied{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--border);font-size:12px}
+.mp-prod-fourn{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-prod-prix{color:var(--text2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.mp-prod-fourn.vide,.mp-prod-prix.vide{color:var(--muted);font-weight:400}
+.mp-cmd-btn{display:inline-flex;align-items:center;gap:6px}
+.mp-modal.mp-modal-cmd{max-width:1040px;padding:22px}
+.mp-cmd-scroll{overflow:auto;max-height:62vh;margin-top:10px}
+.mp-cmd-table{width:100%;border-collapse:collapse;font-size:13px}
+.mp-cmd-table th{position:sticky;top:0;background:var(--card);text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);padding:8px;border-bottom:1px solid var(--border)}
+.mp-cmd-table td{padding:8px;border-bottom:1px solid var(--border);vertical-align:top}
+.mp-cmd-table tr.retard td:first-child{color:var(--warn);font-weight:600}
+.mp-cmd-table .mp-prod-badge{margin-left:6px}
+.mp-cmd-art{font-size:11px;color:var(--muted)}
+.mp-cmd-lien{padding:0;background:none;border:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;text-align:left}
+.mp-cmd-lien:hover{text-decoration:underline}
+.mp-sc-fourn{font-size:16px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.mp-sc-changer{margin-top:4px;padding:3px 10px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;font-weight:600;color:var(--text);cursor:pointer}
+.mp-sc-changer:hover{border-color:var(--accent);color:var(--accent)}
+@media (max-width:900px){
+  .mp-cat-layout{grid-template-columns:1fr}
+  .mp-facettes{position:static;max-height:none}
+}
 .mp-flyout-item.sep{border-top:1px solid var(--border);border-radius:0;margin-top:4px;padding-top:10px}
 .mp-liste-barre{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 10px}
 .mp-retour-cat{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;background:var(--card);border:1px solid var(--border);border-radius:10px;font:inherit;font-size:13px;font-weight:600;color:var(--text);cursor:pointer}
@@ -2697,11 +2768,11 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <!-- Adresse de la page : onglet, filtres, tri, objet ouvert (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/mysifa_haut_de_page.js?v=1" defer></script>
-<script src="/static/stock_url.js?v=8"></script>
+<script src="/static/stock_url.js?v=9"></script>
 <script src="/static/mysifa_calc.js"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
 <script>
@@ -3243,6 +3314,7 @@ function icon(name, size=16){
   const p = {
     'grid': '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
     'list': '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+    'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
     'layers': '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     'archive': '<polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>',
@@ -6518,6 +6590,7 @@ const MP_TRIS = [
   { id: 'alpha_desc', label: 'Nom (Z → A)' },
   { id: 'stock_desc', label: 'Stock (le plus élevé)' },
   { id: 'stock_asc', label: 'Stock (le plus faible)' },
+  { id: 'surveiller', label: 'À surveiller d\'abord' },
 ];
 function mpCompareTri(a, b) {
   const nom = mpTitre;
@@ -6527,6 +6600,11 @@ function mpCompareTri(a, b) {
     case 'alpha_desc': return -alpha;
     case 'stock_desc': return (qb - qa) || alpha;
     case 'stock_asc': return (qa - qb) || alpha;
+    case 'surveiller': {
+      // Sous le seuil d'abord, puis une laize à zéro, puis le reste.
+      const score = m => (m && m.en_alerte ? 2 : 0) + (m && mpLaizeAZero(m) ? 1 : 0);
+      return (score(b) - score(a)) || alpha;
+    }
     default: return alpha;
   }
 }
@@ -6977,6 +7055,12 @@ function buildMatiereDetail() {
   const m = sel.matiere;
   const mouvements = sel.mouvements || [];
   const seuil = parseFloat(m.seuil_alerte) || 0;
+  // Ce que RVGI attend encore pour cette matière, et son fournisseur principal
+  // (porté par la liste des matières) : lus sans ouvrir l'onglet Fournisseurs.
+  mpCommandesData();
+  const cmdFiche = mpCommandeDe(m);
+  const ligneListe = (S.matieres || []).find(x => x.id === m.id);
+  const fpFiche = m.fournisseur_principal || (ligneListe && ligneListe.fournisseur_principal) || null;
 
   const back = el('button', {
     cls: 'btn-ghost mp-back-btn',
@@ -7007,6 +7091,10 @@ function buildMatiereDetail() {
     actionBtns.push(act('settings', 'Modifier la référence', () => openMatiereRefEditModal(m),
       'Libellé, catégorie, laizes, conditionnement — et désactivation'));
   }
+  // Ouvert à tous, lecture seule comprise : celui qui voit l'erreur n'est pas
+  // forcément celui qui la corrige. Le signalement rejoint la file Cohérence.
+  actionBtns.push(act('flag', 'Signaler une erreur', () => openSignalerErreurMatiere(m),
+    'Signaler une donnée fausse sur cette matière (stock, laize, référence, prix…)'));
   const actions = actionBtns.length ? el('div', { cls: 'mp-actions' }, ...actionBtns) : null;
 
   const meta = [];
@@ -7051,6 +7139,7 @@ function buildMatiereDetail() {
           el('th', { style: 'text-align:left;padding:8px 10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)' }, 'Laize'),
           el('th', { style: 'text-align:right;padding:8px 10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)' }, 'Métrage'),
           el('th', { style: 'text-align:right;padding:8px 10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)' }, 'Stock'),
+          cmdFiche ? el('th', { style: 'text-align:right;padding:8px 10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)' }, 'En commande') : null,
           el('th', { style: 'text-align:right;padding:8px 10px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)' }, 'Valorisation'),
         )
       ));
@@ -7082,12 +7171,17 @@ function buildMatiereDetail() {
             metrageTotal > 0 ? Math.round(metrageTotal).toLocaleString('fr-FR') + ' m' : '—'),
           el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums' },
             fN(spl.quantite) + ' bob.'),
+          cmdFiche ? (() => {
+            const att = (cmdFiche.par_laize || {})[String(Math.round(spl.valeur_mm || 0))];
+            return el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:' + (att ? 'var(--accent)' : 'var(--muted)') },
+              att ? fN(att.quantite) + ' bob.' + (att.prochaine ? ' · ' + mpJourCourt(att.prochaine) : '') : '—');
+          })() : null,
           el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:' + (valo > 0 ? 'var(--text)' : 'var(--muted)') },
             valo > 0 ? valo.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €' : '—'),
         ));
         if (ouvLz) {
           tbody.appendChild(el('tr', { cls: 'mp-row-detail plat' },
-            el('td', { attrs: { colspan: '4' } }, buildMpLaizeDetail(m, spl))));
+            el('td', { attrs: { colspan: cmdFiche ? '5' : '4' } }, buildMpLaizeDetail(m, spl))));
         }
       });
       tbl.appendChild(tbody);
@@ -7127,7 +7221,9 @@ function buildMatiereDetail() {
     actions,
     el('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' } },
       ...[dashMpCatBadge(m.categorie, m.sous_section), dashMpSousCatBadge(m)].filter(Boolean),
-      m.en_alerte ? el('span', { style: { fontSize: '12px', color: 'var(--warn)', fontWeight: '600' } }, 'Sous le seuil') : null,
+      m.en_alerte ? el('span', { cls: 'mp-prod-badge seuil' }, 'Sous le seuil') : null,
+      cmdFiche ? el('span', { cls: 'mp-prod-badge commande' + (cmdFiche.en_retard ? ' retard' : '') },
+        cmdFiche.en_retard ? 'Commande en retard' : 'En commande') : null,
     ),
     el('div', { cls: 'sc-ref mp-titre' }, mpTitre(m)),
     mpSousTitre(m) ? el('div', { cls: 'sc-des mp-sous-titre' }, 'Réf. ' + mpSousTitre(m)) : null,
@@ -7135,7 +7231,12 @@ function buildMatiereDetail() {
       ? el('div', { style: { fontSize: '12px', color: 'var(--muted)', marginTop: '6px' } }, meta.join(' · '))
       : null,
     el('div', { cls: 'sc-stats' },
-      el('div', { cls: 'sc-stat' },
+      mpLaizesStock(m)
+        ? el('div', { cls: 'sc-stat' },
+            el('div', { cls: 'sc-stat-label' }, 'Stock par laize'),
+            mpLaizesEl(m, { bobines: true }),
+          )
+        : el('div', { cls: 'sc-stat' },
         el('div', { cls: 'sc-stat-label' }, 'Stock actuel'),
         el('div', { cls: 'sc-stat-value' }, mpStockLine(m.quantite, m)),
         equiv
@@ -7146,7 +7247,7 @@ function buildMatiereDetail() {
       // temps : le magasin compte des objets, la production consomme de la
       // matière. Affiché seulement quand on sait le calculer — un « 0 m »
       // faute de métrage se lirait « il n'y en a plus ».
-      (m.stock_reel != null)
+      (m.stock_reel != null && !mpLaizesStock(m))
         ? el('div', { cls: 'sc-stat' },
             el('div', { cls: 'sc-stat-label' }, 'Stock réel'),
             el('div', { cls: 'sc-stat-value' }, mpFmtReel(m)),
@@ -7154,6 +7255,25 @@ function buildMatiereDetail() {
                mpSourceReel(m)),
           )
         : null,
+      cmdFiche
+        ? el('div', { cls: 'sc-stat' },
+            el('div', { cls: 'sc-stat-label' }, 'En commande'),
+            el('div', { cls: 'sc-stat-value' }, cmdFiche.quantite > 0
+              ? mpStockLine(cmdFiche.quantite, m)
+              : cmdFiche.nb + ' ligne' + (cmdFiche.nb > 1 ? 's' : '')),
+            el('div', { style: { fontSize: '11px', color: cmdFiche.en_retard ? 'var(--warn)' : 'var(--muted)', marginTop: '2px' } },
+              cmdFiche.prochaine ? (cmdFiche.en_retard ? 'Attendue depuis le ' : 'Prochaine livraison le ') + mpJourCourt(cmdFiche.prochaine) : ''),
+          )
+        : null,
+      el('div', { cls: 'sc-stat' },
+        el('div', { cls: 'sc-stat-label' }, 'Fournisseur principal'),
+        el('div', { cls: 'sc-stat-value mp-sc-fourn' }, fpFiche ? fpFiche.nom : 'Aucun'),
+        el('button', {
+          cls: 'mp-sc-changer', type: 'button',
+          attrs: { title: 'Voir les fournisseurs de cette matière et choisir le principal' },
+          on: { click: () => { S.selMatiere.vue = 'fournisseurs'; renderMatieresView(); } },
+        }, fpFiche ? 'Changer' : 'Choisir'),
+      ),
       el('div', { cls: 'sc-stat' },
         el('div', { cls: 'sc-stat-label' }, 'Mouvements'),
         el('div', { cls: 'sc-stat-value' }, String(mouvements.length)),
@@ -9333,6 +9453,7 @@ async function openMatiereCopyFromCard(m) {
     designation: m.designation || '',
     seuil_alerte: m.seuil_alerte || 0,
     palettes_par_pile: m.palettes_par_pile || null,
+    poids_palette_kg: m.poids_palette_kg || null,
     couleur: m.couleur || '',
     sous_section: m.sous_section || '',
     metres_lineaires_par_bobine: m.metres_lineaires_par_bobine || null,
@@ -9369,6 +9490,17 @@ function matiereRefEditPayload(item, fields) {
     designation: des,
     seuil_alerte: parseFloat(fields.seuilInp.value) || 0,
   };
+  if (fields.poidsPalInp) {
+    // Toujours envoyé, même vide : c'est ce qui permet de l'effacer.
+    const raw = (fields.poidsPalInp.value || '').replace(',', '.').trim();
+    if (raw === '') {
+      payload.poids_palette_kg = null;
+    } else {
+      const p = parseFloat(raw);
+      if (isNaN(p) || p <= 0) return { error: 'Poids de la palette : valeur > 0 attendue.' };
+      payload.poids_palette_kg = p;
+    }
+  }
   if (mpIsGlassineCategory(item) && fields.couleurInp) {
     payload.couleur = fields.couleurInp.value.trim() || des;
   } else if (fields.isTech && fields.couleurInp) {
@@ -9513,6 +9645,13 @@ function appendMatiereRefEditFields(parent, item) {
   const pppInp = el('input', { attrs: { type: 'number', min: '1', step: '1' } });
   pppInp.value = String(item.palettes_par_pile > 0 ? item.palettes_par_pile : '');
   pppWrap.append(el('label', null, 'Palettes par pile'), pppInp);
+  // Poids à vide de la palette : lu par le calcul de poids de MyExpé.
+  const isPalette = mpIsPaletteCategory(item);
+  const poidsPalInp = el('input', { attrs: { type: 'number', min: '0', step: 'any', placeholder: 'Ex. 25' } });
+  poidsPalInp.value = item.poids_palette_kg > 0 ? String(item.poids_palette_kg) : '';
+  const poidsPalWrap = isPalette
+    ? el('div', { cls: 'mp-field' }, el('label', null, 'Poids de la palette (kg)'), poidsPalInp)
+    : null;
   // Cadence inventaire (jours)
   const intervalleInp = el('input', { attrs: { type: 'number', min: '1', max: '3650', step: '1' } });
   intervalleInp.value = String(item.intervalle_inventaire_jours != null ? item.intervalle_inventaire_jours : 180);
@@ -10061,7 +10200,7 @@ function appendMatiereRefEditFields(parent, item) {
   // Formulaire organisé en sections : la fiche mélangeait identification,
   // conditionnement, seuils et laizes dans une seule colonne de champs.
   const sectionConditionnement = (isAdhesif || hasCond || mpIsPaletteCategory(item))
-    ? mpFormSection('Conditionnement à l\'achat', ...adhesifCondFields, pppWrap, unWrap, uppWrap, ltWrap)
+    ? mpFormSection('Conditionnement à l\'achat', ...adhesifCondFields, pppWrap, poidsPalWrap, unWrap, uppWrap, ltWrap)
     : null;
 
   // Mise en page deux colonnes. Identification et Classement d'un cote,
@@ -10106,7 +10245,7 @@ function appendMatiereRefEditFields(parent, item) {
     ? mpFormSection('Laizes & tarification', laizeWrap)
     : null;
   parent.append(...[grille, sectionLaizes].filter(Boolean));
-  return { refInp, desInp, seuilInp, pppInp, couleurInp, metresInp, prixM2Inp, laizeChecks, isLaizee, sousSectionSel, hasSousSection, uppInp, hasCond, unChk, unSel, ltInp, isMandrin, prixModeUniInp, prixModeLaiInp, laizePriceInputs, laizeFournisseursIds: null, intervalleInp, cppInp, kgcInp, gsmInp, isAdhesif, isTech, epInp, abbrevInp, hasAbbrev, sousCategorieSel, fscChk, hasFsc, prixInp: prixWrap ? prixInp : null };
+  return { refInp, desInp, seuilInp, pppInp, poidsPalInp: poidsPalWrap ? poidsPalInp : null, couleurInp, metresInp, prixM2Inp, laizeChecks, isLaizee, sousSectionSel, hasSousSection, uppInp, hasCond, unChk, unSel, ltInp, isMandrin, prixModeUniInp, prixModeLaiInp, laizePriceInputs, laizeFournisseursIds: null, intervalleInp, cppInp, kgcInp, gsmInp, isAdhesif, isTech, epInp, abbrevInp, hasAbbrev, sousCategorieSel, fscChk, hasFsc, prixInp: prixWrap ? prixInp : null };
 }
 
 async function submitMatiereRefEdit(item, fields, onSaved) {
@@ -10711,7 +10850,7 @@ function mpExportDonnees() {
     });
     return { colonnes, lignes, vue: (MP_GRAINS.find(g => g.id === grain) || {}).label };
   }
-  const colonnes = ['Catégorie', 'Désignation', 'Référence', 'Stock', 'Métrage', 'Seuil', 'Sous le seuil'];
+  const colonnes = ['Catégorie', 'Désignation', 'Référence', 'Stock', 'Métrage par laize', 'Seuil', 'Sous le seuil'];
   const lignes = [];
   mpGroupesAffichage(filterMatieresList()).forEach(g => {
     if (g.label != null) lignes.push({ groupe: true, cellules: [g.label + ' · ' + g.items.length] });
@@ -10722,7 +10861,7 @@ function mpExportDonnees() {
         mpTitre(m),
         mpSousTitre(m) || m.reference || '',
         mpStockLine(m.quantite, m),
-        (mpIsLaizeeCategory(m.categorie) && m.stock_reel != null) ? mpFmtReel(m) : '',
+        mpLaizesTexte(m) || '',
         seuil ? mpStockLine(seuil, m) : '',
         m.en_alerte ? 'Oui' : '',
       ] });
@@ -10778,6 +10917,7 @@ function buildMatieres() {
   }
   const filtered = filterMatieresList();
   const q = (S.matieresQ || '').trim();
+  const catalogue = mpVueCourante() === 'catalogue';
   const head = el('div', { cls: 'hist-head' },
     el('div', { cls: 'mp-head-title' },
       (isMatieresAdmin() && !S.stockReadOnly)
@@ -10805,9 +10945,25 @@ function buildMatieres() {
         attrs: { title: 'Exporter en PDF la liste affichée (filtres, tri et vue en cours)' },
         on: { click: (e) => { e.stopPropagation(); mpExporterListe('pdf'); } },
       }, iconEl('download', 16), ' PDF'),
+      el('button', {
+        cls: 'hist-export-btn mp-cmd-btn', type: 'button',
+        attrs: { title: 'Lignes de commande fournisseur RVGI non soldées' },
+        on: { click: (e) => { e.stopPropagation(); openCommandesMatiereModal(); } },
+      }, iconEl('truck', 16), ' Commandes matière'),
+      catalogue
+        ? el('button', {
+            cls: 'hist-export-btn', type: 'button',
+            attrs: { title: 'Vue détaillée : une ligne par matière, fournisseur ou article' },
+            on: { click: (e) => { e.stopPropagation(); mpChoisirVue('cartes'); } },
+          }, iconEl('list', 16), ' Vue détaillée')
+        : el('button', {
+            cls: 'hist-export-btn', type: 'button',
+            attrs: { title: 'Revenir au catalogue' },
+            on: { click: (e) => { e.stopPropagation(); mpChoisirVue('catalogue'); } },
+          }, iconEl('grid', 16), ' Catalogue'),
       // Le bouton montre l'icone du mode VERS lequel on bascule, pas du mode
       // courant : c'est ce que l'utilisateur obtient en cliquant.
-      el('button', {
+      catalogue ? null : el('button', {
         cls: 'mp-vue-btn',
         type: 'button',
         attrs: {
@@ -10914,7 +11070,8 @@ function buildMatieres() {
     ];
     if (mpIsPaletteCategory(m) && m.palettes_par_pile > 0) {
       infoChildren.push(el('div', { cls: 'mp-card-meta' },
-        fN(m.palettes_par_pile) + ' pal. / pile'));
+        fN(m.palettes_par_pile) + ' pal. / pile'
+        + (m.poids_palette_kg > 0 ? ' · ' + fN(m.poids_palette_kg) + ' kg' : '')));
     }
     if (mpIsGlassineCategory(m) && m.couleur) {
       infoChildren.push(el('div', { cls: 'mp-card-meta' }, 'Couleur : ' + m.couleur));
@@ -10930,9 +11087,9 @@ function buildMatieres() {
       infoChildren.push(el('div', { cls: 'mp-card-warn' },
         'Sous le seuil (min. ' + mpStockLine(seuil, m) + ')'));
     }
-    // Bobines, frontaux, glassines : le stock se lit en mètres (ce qu'on
-    // consomme), le nombre de bobines reste à côté (ce qu'on compte).
-    const enMetres = mpIsLaizeeCategory(m.categorie) && m.stock_reel != null;
+    // Frontaux, glassines, complexes : le stock se lit laize par laize, jamais
+    // en total tous laizes confondus.
+    const enMetres = !!mpLaizesStock(m);
     const enTubes = mpTubesParPalette(m) > 0;
     const topEnd = [
       enTubes
@@ -10942,11 +11099,7 @@ function buildMatieres() {
           }, mpFmtTubes(m.quantite, m),
           el('span', { cls: 'mp-card-stock-sub' }, mpStockLine(m.quantite, m)))
       : enMetres
-        ? el('span', {
-            cls: 'mp-card-stock-total' + alertCls,
-            attrs: { title: mpSourceReel(m) },
-          }, mpFmtReel(m),
-          el('span', { cls: 'mp-card-stock-sub' }, mpStockLine(m.quantite, m)))
+        ? mpLaizesEl(m, { max: 3 })
         : el('span', {
             cls: 'mp-card-stock-total' + alertCls,
             attrs: { title: mpStockTotalLabel(m) },
@@ -11013,6 +11166,7 @@ function buildMatieres() {
       )
     : null;
   const rvgiBloc = buildMpRvgiResults(q, filtered);
+  if (catalogue) return buildMpCatalogue(head, banner, searchWrap, rvgiBloc);
   if (S.matieresAccueil && !q) return buildMatieresAccueil(head, banner, searchWrap);
   const triSel = mpSelect(MP_TRIS.map(t => ({ value: t.id, label: t.label })), S.mpTri || 'alpha', (v) => {
     S.mpTri = v;
@@ -11051,6 +11205,399 @@ function buildMatieres() {
   const inactives = grain === 'matiere' ? buildMpInactives(q) : null;
   return el('div', { cls: 'content' },
     el('div', { cls: 'hist-page' }, head, banner, searchWrap, pills, subPills, barre, corps, inactives, rvgiBloc));
+}
+
+// ── Catalogue des matières premières (vue par défaut) ────────────────────
+//
+// Une page de catalogue, comme un site marchand : les filtres à gauche
+// (disponibilité, catégorie, laize, fournisseur principal), une carte par
+// matière à droite, sans image. La carte dit d'un coup d'œil ce qu'on venait
+// chercher : le stock, les laizes tenues, le fournisseur principal, le prix,
+// et si une commande est en route. Un clic ouvre la fiche.
+//
+// Les commandes viennent de RVGI (/api/stock/commandes-matiere), chargées une
+// fois à la demande comme le stock par fournisseur.
+function mpCommandesData() {
+  if (S.mpCommandes) return S.mpCommandes;
+  if (!S.mpCommandesLoading) {
+    S.mpCommandesLoading = true;
+    api('/api/stock/commandes-matiere')
+      .then(d => { S.mpCommandes = d || { disponible: false, motif: 'Réponse vide.', lignes: [], par_matiere: {} }; })
+      .catch(e => { S.mpCommandes = { disponible: false, motif: e.message, lignes: [], par_matiere: {} }; })
+      .finally(() => {
+        S.mpCommandesLoading = false;
+        const root = document.getElementById('mroot');
+        if (!(root && root.firstElementChild)) renderMatieresView();
+      });
+  }
+  return null;
+}
+function mpCommandeDe(m) {
+  const d = S.mpCommandes;
+  return (d && d.par_matiere && m) ? (d.par_matiere[String(m.id)] || null) : null;
+}
+function mpJourCourt(iso) {
+  const s = String(iso || '');
+  return s.length >= 10 ? s.slice(8, 10) + '/' + s.slice(5, 7) : s;
+}
+function mpLaizesActives(m) {
+  return (Array.isArray(m.stock_par_laize) ? m.stock_par_laize : []).filter(l => l.actif !== 0);
+}
+// Une laize configurée et tenue à zéro : la matière existe, la largeur non.
+function mpLaizeAZero(m) {
+  return mpIsLaizeeCategory(m.categorie) && mpLaizesActives(m).some(l => !(parseFloat(l.quantite) > 0));
+}
+// Consommable (mandrin, carton, palette, adhésif…) sous son seuil : c'est lui
+// qu'on oublie de recommander, la carte le met en surbrillance.
+function mpConsommableSousSeuil(m) {
+  return !!m.en_alerte && !MP_CATS_MATIERE.has(String(m.categorie || '').toLowerCase());
+}
+
+const MP_DISPOS = [
+  { id: 'stock', label: 'En stock', test: m => (parseFloat(m.quantite) || 0) > 0 },
+  { id: 'commande', label: 'En commande', test: m => !!mpCommandeDe(m) },
+  { id: 'seuil', label: 'Sous le seuil', test: m => !!m.en_alerte },
+  { id: 'rupture', label: 'Une laize à zéro', test: mpLaizeAZero },
+];
+
+// Filtres du catalogue, sauf `sauf` : le compteur d'une facette se calcule
+// sur ce que les AUTRES filtres laissent passer.
+function mpCatalogueFiltrer(list, sauf) {
+  const dispo = MP_DISPOS.find(d => d.id === S.mpDispo);
+  const laize = S.mpFiltreLaize ? Number(S.mpFiltreLaize) : null;
+  const princ = S.mpFiltrePrincipal || '';
+  return list.filter(m => {
+    if (sauf !== 'dispo' && dispo && !dispo.test(m)) return false;
+    if (sauf !== 'laize' && laize && !mpLaizesActives(m).some(l => Math.round(l.valeur_mm) === laize)) return false;
+    if (sauf !== 'principal' && princ) {
+      const fp = m.fournisseur_principal;
+      if (!fp || String(fp.id) !== princ) return false;
+    }
+    return true;
+  });
+}
+
+// Prix affiché sur la carte : celui de la valorisation MyStock, comme la fiche.
+function mpCataloguePrix(m) {
+  const f4 = v => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  if (mpIsLaizeeCategory(m.categorie)) {
+    if (m.prix_par_laize) {
+      const px = mpLaizesActives(m).map(l => parseFloat(l.prix_eur_m2)).filter(v => v > 0);
+      if (!px.length) return null;
+      const lo = Math.min(...px), hi = Math.max(...px);
+      return (lo === hi ? f4(lo) : f4(lo) + ' – ' + f4(hi)) + ' €/m²';
+    }
+    return parseFloat(m.prix_eur_m2) > 0 ? f4(m.prix_eur_m2) + ' €/m²' : null;
+  }
+  const pu = parseFloat(m.prix_unitaire);
+  if (!(pu > 0)) return null;
+  return pu.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    + ' € / ' + mpUniteShort(mpCtx(m));
+}
+
+// Le chiffre de stock de la carte : le même que la liste détaillée.
+function mpCatalogueStock(m) {
+  const alerte = m.en_alerte ? ' alert' : '';
+  if (mpTubesParPalette(m) > 0) {
+    return el('div', { cls: 'mp-prod-stock' + alerte },
+      el('strong', null, mpFmtTubes(m.quantite, m)),
+      el('span', null, mpStockLine(m.quantite, m)));
+  }
+  if (mpLaizesStock(m)) return mpLaizesEl(m, { max: 4, bobines: true });
+  return el('div', { cls: 'mp-prod-stock' + alerte }, el('strong', null, mpStockLine(m.quantite, m)));
+}
+
+function mpCatalogueCarte(m) {
+  const cmd = mpCommandeDe(m);
+  const badges = [dashMpCatBadge(m.categorie, m.sous_section)];
+  if (m.en_alerte) badges.push(el('span', { cls: 'mp-prod-badge seuil',
+    attrs: { title: 'Seuil : ' + mpStockLine(parseFloat(m.seuil_alerte) || 0, m) } }, 'Sous le seuil'));
+  if (cmd) badges.push(el('span', {
+    cls: 'mp-prod-badge commande' + (cmd.en_retard ? ' retard' : ''),
+    attrs: { title: cmd.nb + ' ligne' + (cmd.nb > 1 ? 's' : '') + ' de commande ouverte'
+      + (cmd.nb > 1 ? 's' : '') + (cmd.prochaine ? ' · prochaine livraison le ' + mpJourCourt(cmd.prochaine) : '') },
+  }, cmd.en_retard ? 'Commande en retard' : 'En commande' + (cmd.prochaine ? ' · ' + mpJourCourt(cmd.prochaine) : '')));
+
+  let laizes = null;
+  if (mpIsLaizeeCategory(m.categorie)) {
+    const ls = mpLaizesActives(m).slice().sort((a, b) => a.valeur_mm - b.valeur_mm);
+    if (!ls.length) {
+      laizes = el('div', { cls: 'mp-prod-laizes' }, el('span', { cls: 'mp-prod-vide' }, 'Aucune laize configurée'));
+    } else {
+      const MAX = 8;
+      const chips = ls.slice(0, MAX).map(l => {
+        const mm = Math.round(l.valeur_mm);
+        const q = parseFloat(l.quantite) || 0;
+        const att = cmd && cmd.par_laize ? cmd.par_laize[String(mm)] : null;
+        const titre = fN(q) + ' bobine' + (q > 1 ? 's' : '') + ' en stock'
+          + (att ? ' · ' + fN(att.quantite) + ' attendue' + (att.quantite > 1 ? 's' : '')
+            + (att.prochaine ? ' le ' + mpJourCourt(att.prochaine) : '') : '');
+        return el('span', { cls: 'mp-prod-laize' + (q > 0 ? '' : ' zero') + (att ? ' attendue' : ''),
+          attrs: { title: titre } }, String(mm));
+      });
+      if (ls.length > MAX) chips.push(el('span', { cls: 'mp-prod-laize plus' }, '+' + (ls.length - MAX)));
+      laizes = el('div', { cls: 'mp-prod-laizes' }, ...chips);
+    }
+  }
+
+  const fp = m.fournisseur_principal;
+  const prix = mpCataloguePrix(m);
+  return el('button', {
+    cls: 'mp-prod' + (mpConsommableSousSeuil(m) ? ' alerte' : ''),
+    type: 'button',
+    on: { click: () => loadMatiere(m.id) },
+  },
+    el('div', { cls: 'mp-prod-badges' }, ...badges),
+    el('div', { cls: 'mp-prod-nom' }, mpTitre(m)),
+    mpSousTitre(m) ? el('div', { cls: 'mp-prod-ref' }, 'Réf. ' + mpSousTitre(m)) : null,
+    mpCatalogueStock(m),
+    laizes,
+    el('div', { cls: 'mp-prod-pied' },
+      el('span', { cls: 'mp-prod-fourn' + (fp ? '' : ' vide'),
+        attrs: { title: fp ? 'Fournisseur principal' : 'Aucun fournisseur principal' } },
+        fp ? fp.nom : 'Sans fournisseur principal'),
+      el('span', { cls: 'mp-prod-prix' + (prix ? '' : ' vide') }, prix || 'Prix non renseigné'),
+    ),
+  );
+}
+
+function mpFacette(titre, ...items) {
+  const vis = items.flat().filter(Boolean);
+  if (!vis.length) return null;
+  return el('div', { cls: 'mp-facette' }, el('div', { cls: 'mp-facette-titre' }, titre), ...vis);
+}
+function mpFacetteBtn(label, n, actif, onClick, extra) {
+  return el('button', {
+    cls: 'mp-facette-btn' + (actif ? ' active' : ''), type: 'button',
+    attrs: { 'aria-pressed': actif ? 'true' : 'false' },
+    on: { click: onClick },
+  }, el('span', { cls: 'mp-facette-lbl' }, label), extra || null, el('span', { cls: 'mp-facette-n' }, fN(n)));
+}
+
+function buildMpCatalogue(head, banner, searchWrap, rvgiBloc) {
+  mpCommandesData();
+  const q = (S.matieresQ || '').trim();
+  const recherche = (S.matieres || []).filter(m => mpMatchRecherche(m, q));
+  const base = filterMatieresList();
+  const rerender = () => { if (typeof stockSyncUrl === 'function') stockSyncUrl(); renderMatieresView(); };
+
+  // Disponibilité
+  const pourDispo = mpCatalogueFiltrer(base, 'dispo');
+  const fDispo = mpFacette('Disponibilité',
+    MP_DISPOS.map(d => {
+      const n = pourDispo.filter(d.test).length;
+      if (d.id === 'commande' && !(S.mpCommandes && S.mpCommandes.disponible)) return null;
+      if (!n && S.mpDispo !== d.id) return null;
+      return mpFacetteBtn(d.label, n, S.mpDispo === d.id, () => {
+        S.mpDispo = S.mpDispo === d.id ? '' : d.id; rerender();
+      });
+    }));
+
+  // Catégorie. Chaque entrée est le bloc capturable d'une catégorie suivie
+  // (stock.matieres.categorie) : mêmes valeurs que l'ancienne tuile.
+  const catCourante = mpCategorieCourante() || 'tout';
+  const defs = mpPillDefs();
+  const catBtn = (d) => {
+    const items = recherche.filter(m => mpPillMatch(d, m));
+    const tous = (S.matieres || []).filter(m => mpPillMatch(d, m));
+    const alertes = tous.filter(m => m.en_alerte).length;
+    if (!items.length && catCourante !== d.id) return null;
+    const actif = catCourante === d.id;
+    const b = mpFacetteBtn(d.cat === 'tout' ? 'Toutes' : d.label, items.length, actif, () => {
+      if (d.cat === 'tout') {
+        S.matieresAccueil = true; S.matieresCat = 'tout'; S.matieresSousSection = null;
+      } else {
+        const q0 = S.matieresQ; mpOuvrirCategorie(d); S.matieresQ = q0;
+      }
+      rerender();
+    }, alertes ? el('span', { cls: 'mp-facette-alerte', attrs: { title: alertes + ' sous le seuil' } }, fN(alertes)) : null);
+    b.setAttribute('data-bloc', 'stock.matieres.categorie');
+    b.setAttribute('data-bloc-objet', d.id);
+    b.setAttribute('data-bloc-objet-libelle', d.cat === 'tout' ? 'Toutes catégories' : d.label);
+    b.setAttribute('data-bloc-valeur-references', String(tous.length));
+    b.setAttribute('data-bloc-valeur-sous-seuil', String(alertes));
+    return b;
+  };
+  const tout = defs.find(d => d.cat === 'tout');
+  const fMat = mpFacette('Matières', defs.filter(d => d.cat !== 'tout' && mpEstMatiere(d)).map(catBtn));
+  const fCons = mpFacette('Consommables', defs.filter(d => d.cat !== 'tout' && !mpEstMatiere(d)).map(catBtn));
+  const fTout = tout ? catBtn(tout) : null;
+
+  // Laize : seulement les laizes que portent les matières visibles.
+  const pourLaize = mpCatalogueFiltrer(base, 'laize');
+  const parLaize = new Map();
+  pourLaize.forEach(m => {
+    if (!mpIsLaizeeCategory(m.categorie)) return;
+    new Set(mpLaizesActives(m).map(l => Math.round(l.valeur_mm))).forEach(mm => {
+      if (mm > 0) parLaize.set(mm, (parLaize.get(mm) || 0) + 1);
+    });
+  });
+  if (S.mpFiltreLaize && !parLaize.has(Number(S.mpFiltreLaize))) parLaize.set(Number(S.mpFiltreLaize), 0);
+  const fLaize = parLaize.size ? el('div', { cls: 'mp-facette' },
+    el('div', { cls: 'mp-facette-titre' }, 'Laize (mm)'),
+    el('div', { cls: 'mp-facette-chips' },
+      ...[...parLaize.entries()].sort((a, b) => a[0] - b[0]).map(([mm, n]) => el('button', {
+        cls: 'mp-facette-chip' + (String(mm) === String(S.mpFiltreLaize) ? ' active' : ''), type: 'button',
+        attrs: { title: n + ' matière' + (n > 1 ? 's' : '') },
+        on: { click: () => { S.mpFiltreLaize = String(mm) === String(S.mpFiltreLaize) ? '' : String(mm); rerender(); } },
+      }, String(mm))))) : null;
+
+  // Fournisseur principal
+  const pourPrinc = mpCatalogueFiltrer(base, 'principal');
+  const fourns = new Map();
+  pourPrinc.forEach(m => {
+    const fp = m.fournisseur_principal;
+    if (!fp) return;
+    const k = String(fp.id);
+    const e = fourns.get(k) || { nom: fp.nom || '', n: 0 };
+    e.n += 1; fourns.set(k, e);
+  });
+  if (S.mpFiltrePrincipal && !fourns.has(S.mpFiltrePrincipal)) {
+    const m0 = (S.matieres || []).find(m => m.fournisseur_principal && String(m.fournisseur_principal.id) === S.mpFiltrePrincipal);
+    fourns.set(S.mpFiltrePrincipal, { nom: m0 ? m0.fournisseur_principal.nom : 'Fournisseur', n: 0 });
+  }
+  const fPrinc = mpFacette('Fournisseur principal',
+    [...fourns.entries()].sort((a, b) => a[1].nom.localeCompare(b[1].nom, 'fr'))
+      .map(([id, f]) => mpFacetteBtn(f.nom, f.n, S.mpFiltrePrincipal === id, () => {
+        S.mpFiltrePrincipal = S.mpFiltrePrincipal === id ? '' : id; rerender();
+      })));
+
+  const filtresActifs = !!(S.mpDispo || S.mpFiltreLaize || S.mpFiltrePrincipal || catCourante !== 'tout');
+  const effacer = filtresActifs ? el('button', {
+    cls: 'mp-facette-effacer', type: 'button',
+    on: { click: () => {
+      S.mpDispo = ''; S.mpFiltreLaize = ''; S.mpFiltrePrincipal = '';
+      S.matieresAccueil = true; S.matieresCat = 'tout'; S.matieresSousSection = null;
+      rerender();
+    } },
+  }, 'Effacer les filtres') : null;
+
+  const aside = el('aside', { cls: 'mp-facettes', attrs: { 'aria-label': 'Filtres' } },
+    effacer, fDispo, fTout ? el('div', { cls: 'mp-facette' }, el('div', { cls: 'mp-facette-titre' }, 'Catégorie'), fTout) : null,
+    fMat, fCons, fLaize, fPrinc);
+
+  // Résultats
+  const visibles = mpCatalogueFiltrer(base).sort(mpCompareTri);
+  const triSel = mpSelect(MP_TRIS.map(t => ({ value: t.id, label: t.label })), S.mpTri || 'alpha', (v) => {
+    S.mpTri = v;
+    try { localStorage.setItem('mp_tri', S.mpTri); } catch (e) {}
+    renderMatieresView();
+  }, { aria: 'Ordre de la liste' });
+  const cmdInfo = (S.mpCommandes && !S.mpCommandes.disponible)
+    ? el('span', { cls: 'mp-cat-info', attrs: { title: S.mpCommandes.motif || '' } }, 'Commandes RVGI indisponibles')
+    : null;
+  const barre = el('div', { cls: 'mp-cat-barre' },
+    el('span', { cls: 'mp-liste-n' }, visibles.length + ' référence' + (visibles.length > 1 ? 's' : '')),
+    cmdInfo,
+    el('label', { cls: 'mp-tri-wrap' }, el('span', null, 'Trier'), triSel),
+  );
+  const grille = el('div', { cls: 'mp-prods' });
+  if (!visibles.length) {
+    grille.appendChild(el('div', { cls: 'mp-empty' },
+      q ? 'Aucune matière correspondant à « ' + q + ' ».' : 'Aucune matière pour ces filtres.'));
+    if (q && isMatieresAdmin() && !S.stockReadOnly) {
+      grille.appendChild(el('button', {
+        cls: 'mp-create-row', type: 'button',
+        on: { click: () => openMatiereCreateModal(mpSeedDepuisFiltre(q)) },
+      }, iconEl('plus', 16), el('span', null, 'Créer la référence « ', el('strong', null, q), ' »')));
+    }
+  } else {
+    visibles.forEach(m => grille.appendChild(mpCatalogueCarte(m)));
+  }
+  return el('div', { cls: 'content mp-catalogue' },
+    el('div', { cls: 'hist-page' }, head, banner, searchWrap,
+      el('div', { cls: 'mp-cat-layout' }, aside,
+        el('div', { cls: 'mp-cat-main' }, barre, grille, buildMpInactives(q), rvgiBloc))));
+}
+
+// ── Commandes matière : les lignes de commande RVGI non soldées ──────────
+async function openCommandesMatiereModal() {
+  closeMroot();
+  const mroot = document.getElementById('mroot');
+  if (!mroot) return;
+  let d = S.mpCommandes;
+  if (!d) {
+    try { d = await api('/api/stock/commandes-matiere'); S.mpCommandes = d; }
+    catch (e) { d = { disponible: false, motif: e.message, lignes: [], par_matiere: {} }; }
+  }
+  const overlay = el('div', {
+    cls: 'mp-modal-overlay',
+    on: { click: (e) => { if (e.target === overlay) closeMroot(); } },
+  });
+  const box = el('div', { cls: 'mp-modal mp-modal-cmd', on: { click: (e) => e.stopPropagation() } });
+  box.appendChild(el('div', { cls: 'mp-modal-head' },
+    el('h3', null, 'Commandes matière'),
+    el('button', { cls: 'mp-modal-close', type: 'button',
+      attrs: { title: 'Fermer', 'aria-label': 'Fermer' }, on: { click: closeMroot } }, '×')));
+  if (!d.disponible) {
+    box.appendChild(el('div', { cls: 'mp-modal-sub' }, 'Commandes RVGI indisponibles. ' + (d.motif || '')));
+    overlay.appendChild(box); mroot.appendChild(overlay);
+    return;
+  }
+  const lignes = d.lignes || [];
+  box.appendChild(el('div', { cls: 'mp-modal-sub' },
+    'Lignes de commande fournisseur RVGI non soldées : reste à recevoir, par date de livraison prévue.'));
+  const F = { q: '', retard: false };
+  const qInp = el('input', { cls: 'mp-search', attrs: {
+    type: 'search', placeholder: 'Rechercher (matière, fournisseur, commande, laize…)', 'aria-label': 'Rechercher' } });
+  const nRetard = lignes.filter(l => l.en_retard).length;
+  const retardBtn = nRetard ? el('button', { cls: 'mp-facette-chip', type: 'button' }, 'En retard · ' + nRetard) : null;
+  const compteur = el('span', { cls: 'mp-var-meta' });
+  box.appendChild(el('div', { cls: 'mp-cond-filtres' }, qInp, retardBtn, compteur));
+  const corps = el('tbody');
+  const table = el('div', { cls: 'mp-cmd-scroll' }, el('table', { cls: 'mp-cmd-table' },
+    el('thead', null, el('tr', null,
+      ...['Livraison', 'Matière', 'Laize', 'Reste à recevoir', 'Fournisseur', 'Commande'].map(t => el('th', null, t)))),
+    corps));
+  box.appendChild(table);
+  const qte = (l) => {
+    if (l.quantite == null) return l.metres != null ? fN(l.metres) + ' m' : '—';
+    const u = l.unite ? ' ' + l.unite + (l.quantite > 1 ? 's' : '') : '';
+    const det = l.metres != null ? ' · ' + fN(l.metres) + ' m' : (l.tubes ? ' · ' + fN(l.tubes) + ' tubes' : '');
+    return fN(l.quantite) + u + det;
+  };
+  const dessiner = () => {
+    corps.innerHTML = '';
+    const mots = mpNorm(F.q).split(/\s+/).filter(Boolean);
+    const vis = lignes.filter(l => {
+      if (F.retard && !l.en_retard) return false;
+      if (!mots.length) return true;
+      const hay = mpNorm([l.matiere, l.libelle_rvgi, l.article, l.fournisseur, l.commande, l.laize_mm].join(' '));
+      return mots.every(t => hay.includes(t));
+    });
+    compteur.textContent = vis.length + ' ligne' + (vis.length > 1 ? 's' : '');
+    if (retardBtn) retardBtn.classList.toggle('active', F.retard);
+    if (!vis.length) {
+      corps.appendChild(el('tr', null, el('td', { attrs: { colspan: '6' }, cls: 'mp-empty' },
+        F.q ? 'Aucun résultat pour « ' + F.q + ' ».' : 'Aucune commande en cours.')));
+      return;
+    }
+    vis.forEach(l => {
+      const nom = l.matiere || l.libelle_rvgi || l.article;
+      corps.appendChild(el('tr', { cls: l.en_retard ? 'retard' : '' },
+        el('td', null, l.date_livraison ? mpJourCourt(l.date_livraison) : '—',
+          l.en_retard ? el('span', { cls: 'mp-prod-badge commande retard' }, 'En retard') : null),
+        el('td', null,
+          l.matiere_id
+            ? el('button', { cls: 'mp-cmd-lien', type: 'button',
+                on: { click: () => { closeMroot(); loadMatiere(l.matiere_id); } } }, nom)
+            : el('span', { attrs: { title: 'Article RVGI non rattaché à une matière MyStock' } }, nom),
+          el('div', { cls: 'mp-cmd-art' }, l.article)),
+        el('td', null, l.laize_mm ? fN(l.laize_mm) + ' mm' : '—'),
+        el('td', null, qte(l), l.partielle ? el('div', { cls: 'mp-cmd-art' }, 'Reçue en partie') : null),
+        el('td', null, l.fournisseur || '—'),
+        el('td', null, String(l.commande) + '-' + String(l.ligne),
+          l.date_commande ? el('div', { cls: 'mp-cmd-art' }, 'du ' + mpJourCourt(l.date_commande)) : null),
+      ));
+    });
+  };
+  qInp.addEventListener('input', (e) => { F.q = e.target.value; dessiner(); });
+  qInp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { qInp.value = ''; F.q = ''; dessiner(); } });
+  if (retardBtn) retardBtn.addEventListener('click', () => { F.retard = !F.retard; dessiner(); });
+  dessiner();
+  overlay.appendChild(box);
+  mroot.appendChild(overlay);
+  requestAnimationFrame(() => qInp.focus());
 }
 
 // Matières désactivées de la catégorie (et de la recherche) en cours, repliées
@@ -13337,6 +13884,50 @@ async function openMpEmplacementModal(m, existing) {
 
 
 // ── Inventaire matière (par référence) ─────────────────────────────
+// Signaler une erreur sur une matière. Étape d'un geste en cours (formulaire
+// de création d'un signalement) : pas d'adresse.
+function openSignalerErreurMatiere(m) {
+  if (!m || !m.id) return;
+  closeMroot();
+  const libelle = [m.reference, m.designation].filter(Boolean).join(' · ');
+  const txt = el('textarea', {
+    attrs: { rows: '4', maxlength: '800', placeholder: 'Ce qui est faux : stock, laize, métrage, référence, prix…' },
+    style: 'width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:inherit;font-size:13px;resize:vertical',
+  });
+  const ok = el('button', { cls: 'btn-confirm', type: 'button' }, 'Signaler');
+  ok.addEventListener('click', async () => {
+    const c = (txt.value || '').trim();
+    if (c.length < 5) { showToast("Décrire l'erreur — 5 caractères minimum.", 'error'); txt.focus(); return; }
+    ok.disabled = true;
+    try {
+      await api('/api/stock/matieres/' + m.id + '/signaler', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commentaire: c }),
+      });
+    } catch (e) {
+      ok.disabled = false;
+      showToast(e.message || 'Signalement impossible.', 'error');
+      return;
+    }
+    closeMroot();
+    showToast('Erreur signalée.');
+  });
+  const overlay = el('div', { cls: 'modal-overlay', on: { click: e => { if (e.target === overlay) closeMroot(); } } });
+  const sheet = el('div', { cls: 'modal-sheet', style: { maxWidth: '480px' } },
+    el('span', { cls: 'modal-handle' }),
+    el('div', { cls: 'modal-title', style: 'display:flex;align-items:center;gap:8px' }, iconEl('flag', 16), el('span', null, 'Signaler une erreur')),
+    el('div', { cls: 'modal-sub' }, (libelle ? libelle + '. ' : '') + 'Le signalement rejoint la file Cohérence, où il sera vérifié et corrigé.'),
+    txt,
+    el('div', { cls: 'modal-actions', style: { marginTop: '16px' } },
+      el('button', { cls: 'btn-cancel', type: 'button', on: { click: closeMroot } }, 'Annuler'),
+      ok,
+    ),
+  );
+  overlay.appendChild(sheet);
+  document.getElementById('mroot').appendChild(overlay);
+  requestAnimationFrame(() => txt.focus());
+}
+
 function openModalInventaireMatiere(matiere) {
   (async () => {
     if (!matiere || !matiere.id) return;
@@ -13840,21 +14431,28 @@ function copyMatiereRefToAddForm(item) {
 // Mode d'affichage des matieres : cartes (defaut) ou liste dense. Persiste dans
 // localStorage — une preference d'affichage qui se reinitialise a chaque
 // rechargement se reparametre dix fois par jour.
-const LS_MP_VUE = 'mysifa.stock.matieres.vue';
+// Le catalogue est la vue par defaut ; « cartes » et « liste » restent la vue
+// detaillee (une ligne par fournisseur ou par article, export).
+const LS_MP_VUE = 'mysifa.stock.matieres.vue2';
+const MP_VUES = ['catalogue', 'cartes', 'liste'];
 
 function mpVueCourante() {
   if (!S.matieresVue) {
     let stockee = null;
     try { stockee = localStorage.getItem(LS_MP_VUE); } catch (e) { stockee = null; }
-    S.matieresVue = (stockee === 'liste') ? 'liste' : 'cartes';
+    S.matieresVue = MP_VUES.includes(stockee) ? stockee : 'catalogue';
   }
   return S.matieresVue;
 }
 
-function mpBasculerVue() {
-  S.matieresVue = (mpVueCourante() === 'liste') ? 'cartes' : 'liste';
+function mpChoisirVue(v) {
+  S.matieresVue = MP_VUES.includes(v) ? v : 'catalogue';
   try { localStorage.setItem(LS_MP_VUE, S.matieresVue); } catch (e) { /* navigation privee */ }
   render();
+}
+
+function mpBasculerVue() {
+  mpChoisirVue(mpVueCourante() === 'liste' ? 'cartes' : 'liste');
 }
 
 function buildMatieresAdminRow(item) {
@@ -14174,6 +14772,9 @@ function buildMatieresAdminAddForm(opts) {
   const pppWrap = el('div', { cls: 'mp-field' });
   const pppInp = el('input', { attrs: { type: 'number', min: '1', step: '1', placeholder: 'Ex. 24' } });
   const pppLbl = el('label', null, 'Palettes par pile');
+  const poidsPalWrap = el('div', { cls: 'mp-field' });
+  const poidsPalInp = el('input', { attrs: { type: 'number', min: '0', step: 'any', placeholder: 'Ex. 25' } });
+  poidsPalWrap.append(el('label', null, 'Poids de la palette (kg)'), poidsPalInp);
   const couleurWrap = el('div', { cls: 'mp-field' });
   const couleurInp = el('input', { attrs: { type: 'text', placeholder: 'Ex. Blanc, Kraft…' } });
   const couleurLbl = el('label', null, 'Couleur');
@@ -14339,6 +14940,7 @@ function buildMatieresAdminAddForm(opts) {
     const isLaizee = mpIsLaizeeCategory(cat);
     const hasCond = mpHasConditionnement(cat);
     pppWrap.style.display = isPal ? '' : 'none';
+    poidsPalWrap.style.display = isPal ? '' : 'none';
     couleurWrap.style.display = isGlass ? '' : 'none';
     uppWrap.style.display = hasCond ? '' : 'none';
     ltWrap.style.display = mpIsMandrinCategory(cat) ? '' : 'none';
@@ -14370,6 +14972,7 @@ function buildMatieresAdminAddForm(opts) {
     desInp.value = seed.designation || '';
     seuilInp.value = String(seed.seuil_alerte != null ? seed.seuil_alerte : 0);
     if (seed.palettes_par_pile) pppInp.value = String(seed.palettes_par_pile);
+    if (seed.poids_palette_kg) poidsPalInp.value = String(seed.poids_palette_kg);
     if (seed.couleur) couleurInp.value = seed.couleur;
     if (seed.metres_lineaires_par_bobine) metresInp.value = String(seed.metres_lineaires_par_bobine);
     if (seed.prix_eur_m2) prixM2Inp.value = String(seed.prix_eur_m2);
@@ -14397,6 +15000,7 @@ function buildMatieresAdminAddForm(opts) {
     sousCategorieSel.el,
     couleurWrap,
     pppWrap,
+    poidsPalWrap,
     uppWrap,
     ltWrap,
     adhCondWrap,
@@ -14444,6 +15048,8 @@ function buildMatieresAdminAddForm(opts) {
           };
           if (cat === 'palette') {
             payload.palettes_par_pile = parseFloat(pppInp.value);
+            const pk = parseFloat((poidsPalInp.value || '').replace(',', '.'));
+            if (pk > 0) payload.poids_palette_kg = pk;
           }
           if (cat === 'glassine') {
             payload.couleur = couleurInp.value.trim() || des;
@@ -14548,6 +15154,7 @@ function buildMatieresAdminAddForm(opts) {
           refInp.value = '';
           desInp.value = '';
           pppInp.value = '';
+          poidsPalInp.value = '';
           couleurInp.value = '';
           seuilInp.value = '0';
           metresInp.value = '';
@@ -19834,6 +20441,55 @@ function renderContent() {
 // « 15 bobines » ne dit pas si l'on tient la semaine, « 270 000 m » ne dit pas
 // s'il faut de la place dans l'allée.
 
+// Frontal, glassine, complexe : un total en mètres tous laizes confondus ne
+// sert à rien (une bobine de 333 ne remplace pas une 410). Le stock se lit
+// laize par laize : mètres au métrage standard, et bobines.
+function mpLaizesStock(m) {
+  if (!mpIsLaizeeCategory(m.categorie) || !Array.isArray(m.stock_par_laize)) return null;
+  const ml = Number(m.metres_lineaires_par_bobine || 0);
+  return m.stock_par_laize
+    .filter(x => Number(x.quantite || 0) > 0)
+    .sort((a, b) => Number(a.valeur_mm || 0) - Number(b.valeur_mm || 0))
+    .map(x => {
+      const q = Number(x.quantite || 0);
+      return { label: x.label || (fN(x.valeur_mm) + ' mm'), quantite: q,
+               metres: ml > 0 ? Math.round(q * ml) : null };
+    });
+}
+
+function mpLaizeValeur(x, m) {
+  return x.metres != null ? fN(x.metres) + ' m' : mpStockLine(x.quantite, m);
+}
+
+function mpLaizesTexte(m) {
+  const lz = mpLaizesStock(m);
+  if (!lz) return null;
+  return lz.length ? lz.map(x => x.label + ' : ' + mpLaizeValeur(x, m)).join(' · ') : '0';
+}
+
+// Une ligne par laize en stock ; `max` coupe la liste (cartes) et le reste
+// passe en infobulle.
+function mpLaizesEl(m, opts) {
+  const o = opts || {};
+  const lz = mpLaizesStock(m) || [];
+  const box = el('div', { cls: 'mp-laizes-stock' + (m.en_alerte ? ' alert' : ''),
+    attrs: { title: lz.map(x => x.label + ' : ' + mpLaizeValeur(x, m) + ' (' + fN(x.quantite) + ' bob.)').join('\n') || 'Aucune laize en stock' } });
+  if (!lz.length) {
+    box.appendChild(el('div', { cls: 'lz' }, el('span', { cls: 'lz-v' }, 'Aucune laize en stock')));
+    return box;
+  }
+  const vues = o.max ? lz.slice(0, o.max) : lz;
+  vues.forEach(x => box.appendChild(el('div', { cls: 'lz' },
+    el('span', { cls: 'lz-l' }, x.label),
+    el('span', null, el('span', { cls: 'lz-v' }, mpLaizeValeur(x, m)),
+      (o.bobines && x.metres != null) ? el('span', { cls: 'lz-b' }, fN(x.quantite) + ' bob.') : null))));
+  if (vues.length < lz.length) {
+    const n = lz.length - vues.length;
+    box.appendChild(el('div', { cls: 'lz-plus' }, '+ ' + n + ' laize' + (n > 1 ? 's' : '')));
+  }
+  return box;
+}
+
 function mpFmtReel(m) {
   if (m.stock_reel == null) return '—';
   const n = Number(m.stock_reel).toLocaleString('fr-FR', { maximumFractionDigits: 0 });
@@ -24435,33 +25091,9 @@ function valEnsureState() {
       exporting: false,
       mpCollapsed: false,
       pfCollapsed: false,
-      snapshotDate: null,
-      // Sparkline 30 jours de la valo totale (MP+PF). Charge en arriere-plan
-      // apres le loadValorisation initial. { points: [{date, total}], loading: bool }
-      trend: { points: [], loading: false } };
+      snapshotDate: null };
   }
   return S.valorisation;
-}
-
-async function loadValorisationTrend() {
-  const v = valEnsureState();
-  if (!v.trend) v.trend = { points: [], loading: false };
-  v.trend.loading = true;
-  try {
-    const data = await api('/api/stock/valorisation/trend?days=15');
-    v.trend.points = Array.isArray(data?.points) ? data.points : [];
-  } catch (e) {
-    // Silencieux : le sparkline est un plus, pas critique. Sur echec on ne
-    // toaste pas, on laisse juste la zone vide.
-    v.trend.points = [];
-  } finally {
-    v.trend.loading = false;
-    // Seules les cartes du haut portent la courbe : on ne reconstruit qu'elles.
-    // Un rendu complet refaisait tout le tableau des matières pour un graphe.
-    const kpis = document.querySelector('#scroll-area .val-kpis');
-    if (kpis && S.tab === 'valorisation') kpis.replaceWith(buildValorisationKpis());
-    else renderValorisationView(true);
-  }
 }
 
 async function loadValorisation() {
@@ -24480,13 +25112,6 @@ async function loadValorisation() {
   } finally {
     v.loading = false;
     renderValorisationView(true);
-    // Charge le trend en arriere-plan (fire-and-forget) : n'attend pas la
-    // reponse pour rendre. Le sparkline se remplira quand /trend repond.
-    // Conditions : (1) pas en mode date figee, (2) role Direction/superadmin
-    // (les autres roles ne voient pas le sparkline -- inutile de fetcher).
-    if (!v.snapshotDate && (S.user && (S.user.role === 'superadmin' || S.user.role === 'direction'))) {
-      loadValorisationTrend();
-    }
   }
 }
 
@@ -24606,249 +25231,6 @@ function valToggleSort(column) {
   renderValorisationView(true);
 }
 
-function buildValorisationSparkline() {
-  // Bloc "Tendance 30 derniers jours" : petit titre + sparkline lissee.
-  // - Courbe smoothed via Bezier cubique (Catmull-Rom → cubique) : pas d'angles
-  //   pointus, rendu fluide meme quand une valeur decroche.
-  // - Padding vertical genereux : l'amplitude ne colle pas aux bords.
-  // - Hover interactif : ligne verticale + point vert + tooltip flottant
-  //   (date + valeur formatee). Zone de capture = tout le SVG.
-  const v = valEnsureState();
-  const trend = v.trend || { points: [], loading: false };
-  const wrap = el('div', {
-    style: 'flex:1 1 auto;min-width:0;position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:6px'
-  });
-  wrap.append(el('div', {
-    style: 'font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;text-align:right'
-  }, 'Tendance 15 derniers jours'));
-
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const W = 200, H = 60, padTop = 8, padBot = 8;
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.style.width = '100%';
-  svg.style.height = '60px';
-  svg.style.display = 'block';
-  svg.style.overflow = 'visible';
-
-  const pts = (trend.points || []).filter(p => p && typeof p.total === 'number');
-  if (pts.length < 2) {
-    // Placeholder discret : point de suspension quand data pas encore prete.
-    const placeholderText = document.createElementNS(svgNS, 'text');
-    placeholderText.setAttribute('x', String(W / 2));
-    placeholderText.setAttribute('y', String(H / 2 + 3));
-    placeholderText.setAttribute('text-anchor', 'middle');
-    placeholderText.setAttribute('fill', 'var(--muted)');
-    placeholderText.setAttribute('font-size', '10');
-    placeholderText.setAttribute('opacity', '0.5');
-    placeholderText.textContent = trend.loading ? '…' : '';
-    svg.appendChild(placeholderText);
-    wrap.append(svg);
-    return wrap;
-  }
-
-  const totals = pts.map(p => Number(p.total || 0));
-  const rawMin = Math.min.apply(null, totals);
-  const rawMax = Math.max.apply(null, totals);
-  // Marge de 8% en haut et en bas de l'amplitude pour eviter que la courbe
-  // colle aux bords (rendu plus doux visuellement, notamment quand une valeur
-  // "decroche" du reste).
-  const amplitude = (rawMax - rawMin) || Math.max(1, rawMax * 0.001);
-  const margin = amplitude * 0.08;
-  const min = rawMin - margin;
-  const max = rawMax + margin;
-  const range = (max - min) || 1;
-  const usableH = H - padTop - padBot;
-  const stepX = pts.length > 1 ? W / (pts.length - 1) : 0;
-  const y = (t) => padTop + usableH - ((t - min) / range) * usableH;
-  const coords = totals.map((t, i) => [i * stepX, y(t)]);
-
-  // ── Lissage Catmull-Rom → cubic Bezier ──
-  // Chaque segment devient une courbe C avec 2 points de controle deduits des
-  // voisins. Tension 0.18 : lisse mais pas mou -- garde la lisibilite des pics.
-  function smoothPath(coordArr) {
-    if (coordArr.length < 2) return '';
-    let d = 'M ' + coordArr[0][0].toFixed(2) + ' ' + coordArr[0][1].toFixed(2);
-    const T = 0.18;
-    for (let i = 0; i < coordArr.length - 1; i++) {
-      const p0 = coordArr[i - 1] || coordArr[i];
-      const p1 = coordArr[i];
-      const p2 = coordArr[i + 1];
-      const p3 = coordArr[i + 2] || p2;
-      const cp1x = p1[0] + (p2[0] - p0[0]) * T;
-      const cp1y = p1[1] + (p2[1] - p0[1]) * T;
-      const cp2x = p2[0] - (p3[0] - p1[0]) * T;
-      const cp2y = p2[1] - (p3[1] - p1[1]) * T;
-      d += ' C ' + cp1x.toFixed(2) + ' ' + cp1y.toFixed(2)
-        + ', ' + cp2x.toFixed(2) + ' ' + cp2y.toFixed(2)
-        + ', ' + p2[0].toFixed(2) + ' ' + p2[1].toFixed(2);
-    }
-    return d;
-  }
-  const smoothD = smoothPath(coords);
-
-  // Zone remplie sous la courbe (gradient très discret)
-  const gradId = 'val-spark-grad-' + Math.floor(Math.random() * 1e9);
-  const defs = document.createElementNS(svgNS, 'defs');
-  const grad = document.createElementNS(svgNS, 'linearGradient');
-  grad.setAttribute('id', gradId);
-  grad.setAttribute('x1', '0'); grad.setAttribute('y1', '0');
-  grad.setAttribute('x2', '0'); grad.setAttribute('y2', '1');
-  const s1 = document.createElementNS(svgNS, 'stop');
-  s1.setAttribute('offset', '0%');
-  s1.setAttribute('stop-color', '#16a34a');
-  s1.setAttribute('stop-opacity', '0.22');
-  const s2 = document.createElementNS(svgNS, 'stop');
-  s2.setAttribute('offset', '100%');
-  s2.setAttribute('stop-color', '#16a34a');
-  s2.setAttribute('stop-opacity', '0');
-  grad.appendChild(s1); grad.appendChild(s2);
-  defs.appendChild(grad);
-  svg.appendChild(defs);
-
-  const areaPath = document.createElementNS(svgNS, 'path');
-  // Reprend la courbe lissee et referme jusqu'a la baseline
-  const areaD = smoothD + ' L ' + coords[coords.length - 1][0].toFixed(2) + ' ' + H
-    + ' L ' + coords[0][0].toFixed(2) + ' ' + H + ' Z';
-  areaPath.setAttribute('d', areaD);
-  areaPath.setAttribute('fill', 'url(#' + gradId + ')');
-  svg.appendChild(areaPath);
-
-  // Ligne lissee
-  const linePath = document.createElementNS(svgNS, 'path');
-  linePath.setAttribute('d', smoothD);
-  linePath.setAttribute('fill', 'none');
-  linePath.setAttribute('stroke', '#16a34a');
-  linePath.setAttribute('stroke-width', '1.8');
-  linePath.setAttribute('stroke-linecap', 'round');
-  linePath.setAttribute('stroke-linejoin', 'round');
-  linePath.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.appendChild(linePath);
-
-  // Point sur la derniere valeur (aujourd'hui) -- toujours visible.
-  const last = coords[coords.length - 1];
-  const dot = document.createElementNS(svgNS, 'circle');
-  dot.setAttribute('cx', last[0].toFixed(2));
-  dot.setAttribute('cy', last[1].toFixed(2));
-  dot.setAttribute('r', '2.5');
-  dot.setAttribute('fill', '#16a34a');
-  dot.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.appendChild(dot);
-
-  // ── Hover interactif ──
-  // Elements masques par defaut, actives via mousemove sur le rect de capture.
-  const hoverLine = document.createElementNS(svgNS, 'line');
-  hoverLine.setAttribute('y1', String(padTop - 2));
-  hoverLine.setAttribute('y2', String(H - padBot + 2));
-  hoverLine.setAttribute('stroke', '#16a34a');
-  hoverLine.setAttribute('stroke-width', '1');
-  hoverLine.setAttribute('stroke-dasharray', '2 2');
-  hoverLine.setAttribute('opacity', '0.5');
-  hoverLine.setAttribute('vector-effect', 'non-scaling-stroke');
-  hoverLine.style.display = 'none';
-  svg.appendChild(hoverLine);
-
-  const hoverDot = document.createElementNS(svgNS, 'circle');
-  hoverDot.setAttribute('r', '3.5');
-  hoverDot.setAttribute('fill', '#16a34a');
-  hoverDot.setAttribute('stroke', 'var(--card)');
-  hoverDot.setAttribute('stroke-width', '1.5');
-  hoverDot.setAttribute('vector-effect', 'non-scaling-stroke');
-  hoverDot.style.display = 'none';
-  svg.appendChild(hoverDot);
-
-  // Rectangle transparent qui capture les evenements sur toute la surface
-  const captureRect = document.createElementNS(svgNS, 'rect');
-  captureRect.setAttribute('x', '0'); captureRect.setAttribute('y', '0');
-  captureRect.setAttribute('width', String(W));
-  captureRect.setAttribute('height', String(H));
-  captureRect.setAttribute('fill', 'transparent');
-  captureRect.style.cursor = 'crosshair';
-  svg.appendChild(captureRect);
-
-  // Tooltip HTML positionne absolu (plus flexible que du <text> SVG pour la
-  // typo et le passage au-dessus du bord).
-  const tooltip = el('div', {
-    style:
-      'position:absolute;pointer-events:none;background:var(--card);' +
-      'border:1px solid var(--border);border-radius:8px;' +
-      'padding:6px 10px;font-size:11px;line-height:1.35;' +
-      'box-shadow:0 4px 12px rgba(0,0,0,.12);' +
-      'white-space:nowrap;transform:translate(-50%, -100%);' +
-      'transition:opacity .1s;opacity:0;z-index:10'
-  });
-  const tooltipDate = el('div', {
-    style: 'font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px'
-  });
-  const tooltipValue = el('div', {
-    style: 'font-size:13px;font-weight:700;color:#16a34a;font-variant-numeric:tabular-nums'
-  });
-  tooltip.append(tooltipDate, tooltipValue);
-  wrap.append(tooltip);
-
-  // Formate "2026-07-21" en "21 juil." (mois court, sans zéro initial jour)
-  const MOIS_COURT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-                       'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  function fmtDateShort(iso) {
-    if (!iso || iso.length < 10) return iso || '';
-    const y = iso.slice(0, 4), m = parseInt(iso.slice(5, 7), 10), d = parseInt(iso.slice(8, 10), 10);
-    if (isNaN(m) || isNaN(d)) return iso;
-    return d + ' ' + (MOIS_COURT[m - 1] || '') + ' ' + y;
-  }
-
-  captureRect.addEventListener('mousemove', (ev) => {
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return;
-    // Convertit la coordonnee ecran -> coordonnee viewBox X (0..W)
-    const relX = ((ev.clientX - rect.left) / rect.width) * W;
-    // Trouve l'index le plus proche
-    let idx = Math.round(relX / stepX);
-    if (idx < 0) idx = 0;
-    if (idx >= coords.length) idx = coords.length - 1;
-    const [cx, cy] = coords[idx];
-    // Positionne indicators SVG (en viewBox coords)
-    hoverLine.setAttribute('x1', String(cx));
-    hoverLine.setAttribute('x2', String(cx));
-    hoverLine.style.display = '';
-    hoverDot.setAttribute('cx', String(cx));
-    hoverDot.setAttribute('cy', String(cy));
-    hoverDot.style.display = '';
-    // Positionne tooltip (en pixels ecran, relatif au wrap)
-    const wrapRect = wrap.getBoundingClientRect();
-    // Coord ecran du point hover
-    const screenX = rect.left + (cx / W) * rect.width;
-    const screenY = rect.top + (cy / H) * rect.height;
-    let tx = screenX - wrapRect.left;
-    let ty = screenY - wrapRect.top - 8; // 8px de marge au-dessus du point
-    tooltip.style.left = tx + 'px';
-    tooltip.style.top = ty + 'px';
-    tooltipDate.textContent = fmtDateShort(pts[idx].date);
-    tooltipValue.textContent = valFormatEuro(pts[idx].total);
-    tooltip.style.opacity = '1';
-    // Clamp horizontal : evite que le tooltip deborde a droite/gauche du wrap
-    // (mesure apres textContent pour avoir la vraie largeur)
-    requestAnimationFrame(() => {
-      const tRect = tooltip.getBoundingClientRect();
-      const wRect = wrap.getBoundingClientRect();
-      const halfW = tRect.width / 2;
-      let clampedX = tx;
-      if (screenX - wRect.left - halfW < 0) clampedX = halfW;
-      if (screenX - wRect.left + halfW > wRect.width) clampedX = wRect.width - halfW;
-      tooltip.style.left = clampedX + 'px';
-    });
-  });
-
-  captureRect.addEventListener('mouseleave', () => {
-    hoverLine.style.display = 'none';
-    hoverDot.style.display = 'none';
-    tooltip.style.opacity = '0';
-  });
-
-  wrap.append(svg);
-  return wrap;
-}
-
 // Sous-total d'achat d'une ligne : prix + taxe + transport (= colonne Valorisation).
 function valItemAchat(it) {
   const r = it.valorisation_reelle;
@@ -24949,17 +25331,10 @@ function buildValorisationKpis() {
       el('div', { style: 'font-size:24px;font-weight:800;color:var(--accent)' }, valFormatEuro(totalGlobal))
     );
   }
-  // Le sparkline "Tendance 15 derniers jours" n'est visible que pour
-  // Direction / superadmin (meme perimetre que les KPI reels / dedoublement).
-  // Les autres roles voient la card en layout classique (colonne unique).
   const kpiTotalLeft = el('div', {
-    style: 'display:flex;flex-direction:column;justify-content:center;min-width:0;' +
-           (canSeeUSD ? 'flex:0 0 auto' : 'flex:1 1 auto'),
+    style: 'display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1 1 auto',
   }, ...kpiTotalLeftChildren);
   const kpiTotalContent = [kpiTotalLeft];
-  if (canSeeUSD) {
-    kpiTotalContent.push(buildValorisationSparkline());
-  }
   const kpiTotal = el('div', { style:
     'background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;' +
     'display:flex;align-items:stretch;gap:14px;overflow:hidden' },
@@ -26045,6 +26420,8 @@ async function exportValorisationExcel() {
 
 // ── Valorisation Produits Finis (PF + Négoce) ─────────────────────
 
+const VAL_PF_TRANCHE = 200;
+
 function valPFEnsureState() {
   const v = valEnsureState();
   if (!v.pf) {
@@ -26062,6 +26439,9 @@ function valPFEnsureState() {
       exporting: false,
       historique: null,
       historiqueLoading: false,
+      // Lignes dessinées : 4 000 références (dont la plupart à stock nul)
+      // coûtaient 1,2 s par rendu. On dessine par tranches.
+      limite: VAL_PF_TRANCHE,
     };
   }
   return v.pf;
@@ -26128,6 +26508,11 @@ function pfFilteredItems() {
       if (va > vb) return pf.sortDirection === 'asc' ? 1 : -1;
       return 0;
     });
+  } else {
+    // Sans tri choisi : les références en stock d'abord (tri stable). Le
+    // tableau se dessine par tranches, elles ne doivent pas y être noyées.
+    rows = rows.filter(r => Number(r.quantite || 0) > 0)
+      .concat(rows.filter(r => !(Number(r.quantite || 0) > 0)));
   }
   return rows;
 }
@@ -26669,7 +27054,24 @@ function buildValorisationPFTable() {
       el('td', { colspan: emptyColspan, style: 'padding:30px 20px;text-align:center;color:var(--muted);font-size:13px' }, msg),
     ));
   } else {
-    rows.forEach(item => tbody.appendChild(buildValorisationPFTableRow(item)));
+    const limite = Math.max(VAL_PF_TRANCHE, Number(pf.limite) || VAL_PF_TRANCHE);
+    rows.slice(0, limite).forEach(item => tbody.appendChild(buildValorisationPFTableRow(item)));
+    const reste = rows.length - limite;
+    if (reste > 0) {
+      const suite = Math.min(VAL_PF_TRANCHE, reste);
+      const btnStyle = 'padding:7px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text2);cursor:pointer;font-size:12px;font-weight:600';
+      tbody.appendChild(el('tr', null,
+        el('td', { colspan: emptyColspan, style: 'padding:14px 20px;text-align:center;color:var(--muted);font-size:12px;border-top:1px solid var(--border)' },
+          el('span', { style: 'margin-right:12px' }, limite + ' lignes affichées sur ' + rows.length),
+          el('button', { type: 'button', style: btnStyle,
+            on: { click: () => { pf.limite = limite + VAL_PF_TRANCHE; renderValorisationPFTableOnly(); } } },
+            'Afficher ' + suite + ' de plus'),
+          el('button', { type: 'button', style: btnStyle + ';margin-left:8px',
+            on: { click: () => { pf.limite = rows.length; renderValorisationPFTableOnly(); } } },
+            'Tout afficher'),
+        ),
+      ));
+    }
   }
 
   table.append(thead, tbody);
@@ -27215,6 +27617,25 @@ async function openValorisationSettingsModal() {
   box.appendChild(actions);
 }
 
+// Emplacements connus d'une matière × laize sous une correction de la clôture.
+// Un mouvement MP ne porte pas d'emplacement : c'est le dernier connu, et les
+// emplacements « NC … » (non-conformités, hors stock) sont signalés.
+function _clotureEmplacements(m) {
+  if (m.source !== 'mp') return null;
+  const empl = Array.isArray(m.emplacements) ? m.emplacements : [];
+  const q = (n) => Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 3 });
+  if (!empl.length) return el('div', { style: 'color:var(--muted);font-style:italic' }, 'Aucun emplacement connu');
+  const ligne = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px;margin-top:3px' });
+  for (const e of empl) {
+    ligne.appendChild(el('span', {
+      style: 'padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600;border:1px solid '
+        + (e.nc ? 'var(--danger);color:var(--danger)' : 'var(--border);color:var(--text2)'),
+      title: e.nc ? 'Non-conformité : hors stock, non valorisé' : 'Dernier emplacement connu',
+    }, e.emplacement + ' · ' + q(e.quantite)));
+  }
+  return ligne;
+}
+
 // Clôture d'inventaire d'une date passée : date limite des prix et mouvements
 // saisis après la date mais rattachés à elle (app/services/valo_cloture.py).
 async function openValorisationClotureModal() {
@@ -27306,7 +27727,7 @@ async function openValorisationClotureModal() {
   };
   const correspond = (m) => {
     if (!filtre) return true;
-    const t = (m.reference + ' ' + m.designation + ' ' + m.detail + ' ' + m.note + ' ' + m.par).toLowerCase();
+    const t = (m.reference + ' ' + m.designation + ' ' + m.detail + ' ' + m.note + ' ' + m.par + ' ' + (m.emplacements || []).map(e => e.emplacement).join(' ')).toLowerCase();
     return t.includes(filtre);
   };
 
@@ -27368,6 +27789,7 @@ async function openValorisationClotureModal() {
             el('div', { style: 'font-weight:600;color:var(--text)' }, (m.reference || '—') + (m.detail ? ' · ' + m.detail : '')),
             el('div', { style: 'color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' },
               m.designation + (m.par ? ' · ' + m.par : '') + (m.rattache_ailleurs ? ' · rattaché à la clôture du ' + frDate(m.rattache_ailleurs) : '')),
+            _clotureEmplacements(m),
             d ? el('div', { style: 'color:var(--danger);font-weight:600' },
               'Dépasse le stock du ' + frDate(date) + ' : ' + fmtQ(d.stock) + ' en stock, ' + fmtQ(d.somme) + ' rattachés') : null));
           row.appendChild(el('div', { style: 'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums' },

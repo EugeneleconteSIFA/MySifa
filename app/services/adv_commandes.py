@@ -1100,15 +1100,19 @@ def urgence(l: Dict[str, Any], groupe: Optional[str], aujourdhui: date) -> Optio
 def badges(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
     """Les bulles rouges des tuiles du portail, d'un seul calcul du carnet.
 
-    `urgentes` : préparations urgentes (logistique) ; `retard` et `semaine` :
-    lignes à expédier en retard ou sous 7 jours (administration), les mêmes
-    que les tuiles du carnet.
+    `urgentes` : préparations urgentes (logistique). `retard_commandes` : la
+    bulle de l'administration, les COMMANDES en retard (décision du
+    07/12/2026 : retard + 7 jours en lignes donnait 62, trop pour une alerte —
+    une commande de trois lignes comptait trois, et ce qui part dans la
+    semaine n'est pas un problème). `retard` et `semaine`, en lignes, restent
+    pour l'infobulle ; ce sont les chiffres des tuiles du carnet.
     """
     base = construire(aujourdhui)
     j = date.fromisoformat(base["aujourdhui"])
     c = base.get("compteurs") or compteurs(base["lignes"])
     urgentes = sum(1 for l in base["lignes"] if urgence(l, groupe_prepa(l), j))
     return {"present": base["present"], "urgentes": urgentes,
+            "retard_commandes": c["retard"]["commandes"],
             "retard": c["retard"]["lignes"], "semaine": c["semaine"]["lignes"]}
 
 

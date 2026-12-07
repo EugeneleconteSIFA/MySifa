@@ -311,10 +311,38 @@ def attacher_fiches(conn, pes: list) -> list:
     fts = [dict(r) for r in conn.execute(_SQL_FT).fetchall()]
 
     by_key: dict = {}
+    by_id: dict = {}
     for ft in fts:
         by_key.setdefault(_ft_key(ft.get("ref_produit_norm"), ft.get("reference")), []).append(ft)
+        by_id[ft["id"]] = ft
+
+    # Fiche choisie à la main dans le Planning (planning_fiche_choisie) : lue
+    # ici plutôt que dans _SQL_PE, pour que tout appelant (Traçabilité, bases
+    # de test au schéma réduit) calcule sur la même fiche sans changer sa
+    # requête.
+    manquants = [pe["id"] for pe in pes if "fiche_technique_id" not in pe and pe.get("id")]
+    if manquants:
+        forcees: dict = {}
+        try:
+            for i in range(0, len(manquants), 500):
+                lot = manquants[i:i + 500]
+                for r in conn.execute(
+                        "SELECT id, fiche_technique_id FROM planning_entries WHERE id IN (%s)"
+                        % ",".join("?" * len(lot)), lot):
+                    forcees[r["id"]] = r["fiche_technique_id"]
+        except Exception:
+            forcees = {}
+        for pe in pes:
+            if "fiche_technique_id" not in pe:
+                pe["fiche_technique_id"] = forcees.get(pe.get("id"))
 
     for pe in pes:
+        forcee = by_id.get(pe.get("fiche_technique_id"))
+        if forcee:
+            pe["ft_id"] = forcee["id"]
+            for f in _FT_FIELDS:
+                pe[f"ft_{f}"] = forcee.get(f)
+            continue
         cands = by_key.get(_ft_key(pe.get("ref_produit_norm"), pe.get("ref_produit"))) or []
         # Départage par machine SANS accent (« Cohésio 2 » = « COHESIO 2 »),
         # puis par laize de l'OF : cf. app/services/fiche_choix.py. L'ancien
@@ -3436,8 +3464,14 @@ def _controle_donnees(pe: dict, lignes: list, alerte_reel: str | None = None) ->
     }
 
 
-def _destockage_lignes(conn, planning_id: int) -> dict:
-    """Prépare le déstockage d'un dossier : une ligne par matière consommée."""
+def _destockage_lignes(conn, planning_id: int, repartir_laizes: bool = True) -> dict:
+    """Prépare le déstockage d'un dossier : une ligne par matière consommée.
+
+    Une matière dont la laize a changé en cours de dossier (formulaire
+    « changement_laize ») sort sur une ligne par laize, au prorata des
+    métrages relevés. `repartir_laizes=False` rend la ligne d'origine, sur la
+    laize de départ — c'est ce que lit le formulaire du poste.
+    """
     dossiers = _load_dossiers(conn, _SQL_PE_UN, (planning_id,))
     if not dossiers:
         raise HTTPException(404, "Dossier introuvable.")
@@ -3539,6 +3573,21 @@ def _destockage_lignes(conn, planning_id: int) -> dict:
         })
 
     _, notes_composition = _composition_attendue(pe_calc, lignes)
+
+    no_dossier_sais = (pe.get("numero_of") or pe.get("reference") or "").strip()
+    if repartir_laizes and no_dossier_sais:
+        from app.services import changement_laize
+        try:
+            lignes = changement_laize.repartir_lignes(conn, no_dossier_sais, lignes)
+        except Exception:
+            # Répartition illisible : on ne sort pas sur une seule laize sans
+            # le dire. Les matières en bobine passent en réserve.
+            logger.exception("[destockage] répartition par laize impossible (%s)", no_dossier_sais)
+            for li in lignes:
+                if li.get("laizee"):
+                    li["destockable"] = False
+                    li["manque"] = list(li.get("manque") or []) + [
+                        "Répartition entre laizes illisible — à vérifier à la relecture"]
 
     deja = [dict(r) for r in conn.execute(
         """SELECT m.id, m.matiere_id, m.type_mouvement, m.quantite, m.quantite_apres,

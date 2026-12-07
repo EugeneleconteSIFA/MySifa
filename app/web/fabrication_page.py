@@ -1418,13 +1418,14 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
+<script src="/static/mysifa_changement_laize.js?v=1"></script>
 <script src="/static/mysifa_poste_bobine.js?v=1"></script>
 <script src="/static/mysifa_bobine_edit.js?v=1.3"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_alert_runtime.js?v=2.4.25"></script>
 <!-- Memoire produit : fiche par reference produit, partagee avec MyProd -->
@@ -2000,6 +2001,7 @@ function icon(name,size=16){
     sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
     moon:'<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
     'plus-circle':'<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',
+    clipboard:'<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>',
     printer:'<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     scan:'<rect x="3" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/><line x1="21" y1="16" x2="21" y2="21"/><line x1="16" y1="21" x2="21" y2="21"/><line x1="11" y1="3" x2="11" y2="7"/><line x1="11" y1="11" x2="11" y2="17"/><line x1="3" y1="11" x2="7" y2="11"/><line x1="11" y1="11" x2="17" y2="11"/>',
     camera:'<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
@@ -2349,6 +2351,19 @@ async function triggerOp(opCode, opLabel, extra={}){
       // Changement d'outil : la ligne est partie, il reste a dire avec quoi.
       if(d.outil_requis){
         ouvrirFormulaireOutil({code:opCode, label:opLabel}, d.outil_requis);
+      }
+      if(opFormulaire(opCode)==='changement_laize' && d.id && window.MySifaChangementLaize){
+        fabPauseAutoRefresh(180000);
+        MySifaChangementLaize.ouvrir({
+          saisieId: d.id, titre: opStr,
+          sousTitre: (S.machine && S.machine.nom) || '',
+          api: apiFetch, toast: showToast,
+          apres: async () => {
+            fabPauseAutoRefresh(10000);
+            await loadSession({noRender:true, silent:true});
+            render();
+          },
+        });
       }
       // Production qui ferme un calage : relevé du compteur, facultatif.
       if(d.compteur_fin_calage){
@@ -3214,6 +3229,12 @@ function handleOpTrigger(code, label, cat){
     void ouvrirOperationMaintenance(code, label);
     return;
   }
+  // Changement de laize : comme un changement d'outil, la saisie part au
+  // clic et triggerOp ouvre le formulaire (compteur, laize montée) derrière.
+  if(opFormulaire(code)==='changement_laize'){
+    triggerOp(code, label);
+    return;
+  }
   // Changement d'outil : la saisie part tout de suite (l'heure du clic est la
   // bonne), et triggerOp ouvre le formulaire sur la reponse du serveur.
   if(opOutilType(code)){
@@ -3663,6 +3684,12 @@ function renderOfPanel(){
         title:'Télécharger PDF',
         onClick:()=>{ window.open('/api/of/'+row.id+'/pdf','_blank'); },
       }, svgIcon('download',14)));
+      // Feuille aide conducteur (07/12/2026) : conditionnement + suivi des palettes.
+      actBtns.push(h('button',{
+        className:'fab-btn fab-btn-ghost fab-btn-sm',
+        title:'Feuille aide conducteur',
+        onClick:()=>{ window.open('/api/of/'+row.id+'/aide-conducteur','_blank'); },
+      }, svgIcon('clipboard',14)));
     }
     if(S.user && S.user.role==='superadmin'){
       actBtns.push(h('button',{
@@ -7529,6 +7556,22 @@ function finMinutesEntre(a, b){
   return Math.round((new Date(b) - new Date(a)) / 60000);
 }
 
+/* Durée entre deux heures du dossier, sans les plages où il a quitté la
+   machine sans être clôturé (89 de fin de poste, reprise le lendemain) :
+   « coupures » de /api/fabrication/calage-cloture. */
+function finMinutesDossier(a, b){
+  const m = finMinutesEntre(a, b);
+  if(m == null) return null;
+  const ta = new Date(a).getTime(), tb = new Date(b).getTime();
+  let hors = 0;
+  ((S.finCalage && S.finCalage.coupures) || []).forEach(c => {
+    const ca = new Date(c.debut).getTime(), cb = new Date(c.fin).getTime();
+    const ch = Math.min(tb, cb) - Math.max(ta, ca);
+    if(ch > 0) hors += ch;
+  });
+  return Math.round(m - hors / 60000);
+}
+
 function finDureeTxt(min){
   if(min==null || isNaN(min)) return '—';
   const sign = min < 0 ? '−' : '';
@@ -7608,7 +7651,7 @@ function finValiderCalage(){
   if(!(f <= p)){ showToast('La fin de prod ne peut pas précéder la fin de calage.','danger'); return null; }
   if(p > nowIsoLocal()){ showToast('La fin de prod ne peut pas être dans le futur.','danger'); return null; }
   const seuil = S.finCalage && S.finCalage.seuil_alerte_min;
-  if(seuil && finMinutesEntre(d, f) > seuil && !S.finCalageConfirme){
+  if(seuil && finMinutesDossier(d, f) > seuil && !S.finCalageConfirme){
     showToast('Calage inhabituellement long — vérifiez les heures, puis confirmez.','danger');
     return null;
   }
@@ -7761,7 +7804,7 @@ function renderFinModal(){
 
     const dureesDe = () => {
       const d = finCalageIso(vals.debut), f = finCalageIso(vals.fin), pr = finCalageIso(vals.prod);
-      return {mc: finMinutesEntre(d, f), mp: finMinutesEntre(f, pr)};
+      return {mc: finMinutesDossier(d, f), mp: finMinutesDossier(f, pr)};
     };
     const {mc} = dureesDe();
 

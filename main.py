@@ -160,6 +160,7 @@ from app.routers.etiq_impression import router as etiq_impression_router
 from app.routers.etiq_atelier import router as etiq_atelier_router
 from app.routers.etiq_avance import router as etiq_avance_router
 from app.routers.besoins_matieres import router as besoins_matieres_router
+from app.routers.planning_stock_matiere import router as planning_stock_matiere_router
 from app.routers.taches import router as taches_api_router
 from app.web.taches_page import router as taches_page_router
 # ERP : lecture seule du miroir RVGI (data/erp_mirror.db), superadmin.
@@ -171,6 +172,7 @@ from app.routers.stock_compare import router as stock_compare_router
 from app.routers.stock_ecarts_rvgi import router as stock_ecarts_rvgi_router
 from app.routers.mp_variantes import router as mp_variantes_router
 from app.routers.bobines_montees import router as bobines_montees_router
+from app.routers.changement_laize import router as changement_laize_router
 from app.routers.outils import router as outils_router
 from app.routers.rvgi_tiers import router as rvgi_tiers_router
 from app.routers.mcp_server import router as mcp_router
@@ -719,7 +721,7 @@ async def inject_staging_bandeau(request: Request, call_next):
 # Coût pour les autres rôles : un <script> de 20 Ko en cache navigateur, aucun
 # appel réseau tant que le raccourci n'a pas servi (le script résout le rôle
 # paresseusement). html2canvas n'est chargé qu'à la première capture.
-_TACHE_QUICK_TAG = b'<script src="/static/mysifa_tache_quick.js?v=5" defer></script>'
+_TACHE_QUICK_TAG = b'<script src="/static/mysifa_tache_quick.js?v=6" defer></script>'
 # Même logique pour la capture de blocs en widget d'accueil (mysifa_blocs.js) :
 # un bloc capturable doit l'être sur toutes les pages, sans liste à tenir.
 _BLOCS_TAG = f'<script src="/static/mysifa_blocs.js?v={APP_VERSION}" defer></script>'.encode()
@@ -759,6 +761,8 @@ _BOUTONS_JS = (
     (b"/static/chat_mentions.js", "messagerie"),
     (b"/static/chat_widget.js", "messagerie"),
     (b"/static/chat_widget_v2.js", "messagerie"),
+    # Historique, recherche, fils, sourdine, temps réel (points d'accroche de _CW).
+    (b"/static/chat_widget_plus.js", "messagerie"),
     # Conversation ouverte dans l'adresse (?chat=) : aucune page ne l'inclut.
     (b"/static/chat_url.js", "messagerie"),
     # « Écouter une réunion » : ouvre /reunions/ecoute.
@@ -772,7 +776,10 @@ _VERSION_ASSET = {
     b"/static/mysifa_ai_chat.css": b"?v=4",
     b"/static/mysifa_ai_chat.js": b"?v=4",
     b"/static/chat_url.js": b"?v=1",
-    b"/static/chat_widget.js": b"?v=22",
+    b"/static/chat_widget.js": b"?v=24",
+    b"/static/chat_widget_v2.js": b"?v=12",
+    b"/static/chat_widget_plus.js": b"?v=1",
+    b"/static/chat_mentions.js": b"?v=2",
     b"/static/mysifa_ecoute_fab.js": b"?v=1",
     b"/static/mysifa_dock.js": b"?v=5",
     b"/static/mysifa_dock_fenetres.js": b"?v=2",
@@ -930,6 +937,7 @@ app.include_router(router_matiere_prix, prefix="/api/matiere")
 app.include_router(planning_router)
 app.include_router(router_stock)
 app.include_router(besoins_matieres_router)
+app.include_router(planning_stock_matiere_router)
 app.include_router(reconciliation_router)
 app.include_router(support_router)
 app.include_router(arret_seuils_router)
@@ -1073,6 +1081,7 @@ app.include_router(stock_compare_router)
 app.include_router(stock_ecarts_rvgi_router)
 app.include_router(mp_variantes_router)
 app.include_router(bobines_montees_router)
+app.include_router(changement_laize_router)
 app.include_router(outils_router)
 app.include_router(rvgi_tiers_router)
 # Serveur MCP (POST /mcp) : lecture seule, authentifie par cle API a portee

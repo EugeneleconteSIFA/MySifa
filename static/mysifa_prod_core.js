@@ -470,7 +470,10 @@
       },
       fermer:function(){ if(S.ofEditModal) closeOfEditModal(); }},
     fiche:{page:'fiches',
-      ouvrir:function(id){ var f=(S.fiches||[]).filter(function(x){return String(x.id)===String(id);})[0]; if(f) openFicheEditModal(f); },
+      ouvrir:function(id){
+        // « Créer la fiche » depuis un dossier du planning (07/12/2026).
+        if(/^dossier-[0-9]+$/.test(id)){ ficheDepuisDossier(Number(id.slice(8))); return; }
+        var f=(S.fiches||[]).filter(function(x){return String(x.id)===String(id);})[0]; if(f) openFicheEditModal(f); },
       fermer:function(){ if(S.ficheEditModal) closeFicheEditModal(); }}
   };
   // Fermeture technique de la surcouche mémoire produit (Retour du
@@ -5487,6 +5490,19 @@ async function openFicheEditModal(row){
 function openFicheCreateModal(){
   openFicheEditModal({});
 }
+/* Nouvelle fiche pour un dossier du planning (bouton « Créer la fiche » de sa
+   fenêtre OF, 07/12/2026) : référence produit et machine du dossier posées
+   d'office ; à l'enregistrement, la fiche est reliée au dossier
+   (PUT /api/of/planning/{id}/fiche) et remplace le choix automatique. */
+async function ficheDepuisDossier(entryId){
+  let d=null;
+  try{ d=await api('/api/of/planning/'+encodeURIComponent(entryId)); }
+  catch(e){ toast(e.message||'Dossier introuvable.','error'); return; }
+  await openFicheEditModal({reference:(d&&d.ref_produit)||'', machine:(d&&d.machine)||'',
+    _dossierLie:entryId, _dossierNom:(d&&d.entry_numero_of)||''});
+  toast('Nouvelle fiche : elle sera reliée au dossier '+((d&&d.entry_numero_of)||('#'+entryId))+' à l\'enregistrement.');
+}
+window.ficheDepuisDossier = ficheDepuisDossier;
 window.openFicheCreateModal = openFicheCreateModal;
 
 /* Article RVGI d'une fiche technique.
@@ -6507,7 +6523,17 @@ async function saveFicheEdit(){
       toast('Fiche mise à jour.');
     }else{
       const res=await api('/api/fiches-techniques',{method:'POST',body:JSON.stringify(payload)});
-      toast('Fiche '+((res&&res.reference)||'')+' créée.');
+      if(m._dossierLie&&res&&res.id){
+        // Créée depuis un dossier du planning : elle devient SA fiche.
+        try{
+          await api('/api/of/planning/'+encodeURIComponent(m._dossierLie)+'/fiche',{method:'PUT',body:JSON.stringify({fiche_id:res.id})});
+          toast('Fiche '+(res.reference||'')+' créée et reliée au dossier '+(m._dossierNom||('#'+m._dossierLie))+'.');
+        }catch(e){
+          toast('Fiche '+(res.reference||'')+' créée, mais pas reliée au dossier : '+(e.message||'erreur')+'.','error');
+        }
+      }else{
+        toast('Fiche '+((res&&res.reference)||'')+' créée.');
+      }
     }
     closeFicheEditModal();
     await loadFiches();
@@ -7134,6 +7160,10 @@ function renderOfTab(){
       // Popup partagé (mysifa_print_modal.js) : imprimante, paramètres, envoi.
       bouton('Imprimer','printer',()=>ofImprimer(row.id,row.of_numero,row.reference,row.machine)),
       bouton('Télécharger PDF','download',()=>{window.open('/api/of/'+row.id+'/pdf','_blank');}),
+      // Feuille aide conducteur (07/12/2026) : mandrin, fronts, module,
+      // bobines par carton, cartons par palette, particularités, puis grille
+      // de suivi des palettes à cocher. Fiche retrouvée depuis l'OF.
+      bouton('Feuille aide conducteur','clipboard',()=>{window.open('/api/of/'+row.id+'/aide-conducteur','_blank');}),
       // Le scan de l'OF terminé vit dans la colonne Dossier (ofLigneScan,
       // 28/11/2026) : ici, une case d'icône restait vide sur presque toutes
       // les lignes.
@@ -9335,6 +9365,11 @@ function renderTracabiliteDossierDetail(){
       h('div',{className:'card-header'},
         h('h3',null,dos.reference||'Dossier'),
         h('div',{style:{display:'flex',alignItems:'center',gap:'8px'}},
+          // Discussion rattachée au dossier, dans la messagerie (chat_widget_plus.js).
+          (dos.reference && window.MySifaChat && window.MySifaChat.ouvrirDossier)
+            ? h('button',{className:'btn btn-sm btn-ghost',title:'Ouvrir la discussion du dossier',
+                onClick:()=>window.MySifaChat.ouvrirDossier(dos.reference)},'Discussion')
+            : null,
           h('span',{className:'badge badge-ok'},finRow?'Terminé':'En cours'),
           (dos.fsc_requis === 1 || dos.fsc_requis === true)
             ? h('button', {

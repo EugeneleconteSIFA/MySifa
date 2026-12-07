@@ -839,6 +839,66 @@ def of_dossiers_sans_of(request: Request):
     } for r in rows]}
 
 
+@router.put("/api/of/planning/{entry_id}/fiche")
+async def choisir_fiche_dossier(entry_id: int, request: Request):
+    """Choisit à la main la fiche technique d'un dossier du Planning.
+
+    `{"fiche_id": 123}` relie la fiche, `{"fiche_id": null}` rend le choix
+    à la règle automatique (`fiche_choix.choisir_fiche`). Le choix vaut
+    partout : besoins matières, déstockage, aide conducteur, étiquettes,
+    cohérence (décision d'Eugène, 07/12/2026). Réservé aux rôles du
+    planning, comme relier un OF depuis l'étape Planning.
+    """
+    user = _require_of_access(request)
+    if not is_admin(user):
+        raise HTTPException(403, "Choix de la fiche réservé aux rôles du planning.")
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Corps JSON attendu.")
+    brut = body.get("fiche_id") if isinstance(body, dict) else None
+    fiche_id: Optional[int] = None
+    if brut not in (None, "", 0):
+        try:
+            fiche_id = int(brut)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "fiche_id invalide.")
+    qui = (user.get("nom") or user.get("email") or "").strip() or None
+    with get_db() as conn:
+        d = conn.execute(
+            "SELECT pe.id, pe.reference, pe.machine_id, pe.fiche_technique_id, m.nom AS machine_nom "
+            "FROM planning_entries pe LEFT JOIN machines m ON m.id = pe.machine_id WHERE pe.id = ?",
+            (entry_id,)).fetchone()
+        if not d:
+            raise HTTPException(404, "Dossier introuvable.")
+        def _ref(fid):
+            if not fid:
+                return None
+            r = conn.execute("SELECT reference FROM fiches_techniques WHERE id = ?", (fid,)).fetchone()
+            return r["reference"] if r else None
+        avant = _ref(d["fiche_technique_id"])
+        apres = None
+        if fiche_id:
+            apres = _ref(fiche_id)
+            if apres is None:
+                raise HTTPException(404, "Fiche technique introuvable.")
+        conn.execute(
+            "UPDATE planning_entries SET fiche_technique_id = ?, fiche_choisie_par = ?, "
+            "fiche_choisie_le = ? WHERE id = ?",
+            (fiche_id, qui if fiche_id else None,
+             datetime.now().strftime("%Y-%m-%dT%H:%M:%S") if fiche_id else None, entry_id))
+        conn.commit()
+    geste = ("Fiche technique choisie : %s" % apres) if fiche_id \
+        else "Fiche technique : retour au choix automatique"
+    log_action(user=user, action="UPDATE", module="planning",
+               objet="Dossier %s · %s" % (d["reference"] or entry_id, d["machine_nom"] or ""),
+               detail={"machine_id": d["machine_id"], "geste": geste,
+                       "avant": {"Fiche technique": avant or "automatique"},
+                       "apres": {"Fiche technique": apres or "automatique"}},
+               request=request)
+    return {"ok": True, "fiche_id": fiche_id, "reference": apres}
+
+
 @router.get("/api/of/planning/dossier/{entry_id}")
 def of_depuis_dossier(entry_id: int, request: Request):
     """Ce qu'il faut pour ouvrir « Nouvel OF » sur ce dossier, et les OF
@@ -874,7 +934,7 @@ def of_depuis_dossier(entry_id: int, request: Request):
         if d.get("ref_produit"):
             try:
                 fiche = choisir_fiche(conn, d["ref_produit"], d.get("machine_nom"), d.get("laize"),
-                                      colonnes="id, reference, machine")
+                                      colonnes="id, reference, machine", dossier_id=entry_id)
             except Exception:
                 fiche = None
         suggestions = _ofs_suggeres(conn, d)

@@ -142,14 +142,47 @@ def meilleure_fiche(candidates: Iterable[dict], machine: Any = None,
     return max((ft for r, ft in rangs if r == meilleur), key=recence)
 
 
+def fiche_forcee(conn, dossier_id: Any) -> Optional[int]:
+    """La fiche choisie à la main sur un dossier du Planning, ou None.
+
+    `planning_entries.fiche_technique_id` (migration planning_fiche_choisie,
+    07/12/2026) remplace le choix automatique PARTOUT. Une fiche supprimée
+    depuis le choix rend la main au choix automatique.
+    """
+    try:
+        did = int(dossier_id)
+    except (TypeError, ValueError):
+        return None
+    try:
+        r = conn.execute(
+            "SELECT ft.id FROM planning_entries pe "
+            "JOIN fiches_techniques ft ON ft.id = pe.fiche_technique_id "
+            "WHERE pe.id = ?", (did,)).fetchone()
+    except Exception:
+        # Colonne absente (base pas encore migrée) : choix automatique.
+        return None
+    return int(r[0]) if r else None
+
+
 def choisir_fiche(conn, ref_produit: Any, machine: Any = None, laize: Any = None,
-                  reference: Any = None, colonnes: str = "*") -> Optional[dict]:
+                  reference: Any = None, colonnes: str = "*",
+                  dossier_id: Any = None) -> Optional[dict]:
     """La fiche technique d'un produit, départagée par machine et laize.
 
     `ref_produit` peut être une clé « XXX/NNNN » ou n'importe quel libellé qui
     la contient. `reference` est la référence complète portée par l'OF
     (« 1220/0001 - COHESIO2 - Laize 570 ») quand on la connaît.
+
+    `dossier_id` : le dossier du Planning concerné. Une fiche choisie à la
+    main sur ce dossier passe avant toute règle (`fiche_forcee`).
     """
+    if dossier_id is not None:
+        fid = fiche_forcee(conn, dossier_id)
+        if fid:
+            r = conn.execute(f"SELECT {colonnes} FROM fiches_techniques WHERE id = ?",
+                             (fid,)).fetchone()
+            if r:
+                return dict(r)
     try:
         from app.services.fiche_ref_parser import normalize_ref_produit
     except Exception:  # pragma: no cover - module toujours présent

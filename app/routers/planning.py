@@ -1154,6 +1154,61 @@ def _enrichir_repiquage(conn, slots: list) -> None:
                 s["repiquages"] = par_src.get(int(s["entry_id"]), [])
 
 
+def _enrichir_livraison(conn, slots: list) -> None:
+    """Ajoute aux créneaux les départs MyExpé rattachés : `livraison` = [départ].
+
+    L'infobulle du planning montre la livraison à côté de la production :
+    transporteur, enlèvement, destination, palettes, BL, rendez-vous. Le
+    rattachement fait foi dans `expe_depart_dossiers`, `planning_entry_id`
+    n'en est que le miroir (cf. transport_planning.departs_par_dossier). Tous
+    les départs, passés compris : un dossier terminé garde son départ.
+    Une requête pour tous les créneaux.
+    """
+    ids = sorted({int(s["entry_id"]) for s in slots if s.get("entry_id")})
+    if not ids:
+        return
+    tables = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('expe_departs','expe_depart_dossiers')"
+    ).fetchall()}
+    if "expe_departs" not in tables:
+        return
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(expe_departs)").fetchall()}
+    rdv = "d.rdv_transporteur" if "rdv_transporteur" in cols else "0"
+    marques = ",".join("?" * len(ids))
+    liens = [f"SELECT d.planning_entry_id AS entry_id, d.id AS depart_id FROM expe_departs d "
+             f"WHERE d.planning_entry_id IN ({marques})"]
+    params: list = list(ids)
+    if "expe_depart_dossiers" in tables:
+        liens.insert(0, f"SELECT dd.planning_entry_id AS entry_id, dd.depart_id FROM expe_depart_dossiers dd "
+                        f"WHERE dd.planning_entry_id IN ({marques})")
+        params = ids + ids
+    rows = conn.execute(
+        f"""SELECT l.entry_id, d.id, d.date_enlevement, d.date_livraison, d.transporteur,
+                   d.code_postal_destination, d.nb_palette, d.no_bl, d.statut,
+                   {rdv} AS rdv_transporteur
+              FROM ({' UNION '.join(liens)}) l
+              JOIN expe_departs d ON d.id = l.depart_id
+             ORDER BY d.date_enlevement, d.id""",
+        params,
+    ).fetchall()
+    par_entree: Dict[int, list] = {}
+    for r in rows:
+        par_entree.setdefault(int(r["entry_id"]), []).append({
+            "depart_id": int(r["id"]),
+            "date_enlevement": (r["date_enlevement"] or "")[:10],
+            "date_livraison": (r["date_livraison"] or "")[:10],
+            "transporteur": (r["transporteur"] or "").strip(),
+            "cp": (r["code_postal_destination"] or "").strip(),
+            "palettes": r["nb_palette"],
+            "no_bl": (r["no_bl"] or "").strip(),
+            "statut": (r["statut"] or "").strip(),
+            "rdv_transporteur": int(r["rdv_transporteur"] or 0),
+        })
+    for s in slots:
+        if s.get("entry_id"):
+            s["livraison"] = par_entree.get(int(s["entry_id"]), [])
+
+
 def _slot_payload(e: dict, start_iso: str, end_iso: str,
                   contrainte: Optional[dict] = None,
                   gel: Optional[dict] = None,
@@ -1202,6 +1257,8 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "start": start_iso,
         "end": end_iso,
         "has_of": has_of,
+        # Id de l'OF relié : le survol « OF et fiches » en montre l'aperçu PDF.
+        "of_id": _entier_ou_none(e.get("of_import_id")) if has_of else None,
         "qte_etiquettes": qte_etiquettes,
         "nb_palettes": _compute_nb_palettes(e),
         "prise_rdv": int(e.get("prise_rdv") or 0),
@@ -1216,6 +1273,9 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "ft_mandrin_dia": (e.get("_ft_mandrin_dia") or "").strip() or None,
         # OF et fiche en désaccord : ce que l'infobulle doit signaler.
         "fiche_ecart": _fiche_ecart_payload(e.get("_accord")),
+        # Fiche technique retrouvée pour ce dossier (même jointure que les
+        # ft_*) : le contrôle « OF et fiches » du planning dit si elle manque.
+        "ft_id": _entier_ou_none(e.get("_ft_id")),
         # Infobulle en quatre sections (16/10/2026) : ce que la fiche technique
         # et l'OF disent du dossier, chacun dans sa section. Lus par la même
         # jointure que le reste — aucune requête de plus par créneau.
@@ -1309,7 +1369,8 @@ _SQL_ENTRIES_ENRICHIES = """
             -- on retient celle dont `machine` correspond à la machine
             -- courante du planning. Fallback sur la référence textuelle
             -- complète pour les fiches non encore re-parsées.
-            LEFT JOIN fiches_techniques ft ON ft.id = (
+            -- Fiche choisie à la main dans le Planning : elle passe avant tout.
+            LEFT JOIN fiches_techniques ft ON ft.id = COALESCE(pe.fiche_technique_id, (
                 SELECT ft2.id FROM fiches_techniques ft2
                 WHERE COALESCE(NULLIF(TRIM(ft2.ref_produit_norm), ''),
                                LOWER(TRIM(ft2.reference)))
@@ -1326,7 +1387,7 @@ _SQL_ENTRIES_ENRICHIES = """
                   -- à rang égal, la plus récente (fiche_choix.recence)
                   ft2.date_modif DESC, ft2.date_import DESC, ft2.id DESC
                 LIMIT 1
-            )
+            ))
             WHERE pe.machine_id = ?
             ORDER BY pe.position ASC
             """
@@ -2289,6 +2350,9 @@ def list_entries(machine_id: int, request: Request):
         _manuel = _statut_manuel(conn, machine_id)
         rows = conn.execute("""
             SELECT pe.*,
+                   CASE WHEN pe.fiche_technique_id IS NOT NULL THEN
+                     (SELECT ft.support FROM fiches_techniques ft WHERE ft.id = pe.fiche_technique_id)
+                   ELSE
                    (SELECT ft.support FROM fiches_techniques ft
                     WHERE ft.ref_produit_norm IS NOT NULL
                       AND ft.ref_produit_norm = pe.ref_produit_norm
@@ -2299,7 +2363,10 @@ def list_entries(machine_id: int, request: Request):
                         ELSE 2
                       END,
                       ft.date_modif DESC, ft.date_import DESC, ft.id DESC
-                    LIMIT 1) AS ft_support,
+                    LIMIT 1) END AS ft_support,
+                   CASE WHEN pe.fiche_technique_id IS NOT NULL THEN
+                     (SELECT ft.adhesif FROM fiches_techniques ft WHERE ft.id = pe.fiche_technique_id)
+                   ELSE
                    (SELECT ft.adhesif FROM fiches_techniques ft
                     WHERE ft.ref_produit_norm IS NOT NULL
                       AND ft.ref_produit_norm = pe.ref_produit_norm
@@ -2310,7 +2377,7 @@ def list_entries(machine_id: int, request: Request):
                         ELSE 2
                       END,
                       ft.date_modif DESC, ft.date_import DESC, ft.id DESC
-                    LIMIT 1) AS ft_adhesif
+                    LIMIT 1) END AS ft_adhesif
             FROM planning_entries pe
             WHERE pe.machine_id = ?
             ORDER BY pe.position ASC
@@ -4679,6 +4746,10 @@ def get_timeline(machine_id: int, request: Request, semaine: Optional[str] = Non
             _enrichir_repiquage(conn, slots)
         except sqlite3.Error:
             pass
+        try:
+            _enrichir_livraison(conn, slots)
+        except sqlite3.Error:
+            _log.exception("planning : départs rattachés illisibles")
         conn.commit()
 
     return {

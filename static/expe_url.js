@@ -119,6 +119,7 @@ function _expeModale() {
   if (typeof T !== 'undefined' && T.modalOpen) {
     const extra = {};
     if (T.modalTab && T.modalTab !== 'fiche') extra.transporteur_onglet = T.modalTab;
+    if (T.modalTab === 'tarifs' && T.tarifs_revalo) extra.revalo = 'ouverte';
     if (T.modalTab === 'note' && N.histFiltre && N.histFiltre !== 'tous') extra.avis_filtre = N.histFiltre;
     return { cle: 'transporteur', id: T.editId != null ? T.editId : 'nouveau', extra };
   }
@@ -335,6 +336,7 @@ const _EXPE_REOUVRIR = {
     openTransporteurModal(v === 'nouveau' ? null : Number(v));
     const o = u.get('transporteur_onglet', null);
     if (o && T.modalOpen) setTransporteurModalTab(o);
+    if (o === 'tarifs' && u.get('revalo', null) === 'ouverte' && T.modalOpen) expeRevaloOuvrir();
     const af = u.get('avis_filtre', null);
     if (af) N.histFiltre = af;
     render();

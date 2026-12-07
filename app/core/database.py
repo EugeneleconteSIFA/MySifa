@@ -124,7 +124,7 @@ def init_db():
         conn.executescript("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                email TEXT UNIQUE NOT NULL,
+                email TEXT NOT NULL,
                 nom TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
                 role TEXT DEFAULT 'employe',
@@ -9378,6 +9378,33 @@ def map_columns(df):
     return mapped
 
 
+
+def _partir_de_la_base_ci():
+    """CI uniquement : démarre d'une base déjà migrée au lieu d'une base vide.
+
+    Chaque test importe ce module sur une base neuve et rejouait les ~300
+    migrations : 6,7 s par test contre 1 s sur une base déjà migrée, soit
+    l'essentiel des 3 minutes de la CI (07/12/2026). scripts/ci_local.sh et le
+    workflow GitHub construisent cette base UNE fois, par le même chemin
+    (import de ce module), et la désignent par MYSIFA_CI_BASE_MIGREE. Hors CI
+    la variable n'existe pas et rien ne change.
+
+    On ne remplace qu'une base absente ou vide (NamedTemporaryFile la crée à
+    0 octet) : un test qui a préparé sa propre base la garde. Toute erreur
+    laisse le chemin normal faire son travail.
+    """
+    modele = os.environ.get("MYSIFA_CI_BASE_MIGREE")
+    if not modele or MIGRATIONS_DISABLED or os.path.abspath(modele) == os.path.abspath(DB_PATH):
+        return
+    try:
+        if os.path.isfile(modele) and not (os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) > 0):
+            import shutil
+            shutil.copyfile(modele, DB_PATH)
+    except OSError:
+        pass
+
+
+_partir_de_la_base_ci()
 init_db()
 create_default_admin()
 

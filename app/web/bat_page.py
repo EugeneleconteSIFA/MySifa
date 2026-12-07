@@ -1212,9 +1212,9 @@ if(typeof window.MySifaDock !== 'undefined' && typeof window.MySifaDock.bootPage
   window.MySifaDock.bootPageWidgets();
 }
 </script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/support_widget.js"></script>
 <script src="/static/mysifa_impersonate.js?v=3"></script>

@@ -107,6 +107,7 @@ const _STOCK_OUVREURS = [
   ['openMatiereRefEditModal',  'modifier_matiere', a => a[0] && a[0].id],
   ['openMatiereCopyFromCard',  'copier_matiere', a => a[0] && a[0].id],
   ['openCondAjustModal',       'conditionnements', () => 'tous'],
+  ['openCommandesMatiereModal','commandes_matiere', () => 'toutes'],
   ['openMatiereCreateModal',   'nouvelle_matiere', () => 'oui'],
   ['openCreerRefProduitModal', 'nouvelle_ref',   a => a[0] || 'oui'],
   ['openMpDeplacerModal',      'deplacer_variante', a => a[1] && a[1].id],
@@ -162,6 +163,7 @@ const _STOCK_REOUVRIR = {
   modifier_matiere: async v => { const m = await _stockMatiereParId(v); if (m) openMatiereRefEditModal(m); },
   copier_matiere: async v => { const m = await _stockMatiereParId(v); if (m) openMatiereCopyFromCard(m); },
   conditionnements: () => openCondAjustModal(),
+  commandes_matiere: () => openCommandesMatiereModal(),
   nouvelle_matiere: () => openMatiereCreateModal(),
   nouvelle_ref: v => openCreerRefProduitModal(v === 'oui' ? '' : v, prod => loadProduit(prod.id)),
   deplacer_variante: v => {
@@ -322,6 +324,9 @@ function _stockParamsBase() {
     if (S.mpGrain && S.mpGrain !== 'matiere') p.grain = S.mpGrain;
     if (S.mpFiltreFourn) p.fournisseur = S.mpFiltreFourn;
     if (S.mpFiltreLaize) p.laize = S.mpFiltreLaize;
+    // Filtres du catalogue (buildMpCatalogue)
+    if (S.mpDispo) p.dispo = S.mpDispo;
+    if (S.mpFiltrePrincipal) p.principal = S.mpFiltrePrincipal;
   } else if (tab === 'matieres-inventaire') {
     if (S.matInvCategorie) p.categorie = S.matInvCategorie;
     if (S.matInvStatut) p.statut = S.matInvStatut;
@@ -436,6 +441,8 @@ function stockLireFiltres(u, tab, complet) {
     const gr = ou('grain', 'matiere'); if (gr !== undefined && _STOCK_CLE.test(gr)) S.mpGrain = gr;
     const fo = ou('fournisseur', ''); if (fo !== undefined) S.mpFiltreFourn = fo;
     const la = ou('laize', ''); if (la !== undefined) S.mpFiltreLaize = la;
+    const di = ou('dispo', ''); if (di !== undefined) S.mpDispo = ['', 'stock', 'commande', 'seuil', 'rupture'].includes(di) ? di : '';
+    const pr = ou('principal', ''); if (pr !== undefined) S.mpFiltrePrincipal = /^\d*$/.test(pr) ? pr : '';
   }
   if (u.a('matiere') || complet) {
     const vg = ou('var_grain', 'fournisseur'); if (vg !== undefined && _STOCK_CLE.test(vg)) S.mpVarGrain = vg;

@@ -1715,17 +1715,17 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
 <script src="/static/mysifa_bobine_edit.js?v=1.3"></script>
 <script src="/static/mysifa_expe_carte.js"></script>
 <script src="/static/mysifa_rvgi_picker.js?v=18"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
 <script src="/static/mysifa_humeur.js"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
 <script src="/static/mysifa_guides.js?v=2"></script>
 <!-- Adresse de la page (url-etat.md) : portail, MyExpé, MyCompta, MyRH ; chacun inactif hors de son chemin. -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/portail_url.js?v=3"></script>
-<script src="/static/expe_url.js?v=4"></script>
+<script src="/static/expe_url.js?v=5"></script>
 <script src="/static/compta_url.js?v=4"></script>
 <script src="/static/myrh_url.js?v=7"></script>
 <script src="/static/motion.js" defer></script>
@@ -1969,8 +1969,8 @@ ficheSelected:new Set(),ficheEditModal:null,
   expePoidsGram:'155',
   expePoidsCoeff:'1.05',
   expePoidsRows:[{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''},{qty:'',laize:'',dev:''}],
-  expoPoidsPalNb:'',
-  expoPoidsPalKg:'',
+  // Calcul poids : une ligne par style de palette (référence MyStock ou saisie libre).
+  expePoidsPalLignes:[{mid:'',nb:'',kg:''}],
   // ── Paie ──
   paieAuth: sessionStorage.getItem('paie_auth_v1')==='1',
   paieEmployes:[],paieEmpSearch:'',paieEmpLoaded:false,

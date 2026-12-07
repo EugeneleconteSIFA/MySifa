@@ -90,6 +90,7 @@ PLANNING_HTML = r"""<!DOCTYPE html>
 <link rel="stylesheet" href="/static/mysifa_theme.css?v=__V_LABEL__">
 <link rel="stylesheet" href="/static/mysifa_user_chip.css">
 <link rel="stylesheet" href="/static/mysifa_sidebar.css?v=__V_LABEL__">
+<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=8">
 <link rel="stylesheet" href="/static/motion.css">
 <!-- Cette feuille n'avait aucun cache-buster : une modification n'arrivait
      jamais sur un poste qui l'avait deja chargee. -->
@@ -423,6 +424,16 @@ body.light .badge-annule{background:#dc2626;color:#fff;border-color:rgba(255,255
 .tip-annule .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600}
 .tip-exig{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(251,191,36,.18);border:1.5px solid var(--warn);
   font-size:12px;font-weight:700;color:var(--warn);line-height:1.4}
+.tip-gel{margin-top:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:3px solid var(--warn);
+  font-size:12px;color:var(--text2);line-height:1.45}
+.tip-gel .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--warn);margin-bottom:3px;font-weight:700}
+.tip-conc{margin-top:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:3px solid var(--danger);
+  font-size:12px;color:var(--text2);line-height:1.45}
+.tip-conc .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--danger);margin-bottom:3px;font-weight:700}
+.tip-conc table{border-collapse:collapse;margin-top:2px}
+.tip-conc td{padding:1px 10px 1px 0;font-size:12px;vertical-align:top}
+.tip-conc td.l{color:var(--muted);font-weight:600}
+.tip-conc td.of{color:var(--danger);font-weight:700}
 .tip-exig .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600}
 .now-l{position:absolute;top:0;bottom:0;width:2px;background:var(--red);z-index:15;box-shadow:0 0 8px var(--red)}
 .now-d{position:absolute;top:-4px;left:-4px;width:10px;height:10px;border-radius:50%;background:var(--red)}
@@ -431,6 +442,20 @@ body.light .badge-annule{background:#dc2626;color:#fff;border-color:rgba(255,255
   min-width:240px;max-width:520px;pointer-events:none;animation:tipIn .15s ease;
   box-shadow:0 12px 40px rgba(0,0,0,.6)}
 .tip:has(.tip-cols){max-width:600px}
+/* Survol « OF et fiches » : aperçu de l'OF (PDF), haut comme l'écran le permet. */
+.tip.tip-of{width:min(620px,46vw);max-width:none;padding:12px 14px}
+.pco-tip-etat{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:var(--bg);margin-bottom:10px;font-size:12px}
+.pco-tip-txt{font-weight:700;color:var(--text)}
+.pco-tip-etat.psm-manque .pco-tip-txt{color:var(--danger)}
+.pco-tip-etat.psm-juste .pco-tip-txt{color:var(--warn)}
+.pco-tip-etat.psm-ok .pco-tip-txt{color:var(--success)}
+.pco-tip-docs{display:flex;align-items:center;gap:16px;color:var(--text2);font-weight:600}
+.pco-tip-doc{display:inline-flex;align-items:center;gap:6px}
+.pco-tip-docs .pco-seg{display:inline-block;width:18px;height:4px;border-radius:2px;flex:none}
+.pco-tip-pdf{position:relative;height:min(760px,calc(100vh - 190px));border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}
+.pco-tip-attente{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.pco-tip-iframe{position:absolute;inset:0;width:100%;height:100%;border:none;background:white}
+.pco-tip-vide{padding:18px 10px;font-size:12px;color:var(--muted);text-align:center}
 .tip-hdr{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .tip-bar{width:6px;height:32px;border-radius:3px;flex-shrink:0}
 .tip-ref{font-size:13px;font-weight:700;color:var(--text);font-family:var(--mono)}
@@ -710,8 +735,9 @@ body.light .btn-p{color:#fff}
   .dossier-sections{grid-template-columns:1fr 1fr;column-gap:18px;row-gap:0}
   .dossier-section{padding-top:0}
   .dossier-section:nth-child(2){border-top:none}
-  .dossier-section:nth-child(3){border-top:1px solid var(--border);padding-top:14px;margin-top:14px}
-  .dossier-section:nth-child(4){border-top:1px solid var(--border);padding-top:14px;margin-top:14px}
+  /* Toutes les rangées après la première : la 5e section (Particularités et
+     commentaires) collait aux cases de la Livraison. */
+  .dossier-section:nth-child(n+3){border-top:1px solid var(--border);padding-top:14px;margin-top:14px!important}
 }
 .md.md--dossier{width:min(860px,95vw);max-height:calc(100vh - 56px);overflow-y:auto;padding:22px 24px}
 .md--dossier .dossier-section-label{
@@ -733,6 +759,32 @@ body.light .btn-p{color:#fff}
   background:var(--bg);color:var(--text);font-size:13px;font-family:var(--sans);
   resize:none;outline:none;min-height:54px}
 .md--dossier .dossier-ta:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+/* Fenêtre dossier sans défilement sur écran d'ordinateur (retour du
+   07/12/2026) : trois colonnes au lieu de deux, espacements resserrés.
+   Colonne 1 : informations générales ; 2 : fiche produit puis repiquage ;
+   3 : livraison puis particularités. Le défilement reste le filet de sécurité
+   d'un écran bas. */
+@media (min-width:901px){
+  .md.md--dossier{padding:18px 22px}
+  .md--dossier .md-hdr{margin-bottom:12px!important}
+  .md--dossier .dossier-section-label{margin-bottom:10px}
+  .md--dossier .fd label{margin-bottom:5px}
+  .md--dossier .fd input,.md--dossier .fd select{padding:8px 12px}
+  .md--dossier .dossier-section > .fd{margin-bottom:11px}
+  .md--dossier .dossier-section > .fd:last-child{margin-bottom:0}
+  .md--dossier .dossier-fgrid{gap:10px}
+  .md--dossier .md-acts{margin-top:16px}
+}
+@media (min-width:1100px){
+  .md.md--dossier{width:min(1240px,96vw)}
+  .md--dossier .dossier-sections{grid-template-columns:1.1fr 1fr 1fr;column-gap:22px}
+  .md--dossier .dossier-section:nth-child(1){grid-column:1;grid-row:1 / span 2}
+  .md--dossier .dossier-section:nth-child(2){grid-column:2;grid-row:1}
+  .md--dossier .dossier-section:nth-child(3){grid-column:3;grid-row:1;border-top:none;padding-top:0;margin-top:0!important}
+  .md--dossier .dossier-section:nth-child(4){grid-column:2;grid-row:2}
+  .md--dossier .dossier-section:nth-child(5){grid-column:3;grid-row:2}
+  .md--dossier .dossier-section:nth-child(n+4){border-top:1px solid var(--border);padding-top:12px;margin-top:12px!important}
+}
 .md-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:28px}
 /* Croix de fermeture de toute fenêtre de modalHTML (26/11/2026 : sur
    téléphone, seul « Annuler », tout en bas, fermait la fenêtre dossier). */
@@ -892,6 +944,26 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
   gap:14px;padding:48px 24px;text-align:center}
 .of-empty-state-icon{color:var(--muted);opacity:.5}
 .of-empty-state-msg{font-size:14px;color:var(--muted);line-height:1.6}
+/* Fiche technique d'un dossier : choisie à la main ou automatique (07/12/2026). */
+.ftc-barre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 18px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text2)}
+.ftc-barre b{color:var(--text)}
+.ftc-mode{padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;background:var(--bg);border:1px solid var(--border);color:var(--muted)}
+.ftc-mode.main{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.ftc-barre .ftc-esp{flex:1}
+.ftc-btn{padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.ftc-btn:hover{border-color:var(--accent);color:var(--accent)}
+.ftc-btn.prim{background:var(--accent);border-color:var(--accent);color:white}
+.ftc-btn.prim:hover{filter:brightness(1.05);color:white}
+.ftc-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.ftc-choix{padding:12px 18px;border-bottom:1px solid var(--border)}
+.ftc-choix input{width:100%;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:inherit;font-size:13px}
+.ftc-choix input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.ftc-res{max-height:280px;overflow:auto;margin-top:8px;display:flex;flex-direction:column;gap:4px}
+.ftc-ligne{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);cursor:pointer;text-align:left;font-family:inherit;color:var(--text)}
+.ftc-ligne:hover,.ftc-ligne.vise{border-color:var(--accent);background:var(--accent-bg)}
+.ftc-ligne small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.ftc-ligne .ftc-act{font-size:11px;font-weight:700;color:var(--accent);flex-shrink:0}
+.ftc-vide{font-size:12px;color:var(--muted);padding:8px 2px}
 .of-tabs-bar{display:flex;gap:0;border-bottom:1px solid var(--border);flex-shrink:0;padding:0 18px}
 .of-tab-btn{padding:10px 16px;font-size:13px;font-weight:600;color:var(--muted);background:none;
   border:none;border-bottom:2px solid transparent;cursor:pointer;font-family:inherit;
@@ -1116,14 +1188,17 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_guides.js?v=__V_LABEL__-vl1"></script>
 <!-- Adresse de la page : machine, vue, horizon, semaine, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/planning_url.js?v=3"></script>
+<script src="/static/planning_url.js?v=8"></script>
+<script src="/static/mysifa_bulles.js?v=1"></script>
+<script src="/static/planning_stock_matiere.js?v=11"></script>
+<script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>
 // Handler d'erreurs installé *avant* le script principal (capte aussi les erreurs de parsing).
@@ -1734,6 +1809,10 @@ async function load(){
       S.entries = [];
     }
     await Promise.all([loadHolidays(),loadDayWorked(),loadDayHoraires(),loadCalendarComments()]);
+    // Stock matière des bobines : chargé à part, une panne n'empêche pas le
+    // planning de s'afficher (static/planning_stock_matiere.js).
+    pcoApresChargement();
+    psmApresChargement().catch(()=>{});
     // Cohésio 2: les horaires alternent paire/impair → ne pas les "figer" en base.
   }catch(e){console.error(e)}
   S.loading=false;render();
@@ -2011,6 +2090,7 @@ function icon(name,size=16){
     'menu': '<line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line>',
     'bar-chart-2': '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
     'activity': '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>',
+    'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
     'outil': '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
     'outil-decoupe': '<rect x="3" y="3" width="18" height="18" rx="2"/><rect x="6.5" y="6.5" width="4" height="4" rx="1"/><rect x="13.5" y="6.5" width="4" height="4" rx="1"/><rect x="6.5" y="13.5" width="4" height="4" rx="1"/><rect x="13.5" y="13.5" width="4" height="4" rx="1"/>',
     'outil-cylindre': '<ellipse cx="6" cy="12" rx="3" ry="8"/><path d="M6 4h12c1.7 0 3 3.6 3 8s-1.3 8-3 8H6"/><ellipse cx="6" cy="12" rx="1" ry="2.5"/>',
@@ -2474,10 +2554,13 @@ async function rafraichirBoutonDevis(id){
   b.classList.add('is-'+etat);
   const lib=b.querySelector('span');
   const client=(l.devis&&l.devis.client)||'';
-  if(lib) lib.textContent=etat==='rouge'?'Lier un devis':('Devis'+(client?' '+client:''));
+  // Libellé court (retour du 07/12/2026) : le nom du devis allongeait la
+  // barre d'en-tête ; il passe dans l'infobulle.
+  if(lib) lib.textContent='Devis';
+  const nomDevis=client?' : '+client:'';
   b.title=etat==='rouge'?'Aucun devis rattaché — ouvrir le rattachement'
-        :etat==='orange'?'Devis proposé automatiquement, à confirmer'+(l.motif?' — '+l.motif:'')
-        :'Devis rattaché'+(l.valide_par==='auto:identique'?' (validé automatiquement)':'');
+        :etat==='orange'?'Devis proposé automatiquement, à confirmer'+nomDevis+(l.motif?' — '+l.motif:'')
+        :'Devis rattaché'+nomDevis+(l.valide_par==='auto:identique'?' (validé automatiquement)':'');
 }
 
 function isAdmin(u){return u&&(u.role==="direction"||u.role==="administration"||u.role==="administration_ventes"||u.role==="administration_technique"||u.role==="superadmin");}
@@ -3027,6 +3110,7 @@ function render(){
             ${icon('search',14)}
           </button>
         </div>
+        ${psmBoutonsHtml()}${pcoBoutonHtml()}
         <span id="tl-match-count" style="font-size:12px;font-weight:700;color:#67e8f9;font-family:var(--mono);display:none;white-space:nowrap"></span>
         <div id="tl-other-machines" style="display:none;align-items:center;gap:6px;flex-wrap:wrap"></div>
         <div id="tl-match-nav" style="display:none;align-items:center;gap:6px">
@@ -3522,10 +3606,13 @@ function setupTlDD(){
     if(target && !(_tlBloc||[_tlDragEid]).includes(+target.dataset.eid)){
       target.classList.add("tl-drop-over");
     }
+    // Stock matière : effet du déplacement annoncé avant de lâcher.
+    if(target) psmApercuDrag(ev,target); else psmApercuMasquer();
   });
   container.addEventListener("dragleave",ev=>{
     if(!container.contains(ev.relatedTarget)){
       document.querySelectorAll("#tl-blocks-container .slot.tl-drop-over").forEach(e=>e.classList.remove("tl-drop-over"));
+      psmApercuMasquer();
     }
   });
   container.addEventListener("drop",async ev=>{
@@ -3891,6 +3978,7 @@ function mkTL(mon,slots){
       data-deb="${escAttr(fdt(ss))}" data-fin="${escAttr(fdt(se))}" data-st="${escAttr(st)}" data-co="${escAttr(co)}"${termineTitle?` title="${escAttr(termineTitle)}"`:""}>
       ${destock?`<div style="position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:rgba(71,85,105,.9);pointer-events:none;z-index:5;flex-shrink:0"></div>`:""}
       ${resizeHandle}
+      ${psmSlotHtml(s)}${pcoSlotHtml(s)}
       ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
   });
 
@@ -4154,8 +4242,37 @@ function infosDossierSections(s){
         resume:rows.map(r=>r.v).join(" · ")||"Devis lié"};
     }
   }
+  // Livraison : ce que le dossier et ses départs MyExpé en disent.
+  const liv=[];
+  if(s.departement_livraison) liv.push(L("Département",s.departement_livraison));
+  if(s.prise_rdv) liv.push(L("RDV client","À prendre","alerte"));
+  if(s.nb_palettes!=null) liv.push(L("Palettes prévues",fmtQty(s.nb_palettes)));
+  const deps=Array.isArray(s.livraison)?s.livraison:[];
+  const jourCourt=iso=>{ if(!iso) return ""; const d=new Date(iso+"T12:00:00");
+    return isNaN(d)?iso:d.toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"}); };
+  const STATUT_DEPART={prevu:"Prévu",en_attente:"En attente",valide:"Validé"};
+  const palTxt=p=>p!=null&&p!==""?fmtQty(p)+" pal.":"";
+  if(deps.length===1){
+    const dp=deps[0];
+    liv.push(L("Enlèvement",dp.rdv_transporteur?"RDV pris par le transporteur":jourCourt(dp.date_enlevement)));
+    if(dp.transporteur) liv.push(L("Transporteur",dp.transporteur));
+    if(dp.cp) liv.push(L("Destination",dp.cp));
+    if(dp.date_livraison&&dp.date_livraison!==String(s.date_livraison||"").slice(0,10)) liv.push(L("Livraison prévue",jourCourt(dp.date_livraison)));
+    if(palTxt(dp.palettes)) liv.push(L("Palettes départ",palTxt(dp.palettes)));
+    if(dp.no_bl) liv.push(L("N° BL",dp.no_bl));
+    if(STATUT_DEPART[dp.statut]) liv.push(L("Départ",STATUT_DEPART[dp.statut]));
+  }else{
+    deps.forEach((dp,i)=>liv.push(L("Départ "+(i+1),[
+      dp.rdv_transporteur?"RDV transporteur":jourCourt(dp.date_enlevement),
+      dp.transporteur,dp.cp,palTxt(dp.palettes),STATUT_DEPART[dp.statut]||""
+    ].filter(Boolean).join(" · "))));
+  }
+  const dep0=deps[0];
+  const resumeLiv=dep0?[dep0.rdv_transporteur?"RDV transporteur":jourCourt(dep0.date_enlevement),dep0.transporteur].filter(Boolean).join(" · ")
+    +(deps.length>1?" · "+deps.length+" départs":""):"Aucun départ réservé";
   const resume=(rows,max)=>rows.slice(0,max||2).map(r=>r.v).join(" · ");
   return {
+    liv:{rows:liv,departs:deps.length,resume:resumeLiv},
     tech:{rows:tech,resume:resume([tech.find(r=>r.k==="Frontal"),tech.find(r=>r.k==="Laize")].filter(Boolean))||resume(tech)},
     prod:{rows:prod,resume:resume([prod.find(r=>r.k==="Qté étiquettes"),prod.find(r=>r.k==="Métrage")].filter(Boolean))||resume(prod)},
     devis
@@ -4218,6 +4335,7 @@ function ouvrirResumeDossier(eid){
       ${section("Infos générales",st+" · "+fmtDur(s.duree_heures||0),`<div class="tip-grid">${grilleInfos(gen)}</div>`,true)}
       ${section("Infos techniques",sec.tech.resume||"Fiche technique non trouvée",sec.tech.rows.length?`<div class="tip-grid">${grilleInfos(sec.tech.rows)}</div>`:vide("Aucune fiche technique reliée à cette référence."),false)}
       ${section("Infos de production",sec.prod.resume||"OF non relié",sec.prod.rows.length?`<div class="tip-grid">${grilleInfos(sec.prod.rows)}</div>`:vide("Aucun OF relié à ce dossier."),false)}
+      ${section("Infos de livraison",sec.liv.resume,(sec.liv.rows.length?`<div class="tip-grid">${grilleInfos(sec.liv.rows)}</div>`:"")+(sec.liv.departs?"":vide("Aucun départ MyExpé rattaché à ce dossier.")),false)}
       ${sec.devis?section("Infos devis",sec.devis.resume,sec.devis.rows.length?`<div class="tip-grid">${grilleInfos(sec.devis.rows)}</div>`:vide(sec.devis.vide),false," "+enteteDevisInfos(sec.devis)):""}
       <div class="rd-actions">
         <button type="button" class="btn" onclick="fermerResumeDossier();openEdit(${Number(s.entry_id||eid)})">${CAN_EDIT?"Modifier le dossier":"Ouvrir le dossier"}</button>
@@ -4243,6 +4361,26 @@ let _hoveredSlotEid=null;
 function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBloque)return;const d=el.dataset;_hoveredSlotEid=d.eid?+d.eid:null;tipEl=document.createElement("div");tipEl.className="tip";
   tipEl.style.borderColor=(d.co||"#888")+"55";
   const sub=d.lbl?`<div class="tip-lbl">${d.lbl}</div>`:"";
+  // Bandes « OF et fiches » ou « Stock matière » allumées (retour du
+  // 07/12/2026) : le survol ne montre que ce que la bande contrôle — l'aperçu
+  // de l'OF, ou le stock des matières du dossier. L'infobulle complète
+  // revient dès que la bande est éteinte.
+  const tipHdr=`<div class="tip-hdr"><div class="tip-bar" style="background:${d.co||"#888"}"></div><div><div class="tip-ref">${d.ref||"—"}</div>${sub}</div></div>`;
+  const sTip=d.eid?_SLOTS_PAR_ID[d.eid]:null;
+  if(sTip&&sTip.entry_id&&window.PCO&&PCO.actif&&typeof pcoTipHtml==="function"){
+    tipEl.classList.add("tip-of","tip-ecran");
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+pcoTipHtml(sTip);
+    document.body.appendChild(tipEl);moveTip(ev);
+    if(typeof pcoTipCharger==="function") pcoTipCharger(tipEl);
+    return;
+  }
+  if(sTip&&sTip.entry_id&&window.PSM&&PSM.actif&&typeof psmTipHtml==="function"){
+    const stk=psmTipHtml(d.eid);
+    tipEl.classList.add("tip-ecran");
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
+    document.body.appendChild(tipEl);moveTip(ev);
+    return;
+  }
   const liv=(d.livraison||"").trim();
   const exigTip=(d.exigences||"").trim();
   const isExpeVueTip=S.planningVue==="expe"||S.planningVue==="prod_expe";
@@ -4301,6 +4439,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
     const parts=[bloc("Infos générales",`<div class="tip-grid">${colGen}</div>`)];
     parts.push(bloc("Infos techniques",sec.tech.rows.length?`<div class="tip-grid">${grilleInfos(sec.tech.rows)}</div>`:`<div class="tip-vide">Fiche technique non trouvée</div>`));
     parts.push(bloc("Infos de production",sec.prod.rows.length?`<div class="tip-grid">${grilleInfos(sec.prod.rows)}</div>`:`<div class="tip-vide">Aucun OF relié</div>`));
+    parts.push(bloc("Infos de livraison",(sec.liv.rows.length?`<div class="tip-grid">${grilleInfos(sec.liv.rows)}</div>`:"")+(sec.liv.departs?"":`<div class="tip-vide">Aucun départ réservé</div>`)));
     if(sec.devis) parts.push(bloc("Infos devis",sec.devis.rows.length?`<div class="tip-grid">${grilleInfos(sec.devis.rows)}</div>`:`<div class="tip-vide">${escHtml(sec.devis.vide)}</div>`," "+enteteDevisInfos(sec.devis)));
     quad=`<div class="tip-quad">${parts.join("")}</div>`;
   }
@@ -4332,9 +4471,12 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
         <div style="font-size:11px;color:${col};font-weight:600;margin-top:2px">${escHtml(etat)}</div>
       </div>`;
     })():""}
+    ${gelTipHtml(_SLOTS_PAR_ID[d.eid])}
+    ${concTipHtml(_SLOTS_PAR_ID[d.eid])}
     ${d.annule==="1"?`<div class="tip-annule"><span class="k">Dossier annulé en production${(d.annuleCount&&+d.annuleCount>1)?" (×"+escHtml(d.annuleCount)+")":""}</span>${escHtml((d.annuleMotif||"").trim()||"Motif non renseigné")}${(d.annulePar||"").trim()?`<div style="margin-top:4px;font-size:10px;font-weight:600;color:var(--text2)">par ${escHtml(d.annulePar)}</div>`:""}</div>`:""}
     ${(exigTip && !isExpeVueTip)?`<div class="tip-exig"><span class="k">Exigences de production</span>${escHtml(exigTip)}</div>`:""}
     ${bodyHtml}
+    ${psmTipHtml(d.eid)}
     ${CAN_EDIT&&d.st!=="Terminé"?`<div style="margin-top:10px;font-size:10px;color:var(--muted);text-align:center;letter-spacing:.5px">↵ Entrée · double-clic pour modifier</div>`:""}`
   // Posée sur la page entière, en position fixe : rattachée à la frise, elle
   // était coupée en bas d'écran dès que le dossier survolé était bas
@@ -5015,6 +5157,30 @@ function concBadgeHtml(s){
   return `<span class="slot-conc" title="${escAttr(tip)}"`
     +` style="display:inline-flex;align-items:center;color:var(--danger);background:var(--card);border:1px solid var(--danger);`
     +`border-radius:6px;padding:0 5px;margin:0 4px 0 6px;font-size:10px;font-weight:800;vertical-align:middle;line-height:15px">OF</span>`;
+}
+/* La pastille « OF » rouge expliquée dans l'infobulle (retour du 07/12/2026) :
+   comme le cadenas, son title ne s'affichait jamais sous l'infobulle. */
+function concTipHtml(s){
+  const c=(S.concordance||{})[String(s&&(s.entry_id||s.id))];
+  if(!c||!(c.ecarts||[]).length) return "";
+  const lignes=c.ecarts.map(e=>`<tr><td class="l">${escHtml(e.libelle||"")}</td>`
+    +`<td>${escHtml(e.avant==null||e.avant===""?"—":String(e.avant))}</td>`
+    +`<td class="of">${escHtml(e.apres==null||e.apres===""?"—":String(e.apres))}</td></tr>`).join("");
+  return `<div class="tip-conc"><span class="k">Écart avec l'OF${c.of_numero?" "+escHtml(c.of_numero):""}</span>`
+    +`<table><tr><td></td><td class="l">Dossier</td><td class="l">OF</td></tr>${lignes}</table>`
+    +`<div style="margin-top:4px;font-size:11px;color:var(--muted)">Le panneau OF du dossier propose de reporter les valeurs de l'OF.</div></div>`;
+}
+/* Le cadenas expliqué dans l'infobulle du dossier (retour du 07/12/2026) :
+   au survol du créneau, son title seul ne s'affichait jamais. */
+function gelTipHtml(s){
+  const g=s&&s.gel;
+  if(!g) return "";
+  const transp=(g.transporteur||"").trim();
+  const h=Number(g.gel_heures);
+  const fenetre=isFinite(h)?("à moins de "+String(h).replace(/[.,]0$/,"")+" h de l'enlèvement"):"proche de l'enlèvement";
+  return `<div class="tip-gel"><span class="k">Dossier gelé</span>`
+    +`Le camion part le ${escHtml(trFmtDate(g.date_enlevement))}${transp?" ("+escHtml(transp)+")":""} : le dossier est ${escHtml(fenetre)}. `
+    +`Le repousser ou le déplacer demande désormais un motif, pour ne pas manquer le départ.</div>`;
 }
 function gelBadgeHtml(s){
   const g=s&&s.gel;
@@ -5845,7 +6011,11 @@ function openEdit(id){
     ${destockIcon}
     <span>${destockLabel}</span>
   </button>`;
-  const headerAction=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${fscHdr}${statsBtn}${ofEyeBtn}${devisBtn}${destockActionBtn}</div>`;
+  // Signaler une erreur : ouvert à tous, lecture seule comprise — celui qui
+  // voit l'erreur n'est pas forcément celui qui la corrige. Le signalement
+  // rejoint MyProd › Erreurs & Qualité (file Cohérence, famille prod).
+  const signalerBtn=btnEntete(`ouvrirSignalerErreurDossier(${id})`,"Signaler une erreur sur ce dossier : elle rejoint « À traiter » dans MyProd › Erreurs & Qualité",icon('flag',15),"Signaler");
+  const headerAction=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${fscHdr}${statsBtn}${ofEyeBtn}${devisBtn}${destockActionBtn}${signalerBtn}</div>`;
 
   // Traçabilité création/modification
   const fmtDate=(iso)=>{
@@ -5930,6 +6100,57 @@ async function submitEdit(id){
   }
 }
 
+/* Signaler une erreur sur un dossier (fenêtre posée par-dessus celle du
+   dossier, sans la toucher). Étape d'un geste en cours : pas d'adresse. */
+function ouvrirSignalerErreurDossier(entryId){
+  const e=(S.entries||[]).find(x=>String(x.id)===String(entryId))||{};
+  const champ=document.getElementById('f-of');
+  const ref=String(e.numero_of||e.reference||(champ&&champ.value)||"").trim();
+  if(!ref){ showToast("Dossier sans numéro d'OF — rien à signaler.","danger"); return; }
+  fermerSignalerErreurDossier();
+  const ov=document.createElement('div');
+  ov.className='of-preview-overlay';
+  ov.id='signaler-erreur-overlay';
+  ov.onclick=function(evt){ if(evt.target===ov) fermerSignalerErreurDossier(); };
+  ov.innerHTML=`<div class="of-preview-modal" role="dialog" aria-modal="true" style="max-width:480px;width:92vw;height:auto">
+    <div class="of-preview-header">
+      <span class="of-preview-title" style="display:inline-flex;align-items:center;gap:8px">${icon('flag',15)} Signaler une erreur</span>
+      <button type="button" onclick="fermerSignalerErreurDossier()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:20px;line-height:1;font-family:inherit">×</button>
+    </div>
+    <div style="padding:14px 18px 18px">
+      <p style="font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.5">Dossier <strong style="color:var(--text)">${escHtml(ref)}</strong>. Le signalement rejoint « À traiter » dans MyProd › Erreurs &amp; Qualité.</p>
+      <textarea id="signaler-erreur-txt" rows="4" maxlength="800" placeholder="Ce qui est faux : client, format, laize, durée, date de livraison…"
+        style="width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:inherit;font-size:13px;resize:vertical"></textarea>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">
+        <button type="button" onclick="fermerSignalerErreurDossier()" style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;font-size:13px;cursor:pointer">Annuler</button>
+        <button type="button" id="signaler-erreur-ok" style="padding:8px 16px;border-radius:8px;border:none;background:var(--accent);color:white;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">Signaler</button>
+      </div>
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  const txt=document.getElementById('signaler-erreur-txt');
+  const ok=document.getElementById('signaler-erreur-ok');
+  ok.onclick=async ()=>{
+    const c=(txt.value||"").trim();
+    if(c.length<5){ showToast("Décrire l'erreur — 5 caractères minimum.","danger"); txt.focus(); return; }
+    ok.disabled=true;
+    try{
+      await apiAbs('/api/prod/ecarts/signaler',{method:'POST',body:JSON.stringify({no_dossier:ref,commentaire:c})});
+    }catch(err){ ok.disabled=false; showToast(apiErrorMessage(err,"Signalement impossible."),"danger"); return; }
+    fermerSignalerErreurDossier();
+    showToast("Erreur signalée.","success");
+  };
+  ov._clavier=evt=>{ if(evt.key==='Escape'){ evt.stopPropagation(); fermerSignalerErreurDossier(); } };
+  document.addEventListener('keydown',ov._clavier,true);
+  requestAnimationFrame(()=>txt.focus());
+}
+function fermerSignalerErreurDossier(){
+  const ov=document.getElementById('signaler-erreur-overlay');
+  if(!ov) return;
+  if(ov._clavier) document.removeEventListener('keydown',ov._clavier,true);
+  ov.remove();
+}
+
 async function openOfPreview(entryId){
   // Ouvert depuis la fenêtre du dossier : il la remplace dans l'adresse ; la
   // refermer y revient (closeOfPreview).
@@ -5972,6 +6193,8 @@ async function openOfPreview(entryId){
     pickerResults: [],
     pickerLoading: false,
     fiche_id: data.fiche_id || null,
+    fiche_forcee: !!data.fiche_forcee,
+    fiche_reference: data.fiche_reference || null,
     ref_produit: data.ref_produit || null,
     entry_numero_of: data.entry_numero_of || null,
   };
@@ -5998,7 +6221,9 @@ async function openOfPreview(entryId){
     // Chargée à la première ouverture de l'onglet, pas dans un onglet masqué :
     // Safari met un PDF chargé à 0 px à l'échelle de 0 px et l'affichait en
     // vignette au milieu du cadre (retour du 26/11/2026).
-    ficheTabContent=`<iframe class="of-preview-iframe" data-src="/api/fiches-techniques/${ficheId}/pdf-preview${ofQs}"></iframe>`;
+    ficheTabContent=ftcBarreHtml(entryId, data)
+      +`<div id="ftc-choix-zone"></div>`
+      +`<iframe class="of-preview-iframe" data-src="/api/fiches-techniques/${ficheId}/pdf-preview${ofQs}"></iframe>`;
   }else{
     const msgFiche = refProduit
       ? `Aucune fiche technique trouvée pour la référence <strong style="color:var(--text)">${escHtml(refProduit)}</strong>.`
@@ -6013,7 +6238,11 @@ async function openOfPreview(entryId){
         </svg>
       </div>
       <div class="of-empty-state-msg">${msgFiche}</div>
-    </div>`;
+      ${IS_OF_ADMIN ? `<div class="ftc-actions">
+        <button type="button" class="ftc-btn prim" onclick="ftcChoixOuvrir(${entryId})">Choisir une fiche existante</button>
+        <button type="button" class="ftc-btn" onclick="ftcCreer(${entryId})" title="Formulaire de création de MyProd, dans un nouvel onglet ; la fiche créée est reliée à ce dossier">Créer la fiche</button>
+      </div>` : ''}
+    </div><div id="ftc-choix-zone"></div>`;
   }
 
   // ── Titres header (titre OF = OF actif courant) ─────────────────
@@ -6024,15 +6253,22 @@ async function openOfPreview(entryId){
   const dlBtn = computePlanningOfDlBtn();
 
   // ── Barre d'onglets (masquée si pas de ref_produit) ───────────────
-  const showTabs = !!refProduit;
+  // Toujours affichés : un dossier sans référence produit doit pouvoir
+  // recevoir une fiche choisie à la main (07/12/2026).
+  const showTabs = true;
   // Stocker les titres dans une variable globale pour éviter tout pb d'échappement dans onclick
-  window._ofPreviewTitles = {of: titleOf, fiche: titleFiche};
+  // Feuille aide conducteur (07/12/2026) : conditionnement en gros caractères
+  // et grille de suivi des palettes, depuis la fiche et l'OF actif.
+  const titleAide = refProduit ? `Feuille aide conducteur — ${escHtml(refProduit)}` : 'Feuille aide conducteur';
+  window._ofPreviewTitles = {of: titleOf, fiche: titleFiche, aide: titleAide};
   const tabsBar = showTabs
     ? `<div class="of-tabs-bar">
         <button class="of-tab-btn active" id="of-tab-btn-of"
           onclick="switchOfPreviewTab('of')">OF</button>
         <button class="of-tab-btn" id="of-tab-btn-fiche"
           onclick="switchOfPreviewTab('fiche')">Fiche technique${ecartOfFiche ? '<span class="of-tab-alerte" title="Écart avec l\'OF"></span>' : ''}</button>
+        ${ficheId ? `<button class="of-tab-btn" id="of-tab-btn-aide"
+          onclick="switchOfPreviewTab('aide')">Aide conducteur</button>` : ''}
       </div>`
     : '';
 
@@ -6050,6 +6286,7 @@ async function openOfPreview(entryId){
     <div id="of-conc-zone">${data.concordance ? renderOfConcordance(entryId, data.concordance) : ''}</div>
     <div class="of-tab-pane" id="of-tab-pane-of">${ofTabContent}</div>
     <div class="of-tab-pane hidden" id="of-tab-pane-fiche">${ficheTabContent}</div>
+    ${ficheId ? `<div class="of-tab-pane hidden" id="of-tab-pane-aide"><iframe class="of-preview-iframe" data-src="/api/fiches-techniques/${ficheId}/aide-conducteur${data.of_actif_id ? ('?of_id='+encodeURIComponent(data.of_actif_id)) : ''}"></iframe></div>` : ''}
   </div>`;
 }
 
@@ -6112,32 +6349,153 @@ function renderOfFicheAccord(a){
   </div>`;
 }
 
+/* ── Fiche technique choisie à la main (07/12/2026) ─────────────────────
+   Comme pour l'OF : choisir une fiche existante, ou la créer dans MyProd.
+   Le choix est enregistré sur le dossier (PUT /api/of/planning/{id}/fiche)
+   et remplace le choix automatique partout : besoins matières, déstockage,
+   aide conducteur, étiquettes. */
+function ftcBarreHtml(entryId, data){
+  const ref = data.fiche_reference || '';
+  const main = !!data.fiche_forcee;
+  return `<div class="ftc-barre">
+    <span>Fiche <b>${escHtml(ref || ('#'+data.fiche_id))}</b></span>
+    <span class="ftc-mode${main?' main':''}" title="${main?'Choisie à la main sur ce dossier : elle sert à tous les calculs.':'Trouvée par la référence produit, la machine et la laize du dossier.'}">${main?'choisie à la main':'automatique'}</span>
+    <span class="ftc-esp"></span>
+    ${IS_OF_ADMIN ? `<button type="button" class="ftc-btn" onclick="ftcChoixOuvrir(${entryId})">Changer de fiche</button>
+    <button type="button" class="ftc-btn" onclick="ftcCreer(${entryId})" title="Formulaire de création de MyProd, dans un nouvel onglet ; la fiche créée est reliée à ce dossier">Créer une fiche</button>
+    ${main?`<button type="button" class="ftc-btn" onclick="ftcAuto(${entryId})" title="Oublier le choix et revenir à la fiche trouvée par la référence produit">Choix automatique</button>`:''}` : ''}
+  </div>`;
+}
+let _ftc = {entryId:null, rows:[], vise:-1, jeton:0, timer:null};
+function ftcChoixOuvrir(entryId){
+  const zone = document.getElementById('ftc-choix-zone');
+  if(!zone) return;
+  if(zone.firstChild){ zone.innerHTML=''; return; }
+  const st = window._ofPlanningState || {};
+  _ftc = {entryId, rows:[], vise:-1, jeton:0, timer:null};
+  zone.innerHTML = `<div class="ftc-choix">
+    <input type="text" id="ftc-q" autocomplete="off" placeholder="Rechercher une fiche (référence, format, support, machine…)" value="${escAttr(st.ref_produit||'')}">
+    <div class="ftc-res" id="ftc-res"><div class="ftc-vide">Recherche…</div></div>
+  </div>`;
+  const q = document.getElementById('ftc-q');
+  q.addEventListener('input', ()=>{ clearTimeout(_ftc.timer); _ftc.timer=setTimeout(ftcChercher,200); });
+  q.addEventListener('keydown', e=>{
+    if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); if(q.value){ q.value=''; ftcChercher(); } else zone.innerHTML=''; return; }
+    if(!_ftc.rows.length) return;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+      e.preventDefault();
+      _ftc.vise = Math.max(0, Math.min(_ftc.rows.length-1, _ftc.vise + (e.key==='ArrowDown'?1:-1)));
+      ftcPeindre();
+    }else if(e.key==='Enter' && _ftc.vise>=0){
+      e.preventDefault(); ftcPrendre(_ftc.rows[_ftc.vise].id);
+    }
+  });
+  requestAnimationFrame(()=>{ q.focus(); q.select(); });
+  ftcChercher();
+}
+async function ftcChercher(){
+  const q = document.getElementById('ftc-q');
+  if(!q) return;
+  const t = q.value.trim(), monJeton = ++_ftc.jeton;
+  let r = null;
+  try{
+    const resp = await fetch('/api/fiches-techniques/list?limit=40'+(t?'&q='+encodeURIComponent(t):''), {credentials:'include'});
+    r = await resp.json();
+    if(!resp.ok) throw new Error((r&&r.detail)||'Recherche impossible.');
+  }catch(e){
+    if(monJeton===_ftc.jeton){ const res=document.getElementById('ftc-res'); if(res) res.innerHTML='<div class="ftc-vide" style="color:var(--danger)">'+escHtml(e.message||'Recherche impossible.')+'</div>'; }
+    return;
+  }
+  if(monJeton!==_ftc.jeton) return;
+  const actuelle = (window._ofPlanningState||{}).fiche_id;
+  _ftc.rows = ((r&&r.rows)||[]).sort((a,b)=>(b.id===actuelle)-(a.id===actuelle));
+  _ftc.vise = _ftc.rows.length?0:-1;
+  ftcPeindre(t);
+}
+function ftcPeindre(t){
+  const res = document.getElementById('ftc-res');
+  if(!res) return;
+  if(t===undefined){ const q=document.getElementById('ftc-q'); t=q?q.value.trim():''; }
+  if(!_ftc.rows.length){ res.innerHTML = `<div class="ftc-vide">${t?'Aucun résultat pour « '+escHtml(t)+' ».':'Aucune fiche.'}</div>`; return; }
+  const actuelle = (window._ofPlanningState||{}).fiche_id;
+  res.innerHTML = _ftc.rows.map((f,i)=>{
+    const det = [f.designation, f.format, f.support, f.machine, f.laize?('laize '+f.laize):''].filter(Boolean).map(x=>escHtml(String(x))).join(' · ');
+    return `<button type="button" class="ftc-ligne${i===_ftc.vise?' vise':''}" data-i="${i}">
+      <span style="min-width:0"><b>${escHtml(f.reference||('#'+f.id))}</b><small>${det||'—'}</small></span>
+      <span class="ftc-act">${f.id===actuelle?'Fiche actuelle':'Choisir'}</span></button>`;
+  }).join('');
+  res.querySelectorAll('[data-i]').forEach(b=>b.addEventListener('click',()=>ftcPrendre(_ftc.rows[Number(b.dataset.i)].id)));
+}
+async function ftcEnregistrer(entryId, ficheId){
+  const r = await fetch('/api/of/planning/'+encodeURIComponent(entryId)+'/fiche', {method:'PUT', credentials:'include',
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({fiche_id: ficheId})});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.detail || 'Enregistrement impossible.');
+  return j;
+}
+// Rouvre la fenêtre sur l'onglet Fiche, avec la fiche à jour, et rafraîchit
+// le planning (survol « Infos techniques », stock matière).
+async function ftcRecharger(entryId){
+  closeOfPreview(true);
+  await openOfPreview(entryId);
+  switchOfPreviewTab('fiche');
+  try{ load(); }catch(e){}
+}
+async function ftcPrendre(ficheId){
+  const entryId = _ftc.entryId;
+  if(!entryId || !ficheId) return;
+  try{
+    const j = await ftcEnregistrer(entryId, ficheId);
+    showToast('Fiche '+(j.reference||'')+' reliée au dossier.', 'success');
+    await ftcRecharger(entryId);
+  }catch(e){ showToast((e&&e.message)||'Enregistrement impossible.', 'danger'); }
+}
+async function ftcAuto(entryId){
+  try{
+    await ftcEnregistrer(entryId, null);
+    showToast('Fiche : retour au choix automatique.', 'success');
+    await ftcRecharger(entryId);
+  }catch(e){ showToast((e&&e.message)||'Enregistrement impossible.', 'danger'); }
+}
+/* « Créer la fiche » : MyProd › Fiches techniques dans un nouvel onglet,
+   formulaire prérempli depuis le dossier ; la fiche enregistrée y est reliée
+   au dossier. Au retour sur cet onglet, la fenêtre se recharge. */
+function ftcCreer(entryId){
+  window.open('/prod?page=fiches&fiche=dossier-'+encodeURIComponent(entryId), '_blank', 'noopener');
+  if(!window._ftcRetourBranche){
+    window._ftcRetourBranche = true;
+    window.addEventListener('focus', function(){
+      const st = window._ofPlanningState;
+      const ov = document.getElementById('of-preview-overlay');
+      if(!st || !ov || st._ftcAttente == null) return;
+      const id = st._ftcAttente; st._ftcAttente = null;
+      ftcRecharger(id).catch(function(){});
+    });
+  }
+  const st = window._ofPlanningState;
+  if(st) st._ftcAttente = entryId;
+}
+
 function switchOfPreviewTab(tab){
-  const paneOf    = document.getElementById('of-tab-pane-of');
-  const paneFiche = document.getElementById('of-tab-pane-fiche');
-  const btnOf     = document.getElementById('of-tab-btn-of');
-  const btnFiche  = document.getElementById('of-tab-btn-fiche');
   const titleEl   = document.getElementById('of-preview-title-txt');
   const dlWrap    = document.getElementById('of-dl-btn-wrap');
   const titles    = window._ofPreviewTitles || {};
-  if(!paneOf||!paneFiche) return;
-  if(tab==='of'){
-    paneOf.classList.remove('hidden');
-    paneFiche.classList.add('hidden');
-    btnOf&&btnOf.classList.add('active');
-    btnFiche&&btnFiche.classList.remove('active');
-    if(titleEl) titleEl.innerHTML=titles.of||'Ordre de fabrication';
-    if(dlWrap) dlWrap.style.display='';
-  }else{
-    const cadre = paneFiche.querySelector('iframe[data-src]');
-    if(cadre && !cadre.getAttribute('src')) requestAnimationFrame(function(){ cadre.src = cadre.getAttribute('data-src'); });
-    paneOf.classList.add('hidden');
-    paneFiche.classList.remove('hidden');
-    btnOf&&btnOf.classList.remove('active');
-    btnFiche&&btnFiche.classList.add('active');
-    if(titleEl) titleEl.innerHTML=titles.fiche||'Fiche technique';
-    if(dlWrap) dlWrap.style.display='none';
-  }
+  const defauts   = {of:'Ordre de fabrication', fiche:'Fiche technique', aide:'Feuille aide conducteur'};
+  if(!document.getElementById('of-tab-pane-'+tab)) return;
+  ['of','fiche','aide'].forEach(function(t){
+    const pane = document.getElementById('of-tab-pane-'+t);
+    const btn  = document.getElementById('of-tab-btn-'+t);
+    const actif = t===tab;
+    if(pane){
+      pane.classList.toggle('hidden', !actif);
+      // PDF chargé à la première ouverture de l'onglet (Safari, 26/11/2026).
+      const cadre = actif ? pane.querySelector('iframe[data-src]') : null;
+      if(cadre && !cadre.getAttribute('src')) requestAnimationFrame(function(){ cadre.src = cadre.getAttribute('data-src'); });
+    }
+    if(btn) btn.classList.toggle('active', actif);
+  });
+  if(titleEl) titleEl.innerHTML = titles[tab] || defauts[tab];
+  if(dlWrap) dlWrap.style.display = tab==='of' ? '' : 'none';
 }
 
 function closeOfPreview(sansAdresse){

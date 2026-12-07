@@ -353,9 +353,9 @@ hr{border:none;border-top:1px solid var(--border);margin:16px 0}
 <script src="/static/mysifa_humeur.js"></script>
 <script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/profil_url.js?v=1"></script>

@@ -58,7 +58,7 @@ os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(UPLOADS_ROOT, exist_ok=True)
 
 # ─── App ──────────────────────────────────────────────────────────
-APP_VERSION = "3.6.2"
+APP_VERSION = "3.6.4"
 
 # ─── Branding paramétrable — règle #1 CLAUDE.md (SIFA = défaut) ────
 # Ces variables permettent à une instance client Kernse de rebrander toute
@@ -797,6 +797,10 @@ ROLES_ADV = set(ROLES_ADMIN)
 ROLES_ADV_PREPA = ROLES_ADV | {ROLE_LOGISTIQUE, ROLE_EXPEDITION}
 ROLES_ADV_CARNET = ROLES_ADV | {ROLE_COMMERCIAL, ROLE_EXPEDITION}
 ROLES_ADV_LECTURE = ROLES_ADV_PREPA | ROLES_ADV_CARNET
+# Rôles qui ouvrent l'appli sans en suivre les échéances : pas de bulle rouge
+# sur la tuile du portail (décision du 07/12/2026 : l'administration
+# technique n'est pas alertée des commandes en retard).
+ROLES_ADV_SANS_BULLE = {ROLE_ADMINISTRATION_TECHNIQUE}
 
 # État d'un outil de l'atelier (MyProd › Outils), constaté à la main : aucune
 # source ne le connaît. Clé, libellé, ton du badge (TONS_ETAT).
@@ -1208,6 +1212,15 @@ def nc_service_for_role(role, nc_service_override=None):
 # est signalée « à faire avancer » dans la liste (MyQualité).
 NC_RELANCE_JOURS = int(os.getenv("NC_RELANCE_JOURS", "7"))
 
+# Non-conformités : une étape de suivi marquée « majeure » peut prévenir par email
+# les utilisateurs actifs de ces rôles (MyQualité, case cochée par défaut).
+# Non-conformités : modèle qui lit une plainte client (email, PDF, photos) pour
+# préremplir une nouvelle NC (app/services/qualite_nc_ia.py).
+NC_IA_MODELE = os.getenv("NC_IA_MODELE", "claude-sonnet-5-5")
+NC_ETAPE_MAJEURE_ROLES = tuple(
+    r.strip() for r in os.getenv("NC_ETAPE_MAJEURE_ROLES", "direction,administration,administration_ventes,administration_technique").split(",") if r.strip()
+)
+
 NC_ACK_RESET_FIELDS = frozenset({
     "titre", "description", "analyse_causes",
     "action_corrective", "action_preventive",
@@ -1507,6 +1520,45 @@ def public_base_url() -> str:
 # ─── Chat (GIPHY) ─────────────────────────────────────────────────
 GIPHY_API_KEY = os.getenv("GIPHY_API_KEY", "")
 
+# ─── Messagerie : références cliquables ──────────────────────────
+# Un mot écrit « #<référence> » dans un message devient un lien vers l'objet.
+# Chaque entrée : motif (expression régulière de la référence, sans le #),
+# url ({ref} remplacé par la référence encodée), libelle (infobulle).
+# Surchargeable par la variable CHAT_LIENS_REFERENCES (même structure en JSON).
+_CHAT_LIENS_REFERENCES_DEFAUT = [
+    {
+        "motif": r"[A-Za-z0-9][A-Za-z0-9._/-]{2,30}",
+        "url": "/prod?page=traceabilite&sous=dossiers&dossier={ref}",
+        "libelle": "Dossier",
+    },
+]
+
+
+def chat_liens_references():
+    """Référentiel des liens de la messagerie, validé (motif compilable)."""
+    brut = os.getenv("CHAT_LIENS_REFERENCES", "")
+    liste = _CHAT_LIENS_REFERENCES_DEFAUT
+    if brut:
+        try:
+            v = json.loads(brut)
+            if isinstance(v, list):
+                liste = v
+        except ValueError:
+            pass
+    propres = []
+    for e in liste:
+        if not isinstance(e, dict):
+            continue
+        motif, url = str(e.get("motif") or ""), str(e.get("url") or "")
+        if not motif or "{ref}" not in url or not url.startswith("/"):
+            continue
+        try:
+            re.compile(motif)
+        except re.error:
+            continue
+        propres.append({"motif": motif, "url": url, "libelle": str(e.get("libelle") or "")})
+    return propres
+
 # ─── MyExpé — parsing grilles tarifaires (IA) ───────────────────────
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
 
@@ -1670,7 +1722,13 @@ PESEES_ECART_FRONTS = float(os.getenv("PESEES_ECART_FRONTS", "0.15"))
 # (operation_codes.formulaire, Paramètres › Opérations). « maintenance » :
 # intervention, machine, date, commentaire, enregistrés dans MyMaintenance
 # (static/mysifa_maint_saisie.js).
-OPERATION_FORMULAIRES = (("maintenance", "Opération de maintenance (MyMaintenance)"),)
+# « changement_laize » : compteur relevé et laize montée par matière en bobine ;
+# le déstockage de clôture répartit la matière entre ses laizes
+# (app/services/changement_laize.py, static/mysifa_changement_laize.js).
+OPERATION_FORMULAIRES = (
+    ("maintenance", "Opération de maintenance (MyMaintenance)"),
+    ("changement_laize", "Changement de laize (compteur et laize montée)"),
+)
 
 # ─── MyTools — convertisseur (repris de Prismix) ──────────────────
 # Taille totale d'un envoi, conversions serveur simultanées (LibreOffice et

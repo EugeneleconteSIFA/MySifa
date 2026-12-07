@@ -534,11 +534,29 @@ def is_fabrication(user: dict) -> bool:
 
 # ─── Login ────────────────────────────────────────────────────────
 def login_user(login: str, password: str) -> dict:
+    cle = str(login or "").strip().lower()
     with get_db() as conn:
+        # L'identifiant (prénom.nom) est unique ; l'email peut être partagé
+        # par plusieurs comptes (boîte de service). Identifiant d'abord.
         user = conn.execute(
-            "SELECT * FROM users WHERE (email=? OR identifiant=?) AND actif=1",
-            (str(login or "").strip().lower(), str(login or "").strip().lower()),
+            "SELECT * FROM users WHERE identifiant=? AND actif=1", (cle,)
         ).fetchone()
+        par_email = []
+        if not user:
+            par_email = conn.execute(
+                "SELECT * FROM users WHERE lower(email)=? AND actif=1", (cle,)
+            ).fetchall()
+            if len(par_email) == 1:
+                user = par_email[0]
+    if len(par_email) > 1:
+        # Email partagé : on ne dit lequel des comptes est visé qu'une fois le
+        # mot de passe reconnu, pour ne rien révéler à qui ne l'a pas.
+        if any(verify_password(password, u["password_hash"]) for u in par_email):
+            raise HTTPException(
+                status_code=401,
+                detail="Cet email est partagé par plusieurs comptes — connectez-vous avec votre identifiant prénom.nom.",
+            )
+        raise HTTPException(status_code=401, detail="Identifiant/email ou mot de passe incorrect")
     if not user:
         raise HTTPException(status_code=401, detail="Identifiant/email ou mot de passe incorrect")
     if not verify_password(password, user["password_hash"]):

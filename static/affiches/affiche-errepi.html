@@ -4,29 +4,65 @@
 <meta charset="utf-8">
 <title>Atelier — Errepi</title>
 <link rel="stylesheet" href="affiches-machines.css">
+<style>
+:root{ --border:#94a3b8; --line:#cbd5e1; --zebra:#eef2f6; --text2:#1e293b; --muted:#475569; --accent:#0e7490; --accent-bg:rgba(14,116,144,.16); --danger:#b91c1c; --warn:#9a3412 } /* hex-ok : contraste impression */
+table.v th, table.v td{ border-width:1.5px } .steps li{ border-bottom-width:1.5px } .chip{ border-width:2px } .path span{ border-width:1.5px }
+table.v td.k small, table.v td .alt{ font-weight:600 }
+/* Écran placé en face de son étape */
+.steps li.avec-ecran{ grid-template-columns:34px 1fr 90mm; align-items:center; padding:1mm 0 }
+.steps li.avec-ecran .shot .img{ width:90mm }
+.steps li.avec-ecran .shot img{ width:90mm; height:auto }
+.steps .d .chips{ margin-top:1.5mm }
+.entete-compact .title{ gap:1.5mm; padding-bottom:2.5mm }
+.entete-compact .title .ligne{ display:flex; justify-content:space-between; align-items:center; gap:4mm }
+.entete-compact h1{ font-size:34px }
+.entete-compact .hd-m{ font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; padding:5px 12px; border:1.5px solid var(--accent); border-radius:999px; color:var(--accent) }
+.entete-compact .eyebrow .logo-brand{ font-size:13px; letter-spacing:0; margin-right:2mm }
+table.v tr.grp td{ font-size:14px; letter-spacing:1.5px; color:var(--text); background:var(--accent-bg); border-top:2px solid var(--accent); padding-top:2mm; padding-bottom:2mm }
+.steps li.avec-ecran .f{ white-space:nowrap; font-size:14px }
+.page.dense .steps.tight li{ padding:0.9mm 0 }
+.steps .d .chip{ font-size:14px; padding:3px 12px }
+.temps-colle{ display:flex; align-items:center; gap:4mm }
+.temps-colle .lbl{ font-size:13px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; color:var(--text2); flex:1 }
+.temps-colle .tc{ display:flex; align-items:baseline; gap:3mm; border:2px solid var(--accent); border-radius:10px; padding:2mm 5mm }
+.temps-colle .tc small{ font-size:14px; font-weight:600; color:var(--text2) }
+.temps-colle .tc b{ font-size:26px; color:var(--accent) }
+</style>
 </head>
 <body>
 
 <!-- PAGE 1 : préparer le dossier suivant -->
-<div class="page dense">
-  <div class="hd">
-    <div class="b"><span class="logo-brand">My<i>Sifa</i></span><span>Fiche atelier</span></div>
-    <span class="m">Errepi</span>
-  </div>
-
+<div class="page dense entete-compact">
   <div class="title">
-    <span class="eyebrow">Aide conducteur · pendant le calage Cohésio</span>
-    <h1>Préparer le <em>dossier suivant</em></h1>
+    <div class="ligne">
+      <h1>Préparer le <em>dossier suivant</em></h1>
+      <span class="hd-m">Errepi</span>
+    </div>
+    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · aide conducteur · pendant le calage Cohésio</span>
   </div>
 
   <section>
     <div class="sec-t">Régler l'Errepi <span class="bar"></span></div>
     <ol class="steps tight">
-      <li><span class="num">1</span><div class="t">Palette d'éjection en <em>stand-by</em></div></li>
-      <li><span class="num">2</span><div class="t">Offset <small style="font-weight:600;color:var(--muted)">· écran Charge</small>
-        <span class="d"><span class="f">(valeur actuelle − laize outil) ÷ 2</span></span></div></li>
-      <li><span class="num">3</span><div class="t">Métrage par bobine <small style="font-weight:600;color:var(--muted)">· écran Home, longueur de rouleau</small>
-        <span class="d"><span class="f">longueur module × nombre d'étiquettes</span></span></div></li>
+      <li><span class="num">1</span><div class="t">Désactiver la palette d'éjection avec la clé appropriée</div></li>
+      <li class="avec-ecran"><span class="num">2</span><div class="t">Offset <small style="font-weight:600;color:var(--muted)">· écran Charge</small>
+        <span class="d"><span class="f">(valeur actuelle − laize outil) ÷ 2</span></span></div>
+        <figure class="shot">
+          <div class="img">
+            <img src="img/errepi-ecran-charge.jpg" alt="Écran Charge de l'Errepi">
+            <span class="hl" style="left:37.6%;top:0.6%;width:12.4%;height:11%"></span>
+            <span class="hl" style="left:24.6%;top:66.6%;width:11%;height:9.4%"></span>
+          </div>
+        </figure></li>
+      <li class="avec-ecran"><span class="num">3</span><div class="t">Métrage par bobine <small style="font-weight:600;color:var(--muted)">· écran Home, longueur de rouleau</small>
+        <span class="d"><span class="f">longueur module × nombre d'étiquettes</span></span></div>
+        <figure class="shot">
+          <div class="img">
+            <img src="img/errepi-ecran-home.jpg" alt="Écran Home de l'Errepi">
+            <span class="hl" style="left:5%;top:40%;width:24.2%;height:10.6%"></span>
+            <span class="hl" style="left:86.6%;top:91.6%;width:10%;height:8%"></span>
+          </div>
+        </figure></li>
       <li class="alert"><span class="num">4</span><div class="t">Coupe mandrin : <em>vérifier</em>
         <span class="d"><span class="f">laize étiquette × nombre de fronts &lt; longueur mandrin</span></span></div></li>
       <li><span class="num">5</span><div class="t">Régler la broche au <em>diamètre extérieur</em> de la bobine</div></li>
@@ -34,84 +70,58 @@
       <li><span class="num">7</span><div class="t">Changer les broches et le format</div></li>
       <li><span class="num">8</span><div class="t">Vérifier les paramétrages auto <span class="d">Valeurs de collage au verso</span></div></li>
       <li><span class="num">9</span><div class="t">Colle mandrin</div></li>
+      <li><span class="num">10</span><div class="t">Préparer à côté
+        <span class="d"><span class="chips"><span class="chip">Mandrins</span><span class="chip">Cartons</span><span class="chip">Étiquettes</span><span class="chip">Scotcheuse si besoin</span><span class="chip">Bacs : cartons, gâches, plastique, poubelles</span></span></span></div></li>
+      <li><span class="num">11</span><div class="t">Rester disponible
+        <span class="d">Vidanger le fondoir, ranger autour de la machine : encres, poubelles, bouteilles de diluant et d'alcool sur les bacs.</span></div></li>
     </ol>
   </section>
-
-  <div class="shots">
-    <figure class="shot">
-      <div class="img">
-        <img src="img/errepi-ecran-charge.jpg" alt="Écran Charge de l'Errepi">
-        <span class="hl" style="left:37.6%;top:0.6%;width:12.4%;height:11%"></span>
-        <span class="hl" style="left:24.6%;top:66.6%;width:11%;height:9.4%"></span>
-        <span class="tag" style="left:30%;top:86%">2</span>
-      </div>
-      <figcaption><b>Charge</b> → Offset</figcaption>
-    </figure>
-    <figure class="shot">
-      <div class="img">
-        <img src="img/errepi-ecran-home.jpg" alt="Écran Home de l'Errepi">
-        <span class="hl" style="left:5%;top:40%;width:24.2%;height:10.6%"></span>
-        <span class="hl" style="left:86.6%;top:91.6%;width:10%;height:8%"></span>
-        <span class="tag" style="left:33%;top:45.5%">3</span>
-      </div>
-      <figcaption><b>Home</b> → Longueur de rouleau</figcaption>
-    </figure>
-  </div>
-
-  <section>
-    <div class="sec-t">Préparer à côté <span class="bar"></span></div>
-    <div class="chips">
-      <span class="chip">Mandrins</span><span class="chip">Cartons</span><span class="chip">Étiquettes</span>
-      <span class="chip">Scotcheuse si besoin</span><span class="chip">Bacs : cartons, gâches, plastique, poubelles</span>
-    </div>
-  </section>
-
-  <div class="note"><b>Ensuite, rester disponible :</b> vidanger le fondoir, ranger autour de la machine (encres, poubelles, bouteilles diluant et alcool sur les bacs).</div>
 
   <div class="ft"><span>Errepi · Préparer le dossier suivant</span><span>1 / 4</span></div>
 </div>
 
 <!-- PAGE 2 : valeurs de collage -->
-<div class="page">
-  <div class="hd">
-    <div class="b"><span class="logo-brand">My<i>Sifa</i></span><span>Fiche atelier</span></div>
-    <span class="m">Errepi</span>
+<div class="page entete-compact">
+  <div class="title">
+    <div class="ligne">
+      <h1>Valeurs de <em>collage</em></h1>
+      <span class="hd-m">Errepi</span>
+    </div>
+    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · paramétrage auto</span>
+    <p class="lead">Sans dépôt de colle sur les premières spires. Après modification : <b>Sauve</b>, les valeurs sont gardées pour le format en cours.</p>
   </div>
 
-  <div class="title">
-    <span class="eyebrow">Paramétrage auto</span>
-    <h1>Valeurs de <em>collage</em></h1>
-    <p class="lead">Sans dépôt de colle sur les premières spires. Après modification : <b>Sauve</b>, les valeurs sont gardées pour le format en cours.</p>
+  <div class="temps-colle">
+    <span class="lbl">Températures · tous mandrins</span>
+    <span class="tc"><small>Colle mandrin</small><b>105 °C</b></span>
+    <span class="tc"><small>Colle fermeture</small><b>130 °C</b></span>
   </div>
 
   <table class="v">
     <thead><tr>
       <th class="k">Mandrin</th>
-      <th>76 mm<small>âme 7 mm</small></th><th>76 mm</th><th>40 mm</th><th>25 mm</th><th>19 mm</th>
+      <th style="white-space:nowrap">76-7 mm</th><th>76 mm</th><th>40 mm</th><th>25 mm</th><th>19 mm</th>
     </tr></thead>
     <tbody>
-      <tr class="grp"><td colspan="6">Températures</td></tr>
-      <tr><td class="k">Mandrin</td><td colspan="5" class="all">105 °C</td></tr>
-      <tr><td class="k">Fermeture</td><td colspan="5" class="all">130 °C</td></tr>
-
       <tr class="grp"><td colspan="6">Configuration générale · Paramètres 2</td></tr>
-      <tr><td class="k">Avance début de cycle</td><td>3,000 s</td><td>3,000 s</td><td>3,500 s</td><td>4,000 s<span class="alt">ou 3,000 s</span></td><td>3,000 s</td></tr>
+      <tr><td class="k">Avance début de cycle</td><td>3 s</td><td>3 s</td><td>3,5 s</td><td>4 s<span class="alt">ou 3 s</span></td><td>3 s</td></tr>
       <tr><td class="k">Correction de vitesse</td><td>120 %</td><td>120 %</td><td>120 %</td><td>115 %<span class="alt">ou 120 %</span></td><td>125 %</td></tr>
-      <tr><td class="k">Seuil d'alerte<small>avant défaut de charge</small></td><td colspan="5" class="all">0,500 m</td></tr>
+      <tr><td class="k">Seuil d'alerte<small>avant défaut de charge</small></td><td colspan="5" class="all">0,5 m</td></tr>
 
       <tr class="grp"><td colspan="6">Durée de la coupe · Paramètres 1</td></tr>
-      <tr><td class="k">Temps d'application</td><td>1,500 s</td><td>1,500 s</td><td>0,500 s</td><td>0,500 s</td><td>0,350 s</td></tr>
-      <tr><td class="k">Vitesse collage âme</td><td>120 rpm</td><td>120 rpm</td><td>200 rpm</td><td>200 rpm</td><td>120 rpm</td></tr>
-      <tr><td class="k">Temps de coupe</td><td>0,100 s</td><td>0,100 s</td><td>0,100 s</td><td>0,100 s</td><td>0,080 s</td></tr>
-      <tr><td class="k">Retard pression rouleau</td><td>0,040 s</td><td>0,040 s</td><td>0,060 s</td><td>0,020 s<span class="alt">ou 0,060 s</span></td><td>0,050 s</td></tr>
+      <tr><td class="k">Temps d'application</td><td>1,5 s</td><td>1,5 s</td><td>0,5 s</td><td>0,5 s</td><td>0,35 s</td></tr>
+      <tr><td class="k">Vitesse collage mandrin</td><td>120 rpm</td><td>120 rpm</td><td>200 rpm</td><td>200 rpm</td><td>120 rpm</td></tr>
+      <tr><td class="k">Temps de coupe</td><td>0,1 s</td><td>0,1 s</td><td>0,1 s</td><td>0,1 s</td><td>0,08 s</td></tr>
+      <tr><td class="k">Retard pression rouleau</td><td>0,04 s</td><td>0,04 s</td><td>0,06 s</td><td>0,02 s<span class="alt">ou 0,06 s</span></td><td>0,05 s</td></tr>
 
       <tr class="grp"><td colspan="6">Tirs</td></tr>
+      <tr><td class="k">Tension de travail<small>Home → Configuration du rouleau</small></td><td colspan="5" class="all">= tension du groupe d'appel de sortie de la machine</td></tr>
       <tr><td class="k">Lancement rouleau<small>et tir d'attaque</small></td><td colspan="5" class="all">= tension de travail</td></tr>
       <tr><td class="k">Compensation du tir</td><td colspan="5" class="all">Std · Max au besoin</td></tr>
       <tr><td class="k">Tir pendant rotation<small>avec perfo : 0 à 5 %</small></td><td>10 %</td><td>10 %</td><td>10 %</td><td>0 %</td><td>10 %</td></tr>
 
       <tr class="grp"><td colspan="6">Positions</td></tr>
-      <tr><td class="k">Position de la coupe</td><td>894</td><td class="doute">8</td><td>57</td><td>77</td><td>83</td></tr>
+      <tr><td class="k">Position de la coupe</td><td>894</td><td>8</td><td>57</td><td>77</td><td>83</td></tr>
       <tr><td class="k">Position de la colle</td><td>898</td><td>890</td><td>838</td><td>809</td><td>794</td></tr>
     </tbody>
   </table>
@@ -121,35 +131,33 @@
     <span>Réglage de la coupe · Position de la coupe</span><i>ou</i><span>Réglage de la colle · Position de la colle</span>
   </div>
 
-  <div class="ft"><span>Errepi · Valeurs de collage</span><span class="doute">Cadre pointillé : valeur à confirmer au poste</span><span>2 / 4</span></div>
+  <div class="ft"><span>Errepi · Valeurs de collage</span><span>2 / 4</span></div>
 </div>
 
 <!-- PAGE 3 : menus utiles -->
-<div class="page dense">
-  <div class="hd">
-    <div class="b"><span class="logo-brand">My<i>Sifa</i></span><span>Fiche atelier</span></div>
-    <span class="m">Errepi</span>
-  </div>
-
+<div class="page dense entete-compact">
   <div class="title">
-    <span class="eyebrow">Écran tactile</span>
-    <h1>Où trouver <em>quoi</em></h1>
+    <div class="ligne">
+      <h1>Où trouver <em>quoi</em></h1>
+      <span class="hd-m">Errepi</span>
+    </div>
+    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · écran tactile</span>
     <p class="lead">Général 1 à 5 : onglets du bas de Commandes générales. Home : page de travail.</p>
   </div>
 
   <table class="v dep menus">
     <thead><tr><th class="k">Besoin</th><th>Chemin</th><th>À savoir</th></tr></thead>
     <tbody>
-      <tr><td class="k">Changer de format</td><td>Général 4 → Changement de format</td><td>Choisir le mandrin (18 à 76 mm, 76 âme 7). <b>Vérifier la position de la cuve de colle</b>, puis <b>Sauve</b>.</td></tr>
+      <tr><td class="k">Changer de format</td><td>Général 4 → Changement de format</td><td>Choisir le mandrin (18 à 76 mm, 76-7 mm). <b>Vérifier la position de la cuve de colle</b>, puis <b>Sauve</b>.</td></tr>
       <tr><td class="k">Positions coupe et colle</td><td>Général 4 → Réglage de la coupe ou de la colle</td><td>Régler avec + et −, valider <b>Position valide</b>, puis <b>Position de travail</b>.</td></tr>
       <tr><td class="k">Valeurs de coupe et collage</td><td>Paramètres → Paramètres 1 et 2</td><td>Modifier, puis <b>Sauve</b> : valeurs gardées pour le format en cours.</td></tr>
       <tr><td class="k">Fermer la bobine</td><td>Général 3 → Fermeture du rouleau</td><td>Avec colle : bac à colle et brosse. Par étiquette : <b>à activer, sinon l'étiquette ne ferme pas</b>.</td></tr>
-      <tr><td class="k">Moteurs de colle</td><td>Général 1</td><td>Colle fermeture éteinte si la bobine est fermée par étiquette. Colle sur âme éteinte pour un papier sans support siliconé.</td></tr>
+      <tr><td class="k">Moteurs de colle</td><td>Général 1</td><td>Colle fermeture éteinte si la bobine est fermée par étiquette. Colle sur mandrin éteinte pour un papier sans support siliconé.</td></tr>
       <tr><td class="k">Compacité de la bobine</td><td>Général 3 → Réglages moteurs</td><td><b>M</b> standard · <b>L</b> grosses bobines fermées par étiquette · <b>S</b> enroulement souple.</td></tr>
       <tr><td class="k">Tension, tirs, températures</td><td>Home → Configuration du rouleau → Avancées · Home → Temp. colle</td><td>Modifier, puis <b>Sauve</b>.</td></tr>
       <tr><td class="k">Chauffe programmée</td><td>Général 3 → Régulateurs de température → Minuterie d'activation</td><td>Jours et heures d'allumage des bacs. Le panneau reste allumé.</td></tr>
       <tr><td class="k">Remettre le compteur à zéro</td><td>Home → Reset compteur</td><td>Appui de quelques secondes, <b>machine arrêtée</b>.</td></tr>
-      <tr><td class="k">Ralentissement</td><td>Général 2</td><td>L'Errepi demande à la Cohésio de ralentir. Stop si l'âme n'est pas chargée : métrage enroulé avant l'arrêt.</td></tr>
+      <tr><td class="k">Ralentissement</td><td>Général 2</td><td>L'Errepi demande à la Cohésio de ralentir. Stop si le mandrin n'est pas chargé : métrage enroulé avant l'arrêt.</td></tr>
       <tr><td class="k">Commandes manuelles</td><td>Commandes manuels → Manuels 1 à 4</td><td>Accessibles seulement avec le <b>sélecteur aut/man sur manuel</b> (voyant éteint). Pour les petits ajustements au changement de format.</td></tr>
       <tr><td class="k">Étiquette de fermeture</td><td>Labels applicator</td><td>ON/OFF · Exécuter : appui &gt; 3 s repérage, &lt; 3 s cycle auto · saisir largeur d'étiquette, décalage, nombre. Commandes manuelles : applicateur arrêté.</td></tr>
     </tbody>
@@ -161,15 +169,13 @@
 </div>
 
 <!-- PAGE 4 : alarmes -->
-<div class="page dense">
-  <div class="hd">
-    <div class="b"><span class="logo-brand">My<i>Sifa</i></span><span>Fiche atelier</span></div>
-    <span class="m">Errepi</span>
-  </div>
-
+<div class="page dense entete-compact">
   <div class="title">
-    <span class="eyebrow">Code affiché sur l'écran</span>
-    <h1>Lire une <em>alarme</em></h1>
+    <div class="ligne">
+      <h1>Lire une <em>alarme</em></h1>
+      <span class="hd-m">Errepi</span>
+    </div>
+    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · code affiché sur l'écran</span>
     <p class="lead">Corriger la cause, puis bouton bleu <b>RESET</b>. Si l'alarme revient, revérifier et RESET à nouveau.</p>
   </div>
 
@@ -184,15 +190,15 @@
       <tr><td class="k">27 · 31</td><td>Arbre d'enroulement tourné à la main au démarrage</td><td>RESET.</td></tr>
       <tr><td class="k">28</td><td>Chariot du réservoir de colle hors position</td><td>Remettre le chariot en place, puis RESET.</td></tr>
       <tr><td class="k">33 à 39</td><td>Un vérin n'atteint pas sa fin de course</td><td>Chercher l'obstacle qui bloque le piston, puis RESET.</td></tr>
-      <tr><td class="k">65 · 66</td><td>Colle d'âme ou de fermeture pas en température</td><td>Contrôler la consigne dans Home → Temp. colle.</td></tr>
-      <tr><td class="k">106 · 107</td><td>Niveau bas dans le bac de colle d'âme ou de fermeture</td><td>Remettre de la colle.</td></tr>
-      <tr><td class="k">47 · 48</td><td>Chargeur pas prêt, obstacle au chargement des âmes</td><td>Dégager, puis RESET.</td></tr>
-      <tr><td class="k">49 · 53</td><td>Âmes non chargées</td><td>Charger les âmes à la main, puis RESET.</td></tr>
+      <tr><td class="k">65 · 66</td><td>Colle mandrin ou de fermeture pas en température</td><td>Contrôler la consigne dans Home → Temp. colle.</td></tr>
+      <tr><td class="k">106 · 107</td><td>Niveau bas dans le bac de colle mandrin ou de fermeture</td><td>Remettre de la colle.</td></tr>
+      <tr><td class="k">47 · 48</td><td>Chargeur pas prêt, obstacle au chargement des mandrins</td><td>Dégager, puis RESET.</td></tr>
+      <tr><td class="k">49 · 53</td><td>Mandrins non chargés</td><td>Charger les mandrins à la main, puis RESET.</td></tr>
       <tr><td class="k">50 à 52</td><td>Contre-pointes hors position ou non insérées</td><td>Remettre les contre-pointes (Général 3 → Contre-pointes insérées), puis RESET.</td></tr>
       <tr><td class="k">54</td><td>Métrage enroulé supérieur au métrage réglé</td><td>Vérifier la longueur de rouleau, puis RESET.</td></tr>
       <tr><td class="k">70 à 102</td><td>Capteur de fin de course</td><td>Vérifier le capteur indiqué : avant, arrière ou les deux.</td></tr>
       <tr><td class="k">103 · 108</td><td>Déchirure papier · drain complet</td><td>Repasser la bande · dégager la zone de drainage.</td></tr>
-      <tr><td class="k">202 à 210</td><td>Chargeur : erreur, cycle interrompu, bloc d'âmes trop long, décalage de centrage</td><td>Réinitialiser le chargeur · vérifier longueur et nombre d'âmes · corriger le décalage.</td></tr>
+      <tr><td class="k">202 à 210</td><td>Chargeur : erreur, cycle interrompu, bloc de mandrins trop long, décalage de centrage</td><td>Réinitialiser le chargeur · vérifier longueur et nombre de mandrins · corriger le décalage.</td></tr>
       <tr><td class="k">401 à 410</td><td>Applicateur d'étiquette</td><td>Éteindre et rallumer · vérifier les fins de course · mettre l'applicateur en Run ou l'activer.</td></tr>
       <tr><td class="k">Autre code</td><td>Communication, encodeur, axe, alimentation</td><td class="imp">Arrêter et prévenir le chef d'atelier : intervention Errepi.</td></tr>
     </tbody>

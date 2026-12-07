@@ -843,9 +843,9 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <!-- Outils du responsable (génération, publication, notes, équité) et vue employé. -->
 <script src="/static/planning_rh_outils.js?v=3"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
-<script src="/static/chat_mentions.js"></script>
-<script src="/static/chat_widget.js?v=22"></script>
-<script src="/static/chat_widget_v2.js?v=11"></script>
+<script src="/static/chat_mentions.js?v=2"></script>
+<script src="/static/chat_widget.js?v=24"></script>
+<script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
 <div id="root" class="app">
   <div class="sidebar-overlay" id="rh-sb-overlay" onclick="closeSidebar()"></div>
@@ -1081,6 +1081,27 @@ function congeJoursBitmask(userId, ws){
     }
   });
   return mask;
+}
+// Jours lun–ven où la personne ne peut pas travailler : férié ou fermeture collective.
+function joursFermes(userId,ws){
+  const mon=weekMonday(ws), feries=window.PRH_FERIES||{};
+  let masque=0;
+  for(let i=0;i<5;i++){
+    const d=new Date(mon); d.setDate(mon.getDate()+i);
+    const iso=toLocalDateStr(d);
+    const ferme=feries[iso]||S.conges.some(c=>c.fermeture_id&&c.user_id===userId&&c.statut!=='refuse'&&c.date_debut<=iso&&c.date_fin>=iso);
+    if(ferme) masque|=1<<i;
+  }
+  return masque;
+}
+// Jours affichés d'une affectation : ceux enregistrés, moins les congés de la semaine
+// (comme la vue « Répartition par jour », où un congé l'emporte). Tous les jours ouverts
+// travaillés = semaine complète, rien à préciser (ex. lun–jeu quand le vendredi est férié).
+function joursAffiches(a,ws){
+  const sem=ws||a.semaine;
+  let j=(a.jours!==undefined?a.jours:31)&~congeJoursBitmask(a.user_id,sem);
+  if(((j&JOURS_MASK_WEEK)|joursFermes(a.user_id,sem))===JOURS_FULL_WEEK) j|=JOURS_FULL_WEEK;
+  return j;
 }
 
 // ── État global ────────────────────────────────────────
@@ -2006,8 +2027,8 @@ function buildPlanningGrid(){
 
           const assignments=getAssignments(mdef.code,cr.key,poste,ws);
           assignments.forEach(a=>{
-            // Jours travaillés (depuis le bitmask de l'affectation)
-            const joursVal=a.jours!==undefined?a.jours:31;
+            // Jours travaillés : affectation moins congés (joursAffiches)
+            const joursVal=joursAffiches(a,ws);
             const hasPartialJours=((joursVal&JOURS_MASK_WEEK)<JOURS_FULL_WEEK)||!!(joursVal&JOURS_BIT_SAMEDI);
 
             const chip=document.createElement('span');
@@ -2023,7 +2044,7 @@ function buildPlanningGrid(){
             if(hasPartialJours){
               const badge=document.createElement('span');
               badge.className='rh-conge-inline-badge';
-              badge.textContent=joursToList(joursVal).join(', ');
+              badge.textContent=joursToList(joursVal).join(', ')||'Absent';
               inner.appendChild(badge);
             }
             const hzBadge=(typeof prhBadgeHoraire==='function')?prhBadgeHoraire(a.user_id,ws):null;
@@ -2732,7 +2753,8 @@ function buildOperatorView(){
           sep.style.cssText='border-top:1px dashed var(--border);margin:8px 0;';
           planCard.appendChild(sep);
         }
-        const joursLbl=joursToDisplay(myPlan.jours!==undefined?myPlan.jours:31);
+        const joursVal=joursAffiches(myPlan);
+        const joursLbl=joursToDisplay(joursVal)||((joursVal&63)?'':'Absent');
         const rows=[
           {k:'Machine',v:myPlan.machine_nom||'—'},
           {k:'Poste',v:POSTE_LABELS[myPlan.poste]||myPlan.poste},
@@ -3105,7 +3127,7 @@ function printPlanning(){
 function fmtWeekLabelPrint(ws){
   const mon=weekMonday(ws),sun=new Date(mon);sun.setDate(mon.getDate()+6);
   const wn=ws.split('W')[1];
-  return`S${wn} · <u>${fmtDateShort(mon)}</u>–<u>${fmtDateShort(sun)}</u>`;
+  return`S${wn} · ${fmtDateShort(mon)}–${fmtDateShort(sun)}`;
 }
 
 function buildPrintPivotLayout(){
@@ -3116,14 +3138,13 @@ function buildPrintPivotLayout(){
   const header=document.createElement('div');
   header.className='rh-print-header';
   header.style.cssText='text-align:center;font-size:18px;font-weight:bold;margin-bottom:16px';
-  // Dates soulignées dans le titre
   const weekLabel1=fmtWeekLabelPrint(weeks[0]);
   const weekLabel2=weeks.length>1?fmtWeekLabelPrint(weeks[weeks.length-1]):'';
   header.innerHTML='Planning du personnel — '+weekLabel1+(weeks.length>1?' au '+weekLabel2:'');
   wrap.appendChild(header);
   
   // Group 1: LOG, RESP, TOUR (journee only)
-  const group1Machines=GRID_DEF.filter(m=>['LOG','RESP','TOUR'].includes(m.code));
+  const group1Machines=GRID_DEF.filter(m=>['LOG','RESP','TOUR'].includes(m.code)&&printMachineOccupee(m,weeks));
   if(group1Machines.length){
     wrap.appendChild(buildPivotTable(group1Machines,weeks,false));
   }
@@ -3134,20 +3155,52 @@ function buildPrintPivotLayout(){
   wrap.appendChild(spacer);
   
   // Group 2: C1, C2, REP, DSI — tous en matin/après-midi
-  const group2Machines=GRID_DEF.filter(m=>['C1','C2','REP','DSI'].includes(m.code));
+  const group2Machines=GRID_DEF.filter(m=>['C1','C2','REP','DSI'].includes(m.code)&&printMachineOccupee(m,weeks));
   if(group2Machines.length){
     wrap.appendChild(buildPivotTable(group2Machines,weeks,true));
   }
   
-  // Section Congés pour la période affichée
-  wrap.appendChild(buildPrintCongesList(weeks));
-  
+  // Bas de page : congés à gauche, notes d'équipe de la période à droite
+  const bas=document.createElement('div');
+  bas.style.cssText='display:flex;gap:28px;align-items:flex-start;margin-top:24px;padding-top:16px;border-top:2px solid #e0e0e0'; // hex-ok (impression)
+  bas.appendChild(buildPrintCongesList(weeks));
+  const notes=buildPrintNotes(weeks);
+  if(notes) bas.appendChild(notes);
+  wrap.appendChild(bas);
+
   return wrap;
+}
+
+// Une machine sans aucune affectation sur la période n'est pas imprimée.
+function printMachineOccupee(m,weeks){
+  const crs=[...(m.creneaux||[]),...getEffectiveCreneaux(m)];
+  return weeks.some(ws=>crs.some(cr=>(cr.postes||[]).some(p=>getAssignments(m.code,cr.key,p,ws).length)));
+}
+
+// Notes d'équipe qui touchent la période (bouton « Note » du responsable).
+function buildPrintNotes(weeks){
+  if(typeof prhNotesSemaine!=='function') return null;
+  const vues=new Set(), notes=[];
+  weeks.forEach(ws=>prhNotesSemaine(ws).forEach(n=>{ if(!vues.has(n.id)){ vues.add(n.id); notes.push(n); } }));
+  if(!notes.length) return null;
+  const bloc=document.createElement('div');
+  bloc.style.cssText='flex:1;font-size:14px;line-height:1.45;color:#000;border-left:1.5px solid #ddd;padding-left:16px;margin-top:30px'; // hex-ok (impression)
+  notes.forEach(n=>{
+    const p=document.createElement('p');
+    p.style.cssText='margin:0 0 8px;white-space:pre-line'+(n.importance==='important'?';font-weight:bold':'');
+    if(n.cible_type!=='tous'&&n.cible_libelle){
+      const b=document.createElement('b');
+      b.textContent=n.cible_libelle+' · ';
+      p.appendChild(b);
+    }
+    p.appendChild(document.createTextNode(n.texte||''));
+    bloc.appendChild(p);
+  });
+  return bloc;
 }
 
 function buildPrintCongesList(weeks){
   const section=document.createElement('div');
-  section.style.cssText='margin-top:24px;padding-top:16px;border-top:2px solid #e0e0e0';
   
   const title=document.createElement('div');
   title.style.cssText='font-size:14px;font-weight:bold;color:#333;margin-bottom:12px';
@@ -3165,6 +3218,8 @@ function buildPrintCongesList(weeks){
   // Filter congés that overlap with this range (and not refused)
   const periodConges=S.conges.filter(c=>{
     if(c.statut==='refuse')return false;
+    // Une fermeture collective concerne tout le monde : ce n'est pas une absence à signaler.
+    if(c.fermeture_id)return false;
     return c.date_debut<=rangeEnd && c.date_fin>=rangeStart;
   });
   
@@ -3211,7 +3266,7 @@ function buildPrintCongesList(weeks){
     
     const tr=document.createElement('tr');
     tr.style.background=bgColor;
-    tr.innerHTML=`<td style="border:1px solid #000;padding:4px 6px;width:150px">${userName}</td>
+    tr.innerHTML=`<td style="border:1px solid #000;padding:4px 6px;width:150px">${escHtml(userName)}</td>
       <td style="border:1px solid #000;padding:4px 6px;width:70px">${fmtDateShortFromIso(c.date_debut)}</td>
       <td style="border:1px solid #000;padding:4px 6px;width:70px">${fmtDateShortFromIso(c.date_fin)}</td>
       <td style="border:1px solid #000;padding:4px 6px;text-align:center;width:50px">${c.nb_jours}j</td>
@@ -3229,8 +3284,8 @@ function getPrenom(userNom){
 }
 function formatPrintName(a){
   const prenom=getPrenom(a.user_nom);
-  const joursVal=a.jours!==undefined?a.jours:31;
-  const lbl=joursToDisplay(joursVal);
+  const joursVal=joursAffiches(a);
+  const lbl=joursToDisplay(joursVal)||((joursVal&63)?'':'absent');
   if(lbl) return prenom+' ('+lbl+')';
   return prenom;
 }
@@ -3330,7 +3385,7 @@ function buildPivotTable(machines,weeks,hasMatinAprem){
           const weekCell=document.createElement('td');
           const mon=weekMonday(ws),sun=new Date(mon);sun.setDate(mon.getDate()+6);
           const wn=ws.split('W')[1];
-          const weekLabelHtml=`S${wn} · <u>${fmtDateShort(mon)}</u>–<u>${fmtDateShort(sun)}</u>`;
+          const weekLabelHtml=`S${wn} · ${fmtDateShort(mon)}–${fmtDateShort(sun)}`;
           weekCell.style.cssText='border-top:none;border-bottom:1px solid #000;border-left:1px solid #000;border-right:none;font-size:8px;padding:1px 2px;background:transparent;font-weight:bold;vertical-align:middle;width:50px;white-space:nowrap;overflow:hidden';
           weekCell.rowSpan=2;
           weekCell.innerHTML=weekLabelHtml;
@@ -3431,7 +3486,7 @@ function buildPivotTable(machines,weeks,hasMatinAprem){
       const weekCell=document.createElement('td');
       const mon=weekMonday(ws),sun=new Date(mon);sun.setDate(mon.getDate()+6);
       const wn=ws.split('W')[1];
-      const weekLabelHtml=`S${wn} · <u>${fmtDateShort(mon)}</u>–<u>${fmtDateShort(sun)}</u>`;
+      const weekLabelHtml=`S${wn} · ${fmtDateShort(mon)}–${fmtDateShort(sun)}`;
       weekCell.style.cssText='border:1px solid #000;font-size:9px;padding:2px 4px;background:transparent;font-weight:bold;min-width:60px';
       weekCell.innerHTML=weekLabelHtml;
       row.appendChild(weekCell);
@@ -3453,22 +3508,11 @@ function buildPivotTable(machines,weeks,hasMatinAprem){
             td.style.cssText='border-top:1px solid #000;border-bottom:1px solid #000;border-left:'+borderLeft+' solid #000;border-right:1px solid #000;font-size:9px;padding:3px 5px;min-width:'+(isNarrow?'50px':'60px')+';background:'+cellBg;
             const ass=getAssignments(m.code,'journee',poste,ws);
             if(ass.length){
-              if(ass.length===1){
-                const chip=document.createElement('span');
-                chip.style.cssText='display:inline-block;font-size:11px;padding:2px 4px;background:transparent;margin:1px;font-weight:bold;color:#000';
-                chip.textContent=formatPrintName(ass[0]);
-                td.appendChild(chip);
-              }else{
-                const list=document.createElement('div');
-                list.style.cssText='display:flex;flex-direction:column;gap:1px';
-                ass.forEach(a=>{
-                  const line=document.createElement('div');
-                  line.style.cssText='font-size:10px;line-height:1.2;color:#000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:bold';
-                  line.textContent=formatPrintName(a);
-                  list.appendChild(line);
-                });
-                td.appendChild(list);
-              }
+              // Une équipe à la journée tient sur une ligne : noms côte à côte.
+              const chip=document.createElement('span');
+              chip.style.cssText='display:inline-block;font-size:11px;padding:2px 4px;background:transparent;margin:1px;font-weight:bold;color:#000';
+              chip.textContent=ass.map(formatPrintName).join(' · ');
+              td.appendChild(chip);
             }
             row.appendChild(td);
           });

@@ -718,6 +718,20 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
 #cw-panel-left{overflow-y:auto;overscroll-behavior:contain}
 #cw-panel-left .cw-list-section{flex:0 0 auto;min-height:auto;overflow:visible}
 #cw-panel-left #cw-channels,#cw-panel-left #cw-dms{flex:none;overflow:visible;min-height:0}
+/* Chaque section montre les 6 conversations les plus récentes (le serveur
+   trie par dernier message) ; les suivantes se trouvent en faisant défiler
+   la section. Le chevron replie la section. */
+#cw-panel-left #cw-channels,#cw-panel-left #cw-dms{max-height:calc(46px * 6);overflow-y:auto;overscroll-behavior:contain}
+#cw-panel-left .cw-section-collapsed #cw-channels,#cw-panel-left .cw-section-collapsed #cw-dms{display:none}
+.cw-section-toggle{display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:0;border:none;
+  background:transparent;color:var(--muted);cursor:pointer;font-family:inherit;text-align:left}
+.cw-section-toggle:hover .cw-section-label,.cw-section-toggle:hover .cw-section-chev{color:var(--text)}
+.cw-section-toggle .cw-section-label{flex:0 1 auto}
+.cw-section-chev{flex-shrink:0;color:var(--muted);transition:transform .15s}
+.cw-section-collapsed .cw-section-chev{transform:rotate(-90deg)}
+.cw-section-unread{display:none;min-width:16px;height:16px;padding:0 5px;border-radius:8px;
+  background:var(--accent);color:var(--bg);font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.cw-section-collapsed .cw-section-unread:not(.cw-hidden){display:inline-block}
 #cw-panel-left .cw-list-topbar{position:sticky;top:0;z-index:2}
 /* Téléphone : un fond plein sous la messagerie, plus haut et plus bas que
    l'écran. Quel que soit le calage au clavier (iOS ne réduit que la zone
@@ -1001,12 +1015,12 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       '<span id="cw-list-title">Messagerie</span>' +
       '<button type="button" id="cw-close-list" aria-label="Fermer la messagerie">×</button></div>' +
       '<div class="cw-list-section cw-list-section-channels">' +
-      '<div class="cw-section-row"><span class="cw-section-label">Canaux</span>' +
+      '<div class="cw-section-row">' + sectionToggleHtml('channels', 'Canaux') +
       '<button type="button" class="cw-section-add cw-hidden" id="cw-add-channel" title="Nouveau canal" aria-label="Nouveau canal">' +
       ICO_PLUS +
       '</button></div><div id="cw-channels"></div></div>' +
       '<div class="cw-list-section cw-list-section-dms">' +
-      '<div class="cw-section-row cw-section-discussion"><span class="cw-section-label">Discussion</span>' +
+      '<div class="cw-section-row cw-section-discussion">' + sectionToggleHtml('dms', 'Discussion') +
       '<button type="button" class="cw-section-add" id="cw-add-dm" title="Nouvelle discussion" aria-label="Nouvelle discussion">' +
       ICO_PLUS +
       '</button></div><div id="cw-dms"></div></div></div>' +
@@ -1064,7 +1078,10 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     });
     document.getElementById('cw-back-list')?.addEventListener('click', mobileBackToList);
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && CW.open) closePanel();
+      if (e.key !== 'Escape' || !CW.open) return;
+      // chat_widget_plus.js : vider la recherche, fermer un fil, annuler une réponse d'abord.
+      if (CW.onEscape && CW.onEscape(e)) return;
+      closePanel();
     });
     document.getElementById('cw-attach').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1105,10 +1122,15 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       document.getElementById('cw-dm-picker').classList.add('cw-hidden');
     });
     document.getElementById('cw-add-channel').addEventListener('click', () => openNewChannel());
+    panel.querySelectorAll('.cw-section-toggle').forEach((b) => {
+      b.addEventListener('click', () => toggleSection(b.dataset.section));
+    });
+    applySectionsCollapsed();
     document.getElementById('cw-channel-info').addEventListener('click', () => openChannelSettings());
     syncAdminButtons();
     const inp = document.getElementById('cw-input');
     inp.addEventListener('keydown', (e) => {
+      if (CW.onInputKey && CW.onInputKey(e, inp)) return;
       const CM = window.ChatMentions;
       if (CM && CM.handleEnterKey) {
         CM.handleEnterKey(e, inp, sendMessage, null);
@@ -1996,7 +2018,9 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     const body = (msg.body || '').trim();
     let bodyHtml = '';
     if (body) {
-      if (window.ChatMentions && window.ChatMentions.formatBodyHtml) {
+      if (CW.formatBody) {
+        bodyHtml = CW.formatBody(body);
+      } else if (window.ChatMentions && window.ChatMentions.formatBodyHtml) {
         bodyHtml = window.ChatMentions.formatBodyHtml(body, [], escCW);
       } else {
         bodyHtml = escCW(body).replace(/\r\n/g, '\n').replace(/\n/g, '<br>');
@@ -2147,10 +2171,15 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     // Créer une tâche à partir du message — super admin uniquement, et
     // seulement si le module de création rapide est chargé (il l'est sur toutes
     // les pages via l'injection de main.py, mais on ne suppose rien).
-    if (CW.role === 'superadmin' && window.MySifaTacheRapide) {
+    if ((CW._peutTache || CW.role === 'superadmin') && window.MySifaTacheRapide) {
       menu.appendChild(mkItem(ICO.tache, 'Créer une tâche', '', () => {
         window.MySifaTacheRapide.depuisMessage(msg, ch ? (ch.display_name || ch.name || '') : '');
       }));
+    }
+    if (CW.menuExtras) {
+      try {
+        CW.menuExtras(msg, ch).forEach((x) => menu.appendChild(mkItem(x.ico || '', x.label, '', x.action)));
+      } catch (e) {}
     }
     if (canPin) menu.appendChild(mkItem(
       msg.pinned_at?ICO.unpin:ICO.pin,
@@ -2246,6 +2275,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     header.appendChild(menu);
     header.appendChild(headerText);
     wrap.insertBefore(header, wrap.firstChild);
+    if (CW.decorateMsg) { try { CW.decorateMsg(wrap, msg); } catch (e) {} }
     return wrap;
   }
 
@@ -2256,6 +2286,35 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
   function scrollMessagesBottom() {
     const box = document.getElementById('cw-messages');
     if (box) requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+  }
+
+  /* Repli des sections Canaux / Discussion (chevron), mémorisé par poste. */
+  const CW_SECTIONS_KEY = 'cw-sections-replies';
+  function sectionsCollapsed() {
+    try { return JSON.parse(localStorage.getItem(CW_SECTIONS_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function sectionToggleHtml(key, label) {
+    return '<button type="button" class="cw-section-toggle" data-section="' + key + '" aria-expanded="true">' +
+      '<svg class="cw-section-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">' +
+      '<path d="M2.5 3.75 5 6.25 7.5 3.75" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<span class="cw-section-label">' + label + '</span>' +
+      '<span class="cw-section-unread cw-hidden" id="cw-section-unread-' + key + '"></span></button>';
+  }
+  function applySectionsCollapsed() {
+    const st = sectionsCollapsed();
+    document.querySelectorAll('#cw-panel-left .cw-section-toggle').forEach((b) => {
+      const k = b.dataset.section;
+      const sec = b.closest('.cw-list-section');
+      const shut = !!st[k];
+      if (sec) sec.classList.toggle('cw-section-collapsed', shut);
+      b.setAttribute('aria-expanded', shut ? 'false' : 'true');
+    });
+  }
+  function toggleSection(key) {
+    const st = sectionsCollapsed();
+    st[key] = !st[key];
+    try { localStorage.setItem(CW_SECTIONS_KEY, JSON.stringify(st)); } catch (e) {}
+    applySectionsCollapsed();
   }
 
   function renderChannelItem(ch) {
@@ -2278,12 +2337,15 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
         : '') +
       '</span>';
     btn.addEventListener('click', () => selectChannel(ch.id));
+    if (CW.decorateChannelItem) { try { CW.decorateChannelItem(btn, ch); } catch (e) {} }
     return btn;
   }
 
   function renderChannelLists() {
-    const chans = CW.channels.filter((c) => c.type === 'channel');
-    const dms = CW.channels.filter((c) => c.type === 'direct');
+    // chat_widget_plus.js : épinglées en tête, filtre de la recherche.
+    const liste = CW.arrangeChannels ? CW.arrangeChannels(CW.channels) : CW.channels;
+    const chans = liste.filter((c) => c.type === 'channel');
+    const dms = liste.filter((c) => c.type === 'direct');
     const chEl = document.getElementById('cw-channels');
     const dmEl = document.getElementById('cw-dms');
     if (!chEl || !dmEl) return;
@@ -2293,6 +2355,15 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
     dms.forEach((c) => dmEl.appendChild(renderChannelItem(c)));
     if (!chans.length) chEl.innerHTML = '<p style="padding:8px 12px;font-size:12px;color:var(--muted);margin:0">—</p>';
     if (!dms.length) dmEl.innerHTML = '<p style="padding:8px 12px;font-size:12px;color:var(--muted);margin:0">—</p>';
+    // Non lus d'une section repliée : affichés à côté de son titre.
+    [['channels', chans], ['dms', dms]].forEach(([k, list]) => {
+      const el = document.getElementById('cw-section-unread-' + k);
+      if (!el) return;
+      const n = list.reduce((t, c) => t + (c.muted ? 0 : Number(c.unread_count) || 0), 0);
+      el.textContent = n > 99 ? '99+' : String(n);
+      el.classList.toggle('cw-hidden', n <= 0);
+    });
+    if (CW.afterRenderLists) { try { CW.afterRenderLists(); } catch (e) {} }
   }
 
   function syncAdminButtons() {
@@ -2324,6 +2395,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       const show = !!(ch && ch.type === 'channel');
       infoBtn.classList.toggle('cw-hidden', !show);
     }
+    if (CW.afterHeader) { try { CW.afterHeader(ch); } catch (e) {} }
   }
 
   function closeOverlay() {
@@ -2357,6 +2429,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
 
   async function selectChannel(id) {
     stopTypingPolls();
+    if (CW.beforeSelect) { try { CW.beforeSelect(CW.activeId, id); } catch (e) {} }
     CW.activeId = id;
     CW.lastMsgId = 0;
     CW.pendingFile = null;
@@ -2389,9 +2462,10 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       }
       scrollMessagesBottom();
       fetchReadStatus(id);
+      if (CW.afterSelect) { try { CW.afterSelect(id, data); } catch (e) {} }
 
       if (CW.pollTimer) clearInterval(CW.pollTimer);
-      CW.pollTimer = setInterval(pollMessages, 5000);
+      CW.pollTimer = setInterval(pollMessages, CW.pollMs || 5000);
       startTypingPoll();
       await syncChatState(false);
     } catch (e) {
@@ -2410,6 +2484,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       let path = '/api/chat/channels/' + CW.activeId + '/messages';
       if (CW.lastMsgId > 0) path += '?after=' + CW.lastMsgId;
       const data = await api(path);
+      if (CW.onPollData) { try { CW.onPollData(data); } catch (e) {} }
       const incoming = data.messages || [];
       if (!incoming.length) return;
       const hint = box.querySelector('#cw-empty-hint');
@@ -2492,6 +2567,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
       }
       stopTypingPolls();
       scrollMessagesBottom();
+      if (CW.afterSend) { try { CW.afterSend(CW.activeId); } catch (e) {} }
       fetchReadStatus(CW.activeId);
       await syncChatState(false);
     } catch (e) {
@@ -2566,7 +2642,7 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
 
   function startBgPoll() {
     if (CW.bgPollTimer) clearInterval(CW.bgPollTimer);
-    CW.bgPollTimer = setInterval(() => syncChatState(true), 5000);
+    CW.bgPollTimer = setInterval(() => syncChatState(true), CW.bgPollMs || 5000);
     syncChatState(false);
   }
 
@@ -3650,6 +3726,20 @@ body.light .cw-msg-theirs{background:rgba(0,0,0,.04)}
   CW.checkChatUpdates = checkChatUpdates;
   CW.resizeCwInput = resizeCwInput;
   CW.cancelReply = cwCancelReply;
+  // Utilisés par chat_widget_plus.js.
+  CW.pollMessages = pollMessages;
+  CW.syncChatState = syncChatState;
+  CW.renderChannelLists = renderChannelLists;
+  CW.openPanel = openPanel;
+  CW.loadChannels = loadChannels;
+  CW.startEdit = cwStartEdit;
+  CW.buildDateSep = cwBuildDateSep;
+  CW.dateKey = cwDateKey;
+  CW.toast = cwToast;
+  CW.isMobile = isCwMobile;
+  CW.startBgPoll = startBgPoll;
+  CW.refreshVisibleReactions = refreshVisibleReactions;
+  CW.renderChannelItem = renderChannelItem;
 
   boot();
   window._CW = CW;

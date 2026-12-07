@@ -43,6 +43,7 @@ FONCTIONS = {
     "reunion": "Brief de réunion",
     "aide_machine": "Aide machine",
     "prospects": "Fiche prospect fournisseur",
+    "nc_plainte": "Lecture de plainte client (NC)",
 }
 
 _suivi_courant: ContextVar[Optional["Suivi"]] = ContextVar("ia_suivi_courant", default=None)

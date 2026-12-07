@@ -147,6 +147,27 @@ def _ensure_unique_identifiant(conn, ident: str, exclude_user_id: Optional[int] 
         i += 1
 
 
+def _doublon_email_nom(conn, email: str, nom: str, exclude_user_id: Optional[int] = None) -> bool:
+    """Vrai si un autre compte a déjà ce même email ET ce même prénom.nom.
+
+    Plusieurs comptes peuvent partager une adresse (boîte de service) ; ils se
+    distinguent par leur identifiant prénom.nom, qui sert alors à la connexion.
+    Deux comptes même email + même nom seraient indiscernables pour leurs
+    titulaires : refusé.
+    """
+    base = _default_identifiant_from_nom(nom)
+    if not email or not base:
+        return False
+    rows = conn.execute(
+        "SELECT id, nom FROM users WHERE lower(trim(email))=? AND id!=?",
+        (_norm_email(email), int(exclude_user_id or 0)),
+    ).fetchall()
+    return any(_default_identifiant_from_nom(r["nom"]) == base for r in rows)
+
+
+DOUBLON_EMAIL_NOM = "Un compte existe déjà avec cet email et ce prénom/nom."
+
+
 def _user_public_dict(row: dict) -> dict:
     d = dict(row)
     if "password_hash" in d:
@@ -425,13 +446,10 @@ async def update_me(request: Request):
                 raise HTTPException(status_code=400, detail="Les mots de passe ne correspondent pas")
             pwd_hash = hash_password(body["password"])
 
-        # Vérifier unicité email si changé
+        # Email partageable entre comptes, sauf même prénom.nom.
         if email != str(exd.get("email") or "").strip().lower():
-            existing = conn.execute(
-                "SELECT id FROM users WHERE email=? AND id!=?", (email, user["id"])
-            ).fetchone()
-            if existing:
-                raise HTTPException(status_code=409, detail="Email déjà utilisé")
+            if _doublon_email_nom(conn, email, exd.get("nom") or "", exclude_user_id=user["id"]):
+                raise HTTPException(status_code=409, detail=DOUBLON_EMAIL_NOM)
 
         portal_val = exd.get("portal_apps_order")
         if "portal_apps_order" in body:
@@ -680,6 +698,8 @@ async def create_user(request: Request):
         raise HTTPException(status_code=400, detail="Mot de passe minimum 8 caractères")
 
     with get_db() as conn:
+        if _doublon_email_nom(conn, email, nom):
+            raise HTTPException(status_code=409, detail=DOUBLON_EMAIL_NOM)
         try:
             if not ident:
                 ident = _default_identifiant_from_nom(nom)
@@ -691,7 +711,7 @@ async def create_user(request: Request):
             )
             conn.commit()
         except Exception:
-            raise HTTPException(status_code=409, detail="Email déjà utilisé")
+            raise HTTPException(status_code=409, detail="Compte non créé — identifiant déjà pris.")
 
     log_action(
         user=actor,
@@ -782,6 +802,9 @@ async def update_user(user_id: int, request: Request):
             peut_reprendre = 1 if body.get("peut_reprendre_machine") in (True, 1, "1", "true") else 0
         else:
             peut_reprendre = int(exd.get("peut_reprendre_machine") or 0)
+
+        if _doublon_email_nom(conn, email, str(nom or ""), exclude_user_id=user_id):
+            raise HTTPException(status_code=409, detail=DOUBLON_EMAIL_NOM)
 
         # identifiant: générer si vide (ou si absent en base) à partir du nom, puis assurer unicité.
         if not ident_in:

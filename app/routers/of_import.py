@@ -848,14 +848,15 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
     # dans app/services/fiche_choix.py : comparer « Cohésio 2 » à « COHESIO 2 »
     # en LOWER(TRIM()) échouait toujours et donnait la fiche de l'autre machine.
     ref_of = (row["reference"] if row else None) or None
-    if ref_produit or ref_of:
+    # Sans référence, une fiche choisie à la main sur le dossier vaut encore.
+    if ref_produit or ref_of or entry_id:
         try:
             from app.services.fiche_choix import choisir_fiche
             with get_db() as conn3:
                 fiche = choisir_fiche(
                     conn3, ref_produit or ref_of, machine=machine_nom,
                     laize=entry["laize"], reference=ref_of,
-                    colonnes="id",
+                    colonnes="id", dossier_id=entry_id,
                 )
             if fiche:
                 fiche_id = fiche["id"]
@@ -907,7 +908,23 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
         except Exception:
             concordance = None
 
+    # La fiche vient-elle d'un choix fait à la main dans le Planning ?
+    fiche_forcee = False
+    fiche_reference = None
+    try:
+        from app.services.fiche_choix import fiche_forcee as _forcee
+        with get_db() as c5:
+            fiche_forcee = bool(fiche_id) and _forcee(c5, entry_id) == fiche_id
+            if fiche_id:
+                rr = c5.execute("SELECT reference FROM fiches_techniques WHERE id=?",
+                                (fiche_id,)).fetchone()
+                fiche_reference = rr["reference"] if rr else None
+    except Exception:
+        pass
+
     base = {"entry_numero_of": numero_of, "ref_produit": ref_produit,
+            "machine": machine_nom, "laize": entry["laize"],
+            "fiche_forcee": fiche_forcee, "fiche_reference": fiche_reference,
             "fiche_id": fiche_id, "ofs": ofs_list,
             "of_actif_id": row["id"] if row else None,
             "fiche_accord": fiche_accord, "concordance": concordance}
@@ -1363,6 +1380,47 @@ def preview_fiche_pdf(fiche_id: int, request: Request, of_id: Optional[int] = No
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="fiche_{ref}.pdf"'},
     )
+
+
+def _pdf_aide_conducteur(d):
+    from app.services.feuille_aide_conducteur import generer_pdf, nom_fichier
+    try:
+        pdf = generer_pdf(d)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Erreur génération PDF : {exc}") from exc
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{nom_fichier(d)}"',
+                 "Cache-Control": "no-store, must-revalidate"},
+    )
+
+
+@router.get("/api/fiches-techniques/{fiche_id}/aide-conducteur")
+def pdf_aide_conducteur_fiche(fiche_id: int, request: Request, of_id: Optional[int] = None):
+    """Feuille aide conducteur d'une fiche (app/services/feuille_aide_conducteur.py).
+
+    `of_id` : l'OF du dossier — il apporte quantités et palettes prévues, et
+    corrige la fiche s'il est plus récent, comme l'aperçu de la fiche.
+    """
+    get_current_user(request)
+    from app.services.feuille_aide_conducteur import donnees_depuis_fiche
+    with get_db() as conn:
+        d = donnees_depuis_fiche(conn, fiche_id, of_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="Fiche introuvable.")
+    return _pdf_aide_conducteur(d)
+
+
+@router.get("/api/of/{of_id}/aide-conducteur")
+def pdf_aide_conducteur_of(of_id: int, request: Request):
+    """Feuille aide conducteur d'un OF, fiche retrouvée par la règle commune."""
+    get_current_user(request)
+    from app.services.feuille_aide_conducteur import donnees_depuis_of
+    with get_db() as conn:
+        d = donnees_depuis_of(conn, of_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="OF introuvable.")
+    return _pdf_aide_conducteur(d)
 
 
 @router.get("/api/fiches-techniques/{fiche_id}/pdf-client")

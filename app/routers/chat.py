@@ -16,9 +16,13 @@ from threading import Lock
 from typing import List, Optional
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+import asyncio
+import json
 
-from config import BASE_DIR, ROLE_SUPERADMIN, UPLOADS_ROOT
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi.responses import StreamingResponse
+
+from config import BASE_DIR, ROLE_SUPERADMIN, UPLOADS_ROOT, chat_liens_references
 from database import get_db
 from services.auth_service import get_current_user
 
@@ -33,7 +37,7 @@ _MSG_SELECT = """m.id, m.user_id, m.user_nom, m.body, m.created_at, m.edited_at,
                    m.pinned_at, m.pinned_by, m.deleted_at,
                    m.reply_to_id, m.is_forwarded, m.forwarded_from_nom,
                    m.attachment_url, m.attachment_name, m.attachment_mime, m.attachment_size,
-                   u.avatar_url"""
+                   m.thread_root_id, u.avatar_url"""
 _ALLOWED_ATTACHMENT_EXT = {
     ".jpg", ".jpeg", ".png", ".webp", ".gif", ".pdf",
     ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
@@ -237,6 +241,43 @@ def _require(request: Request) -> dict:
     return get_current_user(request)
 
 
+# Un message compte comme non lu pour un membre s'il est dans le flux du canal,
+# ou dans un fil auquel ce membre a participé (auteur du message d'origine ou
+# d'une réponse). Deux paramètres : l'id du membre, deux fois.
+_SQL_COMPTE_POUR_MOI = """(m.thread_root_id IS NULL
+       OR EXISTS (SELECT 1 FROM chat_messages fr WHERE fr.id = m.thread_root_id AND fr.user_id = ?)
+       OR EXISTS (SELECT 1 FROM chat_messages fp WHERE fp.thread_root_id = m.thread_root_id AND fp.user_id = ?))"""
+
+# Sourdine : « jusqu'à réactivation » est une date lointaine, pas une colonne de plus.
+_SOURDINE_TOUJOURS = "9999-12-31T00:00:00"
+
+# Réveil des flux temps réel servis par ce processus. Les autres processus
+# (s'il y en a plusieurs) voient le changement à leur prochain relevé en base.
+_rev_lock = Lock()
+_rev = 0
+
+
+def _signaler_changement() -> None:
+    global _rev
+    with _rev_lock:
+        _rev += 1
+
+
+def _fils_resume(conn, root_ids: List[int]) -> dict[int, dict]:
+    """Nombre de réponses et date de la dernière, par message d'origine."""
+    if not root_ids:
+        return {}
+    ph = ",".join("?" * len(root_ids))
+    rows = conn.execute(
+        f"""SELECT thread_root_id AS rid, COUNT(*) AS n, MAX(created_at) AS last_at
+            FROM chat_messages
+            WHERE thread_root_id IN ({ph}) AND deleted_at IS NULL
+            GROUP BY thread_root_id""",
+        root_ids,
+    ).fetchall()
+    return {r["rid"]: {"count": r["n"], "last_at": r["last_at"]} for r in rows}
+
+
 def _message_dict(
     row,
     uid: int,
@@ -267,6 +308,7 @@ def _message_dict(
         "is_mine": row["user_id"] == uid,
         "reactions": [] if is_deleted else (reactions if reactions is not None else []),
         "poll": None if is_deleted else poll,
+        "thread_root_id": row["thread_root_id"] if "thread_root_id" in row.keys() else None,
     }
 
 
@@ -397,8 +439,8 @@ def list_channels(request: Request):
     uid = user["id"]
     with get_db() as conn:
         rows = conn.execute(
-            """SELECT c.id, c.type, c.name, c.description, c.emoji, c.created_at, c.created_by,
-                      cm.last_read_at,
+            f"""SELECT c.id, c.type, c.name, c.description, c.emoji, c.created_at, c.created_by,
+                      c.dossier_ref, cm.last_read_at, cm.muted_until, cm.pinned_at,
                       (SELECT COUNT(*) FROM chat_mentions mn
                        WHERE mn.channel_id = c.id
                          AND mn.mentioned_user_id = ?
@@ -408,6 +450,7 @@ def list_channels(request: Request):
                        WHERE m.channel_id = c.id AND m.deleted_at IS NULL
                          AND m.user_id != ?
                          AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)
+                         AND {_SQL_COMPTE_POUR_MOI}
                       ) as unread_count,
                       (SELECT MAX(m2.created_at) FROM chat_messages m2
                        WHERE m2.channel_id = c.id AND m2.deleted_at IS NULL
@@ -424,12 +467,16 @@ def list_channels(request: Request):
                JOIN chat_members cm ON cm.channel_id = c.id AND cm.user_id = ?
                WHERE c.archived_at IS NULL
                ORDER BY last_message_at DESC NULLS LAST""",
-            (uid, uid, uid),
+            (uid, uid, uid, uid, uid),
         ).fetchall()
 
         result = []
+        now = _now_iso()
         for r in rows:
             d = dict(r)
+            d["muted"] = bool(d.get("muted_until") and d["muted_until"] > now)
+            if not d["muted"]:
+                d["muted_until"] = None
             if d["type"] == "direct":
                 other = conn.execute(
                     """SELECT u.nom, u.id, u.avatar_url, u.humeur_active, u.humeur_valeur, u.humeur_date FROM chat_members cm2
@@ -753,48 +800,88 @@ def get_messages(
     request: Request,
     before: Optional[str] = None,
     after: Optional[int] = None,
+    thread: Optional[int] = None,
+    around: Optional[int] = None,
 ):
-    """Messages d'un canal (récents, pagination `before`, ou nouveautés `after`)."""
-    user = _require(request)
-    with get_db() as conn:
-        _assert_member(conn, channel_id, user["id"])
+    """Messages d'un canal.
 
-        if after is not None:
-            after_id = int(after)
-            rows = conn.execute(
-                f"""SELECT {_MSG_SELECT}
+    - sans paramètre : les plus récents du flux principal ;
+    - `before` (date) : page précédente, pour remonter l'historique ;
+    - `after` (id) : nouveautés depuis ce message, plus l'état des fils touchés ;
+    - `thread` (id) : un message d'origine et toutes les réponses de son fil ;
+    - `around` (id) : de ce message jusqu'au plus récent (saut depuis la recherche).
+    Les réponses rangées dans un fil restent hors du flux principal.
+    """
+    user = _require(request)
+    uid = user["id"]
+    fils_touches: list[dict] = []
+    has_more = False
+    with get_db() as conn:
+        _assert_member(conn, channel_id, uid)
+        base = f"""SELECT {_MSG_SELECT}
                    FROM chat_messages m
                    LEFT JOIN users u ON u.id = m.user_id
-                   WHERE m.channel_id=? AND m.id > ?
-                   ORDER BY m.created_at ASC""",
-                (channel_id, after_id),
+                   WHERE m.channel_id=?"""
+
+        if thread is not None:
+            rows = conn.execute(
+                base + " AND (m.id = ? OR m.thread_root_id = ?) ORDER BY m.created_at ASC, m.id ASC",
+                (channel_id, int(thread), int(thread)),
             ).fetchall()
+            ordered = list(rows)
+        elif after is not None:
+            after_id = int(after)
+            ordered = list(conn.execute(
+                base + " AND m.id > ? AND m.thread_root_id IS NULL ORDER BY m.created_at ASC",
+                (channel_id, after_id),
+            ).fetchall())
+            touches = [r["rid"] for r in conn.execute(
+                """SELECT DISTINCT thread_root_id AS rid FROM chat_messages
+                   WHERE channel_id=? AND id > ? AND thread_root_id IS NOT NULL""",
+                (channel_id, after_id),
+            ).fetchall()]
+            res = _fils_resume(conn, touches)
+            fils_touches = [{"root_id": k, **v} for k, v in res.items()]
+        elif around is not None:
+            cible = conn.execute(
+                "SELECT created_at, thread_root_id FROM chat_messages WHERE id=? AND channel_id=?",
+                (int(around), channel_id),
+            ).fetchone()
+            if not cible:
+                raise HTTPException(status_code=404, detail="Message introuvable")
+            # Une réponse de fil : on se place sur son message d'origine.
+            if cible["thread_root_id"]:
+                cible = conn.execute(
+                    "SELECT created_at FROM chat_messages WHERE id=?", (cible["thread_root_id"],)
+                ).fetchone() or cible
+            avant = conn.execute(
+                base + " AND m.thread_root_id IS NULL AND m.created_at < ? ORDER BY m.created_at DESC LIMIT 10",
+                (channel_id, cible["created_at"]),
+            ).fetchall()
+            apres = conn.execute(
+                base + " AND m.thread_root_id IS NULL AND m.created_at >= ? ORDER BY m.created_at ASC LIMIT 400",
+                (channel_id, cible["created_at"]),
+            ).fetchall()
+            ordered = list(reversed(avant)) + list(apres)
+            has_more = len(avant) == 10
         elif before:
             rows = conn.execute(
-                f"""SELECT {_MSG_SELECT}
-                   FROM chat_messages m
-                   LEFT JOIN users u ON u.id = m.user_id
-                   WHERE m.channel_id=? AND m.created_at < ?
-                   ORDER BY m.created_at DESC LIMIT ?""",
+                base + " AND m.thread_root_id IS NULL AND m.created_at < ? ORDER BY m.created_at DESC LIMIT ?",
                 (channel_id, before, _PAGE_SIZE),
             ).fetchall()
+            ordered = list(reversed(rows))
+            has_more = len(rows) == _PAGE_SIZE
         else:
             rows = conn.execute(
-                f"""SELECT {_MSG_SELECT}
-                   FROM chat_messages m
-                   LEFT JOIN users u ON u.id = m.user_id
-                   WHERE m.channel_id=?
-                   ORDER BY m.created_at DESC LIMIT ?""",
+                base + " AND m.thread_root_id IS NULL ORDER BY m.created_at DESC LIMIT ?",
                 (channel_id, _PAGE_SIZE),
             ).fetchall()
-
-        uid = user["id"]
-        if after is not None:
-            ordered = list(rows)
-        else:
             ordered = list(reversed(rows))
+            has_more = len(rows) == _PAGE_SIZE
+
         msg_ids = [r["id"] for r in ordered]
         reactions_map = _fetch_reactions_map(conn, msg_ids, uid)
+        fils = _fils_resume(conn, [r["id"] for r in ordered if not r["thread_root_id"]])
 
         # Fetch reply_to messages (non-deleted only, lightweight)
         reply_ids = list({r["reply_to_id"] for r in ordered if r["reply_to_id"]})
@@ -818,20 +905,22 @@ def get_messages(
 
         conn.execute(
             "UPDATE chat_members SET last_read_at=? WHERE channel_id=? AND user_id=?",
-            (_now_iso(), channel_id, user["id"]),
+            (_now_iso(), channel_id, uid),
         )
         conn.commit()
 
-    messages = [
-        _message_dict(
+    messages = []
+    for r in ordered:
+        d = _message_dict(
             r, uid, reactions_map.get(r["id"], []),
             reply_map.get(r["reply_to_id"]) if r["reply_to_id"] else None,
             polls_map.get(r["id"]),
         )
-        for r in ordered
-    ]
-    has_more = len(rows) == _PAGE_SIZE if before else False
-    return {"messages": messages, "has_more": has_more}
+        f = fils.get(r["id"])
+        d["thread_count"] = f["count"] if f else 0
+        d["thread_last_at"] = f["last_at"] if f else ""
+        messages.append(d)
+    return {"messages": messages, "has_more": has_more, "threads": fils_touches}
 
 
 @router.post("/channels/{channel_id}/messages")
@@ -846,12 +935,14 @@ async def send_message(
     upload = file
     gif_url = ""
     reply_to_id_raw = None
+    thread_raw = None
     att_url, att_name, att_mime, att_size = "", "", "", 0
     content_type = (request.headers.get("content-type") or "").lower()
     if "multipart/form-data" in content_type:
         form = await request.form()
         raw_body = form.get("body")
         body = (raw_body if isinstance(raw_body, str) else "").strip()
+        thread_raw = form.get("thread_root_id")
         if upload is None:
             f = form.get("file")
             if isinstance(f, UploadFile):
@@ -861,6 +952,7 @@ async def send_message(
         body = (data.get("body") or "").strip()
         gif_url = (data.get("gif_url") or "").strip()
         reply_to_id_raw = data.get("reply_to_id")
+        thread_raw = data.get("thread_root_id")
         if gif_url:
             allowed_prefixes = (
                 "https://media.giphy.com/",
@@ -895,8 +987,24 @@ async def send_message(
         except (TypeError, ValueError):
             reply_to_id = None
 
+    thread_root_id: Optional[int] = None
+    try:
+        thread_root_id = int(thread_raw) if thread_raw not in (None, "", "null") else None
+    except (TypeError, ValueError):
+        thread_root_id = None
+
     with get_db() as conn:
         _assert_member(conn, channel_id, user["id"])
+        # Un fil part d'un message du flux principal de ce canal, jamais d'une réponse.
+        if thread_root_id is not None:
+            racine = conn.execute(
+                "SELECT thread_root_id, deleted_at FROM chat_messages WHERE id=? AND channel_id=? LIMIT 1",
+                (thread_root_id, channel_id),
+            ).fetchone()
+            if not racine or racine["deleted_at"]:
+                raise HTTPException(status_code=404, detail="Message d'origine du fil introuvable")
+            if racine["thread_root_id"]:
+                thread_root_id = int(racine["thread_root_id"])
         # Validate reply_to_id belongs to this channel
         if reply_to_id is not None:
             rcheck = conn.execute(
@@ -909,8 +1017,8 @@ async def send_message(
             """INSERT INTO chat_messages
                (channel_id, user_id, user_nom, body, created_at,
                 attachment_url, attachment_name, attachment_mime, attachment_size,
-                reply_to_id)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                reply_to_id, thread_root_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 channel_id,
                 user["id"],
@@ -922,6 +1030,7 @@ async def send_message(
                 att_mime or None,
                 att_size or None,
                 reply_to_id,
+                thread_root_id,
             ),
         )
         conn.execute(
@@ -940,6 +1049,7 @@ async def send_message(
                 conn.commit()
         except Exception:
             mentioned_ids = set()
+    _signaler_changement()
     # Notifications push (DM ou mentions). Hors transaction, jamais bloquant.
     try:
         _push_notify_chat_message(
@@ -960,6 +1070,7 @@ async def send_message(
         "attachment_name": att_name,
         "attachment_mime": att_mime,
         "attachment_size": att_size,
+        "thread_root_id": thread_root_id,
     }
 
 
@@ -998,6 +1109,7 @@ async def edit_message(channel_id: int, msg_id: int, request: Request):
             (new_body, _now_iso(), msg_id),
         )
         conn.commit()
+    _signaler_changement()
     return {"edited": True, "body": new_body}
 
 
@@ -1088,6 +1200,7 @@ def delete_message(channel_id: int, msg_id: int, request: Request):
             (_now_iso(), msg_id),
         )
         conn.commit()
+    _signaler_changement()
     return {"deleted": True}
 
 
@@ -1371,17 +1484,24 @@ def list_users(request: Request, q: str = ""):
 
 @router.get("/unread")
 def unread_total(request: Request):
-    """Total non-lus + dernier message (preview barre portail)."""
+    """Total non-lus + dernier message (preview barre portail).
+
+    Les conversations en sourdine n'y comptent pas ; leurs mentions
+    personnelles restent signalées par /mentions/unread.
+    """
     user = _require(request)
     uid = user["id"]
+    now = _now_iso()
     with get_db() as conn:
         row = conn.execute(
             """SELECT COUNT(*) as c
                FROM chat_messages m
                JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
                WHERE m.deleted_at IS NULL AND m.user_id != ?
-                 AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)""",
-            (uid, uid),
+                 AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)
+                 AND (cm.muted_until IS NULL OR cm.muted_until <= ?)
+                 AND """ + _SQL_COMPTE_POUR_MOI,
+            (uid, uid, now, uid, uid),
         ).fetchone()
         last = conn.execute(
             """SELECT m.body, m.user_nom, m.created_at, ch.name AS channel_name, ch.type AS channel_type
@@ -1390,8 +1510,10 @@ def unread_total(request: Request):
                JOIN chat_channels ch ON ch.id = m.channel_id
                WHERE m.deleted_at IS NULL AND m.user_id != ?
                  AND (cm.last_read_at IS NULL OR m.created_at > cm.last_read_at)
+                 AND (cm.muted_until IS NULL OR cm.muted_until <= ?)
+                 AND """ + _SQL_COMPTE_POUR_MOI + """
                ORDER BY m.created_at DESC LIMIT 1""",
-            (uid, uid),
+            (uid, uid, now, uid, uid),
         ).fetchone()
     last_msg = None
     if last:
@@ -1898,3 +2020,241 @@ def reopen_poll(poll_id: int, request: Request):
             (poll_id,),
         ).fetchone()
         return {"poll": _poll_dict(conn, poll_row, user["id"])}
+
+
+# ─── Préférences de conversation (sourdine, épinglage) ───────────────────────
+
+_SOURDINE_DUREES = {"1h", "demain", "toujours"}
+
+
+@router.patch("/channels/{channel_id}/prefs")
+async def update_channel_prefs(channel_id: int, request: Request):
+    """Sourdine et épinglage d'une conversation, pour le membre qui appelle.
+
+    Body : {"sourdine": "1h" | "demain" | "toujours" | null, "epingle": bool}
+    Une clé absente ne change rien.
+    """
+    user = _require(request)
+    data = await request.json()
+    sets, vals = [], []
+    if "sourdine" in data:
+        d = data.get("sourdine")
+        now = datetime.now(_PARIS).replace(tzinfo=None)
+        if d in (None, "", False):
+            jusqua = None
+        elif d == "1h":
+            jusqua = (now + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+        elif d == "demain":
+            demain = (now + timedelta(days=1)).replace(hour=7, minute=0, second=0)
+            jusqua = demain.strftime("%Y-%m-%dT%H:%M:%S")
+        elif d == "toujours":
+            jusqua = _SOURDINE_TOUJOURS
+        else:
+            raise HTTPException(status_code=400, detail="Durée de sourdine invalide — 1h, demain ou toujours.")
+        sets.append("muted_until=?")
+        vals.append(jusqua)
+    if "epingle" in data:
+        sets.append("pinned_at=?")
+        vals.append(_now_iso() if data.get("epingle") else None)
+    if not sets:
+        raise HTTPException(status_code=400, detail="Aucune préférence à modifier.")
+    with get_db() as conn:
+        _assert_member(conn, channel_id, user["id"])
+        conn.execute(
+            f"UPDATE chat_members SET {', '.join(sets)} WHERE channel_id=? AND user_id=?",
+            (*vals, channel_id, user["id"]),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT muted_until, pinned_at FROM chat_members WHERE channel_id=? AND user_id=?",
+            (channel_id, user["id"]),
+        ).fetchone()
+    return {"muted_until": row["muted_until"], "pinned_at": row["pinned_at"]}
+
+
+# ─── Recherche dans les messages ─────────────────────────────────────────────
+
+@router.get("/search")
+def search_messages(request: Request, q: str = "", limit: int = 30):
+    """Messages contenant le texte, dans les conversations dont on est membre."""
+    user = _require(request)
+    uid = user["id"]
+    q = (q or "").strip()
+    if len(q) < 2:
+        return []
+    limit = max(1, min(int(limit or 30), 60))
+    motif = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    with get_db() as conn:
+        rows = conn.execute(
+            r"""SELECT m.id, m.channel_id, m.user_id, m.user_nom, m.body, m.created_at,
+                      m.thread_root_id, c.type AS channel_type, c.name AS channel_name
+               FROM chat_messages m
+               JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
+               JOIN chat_channels c ON c.id = m.channel_id AND c.archived_at IS NULL
+               WHERE m.deleted_at IS NULL AND m.body LIKE ? ESCAPE '\'
+               ORDER BY m.created_at DESC LIMIT ?""",
+            (uid, motif, limit),
+        ).fetchall()
+        noms_dm: dict[int, str] = {}
+        for r in rows:
+            if r["channel_type"] == "direct" and r["channel_id"] not in noms_dm:
+                o = conn.execute(
+                    """SELECT u.nom FROM chat_members cm2 JOIN users u ON u.id = cm2.user_id
+                       WHERE cm2.channel_id=? AND cm2.user_id != ? LIMIT 1""",
+                    (r["channel_id"], uid),
+                ).fetchone()
+                noms_dm[r["channel_id"]] = o["nom"] if o else "Message"
+    return [
+        {
+            "id": r["id"],
+            "channel_id": r["channel_id"],
+            "channel_label": noms_dm.get(r["channel_id"]) if r["channel_type"] == "direct" else (r["channel_name"] or "Canal"),
+            "user_nom": r["user_nom"],
+            "body": (r["body"] or "")[:300],
+            "created_at": r["created_at"],
+            "thread_root_id": r["thread_root_id"],
+        }
+        for r in rows
+    ]
+
+
+# ─── Réglages lus par le widget ──────────────────────────────────────────────
+
+@router.get("/config")
+def chat_config(request: Request):
+    """Référentiel des liens « #référence » (config.py, surchargeable par .env)."""
+    _require(request)
+    return {"references": chat_liens_references()}
+
+
+# ─── Canal rattaché à un dossier ─────────────────────────────────────────────
+
+_RE_DOSSIER_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,59}$")
+
+
+@router.post("/dossier/canal")
+async def dossier_canal(request: Request):
+    """Ouvre la discussion d'un dossier : la crée au premier appel, y ajoute l'appelant.
+
+    Body : {"ref": "<référence dossier>"}. Un seul canal actif par référence.
+    """
+    user = _require(request)
+    data = await request.json()
+    ref = str(data.get("ref") or "").strip()
+    if not _RE_DOSSIER_REF.match(ref):
+        raise HTTPException(status_code=400, detail="Référence dossier invalide.")
+    now = _now_iso()
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT id FROM chat_channels WHERE dossier_ref=? AND archived_at IS NULL ORDER BY id LIMIT 1",
+            (ref,),
+        ).fetchone()
+        if row:
+            ch_id = row["id"]
+        else:
+            cur = conn.execute(
+                """INSERT INTO chat_channels (type, name, description, created_by, created_at, dossier_ref)
+                   VALUES ('channel', ?, ?, ?, ?, ?)""",
+                (f"Dossier {ref}", "Discussion rattachée au dossier.", user["id"], now, ref),
+            )
+            ch_id = cur.lastrowid
+        conn.execute(
+            "INSERT OR IGNORE INTO chat_members (channel_id, user_id, joined_at) VALUES (?,?,?)",
+            (ch_id, user["id"], now),
+        )
+        conn.commit()
+    _signaler_changement()
+    return {"channel_id": ch_id, "ref": ref}
+
+
+# ─── Temps réel (Server-Sent Events) ─────────────────────────────────────────
+#
+# Le flux n'envoie pas les messages : il dit « quelque chose a changé dans tes
+# conversations », et le widget relit ce qu'il affiche. Deux sources de réveil :
+# l'écriture faite par ce processus (immédiat), et un relevé en base toutes les
+# 3 s, qui voit aussi les écritures d'un autre processus et les réactions,
+# votes et épinglages. Le flux se ferme au bout de 10 min ; le navigateur se
+# reconnecte seul.
+
+_SSE_DUREE = 600
+_SSE_RELEVE = 3.0
+
+
+def _empreinte_chat(uid: int) -> tuple:
+    with get_db() as conn:
+        r = conn.execute(
+            """SELECT
+                 (SELECT MAX(m.id) FROM chat_messages m
+                    JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?),
+                 (SELECT MAX(COALESCE(m.edited_at,'') || '|' || COALESCE(m.deleted_at,'') || '|' || COALESCE(m.pinned_at,''))
+                    FROM chat_messages m
+                    JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?
+                    WHERE m.edited_at IS NOT NULL OR m.deleted_at IS NOT NULL OR m.pinned_at IS NOT NULL),
+                 (SELECT COUNT(*) || ':' || COALESCE(MAX(r.id), 0) FROM chat_reactions r
+                    JOIN chat_messages m ON m.id = r.message_id
+                    JOIN chat_members cm ON cm.channel_id = m.channel_id AND cm.user_id = ?),
+                 (SELECT COUNT(*) FROM chat_members WHERE user_id = ?)""",
+            (uid, uid, uid, uid),
+        ).fetchone()
+        votes = 0
+        try:
+            v = conn.execute(
+                """SELECT COUNT(*) FROM chat_poll_votes pv
+                   JOIN chat_polls p ON p.id = pv.poll_id
+                   JOIN chat_members cm ON cm.channel_id = p.channel_id AND cm.user_id = ?""",
+                (uid,),
+            ).fetchone()
+            votes = v[0] if v else 0
+        except Exception:
+            pass
+    return tuple(r) + (votes,)
+
+
+@router.get("/stream")
+async def chat_stream(request: Request):
+    user = _require(request)
+    uid = int(user["id"])
+
+    async def flux():
+        debut = time.monotonic()
+        try:
+            derniere = await asyncio.to_thread(_empreinte_chat, uid)
+        except Exception:
+            derniere = None
+        rev_vue = _rev
+        prochain_releve = time.monotonic() + _SSE_RELEVE
+        yield "retry: 3000\n\n"
+        yield "event: pret\ndata: {}\n\n"
+        while time.monotonic() - debut < _SSE_DUREE:
+            if await request.is_disconnected():
+                return
+            await asyncio.sleep(0.5)
+            change = False
+            if _rev != rev_vue:
+                rev_vue = _rev
+                change = True
+            if time.monotonic() >= prochain_releve:
+                prochain_releve = time.monotonic() + _SSE_RELEVE
+                try:
+                    e = await asyncio.to_thread(_empreinte_chat, uid)
+                except Exception:
+                    e = derniere
+                if e != derniere:
+                    derniere = e
+                    change = True
+            if change:
+                yield "event: maj\ndata: " + json.dumps({"t": _now_iso()}) + "\n\n"
+            elif int(time.monotonic() - debut) % 25 == 0:
+                # Commentaire de maintien : un proxy ne coupe pas un flux muet.
+                yield ": ok\n\n"
+
+    return StreamingResponse(
+        flux(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            # Empêche la compression GZip (main.py) qui retiendrait les événements.
+            "Content-Encoding": "identity",
+        },
+    )

@@ -25,6 +25,9 @@ from config import (
     NC_ACK_RESET_FIELDS,
     nc_service_for_role,
     NC_RELANCE_JOURS,
+    NC_ETAPE_MAJEURE_ROLES,
+    APP_ORG_NAME,
+    public_base_url,
 )
 
 ROLES_QUALITE = {"superadmin", "direction", "administration", "administration_ventes", "administration_technique"}
@@ -184,6 +187,9 @@ def _enrich_suivi(conn, nc_dicts: List[dict]) -> List[dict]:
 def _list_suivis(conn, nc_id: int) -> List[dict]:
     rows = conn.execute(
         """SELECT s.id, s.nc_id, s.date_action, s.texte, s.auteur_id, s.created_at,
+                  COALESCE(s.majeure, 0) AS majeure,
+                  s.email_client_at, s.email_client_dest,
+                  s.email_interne_at, s.email_interne_dest,
                   u.nom AS auteur_nom
              FROM nc_suivis s
              LEFT JOIN users u ON u.id = s.auteur_id
@@ -191,7 +197,59 @@ def _list_suivis(conn, nc_id: int) -> List[dict]:
             ORDER BY s.date_action DESC, s.id DESC""",
         (nc_id,),
     ).fetchall()
-    return [dict(r) for r in rows]
+    suivis = [dict(r) for r in rows]
+    fichiers: dict = {}
+    for f in conn.execute(
+        """SELECT id, suivi_id, original_name, mime_type, size_bytes, uploaded_at
+             FROM nc_fichiers WHERE nc_id = ? AND suivi_id IS NOT NULL
+            ORDER BY uploaded_at, id""",
+        (nc_id,),
+    ).fetchall():
+        fichiers.setdefault(f["suivi_id"], []).append(dict(f))
+    for s in suivis:
+        s["majeure"] = bool(s["majeure"])
+        s["fichiers"] = fichiers.get(s["id"], [])
+    return suivis
+
+
+def _marquer_vu(conn, user_id: int, nc_id: int) -> None:
+    """La NC a été regardée par cet utilisateur : ses changements ne comptent plus comme non vus."""
+    conn.execute(
+        """INSERT INTO nc_vues (user_id, nc_id, vu_at) VALUES (?,?,?)
+           ON CONFLICT(user_id, nc_id) DO UPDATE SET vu_at=excluded.vu_at""",
+        (user_id, nc_id, _now()),
+    )
+
+
+_SQL_NC_NON_VUE = """nc.updated_by IS NOT NULL AND nc.updated_by != :uid
+       AND nc.updated_at > COALESCE(
+             (SELECT v.vu_at FROM nc_vues v WHERE v.user_id = :uid AND v.nc_id = nc.id), '')"""
+
+
+def _enrich_vues(conn, user_id: int, nc_dicts: List[dict]) -> List[dict]:
+    """`non_vue` : la NC a été modifiée par quelqu'un d'autre depuis la dernière visite."""
+    if not nc_dicts:
+        return nc_dicts
+    ids = [n["id"] for n in nc_dicts]
+    ph = ",".join(f":i{k}" for k in range(len(ids)))
+    params = {"uid": user_id, **{f"i{k}": v for k, v in enumerate(ids)}}
+    rows = conn.execute(
+        f"SELECT nc.id FROM nc_dossiers nc WHERE nc.id IN ({ph}) AND {_SQL_NC_NON_VUE}", params
+    ).fetchall()
+    non_vues = {r["id"] for r in rows}
+    for n in nc_dicts:
+        n["non_vue"] = n["id"] in non_vues
+    return nc_dicts
+
+
+def _compter_nc_non_vues(conn, user_id: int) -> int:
+    try:
+        return conn.execute(
+            f"SELECT COUNT(*) FROM nc_dossiers nc WHERE nc.statut != 'cloturee' AND {_SQL_NC_NON_VUE}",
+            {"uid": user_id},
+        ).fetchone()[0]
+    except Exception:
+        return 0
 
 
 def _ajouter_suivi(conn, nc_id: int, user_id: int, texte: str, date_action: Optional[str] = None) -> int:
@@ -305,6 +363,7 @@ def list_nc(request: Request, statut: Optional[str] = None, type_nc: Optional[st
         ncs = _enrich_unread(conn, user["id"], ncs)
         ncs = _enrich_acks(conn, ncs)
         ncs = _enrich_suivi(conn, ncs)
+        ncs = _enrich_vues(conn, user["id"], ncs)
     return ncs
 
 
@@ -338,6 +397,9 @@ def get_nc(nc_id: int, request: Request):
         nc = _enrich_acks(conn, [nc])[0]
         nc = _enrich_suivi(conn, [nc])[0]
         nc["suivis"] = _list_suivis(conn, nc_id)
+        _marquer_vu(conn, user["id"], nc_id)
+        conn.commit()
+        nc["non_vue"] = False
     return nc
 
 
@@ -518,6 +580,7 @@ def update_nc(nc_id: int, body: NCUpdate, request: Request):
 class NCSuiviIn(BaseModel):
     texte: str
     date_action: Optional[str] = None
+    majeure: Optional[bool] = None
 
 
 def _valider_suivi(body: NCSuiviIn):
@@ -539,9 +602,13 @@ def add_suivi(nc_id: int, body: NCSuiviIn, request: Request):
     with get_db() as conn:
         if not conn.execute("SELECT 1 FROM nc_dossiers WHERE id=?", (nc_id,)).fetchone():
             raise HTTPException(status_code=404, detail="NC introuvable")
-        _ajouter_suivi(conn, nc_id, user["id"], texte, d)
+        sid = _ajouter_suivi(conn, nc_id, user["id"], texte, d)
+        if body.majeure:
+            conn.execute("UPDATE nc_suivis SET majeure=1 WHERE id=?", (sid,))
         conn.commit()
-    return get_nc(nc_id, request)
+    nc = get_nc(nc_id, request)
+    nc["suivi_cree_id"] = sid
+    return nc
 
 
 @router.put("/api/qualite/nc/{nc_id}/suivis/{suivi_id}")
@@ -555,6 +622,8 @@ def update_suivi(nc_id: int, suivi_id: int, body: NCSuiviIn, request: Request):
         )
         if not cur.rowcount:
             raise HTTPException(status_code=404, detail="Étape introuvable")
+        if body.majeure is not None:
+            conn.execute("UPDATE nc_suivis SET majeure=? WHERE id=?", (1 if body.majeure else 0, suivi_id))
         conn.execute("UPDATE nc_dossiers SET updated_at=?, updated_by=? WHERE id=?", (_now(), user["id"], nc_id))
         conn.commit()
     return get_nc(nc_id, request)
@@ -567,7 +636,333 @@ def delete_suivi(nc_id: int, suivi_id: int, request: Request):
         cur = conn.execute("DELETE FROM nc_suivis WHERE id=? AND nc_id=?", (suivi_id, nc_id))
         if not cur.rowcount:
             raise HTTPException(status_code=404, detail="Étape introuvable")
+        # Les pièces de l'étape restent dans la NC, en « Photos et documents ».
+        conn.execute("UPDATE nc_fichiers SET suivi_id=NULL WHERE suivi_id=? AND nc_id=?", (suivi_id, nc_id))
         conn.execute("UPDATE nc_dossiers SET updated_at=?, updated_by=? WHERE id=?", (_now(), user["id"], nc_id))
+        conn.commit()
+    return get_nc(nc_id, request)
+
+
+# ─── Plainte client lue par l'IA → proposition de nouvelle NC ────────
+
+@router.post("/api/qualite/nc-analyse-plainte")
+async def analyser_plainte(request: Request, fichiers: List[UploadFile] = File(default=[]),
+                           texte: str = Form("")):
+    """Lit la plainte déposée (emails, PDF, photos, texte collé) et propose les
+    champs d'une nouvelle NC. N'écrit rien : la NC est créée par l'utilisateur
+    après relecture, avec les mêmes fichiers en pièces jointes."""
+    user = _require_qualite_access(request)
+    from app.services import ia_usage, qualite_nc_ia
+    lus = []
+    for f in fichiers or []:
+        data = await f.read()
+        lus.append((f.filename or "fichier", data, f.content_type or ""))
+    with get_db() as conn:
+        clients = [r[0] for r in conn.execute(
+            """SELECT client_fournisseur FROM nc_dossiers
+                WHERE trim(COALESCE(client_fournisseur, '')) != ''
+                GROUP BY lower(client_fournisseur) ORDER BY MAX(created_at) DESC LIMIT 300"""
+        ).fetchall()]
+    try:
+        with ia_usage.suivi(user, "nc_plainte", "qualite"):
+            res = qualite_nc_ia.analyser(lus, texte_colle=texte, clients_connus=clients)
+    except qualite_nc_ia.LecturePlainteErreur as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return res
+
+
+# ─── Étape majeure : email au client, information interne ───────────
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_PJ_MAX_OCTETS = 20 * 1024 * 1024
+
+
+def _charger_etape(conn, nc_id: int, suivi_id: int):
+    nc = conn.execute("SELECT * FROM nc_dossiers WHERE id=?", (nc_id,)).fetchone()
+    if not nc:
+        raise HTTPException(status_code=404, detail="NC introuvable")
+    et = conn.execute(
+        """SELECT s.*, u.nom AS auteur_nom FROM nc_suivis s
+             LEFT JOIN users u ON u.id = s.auteur_id
+            WHERE s.id=? AND s.nc_id=?""",
+        (suivi_id, nc_id),
+    ).fetchone()
+    if not et:
+        raise HTTPException(status_code=404, detail="Étape introuvable")
+    return dict(nc), dict(et)
+
+
+def _date_fr(d: Optional[str]) -> str:
+    d = str(d or "")[:10]
+    return f"{d[8:10]}/{d[5:7]}/{d[:4]}" if len(d) == 10 else d
+
+
+def _adresses(valeurs) -> List[str]:
+    out: List[str] = []
+    for v in valeurs or []:
+        for a in re.split(r"[;,\s]+", str(v or "")):
+            a = a.strip()
+            if a and a.lower() not in {x.lower() for x in out}:
+                out.append(a)
+    return out
+
+
+def _paragraphes_html(texte: str) -> str:
+    import html as _h
+    return "".join(
+        f"<p style='margin:0 0 10px'>{_h.escape(par).replace(chr(10), '<br>')}</p>"
+        for par in (texte or "").split("\n\n") if par.strip()
+    )
+
+
+def _contacts_client(conn, nc: dict) -> List[str]:
+    """Adresses déjà utilisées pour cette NC, puis celles du client dans la gestion commerciale."""
+    adresses: List[str] = []
+    for r in conn.execute(
+        """SELECT email_client_dest FROM nc_suivis
+            WHERE nc_id=? AND email_client_dest IS NOT NULL ORDER BY email_client_at DESC""",
+        (nc["id"],),
+    ).fetchall():
+        adresses += _adresses([r["email_client_dest"]])
+    # Adresse du plaignant notée dans l'observation (« Signalé par … <email> », lecture IA).
+    adresses += re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", nc.get("description") or "")
+    client = (nc.get("client_fournisseur") or "").strip()
+    if client:
+        try:
+            for r in conn.execute(
+                """SELECT c.email FROM gc_tiers t JOIN gc_tiers_contacts c ON c.tiers_id = t.id
+                    WHERE lower(t.raison_sociale) = lower(?) AND c.actif = 1 AND c.email != ''
+                   UNION ALL
+                   SELECT t.email FROM gc_tiers t WHERE lower(t.raison_sociale) = lower(?) AND t.email != ''""",
+                (client, client),
+            ).fetchall():
+                adresses += _adresses([r[0]])
+        except Exception:
+            pass
+    return _adresses(adresses)
+
+
+@router.get("/api/qualite/nc/{nc_id}/suivis/{suivi_id}/email-client")
+def preparer_email_client(nc_id: int, suivi_id: int, request: Request):
+    """Brouillon de l'email au client pour une étape : destinataires proposés, objet, message."""
+    user = _require_qualite_access(request)
+    with get_db() as conn:
+        nc, et = _charger_etape(conn, nc_id, suivi_id)
+        contacts = _contacts_client(conn, nc)
+    ref = nc.get("ref_client") or nc.get("descriptif_produit") or ""
+    objet = f"Non-conformité{(' ' + ref) if ref else ''}"
+    if nc.get("numero_ar"):
+        objet += f" · commande {nc['numero_ar']}"
+    objet += " — point d'avancement"
+    intro = "Nous revenons vers vous au sujet de la non-conformité"
+    if ref:
+        intro += f" sur la référence {ref}"
+    if nc.get("numero_ar"):
+        intro += f" (votre commande {nc['numero_ar']})"
+    if nc.get("date_nc"):
+        intro += f", signalée le {_date_fr(nc['date_nc'])}"
+    message = (
+        f"Madame, Monsieur,\n\n{intro}.\n\n{et['texte']}\n\n"
+        "Nous restons à votre disposition pour tout complément.\n\nCordialement,\n"
+        f"{user.get('nom') or ''}\n{APP_ORG_NAME}"
+    )
+    return {
+        "destinataires": contacts[:1],
+        "contacts": contacts,
+        "objet": objet,
+        "message": message,
+        "deja_envoye_at": et.get("email_client_at"),
+        "deja_envoye_dest": et.get("email_client_dest"),
+    }
+
+
+class NCEmailClientIn(BaseModel):
+    destinataires: List[str]
+    copie: Optional[List[str]] = None
+    objet: str
+    message: str
+    fichiers: Optional[List[int]] = None
+
+
+@router.post("/api/qualite/nc/{nc_id}/suivis/{suivi_id}/email-client")
+def envoyer_email_client(nc_id: int, suivi_id: int, body: NCEmailClientIn, request: Request):
+    user = _require_qualite_access(request)
+    dest, cc = _adresses(body.destinataires), _adresses(body.copie)
+    if not dest:
+        raise HTTPException(status_code=400, detail="Aucun destinataire — indiquer l'adresse du client.")
+    mauvaises = [a for a in dest + cc if not _EMAIL_RE.match(a)]
+    if mauvaises:
+        raise HTTPException(status_code=400, detail="Adresse email invalide : " + ", ".join(mauvaises) + ".")
+    objet = (body.objet or "").strip()[:250]
+    message = (body.message or "").strip()
+    if not objet or not message:
+        raise HTTPException(status_code=400, detail="Objet et message obligatoires.")
+    with get_db() as conn:
+        nc, et = _charger_etape(conn, nc_id, suivi_id)
+        pieces = []
+        ids = [int(i) for i in (body.fichiers or [])]
+        if ids:
+            ph = ",".join("?" * len(ids))
+            rows = conn.execute(
+                f"SELECT * FROM nc_fichiers WHERE nc_id=? AND id IN ({ph})", [nc_id] + ids
+            ).fetchall()
+            total = 0
+            for r in rows:
+                path = os.path.join(QUALITE_UPLOAD_DIR, r["filename"])
+                if not os.path.exists(path):
+                    continue
+                with open(path, "rb") as fh:
+                    contenu = fh.read()
+                total += len(contenu)
+                pieces.append({"filename": r["original_name"], "content": contenu,
+                               "mime": r["mime_type"] or "application/octet-stream"})
+            if total > _PJ_MAX_OCTETS:
+                raise HTTPException(status_code=400, detail="Pièces jointes trop lourdes — 20 Mo au total.")
+
+    from app.services.email_service import email_mysifa_layout, send_email
+    html_mail = email_mysifa_layout(
+        subtitle="Non-conformité", body_html=_paragraphes_html(message), marque=APP_ORG_NAME,
+        footer_note=APP_ORG_NAME,
+    )
+    ok = send_email(dest, objet, html_mail, reply_to=(user.get("email") or None), cc=cc or None,
+                    attachments=pieces or None)
+    if not ok:
+        raise HTTPException(status_code=502, detail="Envoi impossible — le service email n'a pas accepté le message.")
+    with get_db() as conn:
+        now = _now()
+        conn.execute(
+            "UPDATE nc_suivis SET email_client_at=?, email_client_dest=? WHERE id=?",
+            (now, ", ".join(dest + cc), suivi_id),
+        )
+        conn.execute("UPDATE nc_dossiers SET updated_at=?, updated_by=? WHERE id=?", (now, user["id"], nc_id))
+        conn.commit()
+    return get_nc(nc_id, request)
+
+
+_SQL_USERS_JOIGNABLES = """SELECT id, nom, email, role FROM users
+     WHERE COALESCE(actif, 1) = 1 AND email IS NOT NULL AND trim(email) != ''"""
+
+
+def _liste_personnalisee(conn) -> bool:
+    try:
+        return bool(conn.execute("SELECT 1 FROM nc_destinataires_internes LIMIT 1").fetchone())
+    except Exception:
+        return False
+
+
+def _destinataires_internes(conn, user_ids: Optional[List[int]] = None) -> List[dict]:
+    """Personnes prévenues d'une étape majeure.
+
+    `user_ids` donné : ce choix-là (fait au moment de l'envoi). Sinon la liste
+    enregistrée (`nc_destinataires_internes`), et à défaut les rôles de
+    NC_ETAPE_MAJEURE_ROLES. Seuls les comptes actifs avec une adresse comptent.
+    """
+    if user_ids is not None:
+        ids = [int(i) for i in user_ids]
+        if not ids:
+            return []
+        ph = ",".join("?" * len(ids))
+        rows = conn.execute(f"{_SQL_USERS_JOIGNABLES} AND id IN ({ph}) ORDER BY nom", ids).fetchall()
+    elif _liste_personnalisee(conn):
+        rows = conn.execute(
+            f"{_SQL_USERS_JOIGNABLES} AND id IN (SELECT user_id FROM nc_destinataires_internes) ORDER BY nom"
+        ).fetchall()
+    else:
+        if not NC_ETAPE_MAJEURE_ROLES:
+            return []
+        ph = ",".join("?" * len(NC_ETAPE_MAJEURE_ROLES))
+        rows = conn.execute(f"{_SQL_USERS_JOIGNABLES} AND role IN ({ph}) ORDER BY nom",
+                            list(NC_ETAPE_MAJEURE_ROLES)).fetchall()
+    return [dict(r) for r in rows]
+
+
+@router.get("/api/qualite/nc-destinataires-internes")
+def destinataires_internes(request: Request):
+    """Liste par défaut des personnes prévenues d'une étape majeure, et les
+    comptes qu'on peut y ajouter. Les adresses ne sortent pas : le nom suffit."""
+    _require_qualite_access(request)
+    with get_db() as conn:
+        liste = _destinataires_internes(conn)
+        candidats = conn.execute(f"{_SQL_USERS_JOIGNABLES} ORDER BY nom").fetchall()
+        return {
+            "liste": [{"id": u["id"], "nom": u["nom"]} for u in liste],
+            "personnalisee": _liste_personnalisee(conn),
+            "candidats": [{"id": u["id"], "nom": u["nom"]} for u in candidats],
+        }
+
+
+class NCDestinatairesIn(BaseModel):
+    user_ids: List[int]
+
+
+@router.put("/api/qualite/nc-destinataires-internes")
+def enregistrer_destinataires_internes(body: NCDestinatairesIn, request: Request):
+    """Enregistre la liste par défaut des personnes prévenues d'une étape majeure."""
+    user = _require_qualite_access(request)
+    ids = sorted({int(i) for i in body.user_ids})
+    if not ids:
+        raise HTTPException(status_code=400, detail="Liste vide — garder au moins une personne.")
+    with get_db() as conn:
+        valides = {u["id"] for u in _destinataires_internes(conn, ids)}
+        if not valides:
+            raise HTTPException(status_code=400, detail="Aucun compte actif avec une adresse email dans la liste.")
+        conn.execute("DELETE FROM nc_destinataires_internes")
+        now = _now()
+        conn.executemany(
+            "INSERT INTO nc_destinataires_internes (user_id, ajoute_par, ajoute_le) VALUES (?,?,?)",
+            [(i, user["id"], now) for i in sorted(valides)],
+        )
+        conn.commit()
+    return destinataires_internes(request)
+
+
+class NCPrevenirIn(BaseModel):
+    user_ids: Optional[List[int]] = None
+
+
+@router.post("/api/qualite/nc/{nc_id}/suivis/{suivi_id}/prevenir")
+def prevenir_direction(nc_id: int, suivi_id: int, request: Request, body: Optional[NCPrevenirIn] = None):
+    """Email d'information interne : une étape majeure vient d'être ajoutée.
+    `user_ids` : destinataires choisis pour cet envoi ; absent, la liste par défaut."""
+    user = _require_qualite_access(request)
+    import html as _h
+    with get_db() as conn:
+        nc, et = _charger_etape(conn, nc_id, suivi_id)
+        dests = _destinataires_internes(conn, body.user_ids if body else None)
+        nb_pj = conn.execute("SELECT COUNT(*) FROM nc_fichiers WHERE suivi_id=?", (suivi_id,)).fetchone()[0]
+    if not dests:
+        raise HTTPException(status_code=400, detail="Aucun destinataire — choisir au moins une personne avec une adresse email.")
+    client = nc.get("client_fournisseur") or nc.get("titre") or nc.get("numero") or ""
+    ref = nc.get("ref_client") or nc.get("descriptif_produit") or ""
+    lignes = [("Client", client), ("Produit", ref), ("Commande (AR)", nc.get("numero_ar") or ""),
+              ("NC du", _date_fr(nc.get("date_nc"))), ("Gravité", (nc.get("gravite") or "").capitalize()),
+              ("Étape du", f"{_date_fr(et['date_action'])} · {et.get('auteur_nom') or ''}")]
+    table = "".join(
+        f"<tr><td style='padding:4px 12px 4px 0;color:#64748b;white-space:nowrap'>{_h.escape(k)}</td>"  # hex-ok
+        f"<td style='padding:4px 0;font-weight:600'>{_h.escape(v)}</td></tr>"
+        for k, v in lignes if v
+    )
+    corps = (
+        f"<p style='margin:0 0 12px'>Étape majeure ajoutée au suivi de la non-conformité {_h.escape(nc.get('numero') or '')}.</p>"
+        f"<table role='presentation' style='font-size:13px;margin:0 0 14px'>{table}</table>"
+        f"<div style='border-left:3px solid #0891b2;padding:8px 14px;margin:0 0 12px'>{_paragraphes_html(et['texte'])}</div>"  # hex-ok
+        + (f"<p style='margin:0;font-size:12px;color:#64748b'>{nb_pj} pièce(s) jointe(s) à l'étape, consultables dans MyQualité.</p>" if nb_pj else "")  # hex-ok
+    )
+    from app.services.email_service import email_mysifa_layout, send_email
+    html_mail = email_mysifa_layout(
+        subtitle="MyQualité · Étape majeure", body_html=corps,
+        cta_href=f"{public_base_url()}/qualite?nc={nc_id}", cta_label="Ouvrir la NC",
+    )
+    objet = f"NC {client}{(' · ' + ref) if ref else ''} — étape majeure"
+    adresses = [u["email"] for u in dests]
+    ok = send_email(adresses, objet, html_mail, reply_to=(user.get("email") or None))
+    if not ok:
+        raise HTTPException(status_code=502, detail="Envoi impossible — le service email n'a pas accepté le message.")
+    with get_db() as conn:
+        conn.execute(
+            "UPDATE nc_suivis SET email_interne_at=?, email_interne_dest=? WHERE id=?",
+            (_now(), ", ".join(u["nom"] for u in dests), suivi_id),
+        )
         conn.commit()
     return get_nc(nc_id, request)
 
@@ -748,7 +1143,9 @@ def list_fichiers(nc_id: int, request: Request):
 
 
 @router.post("/api/qualite/nc/{nc_id}/fichiers")
-async def upload_fichier(nc_id: int, request: Request, file: UploadFile = File(...)):
+async def upload_fichier(nc_id: int, request: Request, file: UploadFile = File(...),
+                         suivi_id: Optional[int] = Form(None)):
+    """`suivi_id` rattache le fichier à une étape du suivi ; absent, il va dans la NC."""
     user = _require_qualite_access(request)
     if not file.filename:
         raise HTTPException(status_code=400, detail="Aucun fichier")
@@ -756,6 +1153,10 @@ async def upload_fichier(nc_id: int, request: Request, file: UploadFile = File(.
     with get_db() as conn:
         if not conn.execute("SELECT 1 FROM nc_dossiers WHERE id=?", (nc_id,)).fetchone():
             raise HTTPException(status_code=404, detail="NC introuvable")
+        if suivi_id and not conn.execute(
+            "SELECT 1 FROM nc_suivis WHERE id=? AND nc_id=?", (suivi_id, nc_id)
+        ).fetchone():
+            raise HTTPException(status_code=404, detail="Étape introuvable")
         ts = datetime.now().strftime("%Y%m%d%H%M%S%f")[:18]
         ext = ""
         if "." in original:
@@ -766,9 +1167,9 @@ async def upload_fichier(nc_id: int, request: Request, file: UploadFile = File(.
             shutil.copyfileobj(file.file, f)
         size = os.path.getsize(dest)
         conn.execute(
-            """INSERT INTO nc_fichiers (nc_id, filename, original_name, mime_type, size_bytes, uploaded_at, uploaded_by)
-               VALUES (?,?,?,?,?,?,?)""",
-            (nc_id, filename, original, file.content_type or None, size, _now(), user["id"]),
+            """INSERT INTO nc_fichiers (nc_id, filename, original_name, mime_type, size_bytes, uploaded_at, uploaded_by, suivi_id)
+               VALUES (?,?,?,?,?,?,?,?)""",
+            (nc_id, filename, original, file.content_type or None, size, _now(), user["id"], suivi_id or None),
         )
         # Bump updated_at
         conn.execute("UPDATE nc_dossiers SET updated_at=?, updated_by=? WHERE id=?", (_now(), user["id"], nc_id))
@@ -1154,15 +1555,21 @@ async def import_nc_xlsx(request: Request, file: UploadFile = File(...)):
 # ─── Export PDF ──────────────────────────────────────────────────────
 
 @router.get("/api/qualite/nc/{nc_id}/pdf")
-def export_nc_pdf(nc_id: int, request: Request):
+def export_nc_pdf(nc_id: int, request: Request, pieces: int = 0):
+    """`?pieces=1` : la fiche suivie de toutes les pièces jointes (NC et étapes)."""
     _require_qualite_view(request)
     from fastapi.responses import Response
     from app.services.nc_pdf import render_nc_pdf
     nc = get_nc(nc_id, request)
     fichiers = list_fichiers(nc_id, request)
     for f in fichiers:
-        f["path"] = os.path.join(QUALITE_UPLOAD_DIR, f["filename"])
-    pdf_bytes = render_nc_pdf(nc, fichiers)
+        f["path"] = os.path.join(QUALITE_UPLOAD_DIR, os.path.basename(f["filename"] or ""))
+    if pieces and fichiers:
+        from app.services.nc_pdf_annexes import fusionner, render_annexes
+        annexes, sommaire = render_annexes(nc, fichiers)
+        pdf_bytes = fusionner(render_nc_pdf(nc, fichiers, sommaire=sommaire), annexes)
+    else:
+        pdf_bytes = render_nc_pdf(nc, fichiers)
     fname = (nc.get("numero") or f"NC_{nc_id}").replace(" ", "_") + ".pdf"
     return Response(
         content=pdf_bytes,
@@ -2003,7 +2410,7 @@ def qualite_badges(request: Request):
     """Compteur agrégé pour badges sidebar Qualité + tuile portail.
 
     Retourne :
-        nc_unread : messages non lus sur NC ouvertes
+        nc_unread : NC en cours modifiées par un autre depuis ma dernière visite
         audits_unread : messages non lus sur audits ouverts
         audits_assigned_open : nb d'audits ouverts où l'utilisateur est affecté
         total : somme à afficher dans le badge
@@ -2011,26 +2418,9 @@ def qualite_badges(request: Request):
     user = _require_qualite_view(request)
     uid = user["id"]
     with get_db() as conn:
-        # NC unread
-        nc_rows = conn.execute(
-            """SELECT nc.id,
-                      (SELECT MAX(id) FROM nc_messages WHERE nc_id=nc.id) AS last_id,
-                      r.last_read_message_id AS last_read
-               FROM nc_dossiers nc
-               LEFT JOIN nc_message_reads r ON r.nc_id=nc.id AND r.user_id=?
-               WHERE nc.statut != 'cloturee'""",
-            (uid,),
-        ).fetchall()
-        nc_unread = 0
-        for r in nc_rows:
-            last = r["last_id"] or 0
-            seen = r["last_read"] or 0
-            if last > seen:
-                cnt = conn.execute(
-                    "SELECT COUNT(*) FROM nc_messages WHERE nc_id=? AND id>?",
-                    (r["id"], seen),
-                ).fetchone()[0]
-                nc_unread += cnt
+        # NC modifiées par quelqu'un d'autre depuis la dernière visite
+        # (l'ancien fil de discussion n'est plus alimenté : ce sont les NC qui comptent).
+        nc_unread = _compter_nc_non_vues(conn, uid)
 
         # Audits unread
         a_rows = conn.execute(
