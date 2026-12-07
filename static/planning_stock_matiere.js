@@ -26,7 +26,7 @@ window.PSM = {
   achats: null,
   chargement: null,
   apercuCle: "",
-  rech: { q: "", res: null, charge: false, timer: null, seq: 0, onglet: "recherche", filtre: "", cat: "", cats: null },
+  rech: { grp: {}, q: "", res: null, charge: false, timer: null, seq: 0, onglet: "recherche", filtre: "", cat: "", cats: null },
 };
 
 const PSM_CLE_PREF = "mysifa.planning.stock";
@@ -140,6 +140,8 @@ function psmBesoinsOuvrir(btn) {
 function psmIcone(nom) {
   const d = nom === "search"
     ? '<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>'
+    : nom === "flag"
+    ? '<path d="M4 22V4"></path><path d="M4 4h12l-2 4 2 4H4"></path>'
     : nom === "list"
     ? '<path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path>'
     : '<path d="m12 3 9 5-9 5-9-5 9-5Z"></path><path d="m3 13 9 5 9-5"></path>';
@@ -582,7 +584,9 @@ function psmBesoinsRendu() {
   }
   // Colonnes : matière, laize, besoin total, en rayon, solde, à recevoir. La
   // répartition par machine passe dans la ligne dépliée (retour du 07/12/2026).
-  const grille = "grid-template-columns:minmax(0,2.4fr) 64px minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr)";
+  // Retour du 07/12/2026 (« trop d'info ») : quatre colonnes ; stock en
+  // rayon, commandes et nombre d'OF passent au survol et dans la ligne dépliée.
+  const grille = "grid-template-columns:minmax(0,3fr) 70px minmax(0,1fr) minmax(0,1fr)";
   const dossiersHtml = l => `<div class="psm-rd-dos">${(l.dossiers || []).map(d => `<a class="psm-rd-d" target="_blank" rel="noopener" href="${escAttr(psmLienDossier(d))}" title="Ouvrir le dossier dans un nouvel onglet">
       <b>${escHtml(d.reference || "—")}</b><span class="psm-rd-cli">${escHtml(d.client || "")}</span>
       <span class="psm-rd-pill">${escHtml(d.machine || "")}</span><span class="psm-rd-j">${d.planned_start ? escHtml(psmJour(d.planned_start)) : ""}</span>
@@ -599,21 +603,34 @@ function psmBesoinsRendu() {
     return `<div class="psm-rd-jauge" data-bulle="${escAttr("En rayon : " + Math.round(r * 100) + " % du besoin" + (c ? " · avec les commandes : " + Math.round((r + c) * 100) + " %" : ""))}"><i class="psm-j-r" style="width:${(r * 100).toFixed(1)}%"></i><i class="psm-j-c" style="width:${(c * 100).toFixed(1)}%"></i></div>`;
   };
   const bob = v => v ? " · " + escHtml(String(Math.round(v * 10) / 10).replace(".", ",")) + " bob." : "";
+  const survol = (l, nb) => [psmIntitule(l),
+    "en rayon " + (l.stock_ml == null ? "—" : psmM(l.stock_ml)),
+    l.a_recevoir_ml ? "à recevoir " + psmM(l.a_recevoir_ml) + (l.achats && l.achats[0] && l.achats[0].livraison ? " le " + psmJourCourt(l.achats[0].livraison) : "") : "",
+    nb + " OF"].filter(Boolean).join(" · ");
+  PSM.rech.besVisibles = [];
+  // Ouvrir la matière dans MyStock, signaler une erreur (rôle, catégorie,
+  // laize fausse…) : retour du 07/12/2026.
+  const actions = l => {
+    if (!l.matiere_id) return "";
+    const i = PSM.rech.besVisibles.push(l) - 1;
+    return `<span class="psm-rd-act">
+      <a class="psm-rd-btn" href="/stock?tab=matieres&matiere=${encodeURIComponent(l.matiere_id)}" target="_blank" rel="noopener" data-bulle="Ouvrir la fiche dans MyStock">${psmIcone("layers")} MyStock</a>
+      <button type="button" class="psm-rd-btn" onclick="psmSignaler(${i})" data-bulle="Signaler une erreur sur cette matière">${psmIcone("flag")} Signaler</button></span>`;
+  };
   const ligne = l => {
     const cls = l.solde_ml == null ? "na" : (l.etat === "manque" || l.etat === "juste" || l.etat === "ok") ? l.etat : "na";
     const solde = l.solde_ml == null ? "non convertible" : l.solde_ml < -0.5 ? "manque " + psmM(-l.solde_ml) : psmM(l.solde_ml);
     const nb = (l.dossiers || []).length;
     return `<details class="psm-rl psm-rl-${cls}">
-      <summary class="psm-bg" style="${grille}">
-        <span class="psm-cg-m" data-bulle="${escAttr(psmIntitule(l))}"><b>${escHtml(l.matiere || "—")}</b><small> · ${escHtml(l.libelle || "")}</small></span>
-        <b>${escHtml(psmLaize(l.laize_mm))}</b>
-        <span><b>${psmM(l.besoin)}</b><small> · ${nb} OF</small></span>
-        <span>${l.stock_ml == null ? "—" : psmM(l.stock_ml)}<small>${bob(l.bobines)}</small></span>
-        <span><b class="psm-solde psm-solde-${cls}" data-bulle="${escAttr(solde.charAt(0).toUpperCase() + solde.slice(1))}">${escHtml(l.solde_ml != null && l.solde_ml < -0.5 ? "− " + psmM(-l.solde_ml) : solde)}</b></span>
-        <span>${l.a_recevoir_ml ? psmM(l.a_recevoir_ml) + (l.achats && l.achats[0] && l.achats[0].livraison ? `<small> · ${escHtml(psmJourCourt(l.achats[0].livraison))}</small>` : "") : "—"}</span>
+      <summary class="psm-bg" style="${grille}" data-bulle="${escAttr(survol(l, nb))}">
+        <span class="psm-cg-m">${escHtml(l.matiere || "—")}</span>
+        <span class="psm-bg-l">${escHtml(psmLaize(l.laize_mm))}</span>
+        <span class="psm-bg-n">${psmM(l.besoin)}</span>
+        <span class="psm-bg-n"><b class="psm-solde psm-solde-${cls}">${escHtml(l.solde_ml != null && l.solde_ml < -0.5 ? "− " + psmM(-l.solde_ml) : solde)}</b></span>
       </summary>
       <div class="psm-rd">
-        <div class="psm-rd-tete">${l.reference ? `<span class="psm-rd-ref">${escHtml(l.reference)}</span>` : ""}${machinesHtml(l)}</div>
+        <div class="psm-rd-tete">${l.reference ? `<span class="psm-rd-ref">${escHtml(l.reference)}</span>` : ""}${machinesHtml(l)}${actions(l)}</div>
+        <div class="psm-rd-stock"><span>En rayon <b>${l.stock_ml == null ? "—" : psmM(l.stock_ml)}</b>${bob(l.bobines)}</span>${l.a_recevoir_ml ? `<span>À recevoir <b>${psmM(l.a_recevoir_ml)}</b></span>` : ""}</div>
         ${jauge(l)}
         <div class="psm-rd-sec"><div class="psm-rd-t">Dossiers au planning · ${nb}</div>${dossiersHtml(l)}</div>
         ${(l.achats || []).length ? `<div class="psm-rd-sec"><div class="psm-rd-t">Commandes fournisseurs · ${l.achats.length}</div><div class="psm-rd-dos">${l.achats.map(a => `<a class="psm-rd-d" target="_blank" rel="noopener" href="${escAttr(psmLienCommande(a))}" title="Ouvrir la commande dans l'ERP, nouvel onglet">
@@ -623,16 +640,74 @@ function psmBesoinsRendu() {
       </div>
     </details>`;
   };
-  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Matière</span><span>Laize</span><span>Besoin total</span><span>En rayon</span><span>Solde</span><span>À recevoir</span></div>`;
-  const horsHtml = hors.length ? `<div class="psm-cg-t">Non rattachés à une bobine · ${hors.length}</div>` + hors.map(h => `<details class="psm-rl">
-      <summary class="psm-bg psm-bg-hors"><span class="psm-cg-m" data-bulle="${escAttr(psmIntitule(h))}"><b>${escHtml(h.matiere || "—")}</b><small> · ${escHtml(h.libelle || "")}${h.laize_mm ? " · " + escHtml(psmLaize(h.laize_mm)) : ""}</small></span>
-        <span class="psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[h.etat] || h.etat || "")}</span>
-        <span>${h.besoin ? psmM(h.besoin) : "—"}<small> · ${(h.dossiers || []).length} OF</small></span></summary>
+  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Matière</span><span>Laize</span><span class="psm-bg-n">Besoin</span><span class="psm-bg-n" data-bulle="En rayon − besoin, sans les commandes à recevoir">Solde</span></div>`;
+  const horsLigne = h => `<details class="psm-rl">
+      <summary class="psm-bg" style="${grille}" data-bulle="${escAttr(psmIntitule(h) + " · " + (h.dossiers || []).length + " OF")}">
+        <span class="psm-cg-m">${escHtml(h.matiere || "—")}</span>
+        <span class="psm-bg-l">${h.laize_mm ? escHtml(psmLaize(h.laize_mm)) : ""}</span>
+        <span class="psm-bg-n">${h.besoin ? psmM(h.besoin) : "—"}</span>
+        <span class="psm-bg-n psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[h.etat] || h.etat || "")}</span></summary>
       <div class="psm-rd"><div class="psm-rd-sec"><div class="psm-rd-t">Dossiers au planning · ${(h.dossiers || []).length}</div>${dossiersHtml(h)}</div></div>
-    </details>`).join("") : "";
-  el.innerHTML = (lignes.length ? entete + lignes.map(ligne).join("") : "")
-    + horsHtml
-    + `<div class="psm-rech-note">Tous les dossiers en attente et en cours au planning, pas encore déstockés. Solde = en rayon − besoin total ; les commandes à recevoir n'y sont pas comptées. Mètres au métrage standard de la bobine.</div>`;
+    </details>`;
+  // Seules les matières à traiter (manque, juste) restent sous les yeux ; les
+  // couvertes et les non calculées se replient (ouvertes pendant un filtre).
+  const urgentes = lignes.filter(l => l.etat === "manque" || l.etat === "juste");
+  const couvertes = lignes.filter(l => !(l.etat === "manque" || l.etat === "juste"));
+  const groupe = (cle, titre, items, rendu) => items.length ? `<details class="psm-grp"${q || PSM.rech.grp[cle] ? " open" : ""} ontoggle="PSM.rech.grp['${cle}']=this.open">
+      <summary>${titre} <span>${items.length}</span></summary>${items.map(rendu).join("")}</details>` : "";
+  el.innerHTML = entete
+    + (urgentes.length ? urgentes.map(ligne).join("") : `<div class="psm-rech-vide">${q ? "Aucune matière à traiter pour « " + escHtml(q) + " »." : "Aucune matière en manque au planning."}</div>`)
+    + groupe("ok", "Couvertes", couvertes, ligne)
+    + groupe("hors", "Non calculées", hors, horsLigne);
+}
+
+// Signaler une erreur sur la matière d'une ligne de besoin : même file que le
+// signalement depuis la fiche MyStock (Cohérence). Étape d'un geste en cours :
+// pas d'adresse.
+function psmSignaler(i) {
+  const l = (PSM.rech.besVisibles || [])[i];
+  if (!l || !l.matiere_id) return;
+  psmSignalerFermer();
+  const ov = document.createElement("div");
+  ov.id = "psm-signaler";
+  ov.className = "psm-sig-voile";
+  ov.onclick = e => { if (e.target === ov) psmSignalerFermer(); };
+  const contexte = [psmIntitule(l), l.laize_mm ? psmLaize(l.laize_mm) : ""].filter(Boolean).join(" · ");
+  ov.innerHTML = `<div class="psm-sig" role="dialog" aria-modal="true" aria-label="Signaler une erreur">
+      <div class="psm-sig-t">${psmIcone("flag")} Signaler une erreur</div>
+      <div class="psm-sig-ctx">${escHtml(contexte)}</div>
+      <textarea id="psm-sig-txt" rows="4" maxlength="700" placeholder="Ce qui est faux : catégorie (frontal, complexe…), laize, référence…"></textarea>
+      <div class="psm-sig-pied"><button type="button" class="psm-sig-annul" onclick="psmSignalerFermer()">Annuler</button>
+        <button type="button" class="psm-sig-ok" id="psm-sig-ok">Signaler</button></div>
+    </div>`;
+  document.body.appendChild(ov);
+  const txt = document.getElementById("psm-sig-txt");
+  const ok = document.getElementById("psm-sig-ok");
+  ok.onclick = async () => {
+    const c = (txt.value || "").trim();
+    if (c.length < 5) { showToast("Décrire l'erreur — 5 caractères minimum.", "danger"); txt.focus(); return; }
+    ok.disabled = true;
+    try {
+      await apiAbs(`/api/stock/matieres/${encodeURIComponent(l.matiere_id)}/signaler`, { method: "POST",
+        body: JSON.stringify({ commentaire: `Planning › Besoins (${contexte}) : ${c}` }) });
+    } catch (err) {
+      ok.disabled = false;
+      showToast(typeof apiErrorMessage === "function" ? apiErrorMessage(err, "Signalement impossible.") : "Signalement impossible.", "danger");
+      return;
+    }
+    psmSignalerFermer();
+    showToast("Erreur signalée.", "success");
+  };
+  ov._clavier = e => { if (e.key === "Escape") { e.stopPropagation(); psmSignalerFermer(); } };
+  document.addEventListener("keydown", ov._clavier, true);
+  requestAnimationFrame(() => txt.focus());
+}
+
+function psmSignalerFermer() {
+  const ov = document.getElementById("psm-signaler");
+  if (!ov) return;
+  if (ov._clavier) document.removeEventListener("keydown", ov._clavier, true);
+  ov.remove();
 }
 
 // Intitulé exact d'une ligne de besoin, coupé dans la colonne Matière :

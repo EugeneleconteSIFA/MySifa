@@ -153,3 +153,41 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
 .psm-rd .psm-rd-j{color:var(--muted);font-size:11.5px}
 .psm-rd-m{text-align:right}
 @media (max-width:700px){.psm-rd-d{grid-template-columns:1fr auto}.psm-rd-cli,.psm-rd-j{display:none}}
+
+/* Besoins allégés (retour du 07/12/2026 : « trop de tout ») : quatre
+   colonnes, graisse normale, seules les matières à traiter en évidence. */
+#psm-rech .psm-bg{font-size:13px;gap:14px}
+#psm-rech .psm-rl>summary{padding:9px 10px}
+#psm-rech .psm-cg-m{font-weight:500;color:var(--text)}
+.psm-bg-l{color:var(--muted)}
+.psm-bg-n{text-align:right}
+#psm-rech .psm-rg-h{padding:4px 10px 6px;border-bottom:1px solid var(--border);margin-bottom:4px}
+.psm-solde{padding:0;background:none;font-weight:600}
+.psm-solde-manque{padding:2px 9px;background:var(--danger);color:white}
+.psm-solde-ok{color:var(--muted);font-weight:400}
+.psm-grp{margin-top:10px;border-top:1px solid var(--border)}
+.psm-grp>summary{list-style:none;cursor:pointer;padding:12px 10px 8px;font-size:12px;font-weight:600;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.5px}
+.psm-grp>summary::-webkit-details-marker{display:none}
+.psm-grp>summary::before{content:"▸";display:inline-block;margin-right:6px;transition:transform .12s}
+.psm-grp[open]>summary::before{transform:rotate(90deg)}
+.psm-grp>summary:hover{color:var(--text)}
+.psm-grp>summary span{margin-left:4px;padding:0 7px;border-radius:9px;background:var(--bg);font-weight:600}
+.psm-rd-stock{display:flex;gap:18px;color:var(--muted)}
+.psm-rd-stock b{color:var(--text);font-weight:600}
+/* Ligne dépliée : MyStock et Signaler (07/12/2026). */
+.psm-rd-act{margin-left:auto;display:flex;gap:6px}
+.psm-rd-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--border);
+  background:var(--card);color:var(--text2);font:inherit;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer}
+.psm-rd-btn:hover{border-color:var(--accent);color:var(--accent)}
+.psm-sig-voile{position:fixed;inset:0;z-index:26000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.psm-sig{width:min(460px,92vw);background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;
+  display:flex;flex-direction:column;gap:10px;box-shadow:0 18px 48px rgba(0,0,0,.35);color:var(--text);font-size:13px}
+.psm-sig-t{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.psm-sig-ctx{color:var(--muted);font-size:12px}
+.psm-sig textarea{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);
+  color:var(--text);font:inherit;resize:vertical}
+.psm-sig textarea:focus{outline:none;border-color:var(--accent)}
+.psm-sig-pied{display:flex;justify-content:flex-end;gap:8px}
+.psm-sig-annul{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;cursor:pointer}
+.psm-sig-ok{padding:8px 16px;border-radius:8px;border:none;background:var(--accent);color:white;font:inherit;font-weight:700;cursor:pointer}
