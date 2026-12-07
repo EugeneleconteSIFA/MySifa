@@ -1365,6 +1365,47 @@ def preview_fiche_pdf(fiche_id: int, request: Request, of_id: Optional[int] = No
     )
 
 
+def _pdf_aide_conducteur(d):
+    from app.services.feuille_aide_conducteur import generer_pdf, nom_fichier
+    try:
+        pdf = generer_pdf(d)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Erreur génération PDF : {exc}") from exc
+    return Response(
+        content=pdf, media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{nom_fichier(d)}"',
+                 "Cache-Control": "no-store, must-revalidate"},
+    )
+
+
+@router.get("/api/fiches-techniques/{fiche_id}/aide-conducteur")
+def pdf_aide_conducteur_fiche(fiche_id: int, request: Request, of_id: Optional[int] = None):
+    """Feuille aide conducteur d'une fiche (app/services/feuille_aide_conducteur.py).
+
+    `of_id` : l'OF du dossier — il apporte quantités et palettes prévues, et
+    corrige la fiche s'il est plus récent, comme l'aperçu de la fiche.
+    """
+    get_current_user(request)
+    from app.services.feuille_aide_conducteur import donnees_depuis_fiche
+    with get_db() as conn:
+        d = donnees_depuis_fiche(conn, fiche_id, of_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="Fiche introuvable.")
+    return _pdf_aide_conducteur(d)
+
+
+@router.get("/api/of/{of_id}/aide-conducteur")
+def pdf_aide_conducteur_of(of_id: int, request: Request):
+    """Feuille aide conducteur d'un OF, fiche retrouvée par la règle commune."""
+    get_current_user(request)
+    from app.services.feuille_aide_conducteur import donnees_depuis_of
+    with get_db() as conn:
+        d = donnees_depuis_of(conn, of_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="OF introuvable.")
+    return _pdf_aide_conducteur(d)
+
+
 @router.get("/api/fiches-techniques/{fiche_id}/pdf-client")
 def preview_fiche_pdf_client(fiche_id: int, request: Request):
     """

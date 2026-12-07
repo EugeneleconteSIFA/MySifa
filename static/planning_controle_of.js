@@ -98,4 +98,38 @@ function pcoSlotHtml(s) {
   return `<div class="psm-foot psm-${v.cls}"><span class="psm-txt">${escHtml(v.txt)}</span><span class="pco-bar"><span class="pco-seg pco-${v.etatOf}"></span><span class="pco-seg pco-${v.etatFiche}"></span></span></div>`;
 }
 
-if (typeof module !== "undefined") module.exports = { pcoVue };
+// Survol d'un dossier quand « OF et fiches » est allumé (retour du
+// 07/12/2026) : un aperçu de l'OF, rien d'autre. L'état OF / fiche en tête,
+// puis le PDF de l'OF relié. Le PDF n'est demandé qu'après un court arrêt sur
+// le dossier (pcoTipCharger), pour ne pas générer un OF à chaque dossier
+// traversé par la souris.
+function pcoTipHtml(s) {
+  const v = pcoVue(s);
+  const lib = { ok: "relié", manque: "manquant", juste: "en écart" };
+  const etat = `<div class="pco-tip-etat psm-${v.cls}">
+      <span class="pco-tip-txt">${escHtml(v.txt)}</span>
+      <span class="pco-tip-docs">
+        <span class="pco-tip-doc"><span class="pco-seg pco-${v.etatOf}"></span>OF ${lib[v.etatOf]}</span>
+        <span class="pco-tip-doc"><span class="pco-seg pco-${v.etatFiche}"></span>Fiche ${lib[v.etatFiche]}</span>
+      </span>
+    </div>`;
+  const corps = s.of_id
+    ? `<div class="pco-tip-pdf" data-of="${escAttr(String(s.of_id))}"><span class="pco-tip-attente">Aperçu de l'OF…</span></div>`
+    : `<div class="pco-tip-vide">Aucun OF relié à ce dossier.</div>`;
+  return etat + corps;
+}
+
+function pcoTipCharger(tip) {
+  const zone = tip && tip.querySelector(".pco-tip-pdf[data-of]");
+  if (!zone) return;
+  setTimeout(() => {
+    if (!tip.isConnected) return;
+    const f = document.createElement("iframe");
+    f.className = "pco-tip-iframe";
+    f.setAttribute("tabindex", "-1");
+    f.src = "/api/of/" + encodeURIComponent(zone.dataset.of) + "/pdf-preview#toolbar=0&navpanes=0&view=FitH";
+    zone.appendChild(f);
+  }, 350);
+}
+
+if (typeof module !== "undefined") module.exports = { pcoVue, pcoTipHtml };
