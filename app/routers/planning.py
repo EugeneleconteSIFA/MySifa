@@ -1257,6 +1257,8 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "start": start_iso,
         "end": end_iso,
         "has_of": has_of,
+        # Id de l'OF relié : le survol « OF et fiches » en montre l'aperçu PDF.
+        "of_id": _entier_ou_none(e.get("of_import_id")) if has_of else None,
         "qte_etiquettes": qte_etiquettes,
         "nb_palettes": _compute_nb_palettes(e),
         "prise_rdv": int(e.get("prise_rdv") or 0),

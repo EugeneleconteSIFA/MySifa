@@ -432,6 +432,20 @@ body.light .badge-annule{background:#dc2626;color:#fff;border-color:rgba(255,255
   min-width:240px;max-width:520px;pointer-events:none;animation:tipIn .15s ease;
   box-shadow:0 12px 40px rgba(0,0,0,.6)}
 .tip:has(.tip-cols){max-width:600px}
+/* Survol « OF et fiches » : aperçu de l'OF (PDF), haut comme l'écran le permet. */
+.tip.tip-of{width:min(620px,46vw);max-width:none;padding:12px 14px}
+.pco-tip-etat{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:var(--bg);margin-bottom:10px;font-size:12px}
+.pco-tip-txt{font-weight:700;color:var(--text)}
+.pco-tip-etat.psm-manque .pco-tip-txt{color:var(--danger)}
+.pco-tip-etat.psm-juste .pco-tip-txt{color:var(--warn)}
+.pco-tip-etat.psm-ok .pco-tip-txt{color:var(--success)}
+.pco-tip-docs{display:flex;align-items:center;gap:16px;color:var(--text2);font-weight:600}
+.pco-tip-doc{display:inline-flex;align-items:center;gap:6px}
+.pco-tip-docs .pco-seg{display:inline-block;width:18px;height:4px;border-radius:2px;flex:none}
+.pco-tip-pdf{position:relative;height:min(760px,calc(100vh - 190px));border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg)}
+.pco-tip-attente{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--muted)}
+.pco-tip-iframe{position:absolute;inset:0;width:100%;height:100%;border:none;background:white}
+.pco-tip-vide{padding:18px 10px;font-size:12px;color:var(--muted);text-align:center}
 .tip-hdr{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .tip-bar{width:6px;height:32px;border-radius:3px;flex-shrink:0}
 .tip-ref{font-size:13px;font-weight:700;color:var(--text);font-family:var(--mono)}
@@ -735,6 +749,32 @@ body.light .btn-p{color:#fff}
   background:var(--bg);color:var(--text);font-size:13px;font-family:var(--sans);
   resize:none;outline:none;min-height:54px}
 .md--dossier .dossier-ta:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+/* Fenêtre dossier sans défilement sur écran d'ordinateur (retour du
+   07/12/2026) : trois colonnes au lieu de deux, espacements resserrés.
+   Colonne 1 : informations générales ; 2 : fiche produit puis repiquage ;
+   3 : livraison puis particularités. Le défilement reste le filet de sécurité
+   d'un écran bas. */
+@media (min-width:901px){
+  .md.md--dossier{padding:18px 22px}
+  .md--dossier .md-hdr{margin-bottom:12px!important}
+  .md--dossier .dossier-section-label{margin-bottom:10px}
+  .md--dossier .fd label{margin-bottom:5px}
+  .md--dossier .fd input,.md--dossier .fd select{padding:8px 12px}
+  .md--dossier .dossier-section > .fd{margin-bottom:11px}
+  .md--dossier .dossier-section > .fd:last-child{margin-bottom:0}
+  .md--dossier .dossier-fgrid{gap:10px}
+  .md--dossier .md-acts{margin-top:16px}
+}
+@media (min-width:1100px){
+  .md.md--dossier{width:min(1240px,96vw)}
+  .md--dossier .dossier-sections{grid-template-columns:1.1fr 1fr 1fr;column-gap:22px}
+  .md--dossier .dossier-section:nth-child(1){grid-column:1;grid-row:1 / span 2}
+  .md--dossier .dossier-section:nth-child(2){grid-column:2;grid-row:1}
+  .md--dossier .dossier-section:nth-child(3){grid-column:3;grid-row:1;border-top:none;padding-top:0;margin-top:0!important}
+  .md--dossier .dossier-section:nth-child(4){grid-column:2;grid-row:2}
+  .md--dossier .dossier-section:nth-child(5){grid-column:3;grid-row:2}
+  .md--dossier .dossier-section:nth-child(n+4){border-top:1px solid var(--border);padding-top:12px;margin-top:12px!important}
+}
 .md-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:28px}
 /* Croix de fermeture de toute fenêtre de modalHTML (26/11/2026 : sur
    téléphone, seul « Annuler », tout en bas, fermait la fenêtre dossier). */
@@ -1127,7 +1167,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_url.js?v=5"></script>
 <script src="/static/planning_stock_matiere.js?v=2"></script>
-<script src="/static/planning_controle_of.js?v=1"></script>
+<script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>
 // Handler d'erreurs installé *avant* le script principal (capte aussi les erreurs de parsing).
@@ -2483,10 +2523,13 @@ async function rafraichirBoutonDevis(id){
   b.classList.add('is-'+etat);
   const lib=b.querySelector('span');
   const client=(l.devis&&l.devis.client)||'';
-  if(lib) lib.textContent=etat==='rouge'?'Lier un devis':('Devis'+(client?' '+client:''));
+  // Libellé court (retour du 07/12/2026) : le nom du devis allongeait la
+  // barre d'en-tête ; il passe dans l'infobulle.
+  if(lib) lib.textContent='Devis';
+  const nomDevis=client?' : '+client:'';
   b.title=etat==='rouge'?'Aucun devis rattaché — ouvrir le rattachement'
-        :etat==='orange'?'Devis proposé automatiquement, à confirmer'+(l.motif?' — '+l.motif:'')
-        :'Devis rattaché'+(l.valide_par==='auto:identique'?' (validé automatiquement)':'');
+        :etat==='orange'?'Devis proposé automatiquement, à confirmer'+nomDevis+(l.motif?' — '+l.motif:'')
+        :'Devis rattaché'+nomDevis+(l.valide_par==='auto:identique'?' (validé automatiquement)':'');
 }
 
 function isAdmin(u){return u&&(u.role==="direction"||u.role==="administration"||u.role==="administration_ventes"||u.role==="administration_technique"||u.role==="superadmin");}
@@ -4287,6 +4330,26 @@ let _hoveredSlotEid=null;
 function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBloque)return;const d=el.dataset;_hoveredSlotEid=d.eid?+d.eid:null;tipEl=document.createElement("div");tipEl.className="tip";
   tipEl.style.borderColor=(d.co||"#888")+"55";
   const sub=d.lbl?`<div class="tip-lbl">${d.lbl}</div>`:"";
+  // Bandes « OF et fiches » ou « Stock matière » allumées (retour du
+  // 07/12/2026) : le survol ne montre que ce que la bande contrôle — l'aperçu
+  // de l'OF, ou le stock des matières du dossier. L'infobulle complète
+  // revient dès que la bande est éteinte.
+  const tipHdr=`<div class="tip-hdr"><div class="tip-bar" style="background:${d.co||"#888"}"></div><div><div class="tip-ref">${d.ref||"—"}</div>${sub}</div></div>`;
+  const sTip=d.eid?_SLOTS_PAR_ID[d.eid]:null;
+  if(sTip&&sTip.entry_id&&window.PCO&&PCO.actif&&typeof pcoTipHtml==="function"){
+    tipEl.classList.add("tip-of","tip-ecran");
+    tipEl.innerHTML=tipHdr+pcoTipHtml(sTip);
+    document.body.appendChild(tipEl);moveTip(ev);
+    if(typeof pcoTipCharger==="function") pcoTipCharger(tipEl);
+    return;
+  }
+  if(sTip&&sTip.entry_id&&window.PSM&&PSM.actif&&typeof psmTipHtml==="function"){
+    const stk=psmTipHtml(d.eid);
+    tipEl.classList.add("tip-ecran");
+    tipEl.innerHTML=tipHdr+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
+    document.body.appendChild(tipEl);moveTip(ev);
+    return;
+  }
   const liv=(d.livraison||"").trim();
   const exigTip=(d.exigences||"").trim();
   const isExpeVueTip=S.planningVue==="expe"||S.planningVue==="prod_expe";
@@ -5894,7 +5957,7 @@ function openEdit(id){
   // Signaler une erreur : ouvert à tous, lecture seule comprise — celui qui
   // voit l'erreur n'est pas forcément celui qui la corrige. Le signalement
   // rejoint MyProd › Erreurs & Qualité (file Cohérence, famille prod).
-  const signalerBtn=btnEntete(`ouvrirSignalerErreurDossier(${id})`,"Signaler une erreur sur ce dossier : elle rejoint « À traiter » dans MyProd › Erreurs & Qualité",icon('flag',15),"Signaler une erreur");
+  const signalerBtn=btnEntete(`ouvrirSignalerErreurDossier(${id})`,"Signaler une erreur sur ce dossier : elle rejoint « À traiter » dans MyProd › Erreurs & Qualité",icon('flag',15),"Signaler");
   const headerAction=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${fscHdr}${statsBtn}${ofEyeBtn}${devisBtn}${destockActionBtn}${signalerBtn}</div>`;
 
   // Traçabilité création/modification
@@ -6127,13 +6190,18 @@ async function openOfPreview(entryId){
   // ── Barre d'onglets (masquée si pas de ref_produit) ───────────────
   const showTabs = !!refProduit;
   // Stocker les titres dans une variable globale pour éviter tout pb d'échappement dans onclick
-  window._ofPreviewTitles = {of: titleOf, fiche: titleFiche};
+  // Feuille aide conducteur (07/12/2026) : conditionnement en gros caractères
+  // et grille de suivi des palettes, depuis la fiche et l'OF actif.
+  const titleAide = refProduit ? `Feuille aide conducteur — ${escHtml(refProduit)}` : 'Feuille aide conducteur';
+  window._ofPreviewTitles = {of: titleOf, fiche: titleFiche, aide: titleAide};
   const tabsBar = showTabs
     ? `<div class="of-tabs-bar">
         <button class="of-tab-btn active" id="of-tab-btn-of"
           onclick="switchOfPreviewTab('of')">OF</button>
         <button class="of-tab-btn" id="of-tab-btn-fiche"
           onclick="switchOfPreviewTab('fiche')">Fiche technique${ecartOfFiche ? '<span class="of-tab-alerte" title="Écart avec l\'OF"></span>' : ''}</button>
+        ${ficheId ? `<button class="of-tab-btn" id="of-tab-btn-aide"
+          onclick="switchOfPreviewTab('aide')">Aide conducteur</button>` : ''}
       </div>`
     : '';
 
@@ -6151,6 +6219,7 @@ async function openOfPreview(entryId){
     <div id="of-conc-zone">${data.concordance ? renderOfConcordance(entryId, data.concordance) : ''}</div>
     <div class="of-tab-pane" id="of-tab-pane-of">${ofTabContent}</div>
     <div class="of-tab-pane hidden" id="of-tab-pane-fiche">${ficheTabContent}</div>
+    ${ficheId ? `<div class="of-tab-pane hidden" id="of-tab-pane-aide"><iframe class="of-preview-iframe" data-src="/api/fiches-techniques/${ficheId}/aide-conducteur${data.of_actif_id ? ('?of_id='+encodeURIComponent(data.of_actif_id)) : ''}"></iframe></div>` : ''}
   </div>`;
 }
 
@@ -6214,31 +6283,25 @@ function renderOfFicheAccord(a){
 }
 
 function switchOfPreviewTab(tab){
-  const paneOf    = document.getElementById('of-tab-pane-of');
-  const paneFiche = document.getElementById('of-tab-pane-fiche');
-  const btnOf     = document.getElementById('of-tab-btn-of');
-  const btnFiche  = document.getElementById('of-tab-btn-fiche');
   const titleEl   = document.getElementById('of-preview-title-txt');
   const dlWrap    = document.getElementById('of-dl-btn-wrap');
   const titles    = window._ofPreviewTitles || {};
-  if(!paneOf||!paneFiche) return;
-  if(tab==='of'){
-    paneOf.classList.remove('hidden');
-    paneFiche.classList.add('hidden');
-    btnOf&&btnOf.classList.add('active');
-    btnFiche&&btnFiche.classList.remove('active');
-    if(titleEl) titleEl.innerHTML=titles.of||'Ordre de fabrication';
-    if(dlWrap) dlWrap.style.display='';
-  }else{
-    const cadre = paneFiche.querySelector('iframe[data-src]');
-    if(cadre && !cadre.getAttribute('src')) requestAnimationFrame(function(){ cadre.src = cadre.getAttribute('data-src'); });
-    paneOf.classList.add('hidden');
-    paneFiche.classList.remove('hidden');
-    btnOf&&btnOf.classList.remove('active');
-    btnFiche&&btnFiche.classList.add('active');
-    if(titleEl) titleEl.innerHTML=titles.fiche||'Fiche technique';
-    if(dlWrap) dlWrap.style.display='none';
-  }
+  const defauts   = {of:'Ordre de fabrication', fiche:'Fiche technique', aide:'Feuille aide conducteur'};
+  if(!document.getElementById('of-tab-pane-'+tab)) return;
+  ['of','fiche','aide'].forEach(function(t){
+    const pane = document.getElementById('of-tab-pane-'+t);
+    const btn  = document.getElementById('of-tab-btn-'+t);
+    const actif = t===tab;
+    if(pane){
+      pane.classList.toggle('hidden', !actif);
+      // PDF chargé à la première ouverture de l'onglet (Safari, 26/11/2026).
+      const cadre = actif ? pane.querySelector('iframe[data-src]') : null;
+      if(cadre && !cadre.getAttribute('src')) requestAnimationFrame(function(){ cadre.src = cadre.getAttribute('data-src'); });
+    }
+    if(btn) btn.classList.toggle('active', actif);
+  });
+  if(titleEl) titleEl.innerHTML = titles[tab] || defauts[tab];
+  if(dlWrap) dlWrap.style.display = tab==='of' ? '' : 'none';
 }
 
 function closeOfPreview(sansAdresse){

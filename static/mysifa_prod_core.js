@@ -7129,6 +7129,10 @@ function renderOfTab(){
       // Popup partagé (mysifa_print_modal.js) : imprimante, paramètres, envoi.
       bouton('Imprimer','printer',()=>ofImprimer(row.id,row.of_numero,row.reference,row.machine)),
       bouton('Télécharger PDF','download',()=>{window.open('/api/of/'+row.id+'/pdf','_blank');}),
+      // Feuille aide conducteur (07/12/2026) : mandrin, fronts, module,
+      // bobines par carton, cartons par palette, particularités, puis grille
+      // de suivi des palettes à cocher. Fiche retrouvée depuis l'OF.
+      bouton('Feuille aide conducteur','clipboard',()=>{window.open('/api/of/'+row.id+'/aide-conducteur','_blank');}),
       // Le scan de l'OF terminé vit dans la colonne Dossier (ofLigneScan,
       // 28/11/2026) : ici, une case d'icône restait vide sur presque toutes
       // les lignes.
