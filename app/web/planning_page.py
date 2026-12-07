@@ -2016,6 +2016,7 @@ function icon(name,size=16){
     'outil-cylindre': '<ellipse cx="6" cy="12" rx="3" ry="8"/><path d="M6 4h12c1.7 0 3 3.6 3 8s-1.3 8-3 8H6"/><ellipse cx="6" cy="12" rx="1" ry="2.5"/>',
     'outil-contre-partie': '<rect x="3" y="3.5" width="18" height="7.5" rx="3.75"/><rect x="3" y="13" width="18" height="7.5" rx="3.75"/><line x1="7" y1="7.25" x2="17" y2="7.25"/><line x1="7" y1="16.75" x2="17" y2="16.75"/>',
     'outil-pelicut': '<path d="M4 4h13l3 3v13H4z"/><path d="M17 4v3h3"/><rect x="7.5" y="10.5" width="9" height="6" rx="2" stroke-dasharray="2 2"/>',
+    'outil-sheeter': '<ellipse cx="6" cy="12" rx="3" ry="8"/><path d="M6 4h12c1.7 0 3 3.6 3 8s-1.3 8-3 8H6"/><line x1="13" y1="4" x2="13" y2="20"/><polyline points="11 9 13 11 15 9"/>',
     'outil-cliche': '<path d="M9 3h6v5l3 4H6l3-4z"/><rect x="4" y="12" width="16" height="4" rx="1"/><line x1="5" y1="20" x2="19" y2="20"/>',
     'droplet': '<path d="M12 2.7l5.7 5.7a8 8 0 1 1-11.4 0z"/>',
     'file-check': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="9 15 11 17 15 13"/>',
