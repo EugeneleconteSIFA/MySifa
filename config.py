@@ -1664,7 +1664,13 @@ PESEES_ECART_FRONTS = float(os.getenv("PESEES_ECART_FRONTS", "0.15"))
 # (operation_codes.formulaire, Paramètres › Opérations). « maintenance » :
 # intervention, machine, date, commentaire, enregistrés dans MyMaintenance
 # (static/mysifa_maint_saisie.js).
-OPERATION_FORMULAIRES = (("maintenance", "Opération de maintenance (MyMaintenance)"),)
+# « changement_laize » : compteur relevé et laize montée par matière en bobine ;
+# le déstockage de clôture répartit la matière entre ses laizes
+# (app/services/changement_laize.py, static/mysifa_changement_laize.js).
+OPERATION_FORMULAIRES = (
+    ("maintenance", "Opération de maintenance (MyMaintenance)"),
+    ("changement_laize", "Changement de laize (compteur et laize montée)"),
+)
 
 # ─── MyTools — convertisseur (repris de Prismix) ──────────────────
 # Taille totale d'un envoi, conversions serveur simultanées (LibreOffice et

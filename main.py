@@ -172,6 +172,7 @@ from app.routers.stock_compare import router as stock_compare_router
 from app.routers.stock_ecarts_rvgi import router as stock_ecarts_rvgi_router
 from app.routers.mp_variantes import router as mp_variantes_router
 from app.routers.bobines_montees import router as bobines_montees_router
+from app.routers.changement_laize import router as changement_laize_router
 from app.routers.outils import router as outils_router
 from app.routers.rvgi_tiers import router as rvgi_tiers_router
 from app.routers.mcp_server import router as mcp_router
@@ -1075,6 +1076,7 @@ app.include_router(stock_compare_router)
 app.include_router(stock_ecarts_rvgi_router)
 app.include_router(mp_variantes_router)
 app.include_router(bobines_montees_router)
+app.include_router(changement_laize_router)
 app.include_router(outils_router)
 app.include_router(rvgi_tiers_router)
 # Serveur MCP (POST /mcp) : lecture seule, authentifie par cle API a portee

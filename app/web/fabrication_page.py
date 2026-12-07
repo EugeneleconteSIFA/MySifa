@@ -1418,6 +1418,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_postit.js?v=16"></script>
 <script src="/static/mysifa_cmdk.js?v=3"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
+<script src="/static/mysifa_changement_laize.js?v=1"></script>
 <script src="/static/mysifa_poste_bobine.js?v=1"></script>
 <script src="/static/mysifa_bobine_edit.js?v=1.3"></script>
 <script src="/static/mysifa_calc.js"></script>
@@ -2350,6 +2351,19 @@ async function triggerOp(opCode, opLabel, extra={}){
       if(d.outil_requis){
         ouvrirFormulaireOutil({code:opCode, label:opLabel}, d.outil_requis);
       }
+      if(opFormulaire(opCode)==='changement_laize' && d.id && window.MySifaChangementLaize){
+        fabPauseAutoRefresh(180000);
+        MySifaChangementLaize.ouvrir({
+          saisieId: d.id, titre: opStr,
+          sousTitre: (S.machine && S.machine.nom) || '',
+          api: apiFetch, toast: showToast,
+          apres: async () => {
+            fabPauseAutoRefresh(10000);
+            await loadSession({noRender:true, silent:true});
+            render();
+          },
+        });
+      }
       // Production qui ferme un calage : relevé du compteur, facultatif.
       if(d.compteur_fin_calage){
         Object.assign(S, {showCompteurCalage:true, compteurCalageCtx:d.compteur_fin_calage,
@@ -3212,6 +3226,12 @@ function handleOpTrigger(code, label, cat){
   // `formulaire` du code (Paramètres › Opérations) qui décide, pas son numéro.
   if(opFormulaire(code)==='maintenance' && window.MySifaMaintSaisie){
     void ouvrirOperationMaintenance(code, label);
+    return;
+  }
+  // Changement de laize : comme un changement d'outil, la saisie part au
+  // clic et triggerOp ouvre le formulaire (compteur, laize montée) derrière.
+  if(opFormulaire(code)==='changement_laize'){
+    triggerOp(code, label);
     return;
   }
   // Changement d'outil : la saisie part tout de suite (l'heure du clic est la
