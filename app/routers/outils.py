@@ -159,14 +159,25 @@ def prod_outils_parc(request: Request, type: str = ""):
 
 
 @router.get("/api/prod/outils/derniers")
-def prod_outils_derniers(request: Request, limite: int = 300):
-    """Derniers outils utilisés : ce qui est en place sur chaque machine, et
-    le journal des poses toutes natures confondues."""
+def prod_outils_derniers(request: Request, nature: str = "", type: str = "",
+                         machine: str = "", page: int = 1):
+    """Ce qui est en place sur chaque machine, et le journal des poses par
+    pages de 50. `nature` : onglet Historique d'une nature (cartes et journal
+    limités à elle) ; `type` et `machine` : filtres du journal."""
     user = get_current_user(request)
     _check_fab_access(user)
     from app.services import outils_parc
     with get_db() as conn:
-        return outils_parc.derniers(conn, limite=limite)
+        try:
+            return outils_parc.derniers(
+                conn,
+                nature=(nature or "").strip() or None,
+                type_cle=(type or "").strip() or None,
+                machine=(machine or "").strip() or None,
+                page=page,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.get("/api/prod/outils/{outil_id}/historique")

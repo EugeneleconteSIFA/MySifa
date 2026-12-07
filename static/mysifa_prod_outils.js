@@ -9,12 +9,17 @@
  *
  * Lecture seule : le référentiel s'édite dans Paramètres.
  *
+ * Chaque nature a deux onglets : Historique (outil en place par machine et
+ * journal des poses, 50 par page) et Liste (le parc). La Vue générale
+ * (`vue=derniers`) montre la même chose toutes natures confondues.
+ *
  * Module autonome monté dans la page (.claude/rules/url-etat.md) :
  *   MySifaProdOutils.monterDans(contenant, etat, surChange)
- *     etat      : {nature, filtre, tri, sens, outil}  (lu dans l'adresse)
+ *     etat      : {vue, nature, onglet, filtre, tri, sens, outil, machine, type}
+ *                 (lu dans l'adresse)
  *     surChange : appelé à chaque changement avec le même objet, pour que
  *                 la page réécrive l'adresse.
- * La recherche texte reste hors adresse : c'est une saisie, pas un endroit.
+ * La recherche texte et la page du journal restent hors adresse.
  */
 (function () {
   'use strict';
@@ -40,13 +45,16 @@
     chargement: {},       // nature -> promesse
     erreur: {},
     histo: {},            // id -> réponse historique
-    // Vue « Derniers utilisés »
-    vue: null,            // 'derniers' ou null (parc d'une nature)
+    onglet: 'historique', // onglet d'une nature : 'historique' ou 'liste'
+    // Vue générale et onglet Historique
+    vue: null,            // 'derniers' (Vue générale) ou null (une nature)
     machine: null,        // filtre du journal
-    type: null,           // filtre du journal (nature)
-    derniers: null,       // réponse de /api/prod/outils/derniers
-    derniersLe: 0,        // horodatage du chargement
-    derniersErreur: null,
+    type: null,           // filtre du journal (nature), Vue générale seulement
+    jpage: 1,             // page du journal (hors adresse)
+    tb: null,             // réponse de /api/prod/outils/derniers
+    tbCle: null,          // requête qui a produit `tb`
+    tbLe: 0,              // horodatage du chargement
+    tbErreur: null,
   };
 
   // ── Utilitaires ─────────────────────────────────────────────────────
@@ -165,6 +173,8 @@
       '.pout-place{display:grid;grid-template-columns:108px minmax(0,1fr);gap:10px;align-items:start;',
       'padding:9px 0;border-top:1px solid var(--border)}',
       '.pout-machine-t + .pout-place{border-top:none}',
+      '.pout-machines.is-compact{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}',
+      '.pout-place.is-seule{grid-template-columns:minmax(0,1fr);padding-top:2px}',
       '.pout-place.is-ok{cursor:pointer}',
       '.pout-place.is-ok:hover .pout-num{color:var(--accent)}',
       '.pout-place-n{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);',
@@ -179,6 +189,22 @@
       '.pout-pill:hover{border-color:var(--accent);color:var(--text)}',
       '.pout-pill.is-on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}',
       '.pout-sep{width:1px;height:20px;background:var(--border);margin:0 6px}',
+      '.pout-vues{display:inline-flex;gap:4px;background:var(--card);border:1px solid var(--border);',
+      'border-radius:12px;padding:4px;margin-bottom:16px}',
+      '.pout-vue{background:transparent;border:none;border-radius:9px;padding:8px 18px;font-size:14px;font-weight:700;',
+      'color:var(--muted);cursor:pointer;font-family:inherit}',
+      '.pout-vue:hover{color:var(--text)}',
+      '.pout-vue.is-on{background:var(--accent-bg);color:var(--accent)}',
+      // Journal : les cellules passent à la ligne pour tenir dans la largeur
+      // de la page, plutôt que d'élargir le tableau.
+      '.pout-tbl.is-souple td{white-space:normal;overflow-wrap:break-word;vertical-align:top}',
+      '.pout-tbl.is-souple td.is-court{white-space:nowrap}',
+      '.pout-pages{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:10px}',
+      '.pout-pages-i{font-size:13px;color:var(--muted);margin-right:auto}',
+      '.pout-btn{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;',
+      'font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit}',
+      '.pout-btn:hover:not([disabled]){border-color:var(--accent);color:var(--text)}',
+      '.pout-btn[disabled]{opacity:.45;cursor:default}',
     ].join('');
     document.head.appendChild(el('style', { id: 'pout-style', text: css }));
   }
@@ -186,7 +212,7 @@
   function signaler() {
     if (typeof st.surChange !== 'function') return;
     try {
-      st.surChange({ vue: st.vue, nature: st.nature, filtre: st.filtre, tri: st.tri, sens: st.sens,
+      st.surChange({ vue: st.vue, nature: st.nature, onglet: st.onglet, filtre: st.filtre, tri: st.tri, sens: st.sens,
                      outil: st.outil, machine: st.machine, type: st.type });
     } catch (e) {}
   }
@@ -251,11 +277,35 @@
   }
 
   // ── Rendu ───────────────────────────────────────────────────────────
+  // Une nature : onglets Historique / Liste, puis le contenu de l'onglet.
   function rendre() {
-    var c = st.contenant;
-    if (!c || !c.isConnected) return;
+    var c0 = st.contenant;
+    if (!c0 || !c0.isConnected) return;
+    c0.innerHTML = '';
     var donnees = st.cache[st.nature];
-    c.innerHTML = '';
+    var nb = donnees ? (donnees.outils || []).filter(function (o) { return o.actif; }).length : null;
+    var onglet = function (cle, label) {
+      return el('button', {
+        type: 'button', className: 'pout-vue' + (st.onglet === cle ? ' is-on' : ''), text: label,
+        onclick: function () {
+          if (st.onglet === cle) return;
+          st.onglet = cle;
+          rendre();
+          signaler();
+        },
+      });
+    };
+    c0.appendChild(el('div', { className: 'pout-vues' }, [
+      onglet('historique', 'Historique'),
+      onglet('liste', 'Liste des outils' + (nb != null ? ' (' + nb + ')' : '')),
+    ]));
+    var c = el('div', { id: 'pout-corps' });
+    c0.appendChild(c);
+    if (st.onglet === 'historique') {
+      rendreTableauDeBord(c);
+      rendreDetail();
+      return;
+    }
     if (!donnees) {
       c.appendChild(el('div', { className: 'pout-empty',
         text: st.erreur[st.nature] || 'Chargement…' }));
@@ -383,7 +433,8 @@
 
   function ouvrir(numero) {
     st.outil = numero;
-    rendreDetail();
+    var nature = st.nature;
+    charger(nature).then(function () { if (st.nature === nature) rendreDetail(); });
     signaler();
   }
 
@@ -480,48 +531,78 @@
     }
   }
 
-  // ── Vue « Derniers utilisés » ────────────────────────────────────────
-  var DERNIERS_FRAIS_MS = 60000;
+  // ── Vue générale et onglet Historique ────────────────────────────────
+  // Même écran : cartes « En place maintenant » et journal des poses,
+  // paginé par le serveur. Dans une nature, tout se limite à elle.
+  var TB_FRAIS_MS = 60000;
 
-  function chargerDerniers(force) {
-    if (!force && st.derniers && Date.now() - st.derniersLe < DERNIERS_FRAIS_MS) {
-      return Promise.resolve(st.derniers);
+  function cleTb() {
+    return [st.vue === 'derniers' ? 'g' : 'n:' + st.nature, st.vue === 'derniers' ? (st.type || '') : '',
+            st.machine || '', st.jpage].join('|');
+  }
+
+  function chargerTb(force) {
+    var cle = cleTb();
+    if (!force && st.tb && st.tbCle === cle && Date.now() - st.tbLe < TB_FRAIS_MS) {
+      return Promise.resolve(st.tb);
     }
-    return api('/api/prod/outils/derniers')
-      .then(function (r) { st.derniers = r; st.derniersLe = Date.now(); st.derniersErreur = null; return r; })
-      .catch(function (e) { st.derniersErreur = e.message; return null; });
+    var q = ['page=' + st.jpage];
+    if (st.vue === 'derniers') { if (st.type) q.push('type=' + encodeURIComponent(st.type)); }
+    else q.push('nature=' + encodeURIComponent(st.nature));
+    if (st.machine) q.push('machine=' + encodeURIComponent(st.machine));
+    return api('/api/prod/outils/derniers?' + q.join('&'))
+      .then(function (r) {
+        if (cleTb() !== cle) return null;  // filtre changé entre-temps
+        st.tb = r; st.tbCle = cle; st.tbLe = Date.now(); st.tbErreur = null;
+        if (r.journal && r.journal.page !== st.jpage) { st.jpage = r.journal.page; st.tbCle = cleTb(); }
+        return r;
+      })
+      .catch(function (e) { st.tbErreur = e.message; return null; });
   }
 
-  // Un outil cliqué ouvre sa fiche dans la liste de sa nature.
+  // Redessine l'écran courant une fois les données arrivées.
+  function rafraichir(force) {
+    var cle = cleTb();
+    rendreCourant();
+    chargerTb(force).then(function () { if (cleTb() === st.tbCle || cleTb() === cle) rendreCourant(); });
+  }
+
+  function rendreCourant() {
+    if (st.vue === 'derniers') rendreDerniers();
+    else if (st.onglet === 'historique') {
+      var c = document.getElementById('pout-corps');
+      if (c && st.contenant && st.contenant.contains(c)) rendreTableauDeBord(c);
+      else rendre();
+    }
+  }
+
+  // Un outil cliqué ouvre sa fiche. Depuis la Vue générale, on passe dans
+  // l'onglet Historique de sa nature, la fiche par-dessus.
   function allerOutil(p) {
-    st.vue = null; st.nature = p.nature.cle; st.outil = p.numero;
+    if (st.vue !== 'derniers' && st.nature === p.nature.cle) { ouvrir(p.numero); return; }
+    st.vue = null; st.nature = p.nature.cle; st.outil = p.numero; st.onglet = 'historique';
     st.filtre = 'tous'; st.tri = null; st.sens = 'asc';
-    st.machine = null; st.type = null;
+    st.machine = null; st.type = null; st.jpage = 1;
     signaler();
-  }
-
-  function detailPose(p) {
-    var bouts = [fDate(p.date)];
-    if (p.dossier) bouts.push(p.dossier);
-    return bouts.join(' · ');
   }
 
   // Une ligne par nature : la référence en place, ou pourquoi on ne la
   // connaît pas. Le texte long passe à la ligne, jamais au-delà de la carte.
-  function ligneEnPlace(l) {
-    var nom = el('div', { className: 'pout-place-n', text: l.nature.label });
+  function ligneEnPlace(l, seule) {
+    var nom = seule ? null : el('div', { className: 'pout-place-n', text: l.nature.label });
+    var classe = 'pout-place' + (seule ? ' is-seule' : '');
     var p = l.pose;
     if (l.etat === 'ok' && p) {
       var detail = 'Depuis le ' + fDateHeure(p.date) + (p.dossier ? ' · ' + p.dossier : '');
       var contenu = [
         el('div', {}, [el('span', { className: 'pout-num pout-place-ref', text: p.numero || '—' })]),
-        el('div', { className: 'pout-place-d', title: detail, text: detail }),
+        el('div', { className: 'pout-place-d', text: detail }),
       ];
       if (l.seconde) {
-        var sec = '2e ' + l.nature.label.toLowerCase() + ' de la fiche : ' + l.seconde;
-        contenu.push(el('div', { className: 'pout-place-d', title: sec, text: sec }));
+        contenu.push(el('div', { className: 'pout-place-d',
+          text: '2e ' + l.nature.label.toLowerCase() + ' de la fiche : ' + l.seconde }));
       }
-      return el('div', { className: 'pout-place is-ok', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } },
+      return el('div', { className: classe + ' is-ok', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } },
         [nom, el('div', { className: 'pout-place-c' }, contenu)]);
     }
     var vide;
@@ -531,22 +612,28 @@
         el('div', { className: 'pout-place-d', text: 'Pas de saisie de cet outil dans SaisieProd.' }),
       ];
       if (l.derniere_connue) {
-        var dc = 'Dernière pose connue : ' + (l.derniere_connue.numero || '—') + ' le ' + fDate(l.derniere_connue.date);
-        vide.push(el('div', { className: 'pout-place-d', title: dc, text: dc }));
+        vide.push(el('div', { className: 'pout-place-d', text: 'Dernière pose connue : '
+          + (l.derniere_connue.numero || '—') + ' le ' + fDate(l.derniere_connue.date) }));
       }
     } else {
       vide = [el('div', { className: 'pout-place-vide', text: 'Aucune référence saisie sur cette machine.' })];
     }
-    return el('div', { className: 'pout-place' }, [nom, el('div', { className: 'pout-place-c' }, vide)]);
+    return el('div', { className: classe }, [nom, el('div', { className: 'pout-place-c' }, vide)]);
   }
 
   function rendreDerniers() {
     var c = st.contenant;
     if (!c || !c.isConnected) return;
     c.innerHTML = '';
-    var d = st.derniers;
+    rendreTableauDeBord(c);
+  }
+
+  function rendreTableauDeBord(c) {
+    var general = st.vue === 'derniers';
+    c.innerHTML = '';
+    var d = st.tb && st.tbCle === cleTb() ? st.tb : null;
     if (!d) {
-      c.appendChild(el('div', { className: 'pout-empty', text: st.derniersErreur || 'Chargement…' }));
+      c.appendChild(el('div', { className: 'pout-empty', text: st.tbErreur || 'Chargement…' }));
       return;
     }
 
@@ -556,45 +643,46 @@
       c.appendChild(el('div', { className: 'pout-card', style: 'margin-bottom:24px' },
         [el('div', { className: 'pout-empty', text: 'Aucun outil relevé sur les machines.' })]));
     } else {
-      c.appendChild(el('div', { className: 'pout-machines' }, d.en_place.map(function (m) {
+      c.appendChild(el('div', { className: 'pout-machines' + (general ? '' : ' is-compact') }, d.en_place.map(function (m) {
         return el('div', { className: 'pout-machine' }, [
           el('div', { className: 'pout-machine-t', text: m.machine }),
-        ].concat(m.lignes.map(ligneEnPlace)));
+        ].concat(m.lignes.map(function (l) { return ligneEnPlace(l, !general); })));
       })));
     }
 
     // Journal des poses
-    c.appendChild(el('div', { className: 'pout-section', text: 'Journal des poses' }));
-    var naturesPresentes = d.natures.filter(function (n) {
-      return d.journal.some(function (p) { return p.nature.cle === n.cle; });
-    });
+    var j = d.journal;
+    var titre = el('div', { className: 'pout-section', id: 'pout-journal', text: 'Journal des poses' });
+    c.appendChild(titre);
     var pill = function (label, actif, fn) {
-      return el('button', { type: 'button', className: 'pout-pill' + (actif ? ' is-on' : ''), text: label, onclick: fn });
+      return el('button', { type: 'button', className: 'pout-pill' + (actif ? ' is-on' : ''), text: label,
+        onclick: function () { st.jpage = 1; fn(); rafraichir(); signaler(); } });
     };
-    var filtres = [pill('Toutes machines', !st.machine, function () { st.machine = null; rendreDerniers(); signaler(); })]
-      .concat(d.machines.map(function (m) {
-        return pill(m, st.machine === m, function () { st.machine = m; rendreDerniers(); signaler(); });
-      }));
-    if (naturesPresentes.length > 1) {
-      filtres.push(el('span', { className: 'pout-sep' }));
-      filtres.push(pill('Tous outils', !st.type, function () { st.type = null; rendreDerniers(); signaler(); }));
-      naturesPresentes.forEach(function (n) {
-        filtres.push(pill(n.label, st.type === n.cle, function () { st.type = n.cle; rendreDerniers(); signaler(); }));
+    var filtres = [];
+    if (d.machines.length > 1 || st.machine) {
+      filtres.push(pill('Toutes machines', !st.machine, function () { st.machine = null; }));
+      d.machines.forEach(function (m) {
+        filtres.push(pill(m, st.machine === m, function () { st.machine = m; }));
       });
     }
-    c.appendChild(el('div', { className: 'pout-filtres' }, filtres));
+    if (general && (d.natures.length > 1 || st.type)) {
+      if (filtres.length) filtres.push(el('span', { className: 'pout-sep' }));
+      filtres.push(pill('Tous outils', !st.type, function () { st.type = null; }));
+      d.natures.forEach(function (n) {
+        filtres.push(pill(n.label, st.type === n.cle, function () { st.type = n.cle; }));
+      });
+    }
+    if (filtres.length) c.appendChild(el('div', { className: 'pout-filtres' }, filtres));
 
-    var lignes = d.journal.filter(function (p) {
-      return (!st.machine || p.machine === st.machine) && (!st.type || p.nature.cle === st.type);
-    });
-    if (!lignes.length) {
+    if (!j.lignes.length) {
       c.appendChild(el('div', { className: 'pout-card' }, [el('div', { className: 'pout-empty',
-        text: 'Aucune pose relevée pour ces filtres.' })]));
+        text: (st.machine || st.type) ? 'Aucune pose relevée pour ces filtres.' : 'Aucune pose relevée dans les saisies.' })]));
     } else {
-      c.appendChild(el('div', { className: 'pout-card' }, [el('table', { className: 'pout-tbl' }, [
-        el('thead', {}, [el('tr', {}, ['Date', 'Outil', 'N°', 'Remplace', 'Machine', 'Dossier', 'Conducteur', 'Saisie']
-          .map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
-        el('tbody', {}, lignes.map(function (p) {
+      var entetes = ['Date'].concat(general ? ['Outil'] : [])
+        .concat(['N°', 'Remplace', 'Machine', 'Dossier', 'Conducteur', 'Saisie']);
+      c.appendChild(el('div', { className: 'pout-card' }, [el('table', { className: 'pout-tbl is-souple' }, [
+        el('thead', {}, [el('tr', {}, entetes.map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
+        el('tbody', {}, j.lignes.map(function (p) {
           var num = el('td', {}, [el('span', { className: 'pout-num', text: p.numero || '—' })]);
           if (p.origine === 'demarrage' && p.conforme === false) {
             num.appendChild(el('span', { className: 'pout-chip is-warn', text: 'différent de la fiche' }));
@@ -608,8 +696,8 @@
             }));
           } else dossier.textContent = '—';
           return el('tr', { title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
-            el('td', { text: fDateHeure(p.date) }),
-            el('td', { text: p.nature.label }),
+            el('td', { className: 'is-court', text: fDateHeure(p.date) }),
+            general ? el('td', { text: p.nature.label }) : null,
             num,
             el('td', { text: p.remplace || '—' }),
             el('td', { text: p.machine || '—' }),
@@ -620,10 +708,29 @@
         })),
       ])]));
     }
+
+    // Pagination : 50 poses par page, jamais de défilement sans fin.
+    if (j.total > 0) {
+      var de = (j.page - 1) * j.par_page + 1;
+      var a = Math.min(j.total, j.page * j.par_page);
+      var aller = function (n) {
+        st.jpage = n;
+        rafraichir();
+        var t = document.getElementById('pout-journal');
+        if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' });
+      };
+      c.appendChild(el('div', { className: 'pout-pages' }, [
+        el('span', { className: 'pout-pages-i', text: 'Poses ' + de + ' à ' + a + ' sur ' + j.total
+          + (j.pages > 1 ? ' · page ' + j.page + ' / ' + j.pages : '') }),
+        j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: '← Précédents',
+          disabled: j.page <= 1 ? 'disabled' : null, onclick: function () { if (j.page > 1) aller(j.page - 1); } }) : null,
+        j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: 'Suivants →',
+          disabled: j.page >= j.pages ? 'disabled' : null, onclick: function () { if (j.page < j.pages) aller(j.page + 1); } }) : null,
+      ]));
+    }
     c.appendChild(el('div', { className: 'pout-note', text:
       'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
-      + 'Un démarrage remplace les outils confirmés au démarrage précédent sur la machine. '
-      + d.journal.length + ' dernières poses.' }));
+      + 'L\'outil en place est la dernière pose saisie sur la machine.' }));
   }
 
   // ── Montage ─────────────────────────────────────────────────────────
@@ -639,14 +746,15 @@
     st.sens = etat.sens === 'desc' ? 'desc' : 'asc';
     st.outil = etat.outil || null;
     if (natureChange) st.q = '';
-    var vueChange = (etat.vue || null) !== st.vue;
-    st.vue = etat.vue === 'derniers' ? 'derniers' : null;
-    st.machine = etat.machine || null;
-    st.type = etat.type || null;
+    var vue = etat.vue === 'derniers' ? 'derniers' : null;
+    var machine = etat.machine || null, type = vue ? (etat.type || null) : null;
+    // Changer d'écran ou de filtre ramène le journal à sa première page.
+    if (vue !== st.vue || natureChange || machine !== st.machine || type !== st.type) st.jpage = 1;
+    st.vue = vue; st.machine = machine; st.type = type;
+    st.onglet = etat.onglet === 'liste' ? 'liste' : 'historique';
     if (st.vue === 'derniers') {
       rendreDetail();  // aucune fiche ouverte sur cette vue
-      rendreDerniers();
-      chargerDerniers(vueChange).then(function () { if (st.vue === 'derniers') rendreDerniers(); });
+      rafraichir();
       return;
     }
     if (!st.nature) {
@@ -656,9 +764,22 @@
     }
     var focus = document.activeElement && document.activeElement.id === 'pout-q';
     rendre();
+    var nature = st.nature;
+    if (st.onglet === 'historique') {
+      chargerTb().then(function () { if (st.nature === nature && st.onglet === 'historique') rendreCourant(); });
+    }
     if (!st.cache[st.nature]) {
-      var nature = st.nature;
-      charger(nature).then(function () { if (st.nature === nature) rendre(); });
+      // Le parc sert à la liste, au compte de l'onglet et à la fiche ouverte.
+      charger(nature).then(function () {
+        if (st.nature !== nature) return;
+        if (st.onglet === 'liste') rendre();
+        else {
+          var b = st.contenant && st.contenant.querySelectorAll('.pout-vue')[1];
+          var d = st.cache[nature];
+          if (b && d) b.textContent = 'Liste des outils (' + (d.outils || []).filter(function (o) { return o.actif; }).length + ')';
+          rendreDetail();
+        }
+      });
     } else if (focus) {
       var n = document.getElementById('pout-q');
       if (n) { n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (e) {} }

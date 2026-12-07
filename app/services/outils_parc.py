@@ -432,13 +432,27 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
     return {"outil": outil, "evenements": evenements}
 
 
-def derniers(conn, limite: int = 300) -> Dict[str, Any]:
-    """Vue « Derniers utilisés » : ce qui est monté maintenant sur chaque
-    machine, et le journal des poses toutes natures confondues.
+JOURNAL_PAR_PAGE = 50
 
-    Seules les natures actives entrent. Une nature sans aucune saisie n'a
-    simplement pas de ligne : elle apparaîtra dès sa première pose saisie."""
+
+def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = None,
+             machine: Optional[str] = None, page: int = 1,
+             par_page: int = JOURNAL_PAR_PAGE) -> Dict[str, Any]:
+    """Ce qui est monté maintenant sur chaque machine, et le journal des poses,
+    page par page.
+
+    - `nature` : onglet Historique d'une nature. Cartes ET journal se limitent
+      à elle.
+    - `type_cle` : Vue générale, filtre du journal seulement (les cartes
+      gardent toutes les natures).
+    - `machine` : filtre du journal.
+
+    Seules les natures actives entrent. Une machine apparaît dès qu'un outil,
+    de n'importe quelle nature, y a été saisi : l'onglet d'une nature montre
+    ainsi aussi les machines où elle n'a jamais été saisie."""
     types = {t["cle"]: t for t in natures(conn)}
+    if nature is not None and nature not in types:
+        raise ValueError("Nature d'outil inconnue.")
     rows = [r for r in _lire_evenements(conn, ordre="ASC") if r["type_cle"] in types]
 
     ids = {int(r["oid"]) for r in rows} | {int(r["autre_oid"]) for r in rows if r["autre_oid"]}
@@ -450,7 +464,7 @@ def derniers(conn, limite: int = 300) -> Dict[str, Any]:
         ).fetchall():
             outils[int(o["id"])] = {"numero": o["numero"], "label": o["label"]}
 
-    def nature(cle: str) -> Dict[str, Any]:
+    def nature_info(cle: str) -> Dict[str, Any]:
         t = types.get(cle) or {}
         return {"cle": cle, "label": t.get("label") or cle, "icone": t.get("icone")}
 
@@ -459,7 +473,7 @@ def derniers(conn, limite: int = 300) -> Dict[str, Any]:
         autre = outils.get(int(r["autre_oid"])) if r["autre_oid"] else None
         return {
             "date": r["dt"],
-            "nature": nature(r["type_cle"]),
+            "nature": nature_info(r["type_cle"]),
             "outil_id": int(r["oid"]),
             "numero": o.get("numero"),
             "label": o.get("label"),
@@ -483,32 +497,50 @@ def derniers(conn, limite: int = 300) -> Dict[str, Any]:
     en_place = []
     for m in machines:
         lignes = []
-        for cle in types:
+        for cle in ([nature] if nature else types):
             place = places.get((m, cle))
             if cle not in saisissables:
                 # Aucune saisie prévue : l'information n'existe pas. Une pose
                 # relevée malgré tout (outil saisi sous une autre nature,
                 # rangé depuis) n'est rendue qu'à titre indicatif.
                 lignes.append({
-                    "nature": nature(cle), "etat": "sans_saisie", "pose": None, "seconde": None,
+                    "nature": nature_info(cle), "etat": "sans_saisie", "pose": None, "seconde": None,
                     "derniere_connue": pose(place["pose"]) if place else None,
                 })
             elif place:
                 lignes.append({
-                    "nature": nature(cle), "etat": "ok", "pose": pose(place["pose"]),
+                    "nature": nature_info(cle), "etat": "ok", "pose": pose(place["pose"]),
                     "seconde": (outils.get(int(place["seconde"]["oid"]), {}).get("numero")
                                 if place["seconde"] is not None else None),
                 })
             else:
                 lignes.append({
-                    "nature": nature(cle), "etat": "non_saisi", "pose": None, "seconde": None,
+                    "nature": nature_info(cle), "etat": "non_saisi", "pose": None, "seconde": None,
                 })
         en_place.append({"machine": m, "lignes": lignes})
 
-    journal = [pose(r) for r in reversed(rows) if r["sens"] == "monte"][: max(1, min(int(limite), 1000))]
+    # Journal : les poses, de la plus récente à la plus ancienne. Les pastilles
+    # de filtre ne proposent que ce qui a au moins une pose.
+    poses = [r for r in reversed(rows) if r["sens"] == "monte"]
+    if nature:
+        poses = [r for r in poses if r["type_cle"] == nature]
+    natures_journal = [c for c in types if any(r["type_cle"] == c for r in poses)]
+    machines_journal = sorted({(r["machine"] or "").strip() for r in poses} - {""})
+    if type_cle:
+        poses = [r for r in poses if r["type_cle"] == type_cle]
+    if machine:
+        poses = [r for r in poses if (r["machine"] or "").strip() == machine]
+    par_page = max(1, min(int(par_page or JOURNAL_PAR_PAGE), 200))
+    total = len(poses)
+    pages = max(1, -(-total // par_page))
+    page = max(1, min(int(page or 1), pages))
+    debut = (page - 1) * par_page
     return {
         "en_place": en_place,
-        "journal": journal,
-        "natures": [nature(c) for c in types],
-        "machines": machines,
+        "journal": {
+            "lignes": [pose(r) for r in poses[debut:debut + par_page]],
+            "total": total, "page": page, "pages": pages, "par_page": par_page,
+        },
+        "natures": [nature_info(c) for c in natures_journal],
+        "machines": machines_journal,
     }

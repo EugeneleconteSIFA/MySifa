@@ -358,12 +358,15 @@
     // Outils : la nature est l'entrée de la barre latérale, donc un endroit.
     // Filtre et tri remplacent ; l'outil ouvert empile (sans son numéro).
     if(S.page==='outils'&&S.outilsVue==='derniers'){
-      // Derniers outils utilisés : machine et nature filtrent le journal.
+      // Vue générale : machine et nature filtrent le journal.
       p.vue='derniers'; nav+='derniers';
       if(S.outilsMachine) p.machine=S.outilsMachine;
       if(S.outilsType) p.type=S.outilsType;
     }else if(S.page==='outils'){
       if(S.outilsNature){ p.nature=S.outilsNature; nav+=S.outilsNature; }
+      // Onglet de la nature : Historique par défaut, Liste écrite.
+      if(S.outilsOnglet==='liste'){ p.sous='liste'; nav+='/liste'; }
+      else if(S.outilsMachine) p.machine=S.outilsMachine;
       if(S.outilsFiltre&&S.outilsFiltre!=='tous') p.filtre=S.outilsFiltre;
       if(S.outilsTri){ p.tri=S.outilsTri; if(S.outilsSens==='desc') p.sens='desc'; }
       if(S.outilsOutil){ p.outil=S.outilsOutil; nav+='/outil'; }
@@ -647,8 +650,10 @@
       S.outilsSens=desc?'desc':'asc';
       S.outilsOutil=(ou&&ou.length<=40&&!/[\u0000-\u001f<>]/.test(ou))?ou:null;
       S.outilsVue=u.get('vue',null,['derniers']);
+      S.outilsOnglet=S.outilsVue?'historique':u.get('sous','historique',['historique','liste']);
       var om=u.get('machine',null), ot=u.get('type',null);
-      S.outilsMachine=(S.outilsVue&&om&&om.length<=80&&!/[\u0000-\u001f<>]/.test(om))?om:null;
+      // Machine : filtre du journal, en Vue générale comme dans l'onglet Historique.
+      S.outilsMachine=((S.outilsVue||S.outilsOnglet==='historique')&&om&&om.length<=80&&!/[\u0000-\u001f<>]/.test(om))?om:null;
       S.outilsType=(S.outilsVue&&ot&&/^[a-z0-9_]{1,40}$/.test(ot))?ot:null;
     }
     if(page==='traceabilite'){
@@ -19819,7 +19824,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
           // nature ajoutée apparaît ici sans release.
           ...((S.outilsNatures || []).length ? [
             {section: 'Outils'},
-            {key: 'outils', vue: 'derniers', label: 'Derniers utilis\u00e9s', icon: 'activity'},
+            {key: 'outils', vue: 'derniers', label: 'Vue g\u00e9n\u00e9rale', icon: 'activity'},
             ...S.outilsNatures.map(n => ({key: 'outils', nature: n.cle, label: n.label_pluriel || n.label, icon: n.icone || 'outil', aValider: n.nb_a_valider})),
           ] : []),
         ];
@@ -19845,7 +19850,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             S.sidebarOpen = false;
             if(i.nature || i.vue){
               set({page: 'outils', outilsVue: i.vue || null, outilsNature: i.nature || S.outilsNature || null,
-                   outilsFiltre: 'tous', outilsTri: null, outilsSens: 'asc', outilsOutil: null,
+                   outilsOnglet: 'historique', outilsFiltre: 'tous', outilsTri: null, outilsSens: 'asc', outilsOutil: null,
                    outilsMachine: null, outilsType: null});
               return;
             }
@@ -19953,7 +19958,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       try{ if(window.MySifaGuides) MySifaGuides.autoOpen('myprod-produits'); }catch(e){}
       window.MySifaProduitMemoire.openListe();
     }});
-    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null}); }});
+    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null}); }});
     if(canAccessOfTab()) tiles.push({icon:'scanner', label:'Scans d OF', desc:'Deposer les OF termines scannes et traiter ceux a rattacher', go:function(){ set({page:'scans'}); nav(); }});
     if(canPlanningNav(u)) tiles.push({icon:'calendar', label:'Planning machine', desc:'Ordonnancement des dossiers par machine', go:function(){ window.location.href='/planning'; }});
 
@@ -20079,11 +20084,11 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       if(!S.outilsNature && natures.length) S.outilsNature = natures[0].cle;
       const nat = natures.filter(n => n.cle === S.outilsNature)[0];
       if(S.outilsVue === 'derniers'){
-        pageTitle = 'Derniers outils utilis\u00e9s';
+        pageTitle = 'Outils \u00b7 Vue g\u00e9n\u00e9rale';
         pageSubtitle = 'Ce qui est en place sur chaque machine, et les derni\u00e8res poses relev\u00e9es dans les saisies';
       }else{
         pageTitle = nat ? (nat.label_pluriel || nat.label) : 'Outils';
-        pageSubtitle = 'Parc d\'outils de l\'atelier : r\u00e9f\u00e9rentiel MySifa et liste RVGI, avec les poses relev\u00e9es dans les saisies';
+        pageSubtitle = 'Outil en place sur chaque machine, historique des poses et parc complet (r\u00e9f\u00e9rentiel MySifa et liste RVGI)';
       }
       // Module autonome (mysifa_prod_outils.js), remonté à chaque rendu dans
       // le contenant neuf, comme les Scans d'OF.
@@ -20093,13 +20098,13 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
         requestAnimationFrame(function(){
           if(!_cibleOutils.isConnected) return;
           window.MySifaProdOutils.monterDans(_cibleOutils,
-            {vue: S.outilsVue, nature: S.outilsNature, filtre: S.outilsFiltre, tri: S.outilsTri, sens: S.outilsSens,
+            {vue: S.outilsVue, nature: S.outilsNature, onglet: S.outilsOnglet, filtre: S.outilsFiltre, tri: S.outilsTri, sens: S.outilsSens,
              outil: S.outilsOutil, machine: S.outilsMachine, type: S.outilsType},
             function(e){
               // Passage d'une vue à l'autre (clic sur un outil du journal) :
               // titre et barre latérale changent, la page se redessine.
               const ailleurs = (e.vue || null) !== (S.outilsVue || null) || e.nature !== S.outilsNature;
-              S.outilsVue = e.vue || null; S.outilsNature = e.nature;
+              S.outilsVue = e.vue || null; S.outilsNature = e.nature; S.outilsOnglet = e.onglet || 'historique';
               S.outilsFiltre = e.filtre; S.outilsTri = e.tri; S.outilsSens = e.sens; S.outilsOutil = e.outil;
               S.outilsMachine = e.machine || null; S.outilsType = e.type || null;
               if(ailleurs) render(); else prodSyncUrl();
