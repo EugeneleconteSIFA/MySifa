@@ -311,10 +311,38 @@ def attacher_fiches(conn, pes: list) -> list:
     fts = [dict(r) for r in conn.execute(_SQL_FT).fetchall()]
 
     by_key: dict = {}
+    by_id: dict = {}
     for ft in fts:
         by_key.setdefault(_ft_key(ft.get("ref_produit_norm"), ft.get("reference")), []).append(ft)
+        by_id[ft["id"]] = ft
+
+    # Fiche choisie à la main dans le Planning (planning_fiche_choisie) : lue
+    # ici plutôt que dans _SQL_PE, pour que tout appelant (Traçabilité, bases
+    # de test au schéma réduit) calcule sur la même fiche sans changer sa
+    # requête.
+    manquants = [pe["id"] for pe in pes if "fiche_technique_id" not in pe and pe.get("id")]
+    if manquants:
+        forcees: dict = {}
+        try:
+            for i in range(0, len(manquants), 500):
+                lot = manquants[i:i + 500]
+                for r in conn.execute(
+                        "SELECT id, fiche_technique_id FROM planning_entries WHERE id IN (%s)"
+                        % ",".join("?" * len(lot)), lot):
+                    forcees[r["id"]] = r["fiche_technique_id"]
+        except Exception:
+            forcees = {}
+        for pe in pes:
+            if "fiche_technique_id" not in pe:
+                pe["fiche_technique_id"] = forcees.get(pe.get("id"))
 
     for pe in pes:
+        forcee = by_id.get(pe.get("fiche_technique_id"))
+        if forcee:
+            pe["ft_id"] = forcee["id"]
+            for f in _FT_FIELDS:
+                pe[f"ft_{f}"] = forcee.get(f)
+            continue
         cands = by_key.get(_ft_key(pe.get("ref_produit_norm"), pe.get("ref_produit"))) or []
         # Départage par machine SANS accent (« Cohésio 2 » = « COHESIO 2 »),
         # puis par laize de l'OF : cf. app/services/fiche_choix.py. L'ancien

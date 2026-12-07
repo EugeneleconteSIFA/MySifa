@@ -848,14 +848,15 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
     # dans app/services/fiche_choix.py : comparer « Cohésio 2 » à « COHESIO 2 »
     # en LOWER(TRIM()) échouait toujours et donnait la fiche de l'autre machine.
     ref_of = (row["reference"] if row else None) or None
-    if ref_produit or ref_of:
+    # Sans référence, une fiche choisie à la main sur le dossier vaut encore.
+    if ref_produit or ref_of or entry_id:
         try:
             from app.services.fiche_choix import choisir_fiche
             with get_db() as conn3:
                 fiche = choisir_fiche(
                     conn3, ref_produit or ref_of, machine=machine_nom,
                     laize=entry["laize"], reference=ref_of,
-                    colonnes="id",
+                    colonnes="id", dossier_id=entry_id,
                 )
             if fiche:
                 fiche_id = fiche["id"]
@@ -907,7 +908,23 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
         except Exception:
             concordance = None
 
+    # La fiche vient-elle d'un choix fait à la main dans le Planning ?
+    fiche_forcee = False
+    fiche_reference = None
+    try:
+        from app.services.fiche_choix import fiche_forcee as _forcee
+        with get_db() as c5:
+            fiche_forcee = bool(fiche_id) and _forcee(c5, entry_id) == fiche_id
+            if fiche_id:
+                rr = c5.execute("SELECT reference FROM fiches_techniques WHERE id=?",
+                                (fiche_id,)).fetchone()
+                fiche_reference = rr["reference"] if rr else None
+    except Exception:
+        pass
+
     base = {"entry_numero_of": numero_of, "ref_produit": ref_produit,
+            "machine": machine_nom, "laize": entry["laize"],
+            "fiche_forcee": fiche_forcee, "fiche_reference": fiche_reference,
             "fiche_id": fiche_id, "ofs": ofs_list,
             "of_actif_id": row["id"] if row else None,
             "fiche_accord": fiche_accord, "concordance": concordance}

@@ -82,7 +82,8 @@ def fiche_du_dossier(conn, no_dossier: str, machine_nom: str = "",
         pe = _entree_planning(conn, no_dossier, machine_id)
         ref_produit = (pe["ref_produit"] if pe else None) or no_dossier
         laize = pe["laize"] if pe else None
-        return choisir_fiche(conn, ref_produit, machine=machine_nom or None, laize=laize)
+        return choisir_fiche(conn, ref_produit, machine=machine_nom or None, laize=laize,
+                             dossier_id=(pe["id"] if pe else None))
     except sqlite3.Error:
         return None
 

@@ -588,7 +588,8 @@ def ctrl_documents(conn, s, actives: Dict[str, bool], **_) -> List[dict]:
                                   " ; ".join(diffs) + ".", {"planning_entry_id": pe_id, "of": r["of_numero"]}))
 
         ft = choisir_fiche(conn, r.get("ref_produit") or r.get("of_reference"),
-                           machine=r.get("machine"), laize=r.get("laize"), reference=r.get("of_reference"))
+                           machine=r.get("machine"), laize=r.get("laize"), reference=r.get("of_reference"),
+                           dossier_id=pe_id)
         if not ft:
             continue
 

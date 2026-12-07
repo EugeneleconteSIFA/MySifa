@@ -470,7 +470,10 @@
       },
       fermer:function(){ if(S.ofEditModal) closeOfEditModal(); }},
     fiche:{page:'fiches',
-      ouvrir:function(id){ var f=(S.fiches||[]).filter(function(x){return String(x.id)===String(id);})[0]; if(f) openFicheEditModal(f); },
+      ouvrir:function(id){
+        // « Créer la fiche » depuis un dossier du planning (07/12/2026).
+        if(/^dossier-[0-9]+$/.test(id)){ ficheDepuisDossier(Number(id.slice(8))); return; }
+        var f=(S.fiches||[]).filter(function(x){return String(x.id)===String(id);})[0]; if(f) openFicheEditModal(f); },
       fermer:function(){ if(S.ficheEditModal) closeFicheEditModal(); }}
   };
   // Fermeture technique de la surcouche mémoire produit (Retour du
@@ -5487,6 +5490,19 @@ async function openFicheEditModal(row){
 function openFicheCreateModal(){
   openFicheEditModal({});
 }
+/* Nouvelle fiche pour un dossier du planning (bouton « Créer la fiche » de sa
+   fenêtre OF, 07/12/2026) : référence produit et machine du dossier posées
+   d'office ; à l'enregistrement, la fiche est reliée au dossier
+   (PUT /api/of/planning/{id}/fiche) et remplace le choix automatique. */
+async function ficheDepuisDossier(entryId){
+  let d=null;
+  try{ d=await api('/api/of/planning/'+encodeURIComponent(entryId)); }
+  catch(e){ toast(e.message||'Dossier introuvable.','error'); return; }
+  await openFicheEditModal({reference:(d&&d.ref_produit)||'', machine:(d&&d.machine)||'',
+    _dossierLie:entryId, _dossierNom:(d&&d.entry_numero_of)||''});
+  toast('Nouvelle fiche : elle sera reliée au dossier '+((d&&d.entry_numero_of)||('#'+entryId))+' à l\'enregistrement.');
+}
+window.ficheDepuisDossier = ficheDepuisDossier;
 window.openFicheCreateModal = openFicheCreateModal;
 
 /* Article RVGI d'une fiche technique.
@@ -6507,7 +6523,17 @@ async function saveFicheEdit(){
       toast('Fiche mise à jour.');
     }else{
       const res=await api('/api/fiches-techniques',{method:'POST',body:JSON.stringify(payload)});
-      toast('Fiche '+((res&&res.reference)||'')+' créée.');
+      if(m._dossierLie&&res&&res.id){
+        // Créée depuis un dossier du planning : elle devient SA fiche.
+        try{
+          await api('/api/of/planning/'+encodeURIComponent(m._dossierLie)+'/fiche',{method:'PUT',body:JSON.stringify({fiche_id:res.id})});
+          toast('Fiche '+(res.reference||'')+' créée et reliée au dossier '+(m._dossierNom||('#'+m._dossierLie))+'.');
+        }catch(e){
+          toast('Fiche '+(res.reference||'')+' créée, mais pas reliée au dossier : '+(e.message||'erreur')+'.','error');
+        }
+      }else{
+        toast('Fiche '+((res&&res.reference)||'')+' créée.');
+      }
     }
     closeFicheEditModal();
     await loadFiches();
