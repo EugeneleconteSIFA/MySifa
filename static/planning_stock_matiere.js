@@ -689,7 +689,7 @@ function psmSignaler(i) {
     ok.disabled = true;
     try {
       await apiAbs(`/api/stock/matieres/${encodeURIComponent(l.matiere_id)}/signaler`, { method: "POST",
-        body: JSON.stringify({ commentaire: `Planning › Besoins (${contexte}) : ${c}` }) });
+        body: JSON.stringify({ commentaire: "Planning › Besoins (" + contexte + ") : " + c }) });
     } catch (err) {
       ok.disabled = false;
       showToast(typeof apiErrorMessage === "function" ? apiErrorMessage(err, "Signalement impossible.") : "Signalement impossible.", "danger");
