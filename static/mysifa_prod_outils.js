@@ -167,13 +167,13 @@
       '.pout-lien{color:var(--accent);text-decoration:none;font-weight:700}',
       '.pout-lien:hover{text-decoration:underline}',
       '.pout-section{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:4px 2px 10px}',
-      '.pout-machines{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:24px}',
+      '.pout-machines{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:24px}',
       '.pout-machine{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}',
       '.pout-machine-t{font-size:15px;font-weight:800;color:var(--text);margin-bottom:8px}',
       '.pout-place{display:grid;grid-template-columns:108px minmax(0,1fr);gap:10px;align-items:start;',
       'padding:9px 0;border-top:1px solid var(--border)}',
       '.pout-machine-t + .pout-place{border-top:none}',
-      '.pout-machines.is-compact{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}',
+      '.pout-machines.is-compact{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}',
       '.pout-place.is-seule{grid-template-columns:minmax(0,1fr);padding-top:2px}',
       '.pout-place.is-ok{cursor:pointer}',
       '.pout-place.is-ok:hover .pout-num{color:var(--accent)}',
@@ -199,7 +199,7 @@
       // de la page, plutôt que d'élargir le tableau.
       '.pout-tbl.is-souple td{white-space:normal;overflow-wrap:break-word;vertical-align:top}',
       '.pout-tbl.is-souple td.is-court{white-space:nowrap}',
-      '.pout-pages{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:10px}',
+      '.pout-pages{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-bottom:10px}',
       '.pout-pages-i{font-size:13px;color:var(--muted);margin-right:auto}',
       '.pout-btn{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;',
       'font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit}',
@@ -674,6 +674,28 @@
     }
     if (filtres.length) c.appendChild(el('div', { className: 'pout-filtres' }, filtres));
 
+    // Pagination, au-dessus du tableau : 50 poses par page, jamais de
+    // défilement sans fin.
+    if (j.total > 0) {
+      var de = (j.page - 1) * j.par_page + 1;
+      var a = Math.min(j.total, j.page * j.par_page);
+      var aller = function (n) {
+        st.jpage = n;
+        rafraichir();
+        var t = document.getElementById('pout-journal');
+        if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' });
+      };
+      c.appendChild(el('div', { className: 'pout-pages' }, [
+        el('span', { className: 'pout-pages-i', text: 'Poses ' + de + ' à ' + a + ' sur ' + j.total
+          + (j.pages > 1 ? ' · page ' + j.page + ' / ' + j.pages : '') }),
+        j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: '← Précédents',
+          disabled: j.page <= 1 ? 'disabled' : null, onclick: function () { if (j.page > 1) aller(j.page - 1); } }) : null,
+        j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: 'Suivants →',
+          disabled: j.page >= j.pages ? 'disabled' : null, onclick: function () { if (j.page < j.pages) aller(j.page + 1); } }) : null,
+      ]));
+    }
+
+
     if (!j.lignes.length) {
       c.appendChild(el('div', { className: 'pout-card' }, [el('div', { className: 'pout-empty',
         text: (st.machine || st.type) ? 'Aucune pose relevée pour ces filtres.' : 'Aucune pose relevée dans les saisies.' })]));
@@ -709,25 +731,6 @@
       ])]));
     }
 
-    // Pagination : 50 poses par page, jamais de défilement sans fin.
-    if (j.total > 0) {
-      var de = (j.page - 1) * j.par_page + 1;
-      var a = Math.min(j.total, j.page * j.par_page);
-      var aller = function (n) {
-        st.jpage = n;
-        rafraichir();
-        var t = document.getElementById('pout-journal');
-        if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' });
-      };
-      c.appendChild(el('div', { className: 'pout-pages' }, [
-        el('span', { className: 'pout-pages-i', text: 'Poses ' + de + ' à ' + a + ' sur ' + j.total
-          + (j.pages > 1 ? ' · page ' + j.page + ' / ' + j.pages : '') }),
-        j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: '← Précédents',
-          disabled: j.page <= 1 ? 'disabled' : null, onclick: function () { if (j.page > 1) aller(j.page - 1); } }) : null,
-        j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: 'Suivants →',
-          disabled: j.page >= j.pages ? 'disabled' : null, onclick: function () { if (j.page < j.pages) aller(j.page + 1); } }) : null,
-      ]));
-    }
     c.appendChild(el('div', { className: 'pout-note', text:
       'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
       + 'L\'outil en place est la dernière pose saisie sur la machine.' }));
