@@ -26,7 +26,7 @@ window.PSM = {
   achats: null,
   chargement: null,
   apercuCle: "",
-  rech: { grp: {}, q: "", res: null, charge: false, timer: null, seq: 0, onglet: "recherche", filtre: "", cat: "", cats: null },
+  rech: { grp: {}, q: "", res: null, charge: false, timer: null, seq: 0, onglet: "dossiers", filtreD: "", filtre: "", cat: "", cats: null },
 };
 
 const PSM_CLE_PREF = "mysifa.planning.stock";
@@ -82,6 +82,8 @@ async function psmCharger() {
       PSM.achats = achats;
       // Onglet Besoins ouvert : le planning vient de changer, ses totaux aussi.
       if (document.getElementById("psm-rech") && PSM.rech.onglet === "besoins") psmChargerBesoins();
+      psmCompteDossiers();
+      if (document.getElementById("psm-rech") && PSM.rech.onglet === "dossiers") psmDossiersRendu();
     } catch (e) {
       PSM.data = null;
       showToast("Stock matière indisponible.", "danger");
@@ -104,6 +106,7 @@ async function psmBasculer() {
   if (PSM.actif && typeof pcoEteindre === "function") pcoEteindre();
   psmAppliquerClasse();
   render();
+  psmBoutonsEtat();
   if (typeof planningSyncUrl === "function") planningSyncUrl();
   if (PSM.actif) await psmCharger();
 }
@@ -117,24 +120,15 @@ function psmApresRetour() {
 
 /* ── Barre d'outils ────────────────────────────────────────────────── */
 
+// Un seul bouton « Matière » (retour du 07/12/2026 : Stock matière, Matières
+// et Besoins faisaient trois boutons pour un même sujet). Il ouvre et masque
+// le panneau de droite ; le stock affiché sur les dossiers s'allume DANS le
+// panneau (« Sur le planning »).
 function psmBoutonsHtml() {
   if (!PSM.acces) return "";
-  const on = PSM.actif;
-  return `<button type="button" class="psm-btn${on ? " psm-btn-on" : ""}" onclick="psmBasculer()" aria-pressed="${on ? "true" : "false"}"
-      title="Afficher sur chaque dossier le stock de sa bobine après son passage">${psmIcone("layers")} Stock matière</button>
-    <button type="button" class="psm-btn" id="psm-rech-btn" onclick="psmRechercheOuvrir(this)"
-      title="Stock libre, emplacements, prix et commandes fournisseurs d'une matière">${psmIcone("search")} Matières</button>
-    <button type="button" class="psm-btn" id="psm-besoins-btn" onclick="psmBesoinsOuvrir(this)"
-      title="Besoin total du planning, une ligne par matière et par laize">${psmIcone("list")} Besoins</button>`;
-}
-
-// Raccourci vers l'onglet Besoins de la fenêtre Matières (retour du 07/12/2026 :
-// rangée sous Matières, la liste n'était pas trouvée depuis Stock matière).
-function psmBesoinsOuvrir(btn) {
-  const root = document.getElementById("psm-rech");
-  if (root && PSM.rech.onglet === "besoins") { psmRechercheFermer(); return; }
-  if (root) { psmOnglet("besoins"); return; }
-  psmRechercheOuvrir(btn, "besoins");
+  const on = !!document.getElementById("psm-rech");
+  return `<button type="button" class="psm-btn${on ? " psm-btn-on" : ""}" id="psm-rech-btn" onclick="psmRechercheOuvrir(this)" aria-pressed="${on ? "true" : "false"}"
+      title="Matières du planning : dossiers, besoins, recherche, commandes">${psmIcone("layers")} Matière</button>`;
 }
 
 function psmIcone(nom) {
@@ -356,14 +350,13 @@ document.addEventListener("drop", psmApercuMasquer, true);
 // La fenêtre Matières est une fenêtre du Planning comme les autres :
 // `matieres=recherche`, `commandes` ou `besoins` dans l'adresse (planning_url.js),
 // selon l'onglet. Le texte saisi n'y va pas : c'est une saisie en cours.
-const PSM_ONGLETS = { recherche: "Chercher une matière", besoins: "Besoins", commandes: "Commandes à venir" };
+const PSM_ONGLETS = { dossiers: "Dossiers", besoins: "Besoins", recherche: "Chercher", commandes: "Commandes à venir" };
 
 function psmRechercheOuvrir(btn, onglet) {
   let root = document.getElementById("psm-rech");
   if (root) {
-    if (!btn) return;
-    if (!onglet && PSM.rech.onglet === "besoins") { psmOnglet("recherche"); return; }
-    psmRechercheFermer();
+    if (btn) psmRechercheFermer();
+    else if (onglet && PSM_ONGLETS[onglet]) psmOnglet(onglet);
     return;
   }
   if (onglet && PSM_ONGLETS[onglet]) PSM.rech.onglet = onglet;
@@ -373,7 +366,9 @@ function psmRechercheOuvrir(btn, onglet) {
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-label", "Matières");
   root.innerHTML = `<div class="psm-rech-tabs" role="tablist">${Object.keys(PSM_ONGLETS).map(k =>
-      `<button type="button" role="tab" class="psm-tab" data-onglet="${k}" onclick="psmOnglet('${k}')">${escHtml(PSM_ONGLETS[k])}<span class="psm-tab-n" data-n="${k}"></span></button>`).join("")}</div>
+      `<button type="button" role="tab" class="psm-tab" data-onglet="${k}" onclick="psmOnglet('${k}')">${escHtml(PSM_ONGLETS[k])}<span class="psm-tab-n" data-n="${k}"></span></button>`).join("")}
+      <button type="button" class="psm-switch" id="psm-stock-switch" onclick="psmBasculer()" role="switch"
+        data-bulle="Afficher sur chaque dossier le stock de sa bobine après son passage"><i></i>Sur le planning</button></div>
     <div class="psm-rech-hdr">
       <label class="psm-rech-champ">${psmIcone("search")}
         <input type="text" id="psm-rech-q" autocomplete="off">
@@ -390,6 +385,11 @@ function psmRechercheOuvrir(btn, onglet) {
   requestAnimationFrame(() => root.classList.add("psm-side-vu"));
   const inp = root.querySelector("#psm-rech-q");
   inp.addEventListener("input", () => {
+    if (PSM.rech.onglet === "dossiers") {
+      PSM.rech.filtreD = inp.value;
+      psmDossiersRendu();
+      return;
+    }
     if (PSM.rech.onglet === "besoins") {
       PSM.rech.filtreB = inp.value;
       psmBesoinsRendu();
@@ -409,7 +409,10 @@ function psmRechercheOuvrir(btn, onglet) {
     e.stopPropagation();
     if (!inp.value) { psmRechercheFermer(); return; }
     inp.value = "";
-    if (PSM.rech.onglet === "besoins") {
+    if (PSM.rech.onglet === "dossiers") {
+      PSM.rech.filtreD = "";
+      psmDossiersRendu();
+    } else if (PSM.rech.onglet === "besoins") {
       PSM.rech.filtreB = "";
       psmBesoinsRendu();
     } else if (PSM.rech.onglet === "commandes") {
@@ -437,17 +440,23 @@ function psmOnglet(onglet, ouverture) {
   const inp = root.querySelector("#psm-rech-q");
   const cmd = onglet === "commandes";
   const bes = onglet === "besoins";
+  const dos = onglet === "dossiers";
   inp.placeholder = cmd ? "Filtrer (matière, fournisseur, n° de commande, laize…)"
-    : bes ? "Filtrer (matière, référence, laize, n° de dossier…)" : "Matière, référence, laize… ex. thermique 333";
+    : bes ? "Filtrer (matière, référence, laize, n° de dossier…)"
+    : dos ? "Filtrer (n° de dossier, client, machine, matière, laize…)" : "Matière, référence, laize… ex. thermique 333";
   const cats = root.querySelector("#psm-rech-cats");
-  if (cats) cats.hidden = cmd || bes;
-  inp.setAttribute("aria-label", cmd ? "Filtrer les commandes à venir" : bes ? "Filtrer les besoins matière" : "Chercher une matière");
-  inp.value = cmd ? (PSM.rech.filtre || "") : bes ? (PSM.rech.filtreB || "") : (PSM.rech.q || "");
+  if (cats) cats.hidden = cmd || bes || dos;
+  inp.setAttribute("aria-label", cmd ? "Filtrer les commandes à venir" : bes ? "Filtrer les besoins matière" : dos ? "Filtrer les dossiers" : "Chercher une matière");
+  inp.value = cmd ? (PSM.rech.filtre || "") : bes ? (PSM.rech.filtreB || "") : dos ? (PSM.rech.filtreD || "") : (PSM.rech.q || "");
   requestAnimationFrame(() => inp.focus());
   if (typeof planningModaleOuverte === "function") planningModaleOuverte("matieres", onglet);
   psmBoutonsEtat();
   psmCompteCommandes();
-  if (bes) {
+  psmCompteDossiers();
+  if (dos) {
+    psmDossiersRendu();
+    if (!PSM.data) psmCharger();
+  } else if (bes) {
     // Rechargé à chaque ouverture de l'onglet : le planning a pu bouger.
     psmBesoinsRendu();
     psmChargerBesoins();
@@ -730,16 +739,90 @@ function psmVoirMatiere(i) {
   psmRechercheLancer();
 }
 
+/* ── Dossiers : ce que chaque dossier consomme ─────────────────────── */
+
+// Lu dans la projection du stock (PSM.data), dans l'ordre du planning : le
+// reste après passage tient compte des dossiers qui passent avant.
+function psmDossiersListe() {
+  const D = PSM.data;
+  if (!D || !D.dossiers) return [];
+  return (D.ordre || Object.keys(D.dossiers)).map(id => D.dossiers[String(id)]).filter(Boolean);
+}
+
+function psmPireEtat(d) {
+  const e = (d.lignes || []).map(li => li.etat);
+  return e.includes("manque") ? "manque" : e.includes("juste") ? "juste"
+    : e.some(x => PSM_PAS_DE_CALCUL[x]) ? "na" : "ok";
+}
+
+function psmCompteDossiers() {
+  const n = document.querySelector('#psm-rech .psm-tab-n[data-n="dossiers"]');
+  if (!n) return;
+  const nb = psmDossiersListe().filter(d => psmPireEtat(d) === "manque").length;
+  n.textContent = nb ? String(nb) : "";
+  n.title = nb ? nb + " dossier" + (nb > 1 ? "s" : "") + " en manque" : "";
+}
+
+function psmDossiersRendu() {
+  const el = document.getElementById("psm-rech-res");
+  if (!el || PSM.rech.onglet !== "dossiers") return;
+  if (!PSM.data) { el.innerHTML = `<div class="psm-rech-vide">${PSM.chargement ? "Calcul du stock matière…" : "Stock matière indisponible."}</div>`; return; }
+  const mots = psmSansAccents(PSM.rech.filtreD).split(/\s+/).filter(Boolean);
+  const texte = d => psmSansAccents([d.reference, d.client, d.machine,
+    ...(d.lignes || []).map(li => [li.matiere, li.reference, li.libelle, li.laize_mm ? Math.round(li.laize_mm) + " mm" : ""].join(" "))].join(" "));
+  const q = (PSM.rech.filtreD || "").trim();
+  const liste = psmDossiersListe().filter(d => !mots.length || mots.every(m => texte(d).includes(m)));
+  if (!liste.length) {
+    el.innerHTML = `<div class="psm-rech-vide">${q ? "Aucun résultat pour « " + escHtml(q) + " »." : "Aucun dossier à venir avec de la matière au planning."}</div>`;
+    return;
+  }
+  const grille = "grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)";
+  const reste = li => {
+    if (PSM_PAS_DE_CALCUL[li.etat]) return `<span class="psm-c-na">${escHtml(PSM_PAS_DE_CALCUL[li.etat])}</span>`;
+    if (li.etat === "manque") return `<b class="psm-solde psm-solde-manque">− ${psmM(-li.apres)}</b>`;
+    return `<b class="psm-solde psm-solde-${escAttr(li.etat || "na")}">${psmM(li.apres)}</b>`;
+  };
+  const ligne = d => {
+    const p = psmLignePrincipale(d) || {};
+    const cls = psmPireEtat(d);
+    const autres = (d.lignes || []).length - 1;
+    return `<details class="psm-rl psm-rl-${cls}">
+      <summary class="psm-bg" style="${grille}" data-bulle="${escAttr([d.reference, d.client, d.machine].filter(Boolean).join(" · "))}">
+        <span class="psm-cg-m">${escHtml(d.reference || "—")}<small class="psm-dos-cli"> · ${escHtml(d.client || "")}</small></span>
+        <span class="psm-bg-l">${d.planned_start ? escHtml(psmJour(d.planned_start)) : "—"}</span>
+        <span class="psm-dos-mat">${escHtml(p.matiere || "—")}<span class="psm-bg-l"> · ${escHtml(psmLaize(p.laize_mm))}</span>${autres > 0 ? `<span class="psm-dos-plus">+${autres}</span>` : ""}</span>
+        <span class="psm-bg-n">${reste(p)}</span>
+      </summary>
+      <div class="psm-rd">
+        <div class="psm-rd-tete"><span class="psm-rd-pill">${escHtml(d.machine || "")}</span>
+          <span class="psm-rd-act"><a class="psm-rd-btn" href="${escAttr(psmLienDossier(d))}" target="_blank" rel="noopener" data-bulle="Ouvrir le dossier dans un nouvel onglet">${psmIcone("list")} Dossier</a></span></div>
+        <div class="psm-rd-dos">${(d.lignes || []).map(li => `<div class="psm-rd-d psm-dos-l">
+          <span class="psm-rd-pill">${escHtml(li.libelle || "")}</span>
+          <b>${escHtml(li.matiere || "—")}</b>
+          <span class="psm-rd-j">${escHtml(psmLaize(li.laize_mm))}</span>
+          <span class="psm-rd-m">${psmM(li.besoin)}</span>
+          <span class="psm-rd-m" data-bulle="Stock libre après ce dossier">${reste(li)}</span></div>`).join("")}</div>
+      </div>
+    </details>`;
+  };
+  const entete = `<div class="psm-bg psm-rg-h" style="${grille}"><span>Dossier</span><span>Passage</span><span>Matière</span><span class="psm-bg-n" data-bulle="Stock libre de la bobine après le passage du dossier">Reste</span></div>`;
+  el.innerHTML = entete + liste.map(ligne).join("");
+}
+
 // Matières / Besoins allumé tant que le panneau est ouvert sur son onglet.
 function psmBoutonsEtat() {
   const root = document.getElementById("psm-rech");
   const o = root ? PSM.rech.onglet : "";
-  [["psm-rech-btn", o === "recherche" || o === "commandes"], ["psm-besoins-btn", o === "besoins"]].forEach(([id, on]) => {
-    const b = document.getElementById(id);
-    if (!b) return;
-    b.classList.toggle("psm-btn-on", on);
-    b.setAttribute("aria-pressed", on ? "true" : "false");
-  });
+  const b = document.getElementById("psm-rech-btn");
+  if (b) {
+    b.classList.toggle("psm-btn-on", !!o);
+    b.setAttribute("aria-pressed", o ? "true" : "false");
+  }
+  const sw = document.getElementById("psm-stock-switch");
+  if (sw) {
+    sw.classList.toggle("psm-switch-on", !!PSM.actif);
+    sw.setAttribute("aria-checked", PSM.actif ? "true" : "false");
+  }
 }
 
 function psmRechercheFermer(sansAdresse) {

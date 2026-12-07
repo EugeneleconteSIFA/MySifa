@@ -191,3 +191,16 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
 .psm-sig-pied{display:flex;justify-content:flex-end;gap:8px}
 .psm-sig-annul{padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;cursor:pointer}
 .psm-sig-ok{padding:8px 16px;border-radius:8px;border:none;background:var(--accent);color:white;font:inherit;font-weight:700;cursor:pointer}
+/* Un bouton Matière, interrupteur « Sur le planning », onglet Dossiers (07/12/2026). */
+#psm-rech .psm-rech-tabs{align-items:center;flex-wrap:wrap}
+.psm-switch{margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:5px 10px;border-radius:8px;border:1px solid var(--border);
+  background:var(--bg);color:var(--text2);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.psm-switch i{position:relative;width:26px;height:14px;border-radius:7px;background:var(--border);transition:background .12s}
+.psm-switch i::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--card);transition:transform .12s}
+.psm-switch-on{color:var(--accent);border-color:var(--accent);background:var(--accent-bg)}
+.psm-switch-on i{background:var(--accent)}
+.psm-switch-on i::after{transform:translateX(12px)}
+.psm-dos-cli{color:var(--muted);font-weight:400}
+.psm-dos-mat{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text2)}
+.psm-dos-plus{margin-left:6px;padding:0 6px;border-radius:9px;background:var(--bg);color:var(--muted);font-size:11px;font-weight:600}
+.psm-rd .psm-dos-l{grid-template-columns:auto minmax(0,2fr) 64px 92px 110px}
