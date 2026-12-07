@@ -104,8 +104,20 @@ def _signature(conn, type_cle: str) -> tuple:
             return ()
     return (
         type_cle,
-        un("SELECT max(id), count(*), max(COALESCE(est_annule,0)) FROM production_data"),
-        un("SELECT max(id), count(*) FROM outils_demarrage"),
+        # Une saisie CORRIGÉE ne change ni le nombre ni le dernier id : la
+        # signature porte donc une somme de chaque colonne que lit le calcul
+        # (compteurs, date, plaques, dossier, machine, code, annulation).
+        # `modifie_le` n'est pas posé par tous les chemins de correction.
+        un("""SELECT max(id), count(*),
+                     total(metrage_total_debut), total(metrage_total_fin),
+                     total(metrage_prevu), total(metrage_reel), total(metrage_compteur),
+                     total(id * COALESCE(outil_avant_id, 0)), total(id * COALESCE(outil_apres_id, 0)),
+                     total(id * COALESCE(est_annule, 0)), total(id * julianday(date_operation)),
+                     total(id * length(COALESCE(no_dossier,'') || '|' || COALESCE(machine,'')
+                                       || '|' || COALESCE(operation_code,''))),
+                     max(modifie_le)
+              FROM production_data"""),
+        un("SELECT max(id), count(*), total(id * outil_id), total(id * rang) FROM outils_demarrage"),
         un("SELECT max(id), count(*) FROM outils"),
         un("SELECT max(id), count(*), max(date_modif), max(date_import) FROM fiches_techniques"),
         un("SELECT max(id), count(*) FROM planning_entries"),
@@ -161,10 +173,16 @@ def _releves_fiables(lignes: List[sqlite3.Row]) -> Dict[int, float]:
     moins (« 719 842 436 » entre 7 129 446 et 7 130 000). Rend {id: valeur}."""
     pts = [(int(r["id"]), v) for r in lignes for v in [_releve(r)] if v is not None]
     garde = dict(pts)
+    # Le voisin de gauche est le dernier relevé GARDÉ : jugé sur le relevé
+    # brut, un faux (7 000 entre 1 000 et 6 500) faisait aussi écarter le
+    # bon qui le suit, et les mètres passaient sur la plaque suivante.
+    gauche = pts[0][1] if pts else None
     for i in range(1, len(pts) - 1):
-        a, v, b = pts[i - 1][1], pts[i][1], pts[i + 1][1]
-        if a <= b and not (a <= v <= b):
+        v, b = pts[i][1], pts[i + 1][1]
+        if gauche <= b and not (gauche <= v <= b):
             garde.pop(pts[i][0], None)
+        else:
+            gauche = v
     # Premier et dernier : jugés sur leurs deux voisins suivants / précédents.
     if len(pts) >= 3:
         if not (pts[0][1] <= pts[1][1]) and pts[1][1] <= pts[2][1]:

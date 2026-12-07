@@ -142,6 +142,32 @@ class TestMetragePlaques(unittest.TestCase):
         with get_db() as conn:
             self.assertFalse(om._calculer(conn, "contre_partie")["mesurable"])
 
+    def test_7_saisie_corrigee_recalcule(self):
+        """Corriger un compteur ne change ni le nombre de saisies ni le
+        dernier id : le cache doit quand même le voir (constat v1, 07/12)."""
+        with get_db() as conn, patch("app.services.outils_demarrage.fiche_du_dossier", _fiche):
+            avant = om.calculer(conn, "plaque")["par_outil"]["a2"]["total"]
+            rid = conn.execute("SELECT id FROM production_data WHERE no_dossier='D1' "
+                               "AND operation_code='01'").fetchone()[0]
+            conn.execute("UPDATE production_data SET metrage_total_debut = 2000 WHERE id = ?", (rid,))
+            conn.commit()
+            apres = om.calculer(conn, "plaque")["par_outil"]["a2"]["total"]
+            conn.execute("UPDATE production_data SET metrage_total_debut = 1000 WHERE id = ?", (rid,))
+            conn.commit()
+        self.assertEqual((avant, apres), (5500, 4500))
+
+    def test_8_un_faux_n_emporte_pas_son_voisin(self):
+        """7 000 saisi à la fin de D1 (au lieu de 6 000) : lui seul est
+        ignoré ; le démarrage de D2 à 6 500 reste, et D1 garde ses mètres."""
+        with get_db() as conn, patch("app.services.outils_demarrage.fiche_du_dossier", _fiche):
+            rid = conn.execute("SELECT id FROM production_data WHERE no_dossier='D1' "
+                               "AND operation_code='89'").fetchone()[0]
+            conn.execute("UPDATE production_data SET metrage_total_fin = 7000 WHERE id = ?", (rid,))
+            conn.commit()
+            res = om.calculer(conn, "plaque")["par_outil"]
+            conn.execute("UPDATE production_data SET metrage_total_fin = 6000 WHERE id = ?", (rid,))
+            conn.commit()
+        self.assertEqual((res["a2"]["total"], res["b1"]["total"]), (5500, 1500))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
