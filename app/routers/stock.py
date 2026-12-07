@@ -7344,6 +7344,39 @@ async def create_matiere_premiere(request: Request):
             ) from None
 
 
+@router.post("/api/stock/matieres/{matiere_id}/signaler")
+async def signaler_erreur_matiere(matiere_id: int, request: Request):
+    """Signaler une erreur sur une matière, depuis sa fiche.
+
+    Ouvert à tout compte qui voit MyStock : celui qui remarque l'erreur n'est
+    pas forcément celui qui la corrige. Le signalement rejoint la file
+    Cohérence (famille « Livraison, départ et stock »)."""
+    user = require_stock(request)
+    body = await request.json()
+    commentaire = str((body or {}).get("commentaire") or "").strip()
+    if len(commentaire) < 5:
+        raise HTTPException(400, "Décrire l'erreur — 5 caractères minimum.")
+    from app.services import coherence
+    with get_db() as conn:
+        mp = conn.execute(
+            "SELECT id, reference, designation FROM matieres_premieres WHERE id = ?", (matiere_id,)
+        ).fetchone()
+        if not mp:
+            raise HTTPException(404, "Matière introuvable.")
+        if "coherence_ecarts" not in coherence._tables(conn):
+            raise HTTPException(503, "File des écarts indisponible.")
+        libelle = " · ".join(x for x in ((mp["reference"] or "").strip(), (mp["designation"] or "").strip()) if x)
+        qui = user.get("nom") or user.get("email") or ""
+        ecart_id = coherence.signaler_matiere(conn, matiere_id, libelle, commentaire[:800], qui)
+    log_action(
+        user=user, action="CREATE", module="stock",
+        objet=f"Erreur signalée · matière {libelle or matiere_id}",
+        detail={"ecart_id": ecart_id, "commentaire": commentaire[:800]},
+        ip=request.client.host if request.client else None,
+    )
+    return {"success": True, "ecart_id": ecart_id}
+
+
 @router.put("/api/stock/matieres/{matiere_id}")
 async def update_matiere_premiere(matiere_id: int, request: Request):
     user = require_stock_matieres_admin(request)

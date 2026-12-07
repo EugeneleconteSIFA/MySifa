@@ -3306,6 +3306,7 @@ function icon(name, size=16){
   const p = {
     'grid': '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
     'list': '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+    'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
     'layers': '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
     'clock': '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     'archive': '<polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/>',
@@ -7082,6 +7083,10 @@ function buildMatiereDetail() {
     actionBtns.push(act('settings', 'Modifier la référence', () => openMatiereRefEditModal(m),
       'Libellé, catégorie, laizes, conditionnement — et désactivation'));
   }
+  // Ouvert à tous, lecture seule comprise : celui qui voit l'erreur n'est pas
+  // forcément celui qui la corrige. Le signalement rejoint la file Cohérence.
+  actionBtns.push(act('flag', 'Signaler une erreur', () => openSignalerErreurMatiere(m),
+    'Signaler une donnée fausse sur cette matière (stock, laize, référence, prix…)'));
   const actions = actionBtns.length ? el('div', { cls: 'mp-actions' }, ...actionBtns) : null;
 
   const meta = [];
@@ -13874,6 +13879,50 @@ async function openMpEmplacementModal(m, existing) {
 
 
 // ── Inventaire matière (par référence) ─────────────────────────────
+// Signaler une erreur sur une matière. Étape d'un geste en cours (formulaire
+// de création d'un signalement) : pas d'adresse.
+function openSignalerErreurMatiere(m) {
+  if (!m || !m.id) return;
+  closeMroot();
+  const libelle = [m.reference, m.designation].filter(Boolean).join(' · ');
+  const txt = el('textarea', {
+    attrs: { rows: '4', maxlength: '800', placeholder: 'Ce qui est faux : stock, laize, métrage, référence, prix…' },
+    style: 'width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-family:inherit;font-size:13px;resize:vertical',
+  });
+  const ok = el('button', { cls: 'btn-confirm', type: 'button' }, 'Signaler');
+  ok.addEventListener('click', async () => {
+    const c = (txt.value || '').trim();
+    if (c.length < 5) { showToast("Décrire l'erreur — 5 caractères minimum.", 'error'); txt.focus(); return; }
+    ok.disabled = true;
+    try {
+      await api('/api/stock/matieres/' + m.id + '/signaler', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ commentaire: c }),
+      });
+    } catch (e) {
+      ok.disabled = false;
+      showToast(e.message || 'Signalement impossible.', 'error');
+      return;
+    }
+    closeMroot();
+    showToast('Erreur signalée.');
+  });
+  const overlay = el('div', { cls: 'modal-overlay', on: { click: e => { if (e.target === overlay) closeMroot(); } } });
+  const sheet = el('div', { cls: 'modal-sheet', style: { maxWidth: '480px' } },
+    el('span', { cls: 'modal-handle' }),
+    el('div', { cls: 'modal-title', style: 'display:flex;align-items:center;gap:8px' }, iconEl('flag', 16), el('span', null, 'Signaler une erreur')),
+    el('div', { cls: 'modal-sub' }, (libelle ? libelle + '. ' : '') + 'Le signalement rejoint la file Cohérence, où il sera vérifié et corrigé.'),
+    txt,
+    el('div', { cls: 'modal-actions', style: { marginTop: '16px' } },
+      el('button', { cls: 'btn-cancel', type: 'button', on: { click: closeMroot } }, 'Annuler'),
+      ok,
+    ),
+  );
+  overlay.appendChild(sheet);
+  document.getElementById('mroot').appendChild(overlay);
+  requestAnimationFrame(() => txt.focus());
+}
+
 function openModalInventaireMatiere(matiere) {
   (async () => {
     if (!matiere || !matiere.id) return;
