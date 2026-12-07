@@ -31,12 +31,14 @@
   var FILTRES = [
     { cle: 'tous', label: 'Tous' },
     { cle: 'service', label: 'Utilisés' },
-    { cle: 'usure', label: 'Usés ou HS' },
+    { cle: 'usure', label: 'Usure' },
     { cle: 'commentes', label: 'Commentés' },
     { cle: 'a_valider', label: 'À valider' },
     { cle: 'retires', label: 'Retirés' },
   ];
-  var RANG_ETAT = { neuf: 1, en_service: 2, use: 3, hs: 4 };
+  // Neuf, En service, À surveiller se déduisent des saisies ; Usé et HS se
+  // déclarent (décision du 07/12/2026). Rang = ordre d'usure, pour le tri.
+  var RANG_ETAT = { inutilise: 1, neuf: 2, en_service: 3, a_surveiller: 4, use: 5, hs: 6 };
 
   var st = {
     contenant: null,
@@ -153,6 +155,22 @@
     if (col.famille === 'date') return fDate(v);
     if (col.famille === 'nombre') return fNombre(v);
     return String(v);
+  }
+
+  // Une colonne RVGI presque toujours vide (code : 181 outils sur 2 696,
+  // client : 253, relevé du 07/12/2026) encombre la liste sans rien dire :
+  // elle n'est montrée que si au moins un outil sur cinq la renseigne. La
+  // recherche la lit toujours, et la fiche la montre dès qu'elle est remplie.
+  var COLONNE_TAUX_MIN = 0.2;
+
+  function colonnesUtiles(donnees) {
+    var cols = (donnees.rvgi && donnees.rvgi.colonnes) || [];
+    var outils = (donnees.outils || []).filter(function (o) { return o.rvgi; });
+    if (!outils.length) return cols;
+    return cols.filter(function (col) {
+      var n = outils.filter(function (o) { var v = o.rvgi[col.cle]; return v != null && v !== ''; }).length;
+      return n / outils.length >= COLONNE_TAUX_MIN;
+    });
   }
 
   function ensureStyle() {
@@ -305,7 +323,7 @@
     if (!o.actif) return false;
     if (filtre === 'service') return !!(o.usage && o.usage.nb_poses);
     if (filtre === 'a_valider') return !!o.a_valider;
-    if (filtre === 'usure') return !!(o.etat && (o.etat.cle === 'use' || o.etat.cle === 'hs'));
+    if (filtre === 'usure') return !!(o.etat && (o.etat.cle === 'use' || o.etat.cle === 'hs' || o.etat.cle === 'a_surveiller'));
     if (filtre === 'commentes') return !!o.nb_commentaires;
     return true;
   }
@@ -431,7 +449,7 @@
     if (!zone || !donnees) return;
     zone.innerHTML = '';
     var q = st.q.trim().toLowerCase();
-    var cols = (donnees.rvgi && donnees.rvgi.colonnes) || [];
+    var cols = colonnesUtiles(donnees);
     var liste = trier((donnees.outils || []).filter(function (o) {
       return dansFiltre(o, st.filtre) && correspond(o, q);
     }));
@@ -556,8 +574,14 @@
 
   function badgeEtat(e) {
     if (!e) return el('span', { style: 'color:var(--muted)', text: '—' });
-    return el('span', { className: 'pout-etat is-' + e.ton, text: e.label,
-      title: 'Constaté' + (e.par ? ' par ' + e.par : '') + (e.le ? ' le ' + fDate(e.le) : '') });
+    return el('span', { className: 'pout-etat is-' + e.ton, text: e.label, title: sourceEtat(e) });
+  }
+
+  function sourceEtat(e) {
+    if (e.origine === 'constat') {
+      return 'Déclaré' + (e.par ? ' par ' + e.par : '') + (e.le ? ' le ' + fDateHeure(e.le) : '') + '.';
+    }
+    return 'D\'après les saisies' + (e.detail ? ' : ' + e.detail.charAt(0).toLowerCase() + e.detail.slice(1) : '.');
   }
 
   // ── Détail d'un outil ───────────────────────────────────────────────
@@ -604,7 +628,9 @@
     var u = o.usage || {};
     var grille = [kv('Référentiel', etat)];
     if (o.label) grille.push(kv('Libellé', o.label));
-    cols.forEach(function (col) { grille.push(kv(col.label, valeurRvgi(o, col))); });
+    cols.forEach(function (col) {
+      if (valeurRvgi(o, col) !== '—') grille.push(kv(col.label, valeurRvgi(o, col)));
+    });
     grille.push(kv('Poses MySifa', u.nb_poses || 0));
     grille.push(kv('Dernière pose', fDateHeure(u.derniere_pose)));
     if (u.machine) grille.push(kv(u.en_place ? 'En place sur' : 'Dernière machine', u.machine));
@@ -683,15 +709,18 @@
     }
   }
 
-  // État constaté + note libre. Un outil connu de RVGI seulement entre au
-  // référentiel MySifa à son premier constat.
+  // État + note libre. Neuf, En service et À surveiller se déduisent des
+  // saisies : seuls Usé, HS et « Remis en état » se déclarent. Un outil connu
+  // de RVGI seulement entre au référentiel MySifa à son premier constat.
   function formConstat(o, donnees) {
     var choisi = null;
-    var etats = (donnees && donnees.etats) || [];
+    var declarables = ((donnees && donnees.etats) || []).filter(function (e) { return e.origine === 'constat'; });
+    var use = o.etat && o.etat.origine === 'constat';
+    if (use && donnees.remise) declarables = declarables.concat([{ cle: donnees.remise.cle, label: donnees.remise.label }]);
+    var etats = declarables;
     var bloc = el('div', { className: 'pout-constat' });
     var actuel = o.etat
-      ? el('div', {}, [badgeEtat(o.etat), el('span', { className: 'pout-msg', style: 'margin-left:8px',
-          text: 'constaté' + (o.etat.par ? ' par ' + o.etat.par : '') + (o.etat.le ? ' le ' + fDateHeure(o.etat.le) : '') })])
+      ? el('div', {}, [badgeEtat(o.etat), el('span', { className: 'pout-msg', style: 'margin-left:8px', text: sourceEtat(o.etat) })])
       : el('div', { className: 'pout-msg', text: 'État non renseigné.' });
     var boutons = etats.map(function (e) {
       var b = el('button', { type: 'button', className: 'pout-pill' + (o.etat && o.etat.cle === e.cle ? ' is-actuel' : ''),
@@ -734,6 +763,9 @@
         });
     });
     bloc.appendChild(actuel);
+    bloc.appendChild(el('div', { className: 'pout-msg', style: 'margin:8px 0 4px', text: use
+      ? 'Déclarer un autre état, ou « Remis en état » après réparation :'
+      : 'À déclarer à l\'œil, si besoin :' }));
     bloc.appendChild(el('div', { className: 'pout-choix' }, boutons));
     bloc.appendChild(zone);
     bloc.appendChild(el('div', { className: 'pout-actions' }, [btn, msg]));

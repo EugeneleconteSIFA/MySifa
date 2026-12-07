@@ -1875,6 +1875,7 @@ __SETTINGS_FAMILLES__
           </label>
         </div>
         <div id="outil-list"><p style="color:var(--muted);font-size:13px">Chargement…</p></div>
+        <div id="outil-seuils" style="margin-top:18px"></div>
       </div>
     </section>
 
@@ -7641,9 +7642,42 @@ async function loadOutils() {
       badge.style.color = n ? 'var(--warn)' : 'var(--muted)';
     }
     renderOutilList();
+    renderOutilSeuils();
   } catch (e) {
     el.innerHTML = '<p style="color:var(--danger)">' + esc(e.message) + '</p>';
   }
+}
+
+// Seuil d'usure (décision du 07/12/2026) : au-delà, MyProd › Outils signale
+// l'outil « À surveiller », métrage compté depuis sa dernière remise en état.
+// Seules les natures dont le métrage se calcule (plaques) en ont un.
+function renderOutilSeuils() {
+  const el = document.getElementById('outil-seuils');
+  if (!el) return;
+  const types = _outilTypes.filter(t => t.mesurable && t.actif);
+  if (!types.length) { el.innerHTML = ''; return; }
+  el.innerHTML = '<h3 style="margin:0 0 4px;font-size:14px">Seuil d\'usure</h3>'
+    + '<p class="sub" style="margin:0 0 10px">Métrage au-delà duquel un outil est signalé « À surveiller » '
+    + 'dans MyProd › Outils, compté depuis sa dernière remise en état. Vide : aucune alerte.</p>'
+    + types.map(t => '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">'
+      + '<span style="min-width:120px;font-weight:600">' + esc(t.label_pluriel || t.label) + '</span>'
+      + '<input type="text" inputmode="numeric" style="max-width:160px" data-seuil-type="' + esc(t.cle) + '"'
+      + ' placeholder="ex. 2 000 000" value="' + (t.seuil_usure_m ? esc(String(Math.round(t.seuil_usure_m))) : '') + '">'
+      + '<span class="sub">m</span>'
+      + '<button type="button" class="btn-sm" data-seuil-ok="' + esc(t.cle) + '">Enregistrer</button></div>').join('');
+  el.querySelectorAll('[data-seuil-ok]').forEach(b => b.addEventListener('click', async () => {
+    const cle = b.getAttribute('data-seuil-ok');
+    const champ = el.querySelector('[data-seuil-type="' + cle + '"]');
+    try {
+      await api('/api/settings/outil-types/' + encodeURIComponent(cle) + '/seuil-usure', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seuil_usure_m: (champ.value || '').trim() }),
+      });
+      toast((champ.value || '').trim() ? 'Seuil enregistré.' : 'Seuil retiré.');
+      await loadOutils();
+    } catch (e) { toast(e.message, true); }
+  }));
 }
 
 function renderOutilList() {
