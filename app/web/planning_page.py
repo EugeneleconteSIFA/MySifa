@@ -90,7 +90,7 @@ PLANNING_HTML = r"""<!DOCTYPE html>
 <link rel="stylesheet" href="/static/mysifa_theme.css?v=__V_LABEL__">
 <link rel="stylesheet" href="/static/mysifa_user_chip.css">
 <link rel="stylesheet" href="/static/mysifa_sidebar.css?v=__V_LABEL__">
-<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=7">
+<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=8">
 <link rel="stylesheet" href="/static/motion.css">
 <!-- Cette feuille n'avait aucun cache-buster : une modification n'arrivait
      jamais sur un poste qui l'avait deja chargee. -->
@@ -1197,7 +1197,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_url.js?v=8"></script>
 <script src="/static/mysifa_bulles.js?v=1"></script>
-<script src="/static/planning_stock_matiere.js?v=10"></script>
+<script src="/static/planning_stock_matiere.js?v=11"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>

@@ -136,10 +136,19 @@ def projeter(conn) -> dict:
     ordre: list = []
 
     for pe in pes:
-        if (pe.get("destockage") or "") == "done":
-            continue
+        # Tous les dossiers à venir sont rendus (retour du 07/12/2026 : l'onglet
+        # Dossiers du panneau Matière les liste tous). Ceux qui ne consomment
+        # rien de suivi portent la raison dans `sans_matiere` et aucune ligne :
+        # la jauge du planning les ignore comme avant.
+        deja = (pe.get("destockage") or "") == "done"
+        # Ce qui manque pour calculer un métrage (retour du 07/12/2026 :
+        # « métrage non calculable » ne disait pas quoi aller chercher).
+        a_of, a_fiche = bool(pe.get("of_import_id")), bool(pe.get("ft_id"))
+        manque_doc = ("manque fiche et OF" if not (a_of or a_fiche)
+                      else "manque OF" if not a_of
+                      else "manque fiche technique" if not a_fiche else None)
         lignes = []
-        for b in _bm._compute_besoins_dossier(pe, mapping, perte):
+        for b in ([] if deja else _bm._compute_besoins_dossier(pe, mapping, perte)):
             if b["kind"] not in KINDS:
                 continue
             mid = b.get("matiere_id")
@@ -156,6 +165,9 @@ def projeter(conn) -> dict:
                 "matiere_id": mid,
                 "matiere": b.get("matiere_designation") or b.get("source_value"),
                 "reference": b.get("matiere_ref"),
+                # Texte lu sur l'OF ou la fiche : clé de la correspondance à
+                # créer quand la matière n'est pas associée.
+                "source_value": b.get("source_value"),
                 "laize_mm": lz,
                 "besoin": b.get("quantite"),
                 "cle": None, "avant": None, "apres": None, "ml_bobine": None,
@@ -164,6 +176,8 @@ def projeter(conn) -> dict:
                 ligne["etat"] = NON_ASSOCIEE
             elif not b.get("calculable"):
                 ligne["etat"] = INCALCULABLE
+                if manque_doc:
+                    ligne["raison"] = manque_doc
             elif not lz:
                 ligne["etat"] = SANS_LAIZE
             else:
@@ -188,8 +202,6 @@ def projeter(conn) -> dict:
                     ligne.update(avant=round(avant, 1), apres=round(apres, 1),
                                  etat=_etat(apres, ml))
             lignes.append(ligne)
-        if not lignes:
-            continue
         eid = int(pe["id"])
         ordre.append(eid)
         dossiers[str(eid)] = {
@@ -201,6 +213,10 @@ def projeter(conn) -> dict:
             "statut": pe.get("statut"),
             "planned_start": pe.get("planned_start"),
             "lignes": lignes,
+            "sans_matiere": None if lignes else (
+                "déjà déstocké" if deja
+                else "poste sans matière" if pe.get("poste_sans_matiere")
+                else manque_doc or "aucune bobine lue"),
         }
     return {"dossiers": dossiers, "ordre": ordre, "stocks": stocks}
 
@@ -355,8 +371,10 @@ def besoins_totaux(conn, achats: Optional[dict] = None) -> dict:
                    "machine_id": d.get("machine_id"), "machine": d.get("machine"),
                    "planned_start": d["planned_start"], "besoin": li["besoin"]}
             if not li["cle"]:
-                h = hors.setdefault((li["etat"], li["matiere"] or "—", li["laize_mm"]), {
-                    "etat": li["etat"], "matiere": li["matiere"] or "—",
+                h = hors.setdefault((li["etat"], li.get("raison"), li["matiere"] or "—", li["laize_mm"]), {
+                    "etat": li["etat"], "raison": li.get("raison"), "matiere": li["matiere"] or "—",
+                    "kind": li.get("kind"), "source_value": li.get("source_value"),
+                    "matiere_id": li.get("matiere_id"),
                     "libelle": li["libelle"], "laize_mm": li["laize_mm"],
                     "besoin": 0.0, "dossiers": []})
                 h["besoin"] += float(li["besoin"] or 0)
