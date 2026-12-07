@@ -214,7 +214,7 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
 .psm-tri-fl{font-size:11px;color:var(--muted);opacity:.6}
 .psm-tri-on{color:var(--accent)} .psm-tri-on .psm-tri-fl{color:var(--accent);opacity:1}
 mark.psm-hl{background:var(--accent-bg);color:var(--accent);border-radius:3px;padding:0 1px;font-weight:700}
-.psm-pill-na,.psm-pill-doc{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.psm-pill-na,.psm-pill-doc{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .psm-pill-na{background:var(--warn);color:white}
 .psm-pill-doc{border:1px solid var(--warn);color:var(--warn)}
 .psm-rl-na{--psm-etat:var(--warn)} .psm-rl-doc{--psm-etat:var(--warn)}

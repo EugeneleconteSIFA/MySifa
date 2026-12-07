@@ -787,7 +787,7 @@ function psmDossiersRendu() {
   el.innerHTML = psmDossiersEntete() + liste.map(d => psmDossierHtml(d, mots)).join("");
 }
 
-const PSM_GRILLE_DOS = "grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,2.2fr) minmax(0,1.1fr)";
+const PSM_GRILLE_DOS = "grid-template-columns:minmax(0,1.5fr) minmax(0,0.9fr) minmax(0,2fr) minmax(0,1.4fr)";
 
 function psmDossiersEntete() {
   return psmEnteteHtml("dossiers", PSM_GRILLE_DOS, [
@@ -1073,6 +1073,18 @@ function psmBoutonsEtat() {
     sw.setAttribute("aria-checked", PSM.actif ? "true" : "false");
   }
 }
+
+// Un clic hors du panneau (sur le planning, à gauche) le referme. Un
+// glisser-déposer ne produit pas de clic : on peut toujours déplacer les
+// dossiers panneau ouvert. Les fenêtres posées par-dessus ne comptent pas.
+document.addEventListener("click", e => {
+  const root = document.getElementById("psm-rech");
+  if (!root || document.getElementById("psm-signaler")) return;
+  const t = e.target;
+  if (!(t instanceof Element) || !t.isConnected) return;
+  if (t.closest("#psm-rech, #psm-rech-btn, #psm-signaler, #mroot > *, .mysifa-bulle")) return;
+  psmRechercheFermer();
+}, true);
 
 function psmRechercheFermer(sansAdresse) {
   const root = document.getElementById("psm-rech");
