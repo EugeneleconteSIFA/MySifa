@@ -1435,6 +1435,23 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-prod-stock span{font-size:12px;color:var(--muted)}
 .mp-prod-stock.alert strong{color:var(--danger)}
 .mp-laizes-stock{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+.mp-sc>.mp-sc-laizes{grid-column:1 / -1;margin-top:14px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:6px 14px;overflow-x:auto}
+.mp-sc-laizes table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mp-sc-laizes th{padding:8px 10px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+.mp-sc-laizes th.num,.mp-sc-laizes td.num{text-align:right}
+.mp-sc-laizes th .mp-sc-changer{margin:0 0 0 8px;padding:1px 8px;background:var(--card);text-transform:none;letter-spacing:0}
+.mp-sc-laizes td{padding:7px 10px;font-size:13px;border-bottom:1px solid var(--border);white-space:nowrap}
+.mp-sc-laizes tbody tr:last-child td{border-bottom:none}
+.mp-sc-laizes .lz-l{font-weight:600;color:var(--text2)}
+.mp-sc-laizes .lz-v{font-size:15px;font-weight:700;color:var(--text)}
+.mp-sc-laizes .lz-v.alert{color:var(--danger)}
+.mp-sc-laizes .lz-b{color:var(--muted);font-size:12px}
+.mp-sc-laizes .lz-cmd{color:var(--accent);font-weight:600}
+.mp-sc-laizes .lz-f{font-weight:600;color:var(--text)}
+.mp-sc-laizes .lz-f.deduit{color:var(--muted);font-weight:500}
+.mp-sc-laizes tr.lz-total td{border-top:2px solid var(--border);border-bottom:none}
+.mp-sc-lz-lien{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:2px 9px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;font-variant-numeric:tabular-nums}
+.mp-sc-lz-lien:hover{border-color:var(--accent);color:var(--accent)}
 .mp-laizes-stock .lz{display:flex;justify-content:space-between;gap:10px;align-items:baseline;white-space:nowrap}
 .mp-laizes-stock .lz-l{font-size:12px;font-weight:600;color:var(--muted)}
 .mp-laizes-stock .lz-v{font-size:14px;font-weight:700;color:var(--text)}
@@ -1680,6 +1697,10 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-ec-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .mp-empl-metres{font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
 .mp-empl-line.mp-row-click{border-radius:8px;padding-left:6px;padding-right:6px;margin:0 -6px}
+.mp-empl-nc-sep{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px;padding:10px 0 4px;border-top:2px solid var(--danger);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--danger)}
+.mp-empl-nc-tot{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.mp-empl-line.mp-empl-nc .mp-empl-code{color:var(--danger)}
+.mp-empl-line.mp-empl-nc .mp-empl-qty{color:var(--muted)}
 .mp-empl-line.mp-row-click:hover{background:var(--accent-bg)}
 /* Matières désactivées */
 .mp-inact{margin-top:18px;border:1px dashed var(--border);border-radius:12px;background:var(--card)}
@@ -7230,7 +7251,7 @@ function buildMatiereDetail() {
     meta.length
       ? el('div', { style: { fontSize: '12px', color: 'var(--muted)', marginTop: '6px' } }, meta.join(' · '))
       : null,
-    el('div', { cls: 'sc-stats' },
+    mpLaizesStock(m) ? buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) : el('div', { cls: 'sc-stats' },
       mpLaizesStock(m)
         ? el('div', { cls: 'sc-stat' },
             el('div', { cls: 'sc-stat-label' }, 'Stock par laize'),
@@ -7297,6 +7318,86 @@ function buildMatiereDetail() {
     scorecard,
     buildMpDetailTabs(m, mouvements),
     ...corps,
+  );
+}
+
+// En-tête d'une matière laizée : une ligne par laize en stock, avec son
+// fournisseur principal (celui du prix en vigueur de la laize) et ses
+// mouvements. Le stock exclut les emplacements NC (non-conformités).
+function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
+  const data = S.selMatiere && S.selMatiere.variantes;
+  const ml = Number(m.metres_lineaires_par_bobine || 0);
+  const lz = (Array.isArray(m.stock_par_laize) ? m.stock_par_laize : [])
+    .filter(x => Number(x.quantite || 0) > 0)
+    .sort((a, b) => Number(a.valeur_mm || 0) - Number(b.valeur_mm || 0));
+  const nomFourn = (fid) => {
+    const v = (data && Array.isArray(data.variantes) ? data.variantes : []).find(x => (x.fournisseur_id || 0) === (fid || 0));
+    return v ? (v.fournisseur_nom || 'Fournisseur non identifié') : (fid ? 'Fournisseur ' + fid : 'Sans fournisseur');
+  };
+  // Principal de la laize : la ligne de prix principale de sa déclinaison ;
+  // à défaut, le principal de la matière.
+  const principalDe = (mm) => {
+    const decl = mpDeclDeLaize(data, mm);
+    const lignes = (data && data.prix && Array.isArray(data.prix.lignes)) ? data.prix.lignes : [];
+    const l = decl ? lignes.find(x => x.declinaison_id === decl.id && x.principal) : null;
+    if (l) return { nom: nomFourn(l.fournisseur_id), id: l.fournisseur_id || 0, deduit: false };
+    return fpFiche ? { nom: fpFiche.nom, id: fpFiche.id || 0, deduit: true } : null;
+  };
+  const nbMvt = (laizeId) => (mouvements || []).filter(x => (x.laize_id || 0) === (laizeId || 0)).length;
+  const allerMvt = () => { S.selMatiere.vue = 'mouvements'; S.selMatiere.ouvert = null;
+    if (typeof stockSyncUrl === 'function') stockSyncUrl(); renderMatieresView(); };
+  const allerFourn = () => { S.selMatiere.vue = 'fournisseurs'; S.selMatiere.ouvert = null;
+    if (typeof stockSyncUrl === 'function') stockSyncUrl(); renderMatieresView(); };
+  const avecCmd = !!cmdFiche;
+  const th = (t, num) => el('th', { cls: num ? 'num' : '' }, t);
+  const tb = el('tbody');
+  let totQ = 0, totMvt = 0;
+  lz.forEach(x => {
+    const q = Number(x.quantite || 0);
+    const mm = Math.round(Number(x.valeur_mm || 0));
+    const fp = principalDe(mm);
+    const n = nbMvt(x.laize_id);
+    totQ += q; totMvt += n;
+    const att = avecCmd ? (cmdFiche.par_laize || {})[String(mm)] : null;
+    tb.appendChild(el('tr', null,
+      el('td', { cls: 'lz-l' }, x.label || (fN(x.valeur_mm) + ' mm')),
+      el('td', { cls: 'num lz-v' + (m.en_alerte ? ' alert' : '') }, ml > 0 ? fN(Math.round(q * ml)) + ' m' : mpStockLine(q, m)),
+      el('td', { cls: 'num lz-b' }, fN(q) + ' bob.'),
+      avecCmd ? el('td', { cls: 'num' + (att ? ' lz-cmd' : ' lz-b') },
+        att ? fN(att.quantite) + ' bob.' + (att.prochaine ? ' · ' + mpJourCourt(att.prochaine) : '') : '—') : null,
+      el('td', { cls: 'lz-f' + (fp && fp.deduit ? ' deduit' : ''),
+        attrs: fp && fp.deduit ? { title: 'Pas de prix principal sur cette laize : principal de la matière' } : {} },
+        fp ? fp.nom : 'Aucun'),
+      el('td', { cls: 'num' },
+        n ? el('button', { cls: 'mp-sc-lz-lien', type: 'button', attrs: { title: 'Voir les mouvements' }, on: { click: allerMvt } }, String(n))
+          : el('span', { cls: 'lz-b' }, '0')),
+    ));
+  });
+  // Mouvements sans laize (anciens, ou saisis avant le suivi par laize).
+  const sansLaize = (mouvements || []).filter(x => !x.laize_id).length;
+  if (lz.length > 1 || sansLaize) {
+    tb.appendChild(el('tr', { cls: 'lz-total' },
+      el('td', { cls: 'lz-l' }, 'Total'),
+      el('td', { cls: 'num lz-v' }, ml > 0 ? fN(Math.round(totQ * ml)) + ' m' : mpStockLine(totQ, m)),
+      el('td', { cls: 'num lz-b' }, fN(totQ) + ' bob.'),
+      avecCmd ? el('td', { cls: 'num lz-b' }, cmdFiche.quantite > 0 ? mpStockLine(cmdFiche.quantite, m) : '—') : null,
+      el('td', { cls: 'lz-b' }, sansLaize ? sansLaize + ' mouvement' + (sansLaize > 1 ? 's' : '') + ' sans laize' : ''),
+      el('td', { cls: 'num' }, el('button', { cls: 'mp-sc-lz-lien', type: 'button', attrs: { title: 'Voir les mouvements' }, on: { click: allerMvt } },
+        String((mouvements || []).length))),
+    ));
+  }
+  return el('div', { cls: 'mp-sc-laizes' },
+    el('table', null,
+      el('thead', null, el('tr', null,
+        th('Laize'), th('Métrage', true), th('Stock', true),
+        avecCmd ? th('En commande', true) : null,
+        el('th', null, 'Fournisseur principal',
+          el('button', { cls: 'mp-sc-changer', type: 'button',
+            attrs: { title: 'Voir les fournisseurs de cette matière et choisir le principal' },
+            on: { click: allerFourn } }, fpFiche ? 'Changer' : 'Choisir')),
+        th('Mouvements', true))),
+      lz.length ? tb : el('tbody', null, el('tr', null, el('td', { attrs: { colspan: avecCmd ? '6' : '5' }, cls: 'lz-b' }, 'Aucune laize en stock'))),
+    ),
   );
 }
 
@@ -12170,14 +12271,19 @@ function buildMpEmplacementsCard(m) {
       'Aucun emplacement renseigné. Facultatif : indique où la matière est rangée.'));
     return card;
   }
-  rows.forEach(e => {
+  // Les non-conformités (emplacements « NC … ») sont hors stock disponible et
+  // hors valorisation : elles passent sous un trait, après le stock réel.
+  const estNc = (e) => /^NC\b/.test(String(e.emplacement || ''));
+  const reels = rows.filter(e => !estNc(e));
+  const ncs = rows.filter(estNc);
+  const ligneEmpl = (e) => {
     const lbl = [
       isStockZoneSpeciale(e.emplacement) ? stockEmplLabel(e.emplacement) : '',
       e.laize_label || '',
     ].filter(Boolean).join(' · ');
     const metres = mpMetresDe(m, e.quantite);
     card.appendChild(el('div', {
-      cls: 'mp-empl-line' + (canEdit ? ' mp-row-click' : ''),
+      cls: 'mp-empl-line' + (canEdit ? ' mp-row-click' : '') + (estNc(e) ? ' mp-empl-nc' : ''),
       attrs: canEdit ? { title: 'Modifier : emplacement, laize ou quantité' } : {},
       on: canEdit ? { click: (ev) => { if (!ev.target.closest('button')) openMpEmplacementModal(m, e); } } : {},
     },
@@ -12202,17 +12308,22 @@ function buildMpEmplacementsCard(m) {
           }, iconEl('trash-2', 14))
         : null,
     ));
-  });
-  // Les non-conformités (emplacements « NC … ») sont hors stock disponible :
-  // les compter dans le localisé donnait « 12 sur 10 ».
-  const estNc = (e) => /^NC\b/.test(String(e.emplacement || ''));
-  const total = rows.filter(e => !estNc(e)).reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
-  const nc = rows.filter(estNc).reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
+  };
+  reels.forEach(ligneEmpl);
+  // Les compter dans le localisé donnait « 12 sur 10 ».
+  const total = reels.reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
+  const nc = ncs.reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
+  if (ncs.length) {
+    const mNc = mpMetresDe(m, nc);
+    card.appendChild(el('div', { cls: 'mp-empl-nc-sep', attrs: { title: 'Stock en non-conformité : hors stock disponible, non valorisé' } },
+      el('span', null, 'Non-conformités · hors stock'),
+      el('span', { cls: 'mp-empl-nc-tot' }, mpStockLine(nc, m) + (mNc != null ? ' · ' + fN(mNc) + ' m' : ''))));
+    ncs.forEach(ligneEmpl);
+  }
   const mTot = mpMetresDe(m, total);
   card.appendChild(el('div', { cls: 'mp-hint', style: 'margin-top:8px' },
     'Localisé : ' + mpStockLine(total, m) + (mTot != null ? ' (' + fN(mTot) + ' m)' : '')
-    + ' sur ' + mpStockLine(m.quantite, m) + ' en stock.'
-    + (nc > 0 ? ' Hors stock : ' + mpStockLine(nc, m) + ' en non-conformité.' : '')));
+    + ' sur ' + mpStockLine(m.quantite, m) + ' en stock.'));
   return card;
 }
 
@@ -12285,14 +12396,17 @@ function buildMpLaizeDetail(m, spl) {
   let blocE;
   if (empls.length) {
     const tb = el('tbody');
+    const estNcL = (e) => /^NC\b/.test(String(e.emplacement || ''));
+    empls.sort((a, b) => estNcL(a) - estNcL(b));
     empls.forEach(e => {
       const mt = mpMetresDe(m, e.quantite);
-      tb.appendChild(el('tr', null,
-        el('td', null, el('strong', null, e.emplacement)),
+      tb.appendChild(el('tr', estNcL(e) ? { attrs: { title: 'Non-conformité : hors stock, non valorisé' } } : null,
+        el('td', null, el('strong', estNcL(e) ? { style: 'color:var(--danger)' } : null, e.emplacement),
+          estNcL(e) ? el('span', { cls: 'mp-ld-tag' }, 'hors stock') : null),
         el('td', { cls: 'num' }, mpStockLine(e.quantite, m)),
         el('td', { cls: 'num' }, mt != null ? fN(mt) + ' m' : '—')));
     });
-    const loc = empls.reduce((t, e) => t + (parseFloat(e.quantite) || 0), 0);
+    const loc = empls.filter(e => !estNcL(e)).reduce((t, e) => t + (parseFloat(e.quantite) || 0), 0);
     const reste = Math.round((Number(spl.quantite || 0) - loc) * 1000) / 1000;
     blocE = el('div', null,
       el('table', { cls: 'mp-ld-tbl' },
