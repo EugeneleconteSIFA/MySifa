@@ -50,8 +50,10 @@ CORRESPONDANCES = (
     ("qte_au_mille",        "qte_au_mille"),
     ("outil_1_forme",       "outil1_forme"),
     ("outil_1_numero",      "outil1_numero_sifa"),
+    ("outil_1_mag",         "outil1_magnetique"),
     ("outil_2_forme",       "outil2_forme"),
     ("outil_2_numero",      "outil2_numero_sifa"),
+    ("outil_2_mag",         "outil2_magnetique"),
     ("mandrins_dia",        "mandrin_dia"),
     ("mandrin_longueur",    "mandrin_longueur"),
     ("conditionnement",     "conditionnement"),
@@ -135,6 +137,47 @@ def article_rvgi_unique(numero_of: Any) -> Optional[str]:
     return _norm("%s/%s" % (c1, c2))
 
 
+_NUMERO_OUTIL_RE = re.compile(r"^\s*(\d{2,6})\b")
+
+
+def hauteur_outil(numero: Any) -> Optional[int]:
+    """Hauteur de coupe de l'outil de découpe, lue dans RVGI (`out_dec.hcou1`).
+
+    Le numéro SIFA d'une plaque porte parfois un suffixe (« 1986-P ») : seul
+    le nombre de tête désigne l'outil de RVGI. Vérifié le 08/12/2026 sur
+    l'outil 1986 (201 dents, 3 x 3, 148 x 208,7 — la fiche 931/0002 Cohésio 2) :
+    445, la valeur que l'OF Access imprime. Un zéro de RVGI est une case vide.
+    Le miroir peut être absent : jamais d'erreur, None.
+    """
+    m = _NUMERO_OUTIL_RE.match(str(numero or ""))
+    if not m:
+        return None
+    try:
+        from app.services import erp_mirror as miroir
+        with miroir.get_erp_db() as c:
+            if "out_dec" not in miroir.tables_presentes(c):
+                return None
+            r = c.execute(
+                "SELECT hcou1 FROM out_dec WHERE corbeille = 0 AND numero = ? "
+                "ORDER BY id DESC LIMIT 1",
+                (int(m.group(1)),),
+            ).fetchone()
+    except Exception:
+        return None
+    try:
+        h = int(r["hcou1"]) if r and r["hcou1"] is not None else 0
+    except (TypeError, ValueError):
+        return None
+    return h if h > 0 else None
+
+
+# (case hauteur de l'OF, case numéro de l'outil) : la hauteur suit l'outil.
+HAUTEURS_OUTIL = (
+    ("outil_1_hauteur", "outil_1_numero"),
+    ("outil_2_hauteur", "outil_2_numero"),
+)
+
+
 def completer_of(conn, of_row: Dict[str, Any]) -> Dict[str, Any]:
     """Nouveau dict : l'OF complété depuis sa fiche technique. Lecture seule."""
     of = dict(of_row or {})
@@ -191,6 +234,13 @@ def completer_of(conn, of_row: Dict[str, Any]) -> Dict[str, Any]:
         if _vide(of.get(col_of)) and not _vide(val):
             of[col_of] = val
             remplis.append(col_of)
+
+    for col_h, col_num in HAUTEURS_OUTIL:
+        if _vide(of.get(col_h)) and not _vide(of.get(col_num)):
+            h = hauteur_outil(of.get(col_num))
+            if h:
+                of[col_h] = h
+                remplis.append(col_h)
 
     # « Permanent 2028Y - 19 » → « 2028 » dans la case orange, comme avant.
     if _vide(of.get("ref_adhesif")) and not _vide(fiche.get("adhesif")):

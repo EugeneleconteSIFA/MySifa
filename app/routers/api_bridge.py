@@ -472,6 +472,7 @@ class FicheTechniqueIn(BaseModel):
     outil1_nb_dents:        Optional[int]   = None
     outil1_nb_front:        Optional[int]   = None
     outil1_nb_avance:       Optional[int]   = None
+    outil1_magnetique:      Optional[str]   = None
     # Outil 2
     outil2_forme:           Optional[str]   = None
     outil2_numero_sifa:     Optional[str]   = None
@@ -479,6 +480,7 @@ class FicheTechniqueIn(BaseModel):
     outil2_nb_dents:        Optional[int]   = None
     outil2_nb_front:        Optional[int]   = None
     outil2_nb_avance:       Optional[int]   = None
+    outil2_magnetique:      Optional[str]   = None
     # Outil 3
     outil3_forme:           Optional[str]   = None
     outil3_numero_sifa:     Optional[str]   = None
@@ -486,6 +488,7 @@ class FicheTechniqueIn(BaseModel):
     outil3_nb_dents:        Optional[int]   = None
     outil3_nb_front:        Optional[int]   = None
     outil3_nb_avance:       Optional[int]   = None
+    outil3_magnetique:      Optional[str]   = None
     # Matière
     support:                Optional[str]   = None
     matiere:                Optional[str]   = None   # alias support (compatibilité)
