@@ -78,6 +78,19 @@ class TestEtatOutil(unittest.TestCase):
 
 
 
+
+class TestRvgiHs(unittest.TestCase):
+    """Un commentaire RVGI « HS au 11/12/2025 » est rappelé à côté de
+    l'état, sans valoir signalement MySifa (09/12/2026)."""
+
+    def test_motif(self):
+        self.assertTrue(op.rvgi_dit_hs({"commentaire": "HS au 11/12/2025"}))
+        self.assertTrue(op.rvgi_dit_hs({"commentaire": "  hs, dent cassée"}))
+        self.assertFalse(op.rvgi_dit_hs({"commentaire": "Chsuite à reprendre"}))
+        self.assertFalse(op.rvgi_dit_hs({"commentaire": "Pas HS"}))
+        self.assertFalse(op.rvgi_dit_hs(None))
+        self.assertFalse(op.rvgi_dit_hs({"commentaire": None}))
+
 class TestSeuilUsure(unittest.TestCase):
     """Seuil d'usure par nature : mètres depuis la dernière remise en service
     comparés au seuil de la nature (08/12/2026)."""

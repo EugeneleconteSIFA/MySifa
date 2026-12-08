@@ -29,7 +29,7 @@ import sqlite3
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from config import ETAT_HS, ETAT_VALIDE, OUTIL_REMISE, outil_etats
+from config import ETAT_HS, ETAT_VALIDE, OUTIL_REMISE, OUTIL_RVGI_HS_MOTIF, outil_etats
 from app.services import outils as ref
 from app.services import outils_metrage
 
@@ -464,6 +464,16 @@ def usure(intervalles: Optional[List[tuple]], constats: List[sqlite3.Row],
             "depasse": bool(seuil) and depuis >= float(seuil)}
 
 
+def rvgi_dit_hs(infos_rvgi: Optional[Dict[str, Any]]) -> bool:
+    """Le commentaire RVGI de l'outil le dit HS (« HS au 11/12/2025 »).
+    Rappelé à côté de l'état, ce n'est pas un signalement MySifa."""
+    texte = str((infos_rvgi or {}).get("commentaire") or "")
+    try:
+        return bool(re.search(OUTIL_RVGI_HS_MOTIF, texte, re.IGNORECASE))
+    except re.error:
+        return False
+
+
 def etat_outil(constats: List[sqlite3.Row]) -> Dict[str, Any]:
     """Valide, sauf signalé HS (décision du 08/12/2026 : plus d'échelle
     d'usure). Le HS tient jusqu'à une remise en service, faite depuis MyProd."""
@@ -596,6 +606,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
                               if m else {"total": 0, "saisi": 0, "fiche": 0})
             out["metrage"]["usure"] = usure(metrage["intervalles"].get(cle), cs, seuil)
         out["etat"] = etat_outil(cs)
+        out["rvgi_hs"] = rvgi_dit_hs(infos_rvgi)
         return out
 
     outils: List[Dict[str, Any]] = []

@@ -511,7 +511,7 @@
         if (o.label && !o.rvgi) numero.appendChild(el('div', { style: 'font-size:12px;color:var(--muted)', text: o.label }));
         var u = o.usage || {};
         var tr = el('tr', { onclick: function () { ouvrir(o.numero); } },
-          [numero, el('td', {}, [badgeEtat(o.etat)]),
+          [numero, el('td', {}, [etatOutil(o)]),
            el('td', { text: o.nb_commentaires ? String(o.nb_commentaires) : '—',
                       title: o.nb_commentaires ? o.nb_commentaires + ' commentaire(s) : voir la fiche' : null })]
             .concat(avecMetrage ? [celluleMetrage(o.metrage)] : [])
@@ -654,6 +654,15 @@
   function badgeEtat(e) {
     if (!e || e.cle !== 'hs') return el('span', { style: 'color:var(--muted)', text: 'Valide' });
     return el('span', { className: 'pout-etat is-' + e.ton, text: e.label, title: sourceEtat(e) });
+  }
+
+  // État MySifa, et le rappel « HS d'après RVGI » quand le commentaire RVGI
+  // le dit et que personne ne l'a signalé dans MySifa.
+  function etatOutil(o) {
+    var b = badgeEtat(o.etat);
+    if (!o.rvgi_hs || (o.etat && o.etat.cle === 'hs')) return b;
+    return el('span', {}, [b, el('span', { className: 'pout-chip is-warn', text: 'HS d\'après RVGI',
+      title: 'Commentaire RVGI : ' + ((o.rvgi && o.rvgi.commentaire) || '') + '. Non signalé HS dans MySifa.' })]);
   }
 
   function sourceEtat(e) {
@@ -826,8 +835,12 @@
     var grille = [kv('Référentiel', etat)];
     if (o.label) grille.push(kv('Libellé', o.label));
     cols.forEach(function (col) {
+      if (col.cle === 'commentaire') return;  // dans la section Commentaires
       if (valeurRvgi(o, col) !== '—') grille.push(kv(col.label, valeurRvgi(o, col)));
     });
+    // Le commentaire de la liste RVGI compte parmi les commentaires (filtre
+    // « Commentés ») : il s'affiche avec eux.
+    var comsRvgi = (o.rvgi && o.rvgi.commentaire) ? [{ texte: String(o.rvgi.commentaire), origine: 'rvgi' }] : [];
     grille.push(kv('Poses MySifa', u.nb_poses || 0));
     grille.push(kv('Dernière pose', fDateHeure(u.derniere_pose)));
     if (u.machine) grille.push(kv(u.en_place ? 'En place sur' : 'Dernière machine', u.machine));
@@ -835,8 +848,9 @@
 
     var histo = el('div', {}, [el('div', { className: 'pout-empty', text: o.id ? 'Chargement…'
       : 'Jamais monté depuis MySifa : aucune pose relevée dans les saisies.' })]);
-    var coms = el('div', { className: 'pout-coms' }, [el('div', { className: 'pout-msg', text: o.id ? 'Chargement…'
-      : 'Aucun commentaire.' })]);
+    var coms = el('div', { className: 'pout-coms' });
+    if (o.id) coms.appendChild(el('div', { className: 'pout-msg', text: 'Chargement…' }));
+    else rendreCommentaires(coms, comsRvgi);
     var metrage = null;
     if (donnees && donnees.metrage) {
       metrage = el('div', {});
@@ -871,7 +885,7 @@
     if (o.id) {
       chargerHistorique(o.id).then(function (r) {
         if (!histo.isConnected) return;
-        rendreCommentaires(coms, (r && r.commentaires) || []);
+        rendreCommentaires(coms, comsRvgi.concat((r && r.commentaires) || []));
         if (metrage) rendreMetrage(metrage, r && r.metrage);
         histo.innerHTML = '';
         var ev = (r && r.evenements) || [];
@@ -915,7 +929,7 @@
   function formConstat(o, donnees) {
     var hs = !!(o.etat && o.etat.cle === 'hs');
     var bloc = el('div', { className: 'pout-constat' });
-    var actuel = el('div', {}, [badgeEtat(o.etat),
+    var actuel = el('div', {}, [etatOutil(o),
       el('span', { className: 'pout-msg', style: 'margin-left:8px', text: sourceEtat(o.etat) })]);
     var zone = el('textarea', { className: 'pout-zone', maxlength: '1000',
       placeholder: hs ? 'Commentaire facultatif (réparation, erreur de signalement…)'
@@ -968,14 +982,15 @@
       return;
     }
     liste.forEach(function (c) {
-      var ou = (c.origine === 'fiche'
+      var ou = c.origine === 'rvgi' ? 'Dans RVGI' : ((c.origine === 'fiche'
         ? 'Sur la fiche'
         : (c.moment === 'demontage' ? 'Au démontage' : 'Au montage')
           + (c.machine ? ' · ' + c.machine : '') + (c.dossier ? ' · ' + c.dossier : ''))
-        + (c.etat ? ' · ' + c.etat.charAt(0).toLowerCase() + c.etat.slice(1) : '');
+        + (c.etat ? ' · ' + c.etat.charAt(0).toLowerCase() + c.etat.slice(1) : ''));
       zone.appendChild(el('div', { className: 'pout-com' }, [
         el('div', { className: 'pout-com-t', text: c.texte }),
-        el('div', { className: 'pout-com-m', text: fDateHeure(c.date) + ' · ' + ou + (c.auteur ? ' · ' + c.auteur : '') }),
+        el('div', { className: 'pout-com-m', text: [c.date ? fDateHeure(c.date) : null, ou, c.auteur || null]
+          .filter(Boolean).join(' · ') }),
       ]));
     });
   }
