@@ -743,8 +743,13 @@
         st.histo = {};
         st.reglages = null;
         signaler();
+        // Le seuil change les jauges du journal comme de la liste : les deux
+        // sont relus (le journal restait en cache 60 s, retour du 08/12/2026).
+        st.tb = null; st.tbCle = null; st.tbLe = 0;
         return charger(nature).then(function () {
-          if (st.nature === nature) rendre();
+          if (st.nature !== nature) return;
+          rendre();
+          if (st.onglet === 'historique') rafraichir(true);
           if (typeof window.showToast === 'function') window.showToast('Seuil enregistré.', 'success');
         });
       }).catch(function (e) {
