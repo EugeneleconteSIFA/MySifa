@@ -110,6 +110,10 @@ def _row_to_type(r) -> Dict[str, Any]:
         # Mètres au-delà desquels un outil de la nature a dépassé son seuil
         # d'usure : migration `outils_seuil_usure`. None = pas de seuil.
         "seuil_usure_m": champ("seuil_usure_m"),
+        # Les références désignent un modèle à plusieurs exemplaires possibles
+        # (contre-parties RVGI) : ni usure ni HS par référence. Migration
+        # `outils_reference_modele`.
+        "reference_modele": bool(champ("reference_modele")),
     }
 
 
@@ -123,6 +127,8 @@ def list_types(conn, *, inclure_inactifs: bool = False) -> List[Dict[str, Any]]:
         src += ", meme_reference"
     if "seuil_usure_m" in cols:
         src += ", seuil_usure_m"
+    if "reference_modele" in cols:
+        src += ", reference_modele"
     rows = conn.execute(
         f"""SELECT cle, label, label_pluriel, ordre, actif{src}
             FROM {TABLE_TYPES} {where} ORDER BY ordre, label"""
@@ -139,6 +145,8 @@ def get_type(conn, type_cle: str) -> Optional[Dict[str, Any]]:
         src += ", meme_reference"
     if "seuil_usure_m" in cols:
         src += ", seuil_usure_m"
+    if "reference_modele" in cols:
+        src += ", reference_modele"
     r = conn.execute(
         f"""SELECT cle, label, label_pluriel, ordre, actif{src}
             FROM {TABLE_TYPES} WHERE cle = ?""",
@@ -167,6 +175,20 @@ def regler_seuil_usure(conn, type_cle: str, seuil: Any) -> Dict[str, Any]:
     if "seuil_usure_m" not in _colonnes(conn, TABLE_TYPES):
         raise ValueError("Seuil indisponible : migration outils_seuil_usure non passée.")
     conn.execute(f"UPDATE {TABLE_TYPES} SET seuil_usure_m = ? WHERE cle = ?", (valeur, type_cle))
+    conn.commit()
+    return get_type(conn, type_cle)
+
+
+def regler_reference_modele(conn, type_cle: str, modele: Any) -> Dict[str, Any]:
+    """Les références de la nature désignent-elles un modèle (plusieurs
+    exemplaires possibles, aucun suivi par pièce) ?"""
+    t = get_type(conn, type_cle)
+    if not t:
+        raise LookupError("Nature d'outil inconnue.")
+    if "reference_modele" not in _colonnes(conn, TABLE_TYPES):
+        raise ValueError("Réglage indisponible : migration outils_reference_modele non passée.")
+    conn.execute(f"UPDATE {TABLE_TYPES} SET reference_modele = ? WHERE cle = ?",
+                 (1 if modele else 0, type_cle))
     conn.commit()
     return get_type(conn, type_cle)
 

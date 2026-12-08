@@ -464,6 +464,17 @@ def usure(intervalles: Optional[List[tuple]], constats: List[sqlite3.Row],
             "depasse": bool(seuil) and depuis >= float(seuil)}
 
 
+def seuil_effectif(type_info: Optional[Dict[str, Any]]) -> Optional[float]:
+    """Seuil d'usure de la nature, ou None si ses références désignent un
+    modèle : l'usure d'une pièce précise n'y est pas connue (09/12/2026)."""
+    t = type_info or {}
+    return None if t.get("reference_modele") else t.get("seuil_usure_m")
+
+
+MSG_MODELE_HS = ("Les références de cette nature désignent un modèle : on ne sait pas "
+                 "quel exemplaire est HS. Laisser un commentaire.")
+
+
 def rvgi_dit_hs(infos_rvgi: Optional[Dict[str, Any]]) -> bool:
     """Le commentaire RVGI de l'outil le dit HS (« HS au 11/12/2025 »).
     Rappelé à côté de l'état, ce n'est pas un signalement MySifa."""
@@ -512,6 +523,9 @@ def signaler_hs(conn, *, outil_id: int, motif: Optional[str], qui: str,
     la saisie dans la même transaction."""
     if not ref._table_existe(conn, "outils_etats"):
         return False
+    o = ref.get_outil(conn, outil_id)
+    if o and (ref.get_type(conn, o["type_cle"]) or {}).get("reference_modele"):
+        return False  # modèle : on ne sait pas quel exemplaire est HS
     note = _verifier_note(motif)
     c = _constat_courant(_constats(conn, [outil_id]).get(outil_id, []))
     if c is not None and c["etat"] == ETAT_HS:
@@ -541,6 +555,8 @@ def constater(conn, *, type_cle: str, numero: str, etat: Optional[str],
             raise LookupError("Outil introuvable.")
         outil = ref.resoudre(conn, type_cle=type_cle, numero=num,
                              origine=ref.ORIGINE_RVGI, cree_par=qui)
+    if etat == ETAT_HS and type_info.get("reference_modele"):
+        raise ValueError(MSG_MODELE_HS)
     actuel = etat_outil(_constats(conn, [outil["id"]]).get(outil["id"], []))["cle"]
     if etat == OUTIL_REMISE[0] and actuel != ETAT_HS:
         raise ValueError("Cet outil n'est pas signalé HS.")
@@ -590,7 +606,7 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
     constats = _constats(conn, [o["id"] for o in locaux])
     coms = _commentaires_saisies(conn, type_cle=type_cle)
     metrage = _metrage(conn, type_info)
-    seuil = type_info.get("seuil_usure_m")
+    seuil = seuil_effectif(type_info)
 
     def suivi(oid: Optional[int], infos_rvgi: Optional[Dict[str, Any]],
               numero: str) -> Dict[str, Any]:
@@ -650,7 +666,8 @@ def parc(conn, type_cle: str) -> Dict[str, Any]:
         },
         "etats": outil_etats(),
         "remise": {"cle": OUTIL_REMISE[0], "label": OUTIL_REMISE[1]},
-        "seuil_usure_m": seuil,
+        "seuil_usure_m": type_info.get("seuil_usure_m"),
+        "reference_modele": bool(type_info.get("reference_modele")),
         "metrage": outils_metrage.resume(metrage) if metrage else None,
         "outils": outils,
     }
@@ -730,7 +747,7 @@ def _metrage_outil(conn, outil: Dict[str, Any],
         return None
     m = outils_metrage.pour_outil(calcul, outil["numero"])
     m["usure"] = usure(calcul["intervalles"].get(outil["numero"].strip().lower()),
-                       constats, (type_info or {}).get("seuil_usure_m"))
+                       constats, seuil_effectif(type_info))
     return m
 
 
@@ -805,10 +822,12 @@ def _completer_journal(conn, page_passages, pose) -> List[Dict[str, Any]]:
     seuil de la nature) et son état."""
     calculs: Dict[str, Optional[Dict[str, Any]]] = {}
     seuils: Dict[str, Any] = {}
+    modeles: Dict[str, bool] = {}
     for cle in {g["r"]["type_cle"] for g in page_passages}:
         t = ref.get_type(conn, cle)
         calculs[cle] = _metrage(conn, t)
-        seuils[cle] = (t or {}).get("seuil_usure_m")
+        seuils[cle] = seuil_effectif(t)
+        modeles[cle] = bool((t or {}).get("reference_modele"))
     constats = _constats(conn, [int(g["r"]["oid"]) for g in page_passages])
     lignes = []
     for g in page_passages:
@@ -831,6 +850,7 @@ def _completer_journal(conn, page_passages, pose) -> List[Dict[str, Any]]:
                             "usure": usure(calcul["intervalles"].get(cle), cs, seuils.get(r["type_cle"]))}
             p["metres"] = m["total"]
         p["etat"] = etat_outil(cs)
+        p["modele"] = modeles.get(r["type_cle"], False)
         lignes.append(p)
     return lignes
 

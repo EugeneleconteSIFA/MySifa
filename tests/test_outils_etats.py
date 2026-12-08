@@ -122,5 +122,37 @@ class TestSeuilUsure(unittest.TestCase):
             self.assertEqual(op.parc(conn, "cliche")["seuil_usure_m"], 80000.5)
 
 
+
+class TestReferenceModele(unittest.TestCase):
+    """Références = modèles (contre-parties RVGI, 09/12/2026) : ni usure ni
+    HS par référence ; un commentaire reste possible."""
+
+    def test_modele(self):
+        with get_db() as conn:
+            # Valeur de départ de la migration : les natures de la table RVGI des cylindres.
+            self.assertTrue(ref.get_type(conn, "contre_partie")["reference_modele"])
+            self.assertFalse(ref.get_type(conn, "plaque")["reference_modele"])
+            ref.regler_seuil_usure(conn, "contre_partie", "1000")
+            ref.creer_outil(conn, type_cle="contre_partie", numero="CPT1")
+            conn.commit()
+            with self.assertRaises(ValueError):
+                op.constater(conn, type_cle="contre_partie", numero="CPT1", etat="hs",
+                             commentaire=None, qui="t")
+            op.constater(conn, type_cle="contre_partie", numero="CPT1", etat=None,
+                         commentaire="bord abîmé", qui="t")
+            oid = ref.trouver_par_numero(conn, "contre_partie", "CPT1")["id"]
+            self.assertFalse(op.signaler_hs(conn, outil_id=oid, motif=None, qui="t"))
+            p = op.parc(conn, "contre_partie")
+            self.assertTrue(p["reference_modele"])
+            o = [x for x in p["outils"] if x["numero"] == "CPT1"][0]
+            self.assertEqual(o["etat"]["cle"], "valide")
+            if o.get("metrage"):
+                self.assertIsNone(o["metrage"]["usure"]["seuil"])
+            # Décoché : la nature redevient suivie par pièce.
+            self.assertFalse(ref.regler_reference_modele(conn, "contre_partie", False)["reference_modele"])
+            op.constater(conn, type_cle="contre_partie", numero="CPT1", etat="hs", commentaire=None, qui="t")
+            ref.regler_reference_modele(conn, "contre_partie", True)
+            ref.regler_seuil_usure(conn, "contre_partie", "")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
