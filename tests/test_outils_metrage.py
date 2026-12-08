@@ -19,7 +19,8 @@ Ce que chaque cas protège (07/12/2026) :
    se mesurent par leurs changements : un nouveau dossier ne les démonte
    pas ; un cliché inconnu au démontage s'ajoute aux autres.
 8. **Le journal des poses** porte le métrage total de l'outil, le même
-   chiffre que la liste et la fiche.
+   chiffre que la liste et la fiche, et regroupe en un passage les
+   redémarrages d'une plaque restée en place.
 
 Lancer : python3 tests/test_outils_metrage.py
 """
@@ -190,6 +191,30 @@ class TestMetragePlaques(unittest.TestCase):
                               ("10:30", "C1", 6500, False, "valide"),
                               ("08:00", "A2", 5500, False, "valide"),
                               ("08:00", "A1", 5700, False, "valide")])
+
+    def test_10_journal_regroupe_les_redemarrages(self):
+        """Une plaque reconfirmée à chaque redémarrage, puis sur le dossier
+        suivant, reste UN passage dans le journal, avec ses dossiers ; une
+        autre plaque ouvre un nouveau passage (retour v1 du 08/12/2026)."""
+        from app.services import outils_parc as op
+        m = "Test Passages"
+        with get_db() as conn, patch("app.services.outils_demarrage.fiche_du_dossier", _fiche):
+            p1 = ref.creer_outil(conn, type_cle="plaque", numero="P1")["id"]
+            p2 = ref.creer_outil(conn, type_cle="plaque", numero="P2")["id"]
+            for quand, dossier, debut, outil in (("16:00", "G1", 1000, p1), ("17:00", "G1", 2000, p1),
+                                                 ("18:00", "G2", 3000, p1), ("19:00", "G3", 4000, p2)):
+                s_id = _saisie(conn, quand, m, dossier, "01", debut=debut)
+                _confirmer(conn, s_id, 1, outil, m, dossier)
+            _saisie(conn, "20:00", m, "G3", "89", fin=5000)
+            conn.commit()
+            lignes = op.derniers(conn, nature="plaque", machine=m)["journal"]["lignes"]
+            conn.execute("DELETE FROM outils_demarrage WHERE machine = ?", (m,))
+            conn.execute("DELETE FROM production_data WHERE machine = ?", (m,))
+            conn.commit()
+        vu = [(l["numero"], l["date"][11:16], (l["fin"] or "")[11:16], l["dossiers"], l["nb_poses"])
+              for l in lignes]
+        self.assertEqual(vu, [("P2", "19:00", "", ["G3"], 1),
+                              ("P1", "16:00", "19:00", ["G1", "G2"], 3)])
 
 class TestMetrageAutresNatures(unittest.TestCase):
     """Contre-partie (un outil par machine) et cliché (plusieurs) : mesurés
