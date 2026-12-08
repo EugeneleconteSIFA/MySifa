@@ -228,7 +228,7 @@
       '.pout-voile{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:900;display:flex;',
       'justify-content:center;padding:32px 16px;overflow:auto;box-sizing:border-box}',
       '.pout-modal{background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;',
-      'max-width:760px;padding:20px 22px;box-sizing:border-box;margin:auto 0}',
+      'max-width:980px;padding:20px 22px;box-sizing:border-box;margin:auto 0}',
       '.pout-modal-hd{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}',
       '.pout-modal-t{font-size:20px;font-weight:800;color:var(--text)}',
       '.pout-modal-s{font-size:13px;color:var(--muted);margin-top:2px}',
@@ -620,9 +620,12 @@
     if (sansDetail) return;
     var segs = m.segments || [];
     if (segs.length) {
-      zone.appendChild(el('div', { className: 'pout-card', style: 'margin-top:10px;max-height:320px;overflow:auto' }, [
-        el('table', { className: 'pout-tbl' }, [
-          el('thead', {}, [el('tr', {}, ['Dossier', 'Machine', 'Période', 'Mètres', 'Plaque d\'après']
+      // Sans fiche (natures posées par leurs seuls changements), la colonne
+      // « d'après » vaudrait toujours « la saisie » : retirée.
+      var origine = m.par_fiche !== false;
+      zone.appendChild(el('div', { className: 'pout-card', style: 'margin-top:10px;max-height:360px;overflow:auto' }, [
+        el('table', { className: 'pout-tbl is-souple' }, [
+          el('thead', {}, [el('tr', {}, ['Dossier', 'Machine', 'Période', 'Mètres'].concat(origine ? ['Outil d\'après'] : [])
             .map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
           el('tbody', {}, segs.map(function (sg) {
             var metres = el('td', { style: 'white-space:nowrap', text: fMetres(sg.metres) });
@@ -636,7 +639,7 @@
               el('td', { style: 'white-space:nowrap', text: fDate(sg.debut) === fDate(sg.fin)
                 ? fDate(sg.debut) : fDate(sg.debut) + ' → ' + fDate(sg.fin) }),
               metres,
-              el('td', { text: sg.origine === 'saisie' ? 'la saisie' : 'la fiche' }),
+              origine ? el('td', { text: sg.origine === 'saisie' ? 'la saisie' : 'la fiche' }) : null,
             ]);
           })),
         ]),
