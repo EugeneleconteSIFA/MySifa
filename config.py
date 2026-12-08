@@ -813,6 +813,9 @@ OUTIL_ETATS = (
     (ETAT_HS, "HS", "danger"),
 )
 OUTIL_REMISE = ("remis", "Remettre en service")
+# Un commentaire RVGI qui commence par ce motif (« HS au 11/12/2025 ») est
+# rappelé à côté de l'état, sans valoir signalement MySifa (09/12/2026).
+OUTIL_RVGI_HS_MOTIF = os.getenv("OUTIL_RVGI_HS_MOTIF", r"^\s*hs\b")
 
 
 def outil_etats() -> list:
