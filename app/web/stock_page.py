@@ -1435,6 +1435,39 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-prod-stock span{font-size:12px;color:var(--muted)}
 .mp-prod-stock.alert strong{color:var(--danger)}
 .mp-laizes-stock{display:flex;flex-direction:column;gap:2px;font-variant-numeric:tabular-nums}
+.mp-nc-liste{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow-x:auto}
+.mp-nc-liste table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mp-nc-liste th{padding:10px 12px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;text-align:left;white-space:nowrap;background:var(--bg);border-bottom:1px solid var(--border)}
+.mp-nc-liste th.num,.mp-nc-liste td.num{text-align:right}
+.mp-nc-liste td{padding:9px 12px;font-size:13px;border-bottom:1px solid var(--border);vertical-align:middle;white-space:nowrap}
+.mp-nc-liste tbody tr:last-child td{border-bottom:none}
+.mp-nc-liste tbody tr.mp-row-click{cursor:pointer}
+.mp-nc-liste tbody tr.mp-row-click:hover td{background:var(--accent-bg)}
+.mp-nc-mat{font-weight:700;color:var(--text);white-space:normal}
+.mp-nc-cat{margin-top:3px}
+.mp-nc-empl{display:inline-block;padding:1px 8px;border:1px solid var(--danger);border-radius:6px;color:var(--danger);font-weight:700;font-size:12px}
+.mp-nc-q{font-weight:700;color:var(--text)}
+.mp-nc-maj{color:var(--muted);font-size:12px}
+.mp-tuile.mp-tuile-nc{border-color:var(--danger)}
+.mp-flyout-item.mp-flyout-nc span:first-child{color:var(--danger)}
+.mp-tuile.mp-tuile-nc .mp-tuile-alerte{color:var(--danger)}
+.mp-sc>.mp-sc-laizes{grid-column:1 / -1;margin-top:14px;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:6px 14px;overflow-x:auto}
+.mp-sc-laizes table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.mp-sc-laizes th{padding:8px 10px;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--border)}
+.mp-sc-laizes th.num,.mp-sc-laizes td.num{text-align:right}
+.mp-sc-laizes th .mp-sc-changer{margin:0 0 0 8px;padding:1px 8px;background:var(--card);text-transform:none;letter-spacing:0}
+.mp-sc-laizes td{padding:7px 10px;font-size:13px;border-bottom:1px solid var(--border);white-space:nowrap}
+.mp-sc-laizes tbody tr:last-child td{border-bottom:none}
+.mp-sc-laizes .lz-l{font-weight:600;color:var(--text2)}
+.mp-sc-laizes .lz-v{font-size:15px;font-weight:700;color:var(--text)}
+.mp-sc-laizes .lz-v.alert{color:var(--danger)}
+.mp-sc-laizes .lz-b{color:var(--muted);font-size:12px}
+.mp-sc-laizes .lz-cmd{color:var(--accent);font-weight:600}
+.mp-sc-laizes .lz-f{font-weight:600;color:var(--text)}
+.mp-sc-laizes .lz-f.deduit{color:var(--muted);font-weight:500}
+.mp-sc-laizes tr.lz-total td{border-top:2px solid var(--border);border-bottom:none}
+.mp-sc-lz-lien{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:2px 9px;font-size:13px;font-weight:700;color:var(--text);cursor:pointer;font-variant-numeric:tabular-nums}
+.mp-sc-lz-lien:hover{border-color:var(--accent);color:var(--accent)}
 .mp-laizes-stock .lz{display:flex;justify-content:space-between;gap:10px;align-items:baseline;white-space:nowrap}
 .mp-laizes-stock .lz-l{font-size:12px;font-weight:600;color:var(--muted)}
 .mp-laizes-stock .lz-v{font-size:14px;font-weight:700;color:var(--text)}
@@ -1680,6 +1713,10 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-ec-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .mp-empl-metres{font-size:12px;color:var(--muted);font-weight:500;margin-left:6px}
 .mp-empl-line.mp-row-click{border-radius:8px;padding-left:6px;padding-right:6px;margin:0 -6px}
+.mp-empl-nc-sep{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:10px;padding:10px 0 4px;border-top:2px solid var(--danger);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--danger)}
+.mp-empl-nc-tot{text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.mp-empl-line.mp-empl-nc .mp-empl-code{color:var(--danger)}
+.mp-empl-line.mp-empl-nc .mp-empl-qty{color:var(--muted)}
 .mp-empl-line.mp-row-click:hover{background:var(--accent-bg)}
 /* Matières désactivées */
 .mp-inact{margin-top:18px;border:1px dashed var(--border);border-radius:12px;background:var(--card)}
@@ -2768,7 +2805,7 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <!-- Adresse de la page : onglet, filtres, tri, objet ouvert (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/mysifa_haut_de_page.js?v=1" defer></script>
-<script src="/static/stock_url.js?v=9"></script>
+<script src="/static/stock_url.js?v=10"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
 <script src="/static/chat_widget.js?v=24"></script>
@@ -6654,6 +6691,82 @@ function mpCategorieCourante() {
   return cat;
 }
 
+// ── Non-conformités : section à part des catégories ──────────────────
+// Une matière rangée dans un emplacement « NC … » est hors stock disponible et
+// hors valorisation. La section liste ces emplacements, toutes catégories
+// confondues, à partir des emplacements que porte déjà la liste des matières.
+const MP_NC_DEF = { id: 'nc', label: 'Non-conformités', cat: 'nc', sousSection: null };
+function mpEstEmplNc(e) { return /^NC\b/.test(String((e && e.emplacement) || '')); }
+
+// Définition d'une catégorie par son identifiant d'adresse (?cat=).
+function mpDefCategorie(id) {
+  if (id === MP_NC_DEF.id) return MP_NC_DEF;
+  return mpPillDefs().find(d => d.id === id) || null;
+}
+
+// Lignes NC : une par (matière, emplacement, laize), filtrées par la recherche.
+function mpNcLignes(q) {
+  const t = String(q || '').trim().toLowerCase();
+  const out = [];
+  (S.matieres || []).forEach(m => {
+    (Array.isArray(m.emplacements) ? m.emplacements : []).forEach(e => {
+      if (!mpEstEmplNc(e) || !(parseFloat(e.quantite) > 0)) return;
+      if (t && !mpMatchRecherche(m, t) && !String(e.emplacement || '').toLowerCase().includes(t)) return;
+      out.push({ m, e });
+    });
+  });
+  const rang = (m) => (MP_CATS_MATIERE.has(m.categorie) ? 0 : 1);
+  return out.sort((a, b) => rang(a.m) - rang(b.m)
+    || String(a.m.categorie || '').localeCompare(String(b.m.categorie || ''), 'fr')
+    || mpTitre(a.m).localeCompare(mpTitre(b.m), 'fr')
+    || String(a.e.laize_label || '').localeCompare(String(b.e.laize_label || ''), 'fr', { numeric: true })
+    || String(a.e.emplacement || '').localeCompare(String(b.e.emplacement || ''), 'fr'));
+}
+
+function buildMpNcListe(lignes) {
+  const q = (S.matieresQ || '').trim();
+  if (!lignes.length) {
+    return el('div', { cls: 'mp-empty' },
+      q ? 'Aucune non-conformité pour « ' + q + ' ».' : 'Aucune matière en emplacement NC.');
+  }
+  const th = (t, num) => el('th', { cls: num ? 'num' : '' }, t);
+  const tb = el('tbody');
+  lignes.forEach(({ m, e }) => {
+    const mt = mpMetresDe(m, e.quantite);
+    const d = String(e.updated_at || '');
+    const maj = d.length >= 10 ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '';
+    tb.appendChild(el('tr', {
+      cls: 'mp-row-click', attrs: { title: 'Ouvrir la fiche de la matière' },
+      on: { click: () => loadMatiere(m.id) },
+    },
+      el('td', null,
+        el('div', { cls: 'mp-nc-mat' }, mpTitre(m)),
+        el('div', { cls: 'mp-nc-cat' }, dashMpCatBadge(m.categorie, m.sous_section))),
+      el('td', null, e.laize_label || '—'),
+      el('td', null, el('span', { cls: 'mp-nc-empl' }, e.emplacement)),
+      el('td', { cls: 'num mp-nc-q' }, mpStockLine(e.quantite, m)),
+      el('td', { cls: 'num' }, mt != null ? fN(mt) + ' m' : '—'),
+      el('td', { cls: 'mp-nc-maj' }, [maj, e.updated_by_name || ''].filter(Boolean).join(' · ') || '—'),
+    ));
+  });
+  return el('div', { cls: 'mp-nc-liste' },
+    el('table', null,
+      el('thead', null, el('tr', null,
+        th('Matière'), th('Laize'), th('Emplacement'), th('Quantité', true), th('Métrage', true), th('Mis à jour'))),
+      tb));
+}
+
+// Barre au-dessus de la liste : compte et rappel de la règle.
+function buildMpNcBarre(lignes, retour) {
+  const nbMat = new Set(lignes.map(l => l.m.id)).size;
+  return el('div', { cls: 'mp-cat-barre' },
+    retour,
+    el('span', { cls: 'mp-liste-n' }, lignes.length + ' emplacement' + (lignes.length > 1 ? 's' : '')
+      + ' · ' + nbMat + ' matière' + (nbMat > 1 ? 's' : '')),
+    el('span', { cls: 'mp-cat-info' }, 'Hors stock disponible, non valorisé'),
+  );
+}
+
 // Ouvre la liste d'une catégorie (tuile d'accueil, sous-menu de la barre latérale).
 function mpOuvrirCategorie(d) {
   S.matieresQ = '';
@@ -6712,6 +6825,21 @@ function buildMatieresAccueil(head, banner, searchWrap) {
       alertes ? el('span', { cls: 'mp-tuile-alerte' }, alertes + ' sous le seuil') : null,
     );
   };
+  // Section à part : les non-conformités, toutes catégories confondues.
+  const tuileNc = () => {
+    const nc = mpNcLignes('');
+    if (!nc.length) return null;
+    const nbMat = new Set(nc.map(l => l.m.id)).size;
+    return el('div', null,
+      el('div', { cls: 'mp-tuiles-titre' }, 'Non-conformités'),
+      el('div', { cls: 'mp-tuiles' }, el('button', {
+        cls: 'mp-tuile mp-tuile-nc', type: 'button',
+        on: { click: () => { mpOuvrirCategorie(MP_NC_DEF); if (typeof stockSyncUrl === 'function') stockSyncUrl(); renderMatieresView(); } },
+      },
+        el('span', { cls: 'mp-tuile-nom' }, 'Non-conformités'),
+        el('span', { cls: 'mp-tuile-n' }, nbMat + ' matière' + (nbMat > 1 ? 's' : '') + ' · ' + nc.length + ' emplacement' + (nc.length > 1 ? 's' : '')),
+        el('span', { cls: 'mp-tuile-alerte' }, 'Hors stock'))));
+  };
   const tout = defs.find(d => d.cat === 'tout');
   const presentes = defs.filter(d => d.cat !== 'tout' && list.some(m => mpPillMatch(d, m)));
   const matieres = presentes.filter(mpEstMatiere);
@@ -6724,6 +6852,7 @@ function buildMatieresAccueil(head, banner, searchWrap) {
       consommables.length ? el('div', { cls: 'mp-tuiles-titre' }, 'Consommables') : null,
       consommables.length ? el('div', { cls: 'mp-tuiles' }, ...consommables.map(d => tuile(d))) : null,
       tout ? el('div', { cls: 'mp-tuiles', style: 'margin-top:12px' }, tuile(tout, 'mp-tuile-tout')) : null,
+      tuileNc(),
     ));
 }
 
@@ -7230,7 +7359,7 @@ function buildMatiereDetail() {
     meta.length
       ? el('div', { style: { fontSize: '12px', color: 'var(--muted)', marginTop: '6px' } }, meta.join(' · '))
       : null,
-    el('div', { cls: 'sc-stats' },
+    mpLaizesStock(m) ? buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) : el('div', { cls: 'sc-stats' },
       mpLaizesStock(m)
         ? el('div', { cls: 'sc-stat' },
             el('div', { cls: 'sc-stat-label' }, 'Stock par laize'),
@@ -7297,6 +7426,86 @@ function buildMatiereDetail() {
     scorecard,
     buildMpDetailTabs(m, mouvements),
     ...corps,
+  );
+}
+
+// En-tête d'une matière laizée : une ligne par laize en stock, avec son
+// fournisseur principal (celui du prix en vigueur de la laize) et ses
+// mouvements. Le stock exclut les emplacements NC (non-conformités).
+function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
+  const data = S.selMatiere && S.selMatiere.variantes;
+  const ml = Number(m.metres_lineaires_par_bobine || 0);
+  const lz = (Array.isArray(m.stock_par_laize) ? m.stock_par_laize : [])
+    .filter(x => Number(x.quantite || 0) > 0)
+    .sort((a, b) => Number(a.valeur_mm || 0) - Number(b.valeur_mm || 0));
+  const nomFourn = (fid) => {
+    const v = (data && Array.isArray(data.variantes) ? data.variantes : []).find(x => (x.fournisseur_id || 0) === (fid || 0));
+    return v ? (v.fournisseur_nom || 'Fournisseur non identifié') : (fid ? 'Fournisseur ' + fid : 'Sans fournisseur');
+  };
+  // Principal de la laize : la ligne de prix principale de sa déclinaison ;
+  // à défaut, le principal de la matière.
+  const principalDe = (mm) => {
+    const decl = mpDeclDeLaize(data, mm);
+    const lignes = (data && data.prix && Array.isArray(data.prix.lignes)) ? data.prix.lignes : [];
+    const l = decl ? lignes.find(x => x.declinaison_id === decl.id && x.principal) : null;
+    if (l) return { nom: nomFourn(l.fournisseur_id), id: l.fournisseur_id || 0, deduit: false };
+    return fpFiche ? { nom: fpFiche.nom, id: fpFiche.id || 0, deduit: true } : null;
+  };
+  const nbMvt = (laizeId) => (mouvements || []).filter(x => (x.laize_id || 0) === (laizeId || 0)).length;
+  const allerMvt = () => { S.selMatiere.vue = 'mouvements'; S.selMatiere.ouvert = null;
+    if (typeof stockSyncUrl === 'function') stockSyncUrl(); renderMatieresView(); };
+  const allerFourn = () => { S.selMatiere.vue = 'fournisseurs'; S.selMatiere.ouvert = null;
+    if (typeof stockSyncUrl === 'function') stockSyncUrl(); renderMatieresView(); };
+  const avecCmd = !!cmdFiche;
+  const th = (t, num) => el('th', { cls: num ? 'num' : '' }, t);
+  const tb = el('tbody');
+  let totQ = 0, totMvt = 0;
+  lz.forEach(x => {
+    const q = Number(x.quantite || 0);
+    const mm = Math.round(Number(x.valeur_mm || 0));
+    const fp = principalDe(mm);
+    const n = nbMvt(x.laize_id);
+    totQ += q; totMvt += n;
+    const att = avecCmd ? (cmdFiche.par_laize || {})[String(mm)] : null;
+    tb.appendChild(el('tr', null,
+      el('td', { cls: 'lz-l' }, x.label || (fN(x.valeur_mm) + ' mm')),
+      el('td', { cls: 'num lz-v' + (m.en_alerte ? ' alert' : '') }, ml > 0 ? fN(Math.round(q * ml)) + ' m' : mpStockLine(q, m)),
+      el('td', { cls: 'num lz-b' }, fN(q) + ' bob.'),
+      avecCmd ? el('td', { cls: 'num' + (att ? ' lz-cmd' : ' lz-b') },
+        att ? fN(att.quantite) + ' bob.' + (att.prochaine ? ' · ' + mpJourCourt(att.prochaine) : '') : '—') : null,
+      el('td', { cls: 'lz-f' + (fp && fp.deduit ? ' deduit' : ''),
+        attrs: fp && fp.deduit ? { title: 'Pas de prix principal sur cette laize : principal de la matière' } : {} },
+        fp ? fp.nom : 'Aucun'),
+      el('td', { cls: 'num' },
+        n ? el('button', { cls: 'mp-sc-lz-lien', type: 'button', attrs: { title: 'Voir les mouvements' }, on: { click: allerMvt } }, String(n))
+          : el('span', { cls: 'lz-b' }, '0')),
+    ));
+  });
+  // Mouvements sans laize (anciens, ou saisis avant le suivi par laize).
+  const sansLaize = (mouvements || []).filter(x => !x.laize_id).length;
+  if (lz.length > 1 || sansLaize) {
+    tb.appendChild(el('tr', { cls: 'lz-total' },
+      el('td', { cls: 'lz-l' }, 'Total'),
+      el('td', { cls: 'num lz-v' }, ml > 0 ? fN(Math.round(totQ * ml)) + ' m' : mpStockLine(totQ, m)),
+      el('td', { cls: 'num lz-b' }, fN(totQ) + ' bob.'),
+      avecCmd ? el('td', { cls: 'num lz-b' }, cmdFiche.quantite > 0 ? mpStockLine(cmdFiche.quantite, m) : '—') : null,
+      el('td', { cls: 'lz-b' }, sansLaize ? sansLaize + ' mouvement' + (sansLaize > 1 ? 's' : '') + ' sans laize' : ''),
+      el('td', { cls: 'num' }, el('button', { cls: 'mp-sc-lz-lien', type: 'button', attrs: { title: 'Voir les mouvements' }, on: { click: allerMvt } },
+        String((mouvements || []).length))),
+    ));
+  }
+  return el('div', { cls: 'mp-sc-laizes' },
+    el('table', null,
+      el('thead', null, el('tr', null,
+        th('Laize'), th('Métrage', true), th('Stock', true),
+        avecCmd ? th('En commande', true) : null,
+        el('th', null, 'Fournisseur principal',
+          el('button', { cls: 'mp-sc-changer', type: 'button',
+            attrs: { title: 'Voir les fournisseurs de cette matière et choisir le principal' },
+            on: { click: allerFourn } }, fpFiche ? 'Changer' : 'Choisir')),
+        th('Mouvements', true))),
+      lz.length ? tb : el('tbody', null, el('tr', null, el('td', { attrs: { colspan: avecCmd ? '6' : '5' }, cls: 'lz-b' }, 'Aucune laize en stock'))),
+    ),
   );
 }
 
@@ -11168,6 +11377,19 @@ function buildMatieres() {
   const rvgiBloc = buildMpRvgiResults(q, filtered);
   if (catalogue) return buildMpCatalogue(head, banner, searchWrap, rvgiBloc);
   if (S.matieresAccueil && !q) return buildMatieresAccueil(head, banner, searchWrap);
+  if (S.matieresCat === MP_NC_DEF.id) {
+    const nc = mpNcLignes(q);
+    const retour = el('button', {
+      cls: 'mp-retour-cat', type: 'button',
+      on: { click: () => {
+        S.matieresAccueil = true; S.matieresQ = ''; S.matieresCat = 'tout'; S.matieresSousSection = null;
+        if (typeof stockSyncUrl === 'function') stockSyncUrl();
+        renderMatieresView();
+      } },
+    }, iconEl('arrow-left', 14), 'Catégories');
+    return el('div', { cls: 'content' },
+      el('div', { cls: 'hist-page' }, head, banner, searchWrap, buildMpNcBarre(nc, retour), buildMpNcListe(nc)));
+  }
   const triSel = mpSelect(MP_TRIS.map(t => ({ value: t.id, label: t.label })), S.mpTri || 'alpha', (v) => {
     S.mpTri = v;
     try { localStorage.setItem('mp_tri', S.mpTri); } catch (e) {}
@@ -11422,6 +11644,16 @@ function buildMpCatalogue(head, banner, searchWrap, rvgiBloc) {
   const fMat = mpFacette('Matières', defs.filter(d => d.cat !== 'tout' && mpEstMatiere(d)).map(catBtn));
   const fCons = mpFacette('Consommables', defs.filter(d => d.cat !== 'tout' && !mpEstMatiere(d)).map(catBtn));
   const fTout = tout ? catBtn(tout) : null;
+  // Non-conformités : une section à part, qui remplace les cartes par la liste
+  // des emplacements NC.
+  const ncLignes = mpNcLignes(q);
+  const ncActif = catCourante === MP_NC_DEF.id;
+  const fNc = (ncLignes.length || ncActif) ? mpFacette('Non-conformités',
+    [mpFacetteBtn('Stock en NC', ncLignes.length, ncActif, () => {
+      if (ncActif) { S.matieresAccueil = true; S.matieresCat = 'tout'; S.matieresSousSection = null; }
+      else { const q0 = S.matieresQ; mpOuvrirCategorie(MP_NC_DEF); S.matieresQ = q0; }
+      rerender();
+    })]) : null;
 
   // Laize : seulement les laizes que portent les matières visibles.
   const pourLaize = mpCatalogueFiltrer(base, 'laize');
@@ -11474,7 +11706,13 @@ function buildMpCatalogue(head, banner, searchWrap, rvgiBloc) {
 
   const aside = el('aside', { cls: 'mp-facettes', attrs: { 'aria-label': 'Filtres' } },
     effacer, fDispo, fTout ? el('div', { cls: 'mp-facette' }, el('div', { cls: 'mp-facette-titre' }, 'Catégorie'), fTout) : null,
-    fMat, fCons, fLaize, fPrinc);
+    fMat, fCons, fNc, fLaize, fPrinc);
+  if (ncActif) {
+    return el('div', { cls: 'content mp-catalogue' },
+      el('div', { cls: 'hist-page' }, head, banner, searchWrap,
+        el('div', { cls: 'mp-cat-layout' }, aside,
+          el('div', { cls: 'mp-cat-main' }, buildMpNcBarre(ncLignes, null), buildMpNcListe(ncLignes)))));
+  }
 
   // Résultats
   const visibles = mpCatalogueFiltrer(base).sort(mpCompareTri);
@@ -12170,14 +12408,19 @@ function buildMpEmplacementsCard(m) {
       'Aucun emplacement renseigné. Facultatif : indique où la matière est rangée.'));
     return card;
   }
-  rows.forEach(e => {
+  // Les non-conformités (emplacements « NC … ») sont hors stock disponible et
+  // hors valorisation : elles passent sous un trait, après le stock réel.
+  const estNc = (e) => /^NC\b/.test(String(e.emplacement || ''));
+  const reels = rows.filter(e => !estNc(e));
+  const ncs = rows.filter(estNc);
+  const ligneEmpl = (e) => {
     const lbl = [
       isStockZoneSpeciale(e.emplacement) ? stockEmplLabel(e.emplacement) : '',
       e.laize_label || '',
     ].filter(Boolean).join(' · ');
     const metres = mpMetresDe(m, e.quantite);
     card.appendChild(el('div', {
-      cls: 'mp-empl-line' + (canEdit ? ' mp-row-click' : ''),
+      cls: 'mp-empl-line' + (canEdit ? ' mp-row-click' : '') + (estNc(e) ? ' mp-empl-nc' : ''),
       attrs: canEdit ? { title: 'Modifier : emplacement, laize ou quantité' } : {},
       on: canEdit ? { click: (ev) => { if (!ev.target.closest('button')) openMpEmplacementModal(m, e); } } : {},
     },
@@ -12202,17 +12445,22 @@ function buildMpEmplacementsCard(m) {
           }, iconEl('trash-2', 14))
         : null,
     ));
-  });
-  // Les non-conformités (emplacements « NC … ») sont hors stock disponible :
-  // les compter dans le localisé donnait « 12 sur 10 ».
-  const estNc = (e) => /^NC\b/.test(String(e.emplacement || ''));
-  const total = rows.filter(e => !estNc(e)).reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
-  const nc = rows.filter(estNc).reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
+  };
+  reels.forEach(ligneEmpl);
+  // Les compter dans le localisé donnait « 12 sur 10 ».
+  const total = reels.reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
+  const nc = ncs.reduce((s, e) => s + (parseFloat(e.quantite) || 0), 0);
+  if (ncs.length) {
+    const mNc = mpMetresDe(m, nc);
+    card.appendChild(el('div', { cls: 'mp-empl-nc-sep', attrs: { title: 'Stock en non-conformité : hors stock disponible, non valorisé' } },
+      el('span', null, 'Non-conformités · hors stock'),
+      el('span', { cls: 'mp-empl-nc-tot' }, mpStockLine(nc, m) + (mNc != null ? ' · ' + fN(mNc) + ' m' : ''))));
+    ncs.forEach(ligneEmpl);
+  }
   const mTot = mpMetresDe(m, total);
   card.appendChild(el('div', { cls: 'mp-hint', style: 'margin-top:8px' },
     'Localisé : ' + mpStockLine(total, m) + (mTot != null ? ' (' + fN(mTot) + ' m)' : '')
-    + ' sur ' + mpStockLine(m.quantite, m) + ' en stock.'
-    + (nc > 0 ? ' Hors stock : ' + mpStockLine(nc, m) + ' en non-conformité.' : '')));
+    + ' sur ' + mpStockLine(m.quantite, m) + ' en stock.'));
   return card;
 }
 
@@ -12285,14 +12533,17 @@ function buildMpLaizeDetail(m, spl) {
   let blocE;
   if (empls.length) {
     const tb = el('tbody');
+    const estNcL = (e) => /^NC\b/.test(String(e.emplacement || ''));
+    empls.sort((a, b) => estNcL(a) - estNcL(b));
     empls.forEach(e => {
       const mt = mpMetresDe(m, e.quantite);
-      tb.appendChild(el('tr', null,
-        el('td', null, el('strong', null, e.emplacement)),
+      tb.appendChild(el('tr', estNcL(e) ? { attrs: { title: 'Non-conformité : hors stock, non valorisé' } } : null,
+        el('td', null, el('strong', estNcL(e) ? { style: 'color:var(--danger)' } : null, e.emplacement),
+          estNcL(e) ? el('span', { cls: 'mp-ld-tag' }, 'hors stock') : null),
         el('td', { cls: 'num' }, mpStockLine(e.quantite, m)),
         el('td', { cls: 'num' }, mt != null ? fN(mt) + ' m' : '—')));
     });
-    const loc = empls.reduce((t, e) => t + (parseFloat(e.quantite) || 0), 0);
+    const loc = empls.filter(e => !estNcL(e)).reduce((t, e) => t + (parseFloat(e.quantite) || 0), 0);
     const reste = Math.round((Number(spl.quantite || 0) - loc) * 1000) / 1000;
     blocE = el('div', null,
       el('table', { cls: 'mp-ld-tbl' },
@@ -27933,7 +28184,7 @@ window.mysifaEcran = function () {
   const parts = ['MyStock', (STOCK_TAB_DOC_TITLES[S.tab] || '').split(' — ')[0]].filter(Boolean);
   if (S.tab === 'matieres' && !S.matieresAccueil && S.matieresCat && S.matieresCat !== 'tout') {
     const ss = S.matieresSousSection;
-    const cat = MP_PILL_CATS.find(p => p.id === S.matieresCat);
+    const cat = S.matieresCat === MP_NC_DEF.id ? MP_NC_DEF : MP_PILL_CATS.find(p => p.id === S.matieresCat);
     if (S.matieresCat === 'frontal' && ss) parts.push(ss === MP_SOUS_SECTION_NONE ? 'Frontaux sans sous-section' : ss);
     else if (cat) parts.push(cat.label);
   }
@@ -28828,9 +29079,16 @@ function mpFlyoutBrancher(btn) {
         on: { click: () => { mpFlyoutFermer(); mpOuvrirCategorie(d); goToTab('matieres'); } },
       },
         el('span', null, d.cat === 'tout' ? 'Toutes catégories' : d.label),
-        el('span', { cls: 'mp-flyout-n' }, String(list.filter(m => mpPillMatch(d, m)).length)))));
+        el('span', { cls: 'mp-flyout-n' }, String(list.filter(m => mpPillMatch(d, m)).length)))),
+      (() => {
+        const n = mpNcLignes('').length;
+        return n ? el('button', {
+          cls: 'mp-flyout-item sep mp-flyout-nc', type: 'button', attrs: { role: 'menuitem' },
+          on: { click: () => { mpFlyoutFermer(); mpOuvrirCategorie(MP_NC_DEF); goToTab('matieres'); } },
+        }, el('span', null, 'Non-conformités'), el('span', { cls: 'mp-flyout-n' }, String(n))) : null;
+      })());
     _mpFlyout.style.left = Math.round(r.right + 6) + 'px';
-    _mpFlyout.style.top = Math.round(Math.max(8, Math.min(r.top - 6, window.innerHeight - 40 * defs.length - 20))) + 'px';
+    _mpFlyout.style.top = Math.round(Math.max(8, Math.min(r.top - 6, window.innerHeight - 40 * (defs.length + 1) - 20))) + 'px';
     _mpFlyout.addEventListener('mouseenter', () => clearTimeout(_mpFlyoutTimer));
     _mpFlyout.addEventListener('mouseleave', planifierFermeture);
     document.body.appendChild(_mpFlyout);
@@ -29614,7 +29872,7 @@ async function init() {
     if (window.MySifaBlocs && window.MySifaBlocs.retirerFiltres && !window.MySifaBlocs.embarque) window.MySifaBlocs.retirerFiltres();
   }
   if (urlCat && S.tab === 'matieres' && !(urlMatiereId > 0)) {
-    const def = mpPillDefs().find(d => d.id === urlCat);
+    const def = mpDefCategorie(urlCat);
     if (def) { mpOuvrirCategorie(def); renderMatieresView(); }
   }
   // Deep-link : ouvrir la matière ou le produit demandé après le chargement

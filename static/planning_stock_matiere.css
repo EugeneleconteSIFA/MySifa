@@ -46,7 +46,7 @@ body.psm-on .slot-inner,body.pco-on .slot-inner{padding-bottom:16px}
   transform:translateX(24px);opacity:0;transition:transform .18s ease,opacity .18s ease}
 #psm-rech.psm-side-vu{transform:none;opacity:1}
 #psm-rech .psm-rech-tabs{padding-top:16px}
-#psm-rech .psm-rech-res{flex:1}
+#psm-rech .psm-rech-res{flex:1;min-height:0;overscroll-behavior:contain}
 @media (prefers-reduced-motion:reduce){#psm-rech{transition:none}}
 .psm-rech-hdr{display:flex;gap:8px;align-items:center;padding:12px;border-bottom:1px solid var(--border)}
 .psm-rech-champ{flex:1;display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;border-radius:10px;

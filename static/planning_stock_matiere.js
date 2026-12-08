@@ -386,6 +386,17 @@ function psmRechercheOuvrir(btn, onglet) {
   root.className = "psm-side";
   document.body.appendChild(root);
   requestAnimationFrame(() => root.classList.add("psm-side-vu"));
+  // La molette au-dessus du panneau ne fait jamais défiler le planning
+  // derrière : elle défile la liste, et s'arrête en butée.
+  root.addEventListener("wheel", e => {
+    let el = e.target instanceof Element ? e.target : null;
+    for (; el && el !== root; el = el.parentElement) {
+      const st = getComputedStyle(el);
+      if (!/(auto|scroll)/.test(st.overflowY) || el.scrollHeight <= el.clientHeight) continue;
+      if (e.deltaY < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
   const inp = root.querySelector("#psm-rech-q");
   inp.addEventListener("input", () => {
     if (PSM.rech.onglet === "dossiers") {
