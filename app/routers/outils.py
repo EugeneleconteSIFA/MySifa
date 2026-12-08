@@ -187,6 +187,38 @@ async def prod_outil_seuil_usure(request: Request):
     return {"type": t}
 
 
+@router.put("/api/prod/outils/reglages")
+async def prod_outil_reglages(request: Request):
+    """Réglages d'une nature depuis sa section de MyProd › Outils : seuil
+    d'usure (mètres, vide = aucun) et `reference_modele` (les références
+    désignent un modèle à plusieurs exemplaires : ni usure ni HS par
+    référence). Seuls les champs présents sont modifiés."""
+    user = require_settings_fabrication(request)
+    body = await request.json()
+    type_cle = str(body.get("type") or "").strip()
+    with get_db() as conn:
+        avant = ref.get_type(conn, type_cle)
+        if not avant:
+            raise HTTPException(status_code=404, detail="Nature d'outil inconnue.")
+        try:
+            t = avant
+            if "seuil_usure_m" in body:
+                t = ref.regler_seuil_usure(conn, type_cle, body.get("seuil_usure_m"))
+            if "reference_modele" in body:
+                t = ref.regler_reference_modele(conn, type_cle, bool(body.get("reference_modele")))
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        log_action(
+            user=user, request=request, action="UPDATE", module="outils",
+            objet=f"Réglages · {t['label_pluriel']}",
+            detail={"avant": {k: avant.get(k) for k in ("seuil_usure_m", "reference_modele")},
+                    "apres": {k: t.get(k) for k in ("seuil_usure_m", "reference_modele")}},
+        )
+    return {"type": t}
+
+
 @router.get("/api/prod/outils/derniers")
 def prod_outils_derniers(request: Request, nature: str = "", type: str = "",
                          machine: str = "", page: int = 1):

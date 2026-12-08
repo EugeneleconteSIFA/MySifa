@@ -143,6 +143,7 @@
   function phraseMetrage(m, court) {
     if (!m || !m.debut_donnees) return 'Métrage : aucun relevé de compteur exploitable.';
     var t = 'Métrage compté depuis le ' + fDate(m.debut_donnees) + ', calage compris';
+    if (m.reference_modele) t += ' · tous exemplaires du modèle confondus';
     if (m.par_fiche === false) t += ' · outil en place d\'après les changements saisis';
     else {
       t += m.debut_saisie ? ' · outil confirmé en saisie depuis le ' + fDate(m.debut_saisie)
@@ -292,7 +293,7 @@
       '.pout-engrenage{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;',
       'background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text2);cursor:pointer}',
       '.pout-engrenage:hover{border-color:var(--accent);color:var(--accent)}',
-      '.pout-modal.is-etroit{max-width:440px}',
+      '.pout-modal.is-etroit{max-width:520px}',
       '.pout-champ{width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--border);border-radius:10px;',
       'padding:10px 14px;color:var(--text);font-size:14px;font-family:inherit;outline:none}',
       '.pout-champ:focus{border-color:var(--accent)}',
@@ -525,7 +526,8 @@
       });
       if (avecMetrage) {
         zone.appendChild(el('div', { className: 'pout-note pout-metrage-note',
-          text: phraseMetrage(Object.assign({ seuil_usure_m: donnees.seuil_usure_m }, donnees.metrage)) }));
+          text: phraseMetrage(Object.assign({ seuil_usure_m: donnees.reference_modele ? null : donnees.seuil_usure_m,
+            reference_modele: donnees.reference_modele }, donnees.metrage)) }));
       }
       zone.appendChild(el('div', { className: 'pout-card' }, [
         el('table', { className: 'pout-tbl' }, [
@@ -701,7 +703,7 @@
     if (!donnees || !donnees.peut_regler) return null;
     var lib = ((donnees.type && donnees.type.label_pluriel) || 'outils').toLowerCase();
     return el('button', { type: 'button', className: 'pout-engrenage', id: 'pout-engrenage',
-      title: 'Seuil d\'usure des ' + lib, 'aria-label': 'Réglages',
+      title: 'Paramètres des ' + lib, 'aria-label': 'Paramètres',
       onclick: function () {
         st.reglages = 'seuil';
         var nature = st.nature;
@@ -738,13 +740,24 @@
     var champ = el('input', { className: 'pout-champ', type: 'text', inputmode: 'numeric', id: 'pout-seuil',
       placeholder: 'Aucun seuil' });
     champ.value = donnees.seuil_usure_m ? String(Math.round(donnees.seuil_usure_m)) : '';
+    // Références = modèles (09/12/2026) : un modèle peut exister en plusieurs
+    // exemplaires, et la saisie ne dit pas lequel est monté. Ni usure ni HS.
+    var modele = el('input', { type: 'checkbox', id: 'pout-modele' });
+    modele.checked = !!donnees.reference_modele;
+    var blocSeuil = el('div', { style: 'margin-top:16px' });
+    function majModele() {
+      champ.disabled = modele.checked;
+      blocSeuil.style.opacity = modele.checked ? '.45' : '';
+    }
+    modele.addEventListener('change', majModele);
     var msg = el('span', { className: 'pout-msg' });
     var btn = el('button', { type: 'button', className: 'pout-btn is-accent', text: 'Enregistrer' });
     function enregistrer() {
       btn.disabled = true; msg.className = 'pout-msg'; msg.textContent = 'Enregistrement…';
-      fetch('/api/prod/outils/seuil-usure', {
+      fetch('/api/prod/outils/reglages', {
         method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: nature, seuil_usure_m: champ.value.trim() }),
+        body: JSON.stringify(modele.checked ? { type: nature, reference_modele: true }
+          : { type: nature, reference_modele: false, seuil_usure_m: champ.value.trim() }),
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) throw new Error((j && j.detail) || ('Erreur ' + r.status));
@@ -762,7 +775,7 @@
           if (st.nature !== nature) return;
           rendre();
           if (st.onglet === 'historique') rafraichir(true);
-          if (typeof window.showToast === 'function') window.showToast('Seuil enregistré.', 'success');
+          if (typeof window.showToast === 'function') window.showToast('Paramètres enregistrés.', 'success');
         });
       }).catch(function (e) {
         btn.disabled = false; msg.className = 'pout-msg is-err'; msg.textContent = e.message;
@@ -770,19 +783,30 @@
     }
     btn.addEventListener('click', enregistrer);
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') enregistrer(); });
+    blocSeuil.appendChild(el('div', { className: 'pout-k', style: 'margin-bottom:6px', text: 'Seuil d\'usure · mètres depuis la dernière remise en service' }));
+    blocSeuil.appendChild(champ);
+    blocSeuil.appendChild(el('div', { className: 'pout-msg', style: 'margin-top:8px', text:
+      'La jauge du métrage se remplit jusqu\'à ce seuil. Vide : aucun seuil. Propre à cette nature d\'outil.' }));
+    majModele();
     var modal = el('div', { className: 'pout-modal is-etroit', role: 'dialog', 'aria-modal': 'true' }, [
       el('div', { className: 'pout-modal-hd' }, [
         el('div', { style: 'flex:1' }, [
-          el('div', { className: 'pout-modal-t', text: 'Seuil d\'usure' }),
+          el('div', { className: 'pout-modal-t', text: 'Paramètres' }),
           el('div', { className: 'pout-modal-s', text: type.label_pluriel || type.label || '' }),
         ]),
         el('button', { type: 'button', className: 'pout-x', title: 'Fermer', text: '×', onclick: function () { fermerReglages(); } }),
       ]),
-      el('div', { className: 'pout-k', style: 'margin-bottom:6px', text: 'Mètres depuis la dernière remise en service' }),
-      champ,
-      el('div', { className: 'pout-msg', style: 'margin-top:8px', text:
-        'Au-delà, le métrage de l\'outil est marqué « seuil dépassé » dans la liste et sur sa fiche. '
-        + 'Vide : aucun seuil. Propre à cette nature d\'outil.' }),
+      el('label', { 'for': 'pout-modele', style: 'display:flex;gap:10px;align-items:flex-start;cursor:pointer' }, [
+        modele,
+        el('span', {}, [
+          el('div', { style: 'font-size:14px;font-weight:700;color:var(--text)',
+            text: 'Les références désignent un modèle (plusieurs exemplaires possibles)' }),
+          el('div', { className: 'pout-msg', style: 'margin-top:3px', text:
+            'La saisie ne dit pas quel exemplaire est monté : ni jauge ni seuil d\'usure, pas de « Signaler HS ». '
+            + 'Le métrage reste affiché, tous exemplaires confondus.' }),
+        ]),
+      ]),
+      blocSeuil,
       el('div', { className: 'pout-actions', style: 'margin-top:14px' }, [btn,
         el('button', { type: 'button', className: 'pout-btn', text: 'Annuler', onclick: function () { fermerReglages(); } }), msg]),
     ]);
@@ -790,7 +814,7 @@
     voile.addEventListener('mousedown', function (e) { if (e.target === voile) fermerReglages(); });
     document.body.appendChild(voile);
     document.addEventListener('keydown', onEchapReglages);
-    requestAnimationFrame(function () { champ.focus(); champ.select(); });
+    requestAnimationFrame(function () { if (!champ.disabled) { champ.focus(); champ.select(); } });
   }
 
   // ── Détail d'un outil ───────────────────────────────────────────────
@@ -889,7 +913,8 @@
       chargerHistorique(o.id).then(function (r) {
         if (!histo.isConnected) return;
         rendreCommentaires(coms, comsRvgi.concat((r && r.commentaires) || []));
-        if (metrage) rendreMetrage(metrage, r && r.metrage);
+        if (metrage) rendreMetrage(metrage, r && r.metrage
+          && Object.assign({ reference_modele: !!(donnees && donnees.reference_modele) }, r.metrage));
         histo.innerHTML = '';
         var ev = (r && r.evenements) || [];
         if (r && r.erreur) { histo.appendChild(el('div', { className: 'pout-empty', text: r.erreur })); return; }
@@ -936,11 +961,15 @@
       el('span', { className: 'pout-msg', style: 'margin-left:8px', text: sourceEtat(o.etat) })]);
     var zone = el('textarea', { className: 'pout-zone', maxlength: '1000',
       placeholder: hs ? 'Commentaire facultatif (réparation, erreur de signalement…)'
-                      : 'Motif du HS, ou simple commentaire (casse, réglage…)' });
+                      : (donnees && donnees.reference_modele ? 'Commentaire (casse, réglage…)'
+                                                             : 'Motif du HS, ou simple commentaire (casse, réglage…)') });
     var msg = el('span', { className: 'pout-msg', id: 'pout-constat-msg' });
     var remise = (donnees && donnees.remise) || { cle: 'remis', label: 'Remettre en service' };
     var btnEtat = el('button', { type: 'button', className: 'pout-btn ' + (hs ? 'is-accent' : 'is-danger'),
       text: hs ? remise.label : 'Signaler HS' });
+    // Modèle : le HS ne se signale pas (on ne sait pas quel exemplaire) ; un
+    // HS posé avant le réglage se lève toujours.
+    var modeleSansHs = !!(donnees && donnees.reference_modele) && !hs;
     var btnNote = el('button', { type: 'button', className: 'pout-btn', text: 'Ajouter le commentaire' });
 
     function envoyer(etat) {
@@ -974,7 +1003,11 @@
     btnNote.addEventListener('click', function () { envoyer(null); });
     bloc.appendChild(actuel);
     bloc.appendChild(zone);
-    bloc.appendChild(el('div', { className: 'pout-actions' }, [btnEtat, btnNote, msg]));
+    bloc.appendChild(el('div', { className: 'pout-actions' }, [modeleSansHs ? null : btnEtat, btnNote, msg]));
+    if (modeleSansHs) {
+      bloc.appendChild(el('div', { className: 'pout-msg', style: 'margin-top:6px', text:
+        'Référence = modèle (plusieurs exemplaires possibles) : HS non suivi. Décrire le problème en commentaire.' }));
+    }
     return bloc;
   }
 
@@ -1100,7 +1133,11 @@
   function celluleHs(p) {
     var td = el('td', { className: 'is-court', onclick: function (e) { e.stopPropagation(); } });
     if (p.etat && p.etat.cle === 'hs') { td.appendChild(badgeEtat(p.etat)); return td; }
-    if (!p.numero || !p.nature) { td.textContent = '—'; return td; }
+    if (!p.numero || !p.nature || p.modele) {
+      td.appendChild(el('span', { style: 'color:var(--muted)', text: '—',
+        title: p.modele ? 'Référence = modèle : HS non suivi par exemplaire.' : null }));
+      return td;
+    }
     td.appendChild(el('button', { type: 'button', className: 'pout-btn is-petit', text: 'Signaler HS',
       title: 'Signaler ' + p.numero + ' hors service',
       onclick: function () { st.hs = p.nature.cle + ':' + p.numero; rendreHs(); signaler(); } }));

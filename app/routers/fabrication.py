@@ -897,6 +897,8 @@ def _contexte_changement_outil(conn, outil_type, machine_obj):
         # La même référence peut-elle être remontée ? (le poste propose alors
         # « Même … » côté montée).
         "meme_reference": bool((ref_outils.get_type(conn, outil_type) or {}).get("meme_reference")),
+        # Références = modèles (09/12/2026) : pas de case « Signaler HS ».
+        "reference_modele": bool((ref_outils.get_type(conn, outil_type) or {}).get("reference_modele")),
         "machine": machine_obj.get("nom"),
         "dernier_metrage": (
             float(machine_obj["dernier_metrage"])

@@ -8465,7 +8465,7 @@ function champOutil(role, ctx){
       choisi.label ? h('span',{className:'fab-outil-lbl'},' — '+choisi.label) : null
     ) : null,
     h('div',{className:'fab-outil-res', id:'outil-res-'+role}),
-    role==='avant' && choisi ? champSignalerHs() : null
+    role==='avant' && choisi && !ctx.reference_modele ? champSignalerHs() : null
   );
 }
 
