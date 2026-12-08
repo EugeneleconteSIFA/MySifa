@@ -1161,6 +1161,8 @@
     requestAnimationFrame(function () { motif.focus(); });
   }
 
+  var DOSSIERS_MAX = 4;  // dossiers listés par passage, le reste en « + N autres »
+
   function rendreTableauDeBord(c) {
     var general = st.vue === 'derniers';
     c.innerHTML = '';
@@ -1219,7 +1221,7 @@
         if (t && t.scrollIntoView) t.scrollIntoView({ block: 'start' });
       };
       c.appendChild(el('div', { className: 'pout-pages' }, [
-        el('span', { className: 'pout-pages-i', text: 'Poses ' + de + ' à ' + a + ' sur ' + j.total
+        el('span', { className: 'pout-pages-i', text: 'Passages ' + de + ' à ' + a + ' sur ' + j.total
           + (j.pages > 1 ? ' · page ' + j.page + ' / ' + j.pages : '') }),
         j.pages > 1 ? el('button', { type: 'button', className: 'pout-btn', text: '← Précédents',
           disabled: j.page <= 1 ? 'disabled' : null, onclick: function () { if (j.page > 1) aller(j.page - 1); } }) : null,
@@ -1233,7 +1235,7 @@
       c.appendChild(el('div', { className: 'pout-card' }, [el('div', { className: 'pout-empty',
         text: (st.machine || st.type) ? 'Aucune pose relevée pour ces filtres.' : 'Aucune pose relevée dans les saisies.' })]));
     } else {
-      var entetes = ['Date'].concat(general ? ['Outil'] : [])
+      var entetes = ['Période'].concat(general ? ['Outil'] : [])
         .concat(['N°', 'Remplace', 'Machine', 'Dossier', 'Métrage', 'État']);
       c.appendChild(el('div', { className: 'pout-card' }, [el('table', { className: 'pout-tbl is-souple' }, [
         el('thead', {}, [el('tr', {}, entetes.map(function (t) { return el('th', { text: t, style: 'cursor:default' }); }))]),
@@ -1242,16 +1244,29 @@
           if (p.origine === 'demarrage' && p.conforme === false) {
             num.appendChild(el('span', { className: 'pout-chip is-warn', text: 'différent de la fiche' }));
           }
+          // Un passage = l'outil sur la machine de sa pose à son
+          // remplacement : ses dossiers, un par ligne.
           var dossier = el('td', {});
-          if (p.dossier) {
-            dossier.appendChild(el('a', {
-              className: 'pout-lien', text: p.dossier,
-              href: '/prod?page=traceabilite&dossier=' + encodeURIComponent(p.dossier),
+          var dossiers = (p.dossiers && p.dossiers.length) ? p.dossiers : (p.dossier ? [p.dossier] : []);
+          if (!dossiers.length) dossier.textContent = '—';
+          dossiers.slice(0, DOSSIERS_MAX).forEach(function (d) {
+            dossier.appendChild(el('div', {}, [el('a', {
+              className: 'pout-lien', text: d,
+              href: '/prod?page=traceabilite&dossier=' + encodeURIComponent(d),
               onclick: function (e) { e.stopPropagation(); },
-            }));
-          } else dossier.textContent = '—';
+            })]));
+          });
+          if (dossiers.length > DOSSIERS_MAX) {
+            dossier.appendChild(el('div', { className: 'pout-msg', style: 'font-size:12px',
+              text: '+ ' + (dossiers.length - DOSSIERS_MAX) + ' autre' + (dossiers.length - DOSSIERS_MAX > 1 ? 's' : ''),
+              title: dossiers.slice(DOSSIERS_MAX).join(', ') }));
+          }
+          var periode = el('td', { className: 'is-court' }, [fDateHeure(p.date),
+            el('div', { style: 'font-size:12px;color:var(--muted)',
+              text: p.fin ? '→ ' + fDateHeure(p.fin) : '→ en place' })]);
+          if (p.nb_poses > 1) periode.title = p.nb_poses + ' démarrages ou changements saisis sur ce passage';
           return el('tr', { title: 'Ouvrir la fiche de l\'outil', onclick: function () { allerOutil(p); } }, [
-            el('td', { className: 'is-court', text: fDateHeure(p.date) }),
+            periode,
             general ? el('td', { text: p.nature.label }) : null,
             num,
             el('td', { text: p.remplace || '—' }),
@@ -1266,7 +1281,8 @@
 
     c.appendChild(el('div', { className: 'pout-note', text:
       'Relevé dans les saisies : outils confirmés au démarrage d\'un dossier et changements d\'outil. '
-      + 'L\'outil en place est la dernière pose saisie sur la machine. Métrage : total de l\'outil à ce jour, '
+      + 'Une ligne par passage d\'un outil sur une machine, de sa pose à son remplacement : '
+      + 'les redémarrages et les dossiers suivants faits avec le même outil y sont regroupés. Métrage : total de l\'outil à ce jour, '
       + 'calage compris ; la jauge se remplit jusqu\'au seuil d\'usure de la nature.' }));
   }
 

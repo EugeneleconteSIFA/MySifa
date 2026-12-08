@@ -726,24 +726,89 @@ def _metrage_outil(conn, outil: Dict[str, Any],
 JOURNAL_PAR_PAGE = 50
 
 
-def _completer_journal(conn, rows, page_rows, pose) -> List[Dict[str, Any]]:
-    """Lignes du journal, avec le métrage de l'outil et son état.
+def _passages(rows, plusieurs: set) -> List[Dict[str, Any]]:
+    """Le journal en passages : un outil monté sur une machine, de sa pose
+    jusqu'à son remplacement (retour du 08/12/2026). Chaque redémarrage d'un
+    dossier reconfirme la plaque déjà en place : ce n'est pas une nouvelle
+    pose, le passage continue et gagne le dossier.
 
-    Métrage : le total de l'outil, le même chiffre que la liste et la fiche,
-    avec son usure au regard du seuil de la nature (retour du 08/12/2026 :
-    les mètres « de la pose » se coupaient à chaque redémarrage du même
-    dossier, qui est saisi comme une nouvelle pose, et ne se comparaient à
-    rien de connu)."""
+    Un passage se ferme quand :
+    - un démarrage confirme d'autres outils de la nature (une fiche à deux
+      plaques garde les deux passages ouverts) ;
+    - un changement d'outil démonte cet outil, ou en monte un autre pour une
+      nature à un seul outil par machine (les clichés s'ajoutent) ;
+    - l'outil est démonté sans remplaçant.
+
+    Rend les passages dans l'ordre chronologique de leur première pose."""
+    demarrages: Dict[tuple, set] = {}
+    for r in rows:
+        if r["origine"] == "demarrage" and r["sens"] == "monte":
+            demarrages.setdefault((r["sid"], r["type_cle"]), set()).add(int(r["oid"]))
+    ouverts: Dict[tuple, Dict[int, Dict[str, Any]]] = {}
+    passages: List[Dict[str, Any]] = []
+
+    def fermer(g, r):
+        g["fin"] = r["dt"]
+
+    for r in rows:
+        machine = (r["machine"] or "").strip()
+        if not machine:
+            continue
+        cle = (machine, r["type_cle"])
+        cur = ouverts.setdefault(cle, {})
+        oid = int(r["oid"])
+        if r["sens"] != "monte":
+            if oid in cur and not r["autre_oid"]:
+                fermer(cur.pop(oid), r)
+            continue
+        if r["origine"] == "demarrage":
+            gardes = demarrages.get((r["sid"], r["type_cle"]), {oid})
+            for o in [o for o in cur if o not in gardes]:
+                fermer(cur.pop(o), r)
+        else:
+            if r["autre_oid"] and int(r["autre_oid"]) in cur and int(r["autre_oid"]) != oid:
+                fermer(cur.pop(int(r["autre_oid"])), r)
+            if r["type_cle"] not in plusieurs:
+                for o in [o for o in cur if o != oid]:
+                    fermer(cur.pop(o), r)
+        g = cur.get(oid)
+        if g is None:
+            g = {"r": r, "dossiers": [], "nb_poses": 0, "conforme": None, "fin": None, "derniere": r["dt"]}
+            cur[oid] = g
+            passages.append(g)
+        g["nb_poses"] += 1
+        g["derniere"] = r["dt"]
+        d = (r["dossier"] or "").strip()
+        if d and d not in g["dossiers"]:
+            g["dossiers"].append(d)
+        if r["conforme"] is not None and not r["conforme"]:
+            g["conforme"] = False
+        elif r["conforme"] is not None and g["conforme"] is None:
+            g["conforme"] = True
+    return passages
+
+
+def _completer_journal(conn, page_passages, pose) -> List[Dict[str, Any]]:
+    """Lignes du journal, une par passage, avec le métrage total de l'outil
+    (le même chiffre que la liste et la fiche, et son usure au regard du
+    seuil de la nature) et son état."""
     calculs: Dict[str, Optional[Dict[str, Any]]] = {}
     seuils: Dict[str, Any] = {}
-    for cle in {r["type_cle"] for r in page_rows}:
+    for cle in {g["r"]["type_cle"] for g in page_passages}:
         t = ref.get_type(conn, cle)
         calculs[cle] = _metrage(conn, t)
         seuils[cle] = (t or {}).get("seuil_usure_m")
-    constats = _constats(conn, [int(r["oid"]) for r in page_rows])
+    constats = _constats(conn, [int(g["r"]["oid"]) for g in page_passages])
     lignes = []
-    for r in page_rows:
+    for g in page_passages:
+        r = g["r"]
         p = pose(r)
+        p["dossiers"] = g["dossiers"]
+        p["dossier"] = g["dossiers"][0] if g["dossiers"] else p["dossier"]
+        p["fin"] = g["fin"]
+        p["derniere"] = g["derniere"]
+        p["nb_poses"] = g["nb_poses"]
+        p["conforme"] = g["conforme"]
         calcul = calculs.get(r["type_cle"])
         cs = constats.get(int(r["oid"]), [])
         p["metres"] = None
@@ -843,23 +908,25 @@ def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = No
                 })
         en_place.append({"machine": m, "lignes": lignes})
 
-    # Journal : les poses, de la plus récente à la plus ancienne. Les pastilles
-    # de filtre ne proposent que ce qui a au moins une pose.
-    poses = [r for r in reversed(rows) if r["sens"] == "monte"]
+    # Journal : les passages (un outil sur une machine, redémarrages
+    # regroupés), du plus récent au plus ancien. Les pastilles de filtre ne
+    # proposent que ce qui a au moins un passage.
+    plusieurs = {t["cle"] for t in ref.list_types(conn) if t.get("meme_reference")}
+    poses = list(reversed(_passages(rows, plusieurs)))
     if nature:
-        poses = [r for r in poses if r["type_cle"] == nature]
-    natures_journal = [c for c in types if any(r["type_cle"] == c for r in poses)]
-    machines_journal = sorted({(r["machine"] or "").strip() for r in poses} - {""})
+        poses = [g for g in poses if g["r"]["type_cle"] == nature]
+    natures_journal = [c for c in types if any(g["r"]["type_cle"] == c for g in poses)]
+    machines_journal = sorted({(g["r"]["machine"] or "").strip() for g in poses} - {""})
     if type_cle:
-        poses = [r for r in poses if r["type_cle"] == type_cle]
+        poses = [g for g in poses if g["r"]["type_cle"] == type_cle]
     if machine:
-        poses = [r for r in poses if (r["machine"] or "").strip() == machine]
+        poses = [g for g in poses if (g["r"]["machine"] or "").strip() == machine]
     par_page = max(1, min(int(par_page or JOURNAL_PAR_PAGE), 200))
     total = len(poses)
     pages = max(1, -(-total // par_page))
     page = max(1, min(int(page or 1), pages))
     debut = (page - 1) * par_page
-    lignes = _completer_journal(conn, rows, poses[debut:debut + par_page], pose)
+    lignes = _completer_journal(conn, poses[debut:debut + par_page], pose)
     return {
         "en_place": en_place,
         "journal": {
