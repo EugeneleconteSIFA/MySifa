@@ -54,7 +54,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional
 
-from app.services.of_depuis_fiche import CORRESPONDANCES
+from app.services.of_depuis_fiche import CORRESPONDANCES, HAUTEURS_OUTIL, hauteur_outil
 
 # Références MyStock : (colonne de la fiche, colonne de l'OF). La colonne
 # texte de l'OF découle de l'id côté serveur (_appliquer_references).
@@ -596,6 +596,10 @@ def proposer(conn, fiche_id: int, qte_etiquettes: Any = None,
         poser(col_of, fiche.get(col_ft), "fiche")
     for col_ft, col_of in REFERENCES:
         poser(col_of, fiche.get(col_ft), "fiche")
+    # La hauteur de coupe n'est pas sur la fiche : elle suit l'outil, dans RVGI.
+    for col_h, col_num in HAUTEURS_OUTIL:
+        if champs.get(col_num):
+            poser(col_h, hauteur_outil(champs[col_num]), "outil RVGI")
 
     # La fiche stocke la qté au mille en simple précision (2,7639999389…) :
     # on l'arrondit au dix-millième, la précision d'Access.

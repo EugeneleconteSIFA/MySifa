@@ -151,6 +151,7 @@ def get_access_fiches() -> list:
                [nbdents2], [outilnbfront2], [outilnbavance2],
                [outil3], [outilnumerosifa3], [outil_epaisseur3],
                [nbdents3], [outilnbfront3], [outilnbavance3],
+               [outilmagnetique], [outilmagnetique2], [outilmagnetique3],
                [matsupport], [matglassine], [matlaizestandard], [matlaize],
                [protect_epaisseur], [matadhesif], [matquantite],
                [nbcouleurs], [recto], [verso],
@@ -203,6 +204,8 @@ def build_payload(row) -> dict:
         "outil1_nb_dents":        i(row.nbdents),
         "outil1_nb_front":        i(row.outilnbfront),
         "outil1_nb_avance":       i(row.outilnbavance),
+        # Cylindre magnétique : la case « Mag » de l'OF (07/12/2026).
+        "outil1_magnetique":      s(row.outilmagnetique),
         # Outil 2
         "outil2_forme":           s(row.outil2),
         "outil2_numero_sifa":     s(row.outilnumerosifa2),
@@ -210,6 +213,7 @@ def build_payload(row) -> dict:
         "outil2_nb_dents":        i(row.nbdents2),
         "outil2_nb_front":        i(row.outilnbfront2),
         "outil2_nb_avance":       i(row.outilnbavance2),
+        "outil2_magnetique":      s(row.outilmagnetique2),
         # Outil 3
         "outil3_forme":           s(row.outil3),
         "outil3_numero_sifa":     s(row.outilnumerosifa3),
@@ -217,6 +221,7 @@ def build_payload(row) -> dict:
         "outil3_nb_dents":        i(row.nbdents3),
         "outil3_nb_front":        i(row.outilnbfront3),
         "outil3_nb_avance":       i(row.outilnbavance3),
+        "outil3_magnetique":      s(row.outilmagnetique3),
         # Matière
         "support":                s(row.matsupport),
         "glassine":               s(row.matglassine),
