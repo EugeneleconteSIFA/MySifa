@@ -599,7 +599,7 @@ async function stockAllerUrl() {
     const cat = u.get('cat', null);
     if (cat) {
       if (!S.matieres) { try { await loadMatieres(); } catch (e) {} }
-      const def = mpPillDefs().find(d => d.id === cat);
+      const def = mpDefCategorie(cat);
       if (def) mpOuvrirCategorie(def);
     } else S.matieresAccueil = true;
     renderMatieresView();
