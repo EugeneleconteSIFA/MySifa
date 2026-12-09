@@ -1463,6 +1463,8 @@ body.light .empl-combo-wrap .empl-suggestions{box-shadow:0 8px 20px rgba(15,23,4
 .mp-sc-laizes .lz-v.alert{color:var(--danger)}
 .mp-sc-laizes .lz-b{color:var(--muted);font-size:12px}
 .mp-sc-laizes .lz-cmd{color:var(--accent);font-weight:600}
+.mp-sc-laizes .lz-ml{color:var(--text2)}
+.mp-sc-laizes .lz-ml-f{font-size:11px;color:var(--muted);margin-top:1px}
 .mp-sc-laizes .lz-f{font-weight:600;color:var(--text)}
 .mp-sc-laizes .lz-f.deduit{color:var(--muted);font-weight:500}
 .mp-sc-laizes tr.lz-total td{border-top:2px solid var(--border);border-bottom:none}
@@ -7298,8 +7300,9 @@ function buildMatiereDetail() {
               : '')),
           el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:' + (metrageTotal > 0 ? 'var(--text)' : 'var(--muted)') },
             metrageTotal > 0 ? Math.round(metrageTotal).toLocaleString('fr-FR') + ' m' : '—'),
-          el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums' },
-            fN(spl.quantite) + ' bob.'),
+          el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums',
+            attrs: mpBobTitre(m, spl.laize_id) ? { title: mpBobTitre(m, spl.laize_id) } : {} },
+            fN(mpBobLaize(m, spl.laize_id, spl.quantite)) + ' bob.'),
           cmdFiche ? (() => {
             const att = (cmdFiche.par_laize || {})[String(Math.round(spl.valeur_mm || 0))];
             return el('td', { style: 'padding:8px 10px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;color:' + (att ? 'var(--accent)' : 'var(--muted)') },
@@ -7459,18 +7462,27 @@ function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
   const avecCmd = !!cmdFiche;
   const th = (t, num) => el('th', { cls: num ? 'num' : '' }, t);
   const tb = el('tbody');
-  let totQ = 0, totMvt = 0;
+  let totQ = 0, totB = 0, totMvt = 0;
   lz.forEach(x => {
     const q = Number(x.quantite || 0);
     const mm = Math.round(Number(x.valeur_mm || 0));
     const fp = principalDe(mm);
     const n = nbMvt(x.laize_id);
-    totQ += q; totMvt += n;
+    const qb = mpBobLaize(m, x.laize_id, q);
+    totQ += q; totB += qb; totMvt += n;
     const att = avecCmd ? (cmdFiche.par_laize || {})[String(mm)] : null;
     tb.appendChild(el('tr', null,
       el('td', { cls: 'lz-l' }, x.label || (fN(x.valeur_mm) + ' mm')),
       el('td', { cls: 'num lz-v' + (m.en_alerte ? ' alert' : '') }, ml > 0 ? fN(Math.round(q * ml)) + ' m' : mpStockLine(q, m)),
-      el('td', { cls: 'num lz-b' }, fN(q) + ' bob.'),
+      el('td', { cls: 'num lz-b', attrs: mpBobTitre(m, x.laize_id) ? { title: mpBobTitre(m, x.laize_id) } : {} },
+        fN(Math.round(qb * 1000) / 1000) + ' bob.'),
+      (() => {
+        const c = mpCondLaize(m, x.laize_id);
+        return el('td', { cls: 'num lz-ml',
+          attrs: c ? { title: mpBobTitre(m, x.laize_id) } : {} },
+          c ? fN(c) + ' m' : (ml > 0 ? fN(ml) + ' m' : '—'),
+          c ? el('div', { cls: 'lz-ml-f' }, 'standard ' + fN(ml) + ' m') : null);
+      })(),
       avecCmd ? el('td', { cls: 'num' + (att ? ' lz-cmd' : ' lz-b') },
         att ? fN(att.quantite) + ' bob.' + (att.prochaine ? ' · ' + mpJourCourt(att.prochaine) : '') : '—') : null,
       el('td', { cls: 'lz-f' + (fp && fp.deduit ? ' deduit' : ''),
@@ -7487,7 +7499,8 @@ function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
     tb.appendChild(el('tr', { cls: 'lz-total' },
       el('td', { cls: 'lz-l' }, 'Total'),
       el('td', { cls: 'num lz-v' }, ml > 0 ? fN(Math.round(totQ * ml)) + ' m' : mpStockLine(totQ, m)),
-      el('td', { cls: 'num lz-b' }, fN(totQ) + ' bob.'),
+      el('td', { cls: 'num lz-b' }, fN(Math.round(totB * 1000) / 1000) + ' bob.'),
+      el('td', null),
       avecCmd ? el('td', { cls: 'num lz-b' }, cmdFiche.quantite > 0 ? mpStockLine(cmdFiche.quantite, m) : '—') : null,
       el('td', { cls: 'lz-b' }, sansLaize ? sansLaize + ' mouvement' + (sansLaize > 1 ? 's' : '') + ' sans laize' : ''),
       el('td', { cls: 'num' }, el('button', { cls: 'mp-sc-lz-lien', type: 'button', attrs: { title: 'Voir les mouvements' }, on: { click: allerMvt } },
@@ -7497,14 +7510,14 @@ function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
   return el('div', { cls: 'mp-sc-laizes' },
     el('table', null,
       el('thead', null, el('tr', null,
-        th('Laize'), th('Métrage', true), th('Stock', true),
+        th('Laize'), th('Métrage', true), th('Stock', true), th('m / bobine', true),
         avecCmd ? th('En commande', true) : null,
         el('th', null, 'Fournisseur principal',
           el('button', { cls: 'mp-sc-changer', type: 'button',
             attrs: { title: 'Voir les fournisseurs de cette matière et choisir le principal' },
             on: { click: allerFourn } }, fpFiche ? 'Changer' : 'Choisir')),
         th('Mouvements', true))),
-      lz.length ? tb : el('tbody', null, el('tr', null, el('td', { attrs: { colspan: avecCmd ? '6' : '5' }, cls: 'lz-b' }, 'Aucune laize en stock'))),
+      lz.length ? tb : el('tbody', null, el('tr', null, el('td', { attrs: { colspan: avecCmd ? '7' : '6' }, cls: 'lz-b' }, 'Aucune laize en stock'))),
     ),
   );
 }
@@ -12426,7 +12439,8 @@ function buildMpEmplacementsCard(m) {
     },
       el('span', { cls: 'mp-empl-code' }, e.emplacement),
       el('span', { cls: 'mp-empl-lbl' }, lbl),
-      el('span', { cls: 'mp-empl-qty' }, mpStockLine(e.quantite, m),
+      el('span', { cls: 'mp-empl-qty', attrs: mpBobTitre(m, e.laize_id) ? { title: mpBobTitre(m, e.laize_id) } : {} },
+        mpStockLine(mpBobLaize(m, e.laize_id, e.quantite), m),
         metres != null ? el('span', { cls: 'mp-empl-metres' }, fN(metres) + ' m') : null),
       canEdit
         ? el('button', {
@@ -12454,13 +12468,13 @@ function buildMpEmplacementsCard(m) {
     const mNc = mpMetresDe(m, nc);
     card.appendChild(el('div', { cls: 'mp-empl-nc-sep', attrs: { title: 'Stock en non-conformité : hors stock disponible, non valorisé' } },
       el('span', null, 'Non-conformités · hors stock'),
-      el('span', { cls: 'mp-empl-nc-tot' }, mpStockLine(nc, m) + (mNc != null ? ' · ' + fN(mNc) + ' m' : ''))));
+      el('span', { cls: 'mp-empl-nc-tot' }, mpStockLine(mpBobTotal(m, ncs), m) + (mNc != null ? ' · ' + fN(mNc) + ' m' : ''))));
     ncs.forEach(ligneEmpl);
   }
   const mTot = mpMetresDe(m, total);
   card.appendChild(el('div', { cls: 'mp-hint', style: 'margin-top:8px' },
-    'Localisé : ' + mpStockLine(total, m) + (mTot != null ? ' (' + fN(mTot) + ' m)' : '')
-    + ' sur ' + mpStockLine(m.quantite, m) + ' en stock.'));
+    'Localisé : ' + mpStockLine(mpBobTotal(m, reels), m) + (mTot != null ? ' (' + fN(mTot) + ' m)' : '')
+    + ' sur ' + mpStockLine(Array.isArray(m.stock_par_laize) && m.laizee ? mpBobTotal(m, m.stock_par_laize) : m.quantite, m) + ' en stock.'));
   return card;
 }
 
@@ -12470,6 +12484,35 @@ function mpMetresDe(m, q) {
   const ml = Number((m && m.metres_lineaires_par_bobine) || 0);
   if (!m || !m.laizee || !(ml > 0)) return null;
   return Math.round(Number(q || 0) * ml);
+}
+
+// Bobines PHYSIQUES d'une laize. Le stock est tenu en bobines au métrage
+// standard (réception, déstockage et inventaire convertissent avec lui), donc
+// son métrage est juste. Quand le fournisseur principal livre cette laize dans
+// une autre longueur (conditionnement de la fiche Fournisseurs, `ml_bobine`
+// de stock_par_laize), on recompte les bobines avec elle : 35 977 m de 333
+// livrée en 14 000 m font 2,57 bobines, pas 3,6. Affichage seulement : les
+// saisies restent dans l'unité du stock.
+function mpCondLaize(m, laizeId) {
+  const std = Number((m && m.metres_lineaires_par_bobine) || 0);
+  const spl = (m && Array.isArray(m.stock_par_laize) ? m.stock_par_laize : []).find(x => x.laize_id === laizeId);
+  const c = Number((spl && spl.ml_bobine) || 0);
+  if (!m || !m.laizee || !(std > 0) || !(c > 0) || Math.round(c) === Math.round(std)) return null;
+  return c;
+}
+function mpBobLaize(m, laizeId, q) {
+  const c = mpCondLaize(m, laizeId);
+  const n = Number(q || 0);
+  return c ? Math.round(n * Number(m.metres_lineaires_par_bobine) / c * 1000) / 1000 : n;
+}
+// Total en bobines physiques, laize par laize (`lignes` : {laize_id, quantite}).
+function mpBobTotal(m, lignes) {
+  return Math.round((lignes || []).reduce((t, x) => t + mpBobLaize(m, x.laize_id, parseFloat(x.quantite) || 0), 0) * 1000) / 1000;
+}
+function mpBobTitre(m, laizeId) {
+  const c = mpCondLaize(m, laizeId);
+  return c ? 'Bobines de ' + fN(c) + ' m (conditionnement du fournisseur principal). Stock tenu à '
+    + fN(m.metres_lineaires_par_bobine) + ' m la bobine.' : null;
 }
 
 // Détail d'une laize (onglet Stock) : qui la livre, à quelle longueur et quel
@@ -12540,7 +12583,7 @@ function buildMpLaizeDetail(m, spl) {
       tb.appendChild(el('tr', estNcL(e) ? { attrs: { title: 'Non-conformité : hors stock, non valorisé' } } : null,
         el('td', null, el('strong', estNcL(e) ? { style: 'color:var(--danger)' } : null, e.emplacement),
           estNcL(e) ? el('span', { cls: 'mp-ld-tag' }, 'hors stock') : null),
-        el('td', { cls: 'num' }, mpStockLine(e.quantite, m)),
+        el('td', { cls: 'num' }, mpStockLine(mpBobLaize(m, spl.laize_id, e.quantite), m)),
         el('td', { cls: 'num' }, mt != null ? fN(mt) + ' m' : '—')));
     });
     const loc = empls.filter(e => !estNcL(e)).reduce((t, e) => t + (parseFloat(e.quantite) || 0), 0);
@@ -12548,7 +12591,7 @@ function buildMpLaizeDetail(m, spl) {
     blocE = el('div', null,
       el('table', { cls: 'mp-ld-tbl' },
         el('thead', null, el('tr', null, th('Emplacement'), th('Bobines', true), th('Métrage', true))), tb),
-      reste > 0 ? el('div', { cls: 'mp-ld-note' }, mpStockLine(reste, m) + ' non localisé' + (reste > 1 ? 's' : '') + '.') : null);
+      reste > 0 ? el('div', { cls: 'mp-ld-note' }, mpStockLine(mpBobLaize(m, spl.laize_id, reste), m) + ' non localisé' + (reste > 1 ? 's' : '') + '.') : null);
   } else {
     blocE = el('div', { cls: 'mp-ld-vide' }, 'Aucun emplacement renseigné.');
   }
@@ -20703,7 +20746,7 @@ function mpLaizesStock(m) {
     .sort((a, b) => Number(a.valeur_mm || 0) - Number(b.valeur_mm || 0))
     .map(x => {
       const q = Number(x.quantite || 0);
-      return { label: x.label || (fN(x.valeur_mm) + ' mm'), quantite: q,
+      return { label: x.label || (fN(x.valeur_mm) + ' mm'), quantite: mpBobLaize(m, x.laize_id, q),
                metres: ml > 0 ? Math.round(q * ml) : null };
     });
 }
