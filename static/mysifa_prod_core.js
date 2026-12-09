@@ -590,7 +590,7 @@
     S.sansOfGroupe=u.get('groupe',null,['trouves','aucun','reservations']);
     if(page==='of'){
       // Liste écrite ici : OF_ETATS est déclarée plus bas dans le fichier.
-      S.ofEtat=u.get('etat','',['','non_planifie','a_produire','retour','termine','scan_attendu','archive']);
+      S.ofEtat=u.get('etat','',['','retour','termine']);
       S.ofSource=u.get('origine','',['','access','mysifa','pdf']);
       var ofm=u.get('machine','');
       S.ofMachine=(ofm.length<=80&&!/[\u0000-\u001f<>]/.test(ofm))?ofm:'';
@@ -7211,13 +7211,9 @@ function ofCelluleDate(v){
 /* Filtres de la liste des OF (09/12/2026), sur le modèle de « Dossiers sans
    OF » : une bascule d'états avec leur compte, puis origine et machine. */
 const OF_ETATS=[
-  {cle:'',             lib:'Tous',                      aide:''},
-  {cle:'non_planifie', lib:'Non planifiés',             aide:'OF reliés à aucun dossier du planning.'},
-  {cle:'a_produire',   lib:'À produire',                aide:'Au moins un dossier de l\'OF est en attente ou en cours.'},
-  {cle:'retour',       lib:'Retour de prod à saisir',   aide:'Production terminée au planning, « Terminé » pas coché : saisir les consommations dans les cases vertes, puis cocher « Terminé ».', alerte:true},
-  {cle:'termine',      lib:'Terminés',                  aide:'« Terminé » coché : retour de prod saisi.'},
-  {cle:'scan_attendu', lib:'Scan attendu',              aide:'Production terminée, OF papier annoté pas encore scanné.'},
-  {cle:'archive',      lib:'Archives',                  aide:'OF d\'avant le suivi dans MySifa, non planifiés ou sans retour de prod : leur retour a été fait dans Access.'},
+  {cle:'',        lib:'Tous',                    aide:''},
+  {cle:'retour',  lib:'Retour de prod à saisir', aide:'Production terminée au planning, « Terminé » pas coché : saisir les consommations dans les cases vertes, puis cocher « Terminé ».', alerte:true},
+  {cle:'termine', lib:'Terminés',                aide:'« Terminé » coché : retour de prod saisi.'},
 ];
 async function ofFiltrer(maj){
   set(Object.assign({ofPage:0},maj));
@@ -7249,8 +7245,8 @@ function ofBarreFiltres(){
   const actifs=!!(S.ofEtat||S.ofSource||S.ofMachine);
   let aide=(OF_ETATS.find(x=>x.cle===choisi)||{}).aide;
   // Date de départ du suivi (OF_SUIVI_DEPUIS) : ce qui la précède est archivé.
-  if(aide&&S.ofSuiviDepuis&&['non_planifie','retour','scan_attendu','archive'].indexOf(choisi)>=0){
-    aide+=' Suivi depuis le '+ofDateCourte(S.ofSuiviDepuis)[1]+(choisi==='archive'?'.':' : les OF plus anciens sont dans Archives.');
+  if(aide&&S.ofSuiviDepuis&&choisi==='retour'){
+    aide+=' Suivi depuis le '+ofDateCourte(S.ofSuiviDepuis)[1]+' : les OF plus anciens ont eu leur retour dans Access.';
   }
   return h('div',{style:'margin:-4px 0 14px'},
     h('div',{style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap'},
