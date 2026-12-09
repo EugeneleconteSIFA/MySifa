@@ -853,15 +853,31 @@ def _integrer_les_receptions(journal) -> dict:
             if not rr.date_de_mise_en_service(conn):
                 journal.append("Réceptions RVGI : intégration non mise en service.")
                 return {"actif": False}
-            res = rr.integrer_tout(
-                conn, erp, {"id": None, "email": None, "nom": "Synchro RVGI"},
-                appliquer_mouvement_mp)
+            synchro = {"id": None, "email": None, "nom": "Synchro RVGI"}
+            res = rr.integrer_tout(conn, erp, synchro, appliquer_mouvement_mp)
             conn.commit()
+            # Ce que l'ERP a supprimé ou corrigé après l'intégration. Isolé :
+            # un échec ici ne doit pas défaire les entrées qu'on vient de faire.
+            try:
+                rap = rr.rapprocher(conn, erp, synchro, appliquer_mouvement_mp)
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                rap = {"retirees": [], "modifiees": [], "a_verifier": [],
+                       "suspendu": "Rapprochement en échec : %s" % str(e)[:160]}
         journal.append(
             "Réceptions RVGI : %d intégrée(s), %d refusée(s), %d article(s) à apparier."
             % (len(res["integrees"]), len(res["refusees"]), res["non_appariees"]))
+        journal.append(
+            "Réceptions RVGI rapprochées : %d retirée(s) (supprimées dans l'ERP), "
+            "%d quantité(s) corrigée(s), %d à vérifier."
+            % (len(rap["retirees"]), len(rap["modifiees"]), len(rap["a_verifier"])))
+        if rap.get("suspendu"):
+            journal.append(rap["suspendu"])
         return {"actif": True, "integrees": len(res["integrees"]),
-                "refusees": res["refusees"][:20], "non_appariees": res["non_appariees"]}
+                "refusees": res["refusees"][:20], "non_appariees": res["non_appariees"],
+                "retirees": len(rap["retirees"]), "modifiees": len(rap["modifiees"]),
+                "a_verifier": rap["a_verifier"][:20], "rapprochement": rap.get("suspendu")}
     except Exception as e:
         journal.append("Intégration des réceptions en échec : %s" % str(e)[:160])
         return {"erreur": str(e)[:200]}
