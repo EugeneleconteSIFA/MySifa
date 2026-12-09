@@ -693,6 +693,9 @@ déjà saisies).
   `archive` : ni retour ni scan attendus (`retour_attendu()` pour la fenêtre
   de l'OF). À produire et Terminés ne s'archivent pas. Au 09/12/2026 :
   1 113 archivés, 15 retours, 8 non planifiés.
+- **L'écran ne montre que trois états** (décision d'Eugène, 09/12/2026) :
+  Tous, Retour de prod à saisir, Terminés. Les autres valeurs de `etat`
+  restent servies par l'API, sans bouton.
 - **Le pont Access apporte le retour de prod** : `access_sync_of.py` envoie
   `t_of.[terminé]` et les sept consommations, `_retour_access()`
   (`api_bridge.py`) les écrit par `appliquer_maj` (une saisie MySifa est
