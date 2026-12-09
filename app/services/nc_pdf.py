@@ -98,18 +98,35 @@ def _organisation():
     return nom, adresse, logo
 
 
+# Resolution d'impression des vignettes. Une photo de telephone (4000 px,
+# 2 a 6 Mo) etait recopiee telle quelle dans la fiche : six photos donnaient un
+# PDF de plus de 20 Mo, long a produire et a ouvrir -- la fiche de la NC
+# SNV FOURMIS du 09/12/2026 ne sortait plus. La vignette fait 85 mm de large :
+# 220 dpi suffisent largement a l'impression.
+_DPI_VIGNETTE = 220
+
+
 def _image(path: str, max_l: float, max_h: float) -> Optional[Image]:
     try:
-        from PIL import Image as PILImage
+        from PIL import Image as PILImage, ImageOps
         with PILImage.open(path) as im:
-            l, h = im.size
-            if im.mode not in ("RGB", "L") or path.lower().endswith((".webp", ".gif", ".bmp")):
+            # Sens de prise de vue (EXIF) : sans lui, une photo prise en
+            # portrait sort couchee.
+            oriente = ImageOps.exif_transpose(im)
+            cote_max = max(600, int(max(max_l, max_h) / 72 * _DPI_VIGNETTE))
+            trop_grande = max(oriente.size) > cote_max
+            a_convertir = (oriente.mode not in ("RGB", "L")
+                           or path.lower().endswith((".webp", ".gif", ".bmp")))
+            if trop_grande or a_convertir or oriente is not im:
+                if trop_grande:
+                    oriente.thumbnail((cote_max, cote_max))
                 buf = BytesIO()
-                im.convert("RGB").save(buf, "JPEG", quality=85)
+                oriente.convert("RGB").save(buf, "JPEG", quality=85, optimize=True)
                 buf.seek(0)
                 src = buf
             else:
                 src = path
+            l, h = oriente.size
         ratio = min(max_l / l, max_h / h)
         return Image(src, width=l * ratio, height=h * ratio)
     except Exception:

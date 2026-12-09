@@ -1570,11 +1570,20 @@ def export_nc_pdf(nc_id: int, request: Request, pieces: int = 0):
         pdf_bytes = fusionner(render_nc_pdf(nc, fichiers, sommaire=sommaire), annexes)
     else:
         pdf_bytes = render_nc_pdf(nc, fichiers)
-    fname = (nc.get("numero") or f"NC_{nc_id}").replace(" ", "_") + ".pdf"
+    # Le numero porte le n° de commande AR, qui peut contenir « / »
+    # (« NC AR9932489 / 9939401 ») : interdit dans un nom de fichier. Un
+    # caractere hors latin-1 ferait en plus tomber l'en-tete HTTP : nom ASCII
+    # de repli, et nom complet en UTF-8 (RFC 5987).
+    from urllib.parse import quote
+    import unicodedata
+    base = re.sub(r"[\\/:*?\"<>|]+", "-", nc.get("numero") or f"NC_{nc_id}")
+    base = re.sub(r"\s+", "_", base).strip("_-") or f"NC_{nc_id}"
+    ascii_nom = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode() or f"NC_{nc_id}"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{fname}"'},
+        headers={"Content-Disposition": "inline; filename=\"%s.pdf\"; filename*=UTF-8''%s.pdf"
+                 % (ascii_nom, quote(base))},
     )
 
 
