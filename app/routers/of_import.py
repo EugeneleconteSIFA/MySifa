@@ -83,6 +83,35 @@ OF_DATA_FIELDS = [
     "carton_ref_id", "mandrin_ref_id", "palette_ref_id",
 ]
 
+# Retour de prod (09/12/2026) : la colonne verte « Consommation » de l'OF,
+# saisie par l'ADV à la fin du dossier, mêmes noms que `t_of` d'Access.
+# Hors de OF_DATA_FIELDS exprès : la réimportation d'un PDF d'OF réécrit
+# toute la ligne depuis OF_DATA_FIELDS, et effacerait ce retour.
+OF_RETOUR_FIELDS = [
+    "consommation_quantite", "consommation_quantite_bobines",
+    "consommation_metrage_necessaire", "consommation_cartons",
+    "consommation_autre_carton", "consommation_mandrins", "consommation_tubes",
+]
+# Consommations attendues pour un retour complet : les cases vertes du modèle
+# dont le théorique est rempli (consommation → théorique). « Autres cartons »
+# n'a pas de théorique, la case des mandrins n'est pas verte sur le modèle.
+RETOUR_ATTENDU = [
+    ("consommation_quantite", "qte_etiquettes"),
+    ("consommation_quantite_bobines", "qte_bobines"),
+    ("consommation_metrage_necessaire", "metrage"),
+    ("consommation_cartons", "nb_cartons"),
+    ("consommation_tubes", "nb_tubes"),
+]
+
+
+def _vrai(v: Any) -> bool:
+    return str(v if v is not None else "").strip().lower() not in ("", "0", "false", "non", "none", "null")
+
+
+# États d'un OF pour le filtre de la liste (09/12/2026).
+ETATS_OF = ("non_planifie", "a_produire", "retour", "termine", "scan_attendu")
+
+
 # (colonne d'id, colonne texte imprimée sur le document)
 REFERENCES_OF = [
     ("matiere_ref_id",  "matiere"),
@@ -600,55 +629,110 @@ def list_of_imports(request: Request):
     limit  = int(request.query_params.get("limit")  or 50)
     limit  = min(limit, 200)   # plafond de sécurité
 
-    like = f"%{q}%"
-    search_filter = ""
-    params_count: list = []
-    params_rows:  list = []
+    # Filtres (09/12/2026) : état du retour de prod, origine, machine. Les
+    # compteurs de chaque état suivent la recherche et les deux autres filtres.
+    etat   = (request.query_params.get("etat")   or "").strip()
+    source = (request.query_params.get("source") or "").strip()
+    mach   = (request.query_params.get("machine") or "").strip()
+    if etat not in ETATS_OF:
+        etat = ""
+    if source not in ("access", "mysifa", "pdf"):
+        source = ""
 
+    from app.services.fiche_choix import cle_machine, sql_cle_machine
+    filtres = ""
+    params: list = []
     if q:
-        search_filter = """AND (
+        like = f"%{q}%"
+        filtres += """ AND (
             LOWER(COALESCE(o.of_numero,''))    LIKE LOWER(?)
          OR LOWER(COALESCE(o.reference,''))   LIKE LOWER(?)
          OR LOWER(COALESCE(o.machine,''))     LIKE LOWER(?)
          OR LOWER(COALESCE(o.delai_client,'')) LIKE LOWER(?)
         )"""
-        params_count = [like, like, like, like]
-        params_rows  = [like, like, like, like, limit, offset]
-    else:
-        params_rows = [limit, offset]
+        params += [like, like, like, like]
+    if source:
+        # Un OF sans origine est un OF d'avant la colonne : il vient d'Access,
+        # ou d'un PDF s'il en porte un.
+        filtres += (" AND COALESCE(NULLIF(o.source,''), CASE WHEN COALESCE(o.pdf_filename,'') <> ''"
+                    " THEN 'pdf' ELSE 'access' END) = ?")
+        params.append(source)
+    if mach:
+        filtres += f" AND {sql_cle_machine('o.machine')} = ?"
+        params.append(cle_machine(mach))
+
+    # Un OF, un état. « Retour de prod à saisir » : tous ses dossiers sont
+    # terminés au planning et l'ADV n'a pas coché « Terminé ». Les dossiers
+    # d'un OF par UNION plutôt que par la jointure en OU de
+    # _SQL_DOSSIER_DE_OF : 8 ms contre 430 sur les 1 204 OF de la prod.
+    sql_etats = f"""WITH d AS (
+            SELECT pe.of_import_id AS of_id, pe.id AS pe_id, pe.statut
+              FROM planning_entries pe WHERE pe.of_import_id IS NOT NULL
+            UNION
+            SELECT l.of_import_id, pe.id, pe.statut
+              FROM planning_of_links l JOIN planning_entries pe ON pe.id = l.planning_entry_id
+        ), a AS (
+            SELECT of_id, COUNT(*) AS n,
+                   MIN(CASE WHEN statut = 'termine' THEN 1 ELSE 0 END) AS t
+              FROM d GROUP BY of_id
+        )
+        SELECT o.id, COALESCE(a.n, 0) AS n, COALESCE(a.t, 0) AS t,
+               COALESCE(o.termine, 0) AS ck,
+               LOWER(TRIM(COALESCE(o.of_numero, ''))) AS num,
+               {_SQL_DATE_CREATION_ISO} AS tri
+          FROM of_imports o
+          LEFT JOIN a ON a.of_id = o.id
+         WHERE 1=1 {filtres}"""
 
     with get_db() as conn:
-        total = conn.execute(
-            f"""SELECT COUNT(DISTINCT o.id)
-                FROM of_imports o
-                WHERE 1=1 {search_filter}""",
-            params_count,
-        ).fetchone()[0]
+        # Scans d'OF : la règle de _SQL_SCAN_DE_OF (rattaché à l'OF, ou même
+        # numéro), en une lecture plutôt qu'une sous-requête par OF.
+        scans_id, scans_num = set(), set()
+        for d in conn.execute("SELECT of_import_id, LOWER(TRIM(COALESCE(of_numero,''))) AS num "
+                              "FROM produit_documents WHERE statut != 'ecarte'"):
+            if d["of_import_id"]:
+                scans_id.add(int(d["of_import_id"]))
+            if d["num"]:
+                scans_num.add(d["num"])
 
-        rows = conn.execute(
-            f"""SELECT
-                    o.id, o.of_numero, o.reference, o.machine, o.delai_client,
-                    o.format, o.date_creation, o.qte_etiquettes, o.qte_bobines,
-                    o.metrage, o.matiere, o.conditionnement, o.outil_1_numero,
-                    o.nb_mandrins, o.nb_cartons, o.nb_tubes,
-                    o.date_import, o.statut, o.pdf_filename, o.imported_by,
-                    CASE WHEN COUNT(pe.id) > 0 THEN 1 ELSE 0 END AS lie,
-                    -- Terminé = TOUS ses dossiers le sont. Un OF repris par un
-                    -- nouveau dossier à produire n'attend pas encore de scan
-                    -- (Stock 1153/0027, 26/11/2026 : ancien dossier terminé,
-                    -- nouveau en attente).
-                    CASE WHEN COUNT(pe.id) > 0
-                         AND MIN(CASE WHEN pe.statut = 'termine' THEN 1 ELSE 0 END) = 1
-                         THEN 1 ELSE 0 END AS termine,
-                    ({_SQL_DERNIER_SCAN}) AS scan_id
-                FROM of_imports o
-                LEFT JOIN planning_entries pe ON {_SQL_DOSSIER_DE_OF}
-                WHERE 1=1 {search_filter}
-                GROUP BY o.id
-                ORDER BY {_SQL_DATE_CREATION_ISO} DESC, o.id DESC
-                LIMIT ? OFFSET ?""",
-            params_rows,
-        ).fetchall()
+        compte = {k: 0 for k in ("tous",) + ETATS_OF}
+        retenus = []
+        for r in conn.execute(sql_etats, params):
+            prod_t = bool(r["n"] and r["t"])
+            e = ("termine" if r["ck"] else "retour" if prod_t
+                 else "a_produire" if r["n"] else "non_planifie")
+            scan = int(r["id"]) in scans_id or (r["num"] and r["num"] in scans_num)
+            attendu = prod_t and not scan
+            compte["tous"] += 1
+            compte[e] += 1
+            if attendu:
+                compte["scan_attendu"] += 1
+            if (not etat or etat == e or (etat == "scan_attendu" and attendu)):
+                retenus.append((r["tri"] or "", int(r["id"]), e, prod_t))
+        retenus.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        total = len(retenus)
+        page = retenus[offset:offset + limit]
+        etat_de = {i: (e, p) for _t, i, e, p in page}
+        ids = list(etat_de)
+
+        rows = []
+        if ids:
+            marques = ",".join("?" * len(ids))
+            par_id = {int(r["id"]): r for r in conn.execute(
+                f"""SELECT
+                        o.id, o.of_numero, o.reference, o.machine, o.delai_client,
+                        o.format, o.date_creation, o.qte_etiquettes, o.qte_bobines,
+                        o.metrage, o.matiere, o.conditionnement, o.outil_1_numero,
+                        o.nb_mandrins, o.nb_cartons, o.nb_tubes,
+                        o.date_import, o.statut, o.pdf_filename, o.imported_by, o.source,
+                        o.termine, o.termine_par, o.termine_le,
+                        ({_SQL_DERNIER_SCAN}) AS scan_id,
+                        (SELECT COUNT(*) FROM planning_entries pe WHERE {_SQL_DOSSIER_DE_OF}) AS nb_dossiers
+                    FROM of_imports o
+                    WHERE o.id IN ({marques})""",
+                ids,
+            )}
+            rows = [par_id[i] for i in ids if i in par_id]
         dossiers = _dossiers_des_of(conn, [int(r["id"]) for r in rows])
         # Écarts entre chaque OF et son dossier à produire (26/11/2026).
         try:
@@ -661,14 +745,40 @@ def list_of_imports(request: Request):
                     d["ecarts"] = [{"libelle": e["libelle"], "avant": e["avant"], "apres": e["apres"]} for e in ecs]
         except Exception:
             pass
+        machines = _machines_des_of(conn)
 
     return {
         "total":  total,
         "offset": offset,
         "limit":  limit,
-        "rows":   [{**_row_dict(r), "lie": bool(r["lie"]), "termine": bool(r["termine"]),
+        "compte": compte,
+        "machines": machines,
+        "rows":   [{**_row_dict(r), "lie": bool(r["nb_dossiers"]),
+                    "etat": etat_de[int(r["id"])][0],
+                    "production_terminee": etat_de[int(r["id"])][1],
+                    "termine": bool(r["termine"]),
                     "dossier": dossiers.get(int(r["id"]))} for r in rows],
     }
+
+
+def _machines_des_of(conn) -> list:
+    """Les machines portées par les OF, une fois chacune malgré la casse et les
+    accents (« COHESIO 1 » d'Access = « Cohésio 1 »), sous le nom du planning
+    quand il la connaît. Valeur du filtre : le nom affiché."""
+    from app.services.fiche_choix import cle_machine
+    noms = {}
+    for m in conn.execute("SELECT nom FROM machines ORDER BY COALESCE(actif,1) DESC, id"):
+        noms.setdefault(cle_machine(m["nom"]), m["nom"])
+    vues: dict = {}
+    for r in conn.execute("SELECT machine, COUNT(*) AS n FROM of_imports "
+                          "WHERE TRIM(COALESCE(machine,'')) <> '' GROUP BY machine ORDER BY n DESC"):
+        cle = cle_machine(r["machine"])
+        if not cle:
+            continue
+        if cle not in vues:
+            vues[cle] = {"nom": noms.get(cle) or r["machine"].strip(), "n": 0}
+        vues[cle]["n"] += r["n"]
+    return sorted(vues.values(), key=lambda m: (-m["n"], m["nom"]))
 
 
 def _dossiers_des_of(conn, ids: list) -> dict:
@@ -711,10 +821,11 @@ async def update_of_import(of_id: int, request: Request):
     # champs filtrait les 27 autres EN SILENCE : la modale postait 42 cles,
     # l'interface affichait « OF mis a jour » et la valeur ne bougeait pas.
     # `laize` en faisait partie, alors qu'elle alimente le calcul adhesif MyStock.
-    EDITABLE = frozenset(OF_DATA_FIELDS)
+    EDITABLE = frozenset(OF_DATA_FIELDS) | frozenset(OF_RETOUR_FIELDS)
     # Cles techniques que la modale peut renvoyer sans qu'il faille les ecrire.
     IGNORABLES = frozenset({"id", "statut", "pdf_filename", "date_import", "imported_by",
-                            "fiche_id", "champs_corriges", "cases_libres", "fiche_maj"})
+                            "fiche_id", "champs_corriges", "cases_libres", "fiche_maj",
+                            "termine"})
 
     updates = {k: _coerce_of_value(k, v) for k, v in body.items() if k in EDITABLE}
     ignores = sorted(k for k in body if k not in EDITABLE and k not in IGNORABLES)
@@ -724,7 +835,7 @@ async def update_of_import(of_id: int, request: Request):
     if "cases_libres" in body:
         from app.services.of_pdf_generator import lire_cases_libres
         updates["cases_libres"] = json.dumps(lire_cases_libres(body.get("cases_libres")), ensure_ascii=False)
-    if not updates:
+    if not updates and "termine" not in body:
         raise HTTPException(
             status_code=400,
             detail="Aucun champ modifiable fourni."
@@ -733,9 +844,17 @@ async def update_of_import(of_id: int, request: Request):
 
     qui = (user.get("nom") or user.get("email") or "").strip() or None
     with get_db() as conn:
-        row = conn.execute("SELECT id FROM of_imports WHERE id=?", (of_id,)).fetchone()
+        row = conn.execute("SELECT id, termine FROM of_imports WHERE id=?", (of_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="OF introuvable.")
+        # Case « Terminé » : cochée par l'ADV quand elle a saisi son retour de
+        # prod. Qui et quand ne bougent que si la case change d'état.
+        if "termine" in body and body.get("termine") is not None:
+            coche = 1 if _vrai(body.get("termine")) else 0
+            if coche != int(row["termine"] or 0):
+                updates["termine"] = coche
+                updates["termine_par"] = qui if coche else None
+                updates["termine_le"] = time.strftime("%Y-%m-%dT%H:%M:%S") if coche else None
         _appliquer_references(conn, updates, REFERENCES_OF)
         from app.services.of_proposition import libelles_de_la_fiche
         libelles_de_la_fiche(conn, updates, body.get("fiche_id"))
@@ -934,12 +1053,14 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
     return {"linked": True, "of": _row_dict(row), **base}
 
 
-def of_termine(conn, of_id: Any) -> bool:
+def production_terminee(conn, of_id: Any) -> bool:
     """Vrai si l'OF a au moins un dossier et que TOUS sont terminés au planning.
 
-    La même règle que la colonne `termine` de /api/of/list (et le « scan
+    La même règle que `production_terminee` de /api/of/list (et le « scan
     attendu ») : un OF repris par un nouveau dossier à produire n'est pas
-    terminé. C'est elle qui coche la case « Terminé » de l'OF imprimé.
+    terminé. Elle ne coche rien : la case « Terminé » de l'OF est cochée par
+    l'ADV quand elle a saisi son retour de prod (`of_imports.termine`). Elle
+    dit seulement que ce retour est attendu.
     """
     try:
         oid = int(of_id)
@@ -967,12 +1088,7 @@ def _enrich_of_row_from_fiche(of_row: dict) -> dict:
     try:
         from app.services.of_depuis_fiche import completer_of
         with get_db() as conn:
-            of = completer_of(conn, of_row)
-            try:
-                of["_termine"] = of_termine(conn, of_row.get("id"))
-            except Exception:
-                pass
-            return of
+            return completer_of(conn, of_row)
     except Exception:
         return dict(of_row) if of_row else {}
 
@@ -2747,16 +2863,15 @@ async def of_apercu(request: Request):
     """
     _require_of_access(request)
     body = await request.json()
-    champs = {k: _coerce_of_value(k, v) for k, v in body.items() if k in OF_DATA_FIELDS}
+    champs = {k: _coerce_of_value(k, v) for k, v in body.items()
+              if k in OF_DATA_FIELDS or k in OF_RETOUR_FIELDS}
+    champs["termine"] = 1 if _vrai(body.get("termine")) else 0
     with get_db() as conn:
         # Le texte imprimé d'une matière découle de sa référence et de la
         # fiche, comme à l'enregistrement.
         _appliquer_references(conn, champs, REFERENCES_OF)
         from app.services.of_proposition import libelles_de_la_fiche
         libelles_de_la_fiche(conn, champs, body.get("fiche_id"))
-        # OF déjà enregistré : sa case « Terminé » suit le planning.
-        if body.get("of_id"):
-            champs["_termine"] = of_termine(conn, body.get("of_id"))
     champs["cases_libres"] = body.get("cases_libres")
     try:
         from app.services.of_pdf_generator import generate_of_pdf
@@ -3354,5 +3469,5 @@ def get_of_import(of_id: int, request: Request):
         of["commandes"] = [
             l for l in ratt.lister(conn, "of", of_id) if l["piece"] == "commande"
         ]
-        of["termine"] = of_termine(conn, of_id)
+        of["production_terminee"] = production_terminee(conn, of_id)
     return of

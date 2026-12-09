@@ -659,3 +659,33 @@ produit ni une date (« 1183/0030 », « 07/01 »), une cadence (« 2e »), une
 ligne (« L2 ») ni un chiffre seul. La présélection SQL (`_sql_tokens`)
 cherche aussi le début du numéro et sa fin abrégée : « 9932914 » trouve
 « 9932913, 914 ». Test : `python3 tests/test_of_numeros_abreges.py` (cas réels).
+
+## Retour de prod : consommations et case « Terminé » (09/12/2026)
+
+Dans Access, à la fin d'un dossier, l'ADV recopie sur l'OF ce qui a réellement
+été produit (colonne verte « Consommation », `t_of.consommation_…`) puis coche
+`terminé`. MySifa reprend le même geste, avec les mêmes noms :
+`of_imports.consommation_quantite`, `…_quantite_bobines`,
+`…_metrage_necessaire`, `…_cartons`, `…_autre_carton`, `…_mandrins`,
+`…_tubes` (texte, comme dans Access), et `termine` / `termine_par` /
+`termine_le` (migration `of_retour_de_prod`, qui a repris les cases libres
+déjà saisies).
+
+- **« Terminé » se coche à la main, par l'ADV** (décision d'Eugène du
+  09/12/2026). La fin de production au planning ne dit pas que le retour est
+  saisi : elle ne coche rien. Cocher avec des consommations manquantes demande
+  une confirmation, sans bloquer.
+- `OF_RETOUR_FIELDS` est HORS de `OF_DATA_FIELDS` : la réimportation d'un PDF
+  réécrit la ligne depuis `OF_DATA_FIELDS` et effacerait le retour.
+- Consommations attendues (`RETOUR_ATTENDU` / `OFE_RETOUR_ATTENDU`) : les cases
+  vertes dont le théorique est rempli. « Autres cartons » n'a pas de théorique,
+  la case des mandrins n'est pas verte sur le modèle.
+- `production_terminee(conn, of_id)` : tous les dossiers de l'OF terminés au
+  planning. Elle déclenche le rappel (bandeau dans l'OF, cases vertes vides
+  cerclées, « Retour de prod à saisir » dans la liste), jamais la coche.
+- Liste des OF : `etat` = `non_planifie`, `a_produire`, `retour`, `termine`
+  (case cochée), plus le filtre `scan_attendu` ; `source` et `machine`
+  (`cle_machine`) filtrent aussi. `compte` donne le nombre par état. Adresse :
+  `?page=of&etat=…&origine=…&machine=…`.
+- Pas encore renvoyé dans Access : un OF présent des deux côtés se coche aussi
+  dans Access.

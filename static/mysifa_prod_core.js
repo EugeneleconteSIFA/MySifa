@@ -170,6 +170,9 @@
     ofImportsLoading: false,
     ofImportModal: null,
     ofSearch: '',
+    // Filtres de la liste des OF (09/12/2026) : état, origine, machine.
+    ofEtat: '', ofSource: '', ofMachine: '',
+    ofCompte: null, ofMachines: [],
     ofPage: 0,
     ofTotal: 0,
     ofSubTab: 'of',
@@ -376,6 +379,12 @@
       // Fenêtre « Signaler HS » du journal : <nature>:<numéro>.
       if(S.outilsHs){ p.hs=S.outilsHs; nav+='/hs'; }
     }
+    // Filtres de la liste des OF (09/12/2026). Remplacent l'entrée d'historique.
+    if(S.page==='of'&&(S.ofSubTab||'of')==='of'){
+      if(S.ofEtat) p.etat=S.ofEtat;
+      if(S.ofSource) p.origine=S.ofSource;
+      if(S.ofMachine) p.machine=S.ofMachine;
+    }
     // Groupe affiché de « Dossiers sans OF » (29/11/2026), quand on l'a choisi.
     if(S.page==='of'&&S.ofSubTab==='sansof'&&S.sansOfGroupe) p.groupe=S.sansOfGroupe;
     if(S.page==='traceabilite'&&(S.tracaSubTab||'dossiers')==='dossiers'){
@@ -579,6 +588,13 @@
     }
     S.page=page;
     S.sansOfGroupe=u.get('groupe',null,['trouves','aucun','reservations']);
+    if(page==='of'){
+      // Liste écrite ici : OF_ETATS est déclarée plus bas dans le fichier.
+      S.ofEtat=u.get('etat','',['','non_planifie','a_produire','retour','termine','scan_attendu']);
+      S.ofSource=u.get('origine','',['','access','mysifa','pdf']);
+      var ofm=u.get('machine','');
+      S.ofMachine=(ofm.length<=80&&!/[\u0000-\u001f<>]/.test(ofm))?ofm:'';
+    }
     Object.keys(_SOUS_CHAMP).forEach(function(pg){
       var liste=_SOUS_PAR_PAGE[pg];
       S[_SOUS_CHAMP[pg]]=(pg===page&&sous&&liste.indexOf(sous)!==-1)?sous:liste[0];
@@ -1078,16 +1094,26 @@ function prodOfStatutClass(st){
   if(st==='rejete') return 'prod-of-statut prod-of-statut--rejete';
   return 'prod-of-statut prod-of-statut--attente';
 }
+/* Filtres de la liste des OF en paramètres d'adresse de l'API. */
+function ofFiltresQuery(){
+  let s='';
+  if(S.ofSearch) s+='&q='+encodeURIComponent(S.ofSearch);
+  if(S.ofEtat) s+='&etat='+encodeURIComponent(S.ofEtat);
+  if(S.ofSource) s+='&source='+encodeURIComponent(S.ofSource);
+  if(S.ofMachine) s+='&machine='+encodeURIComponent(S.ofMachine);
+  return s;
+}
 async function loadOfImports(){
   set({ofImportsLoading:true});
   try{
-    const q=encodeURIComponent(S.ofSearch||'');
     const offset=(S.ofPage||0)*50;
-    const url='/api/of/list?limit=50&offset='+offset+(q?'&q='+q:'');
+    const url='/api/of/list?limit=50&offset='+offset+ofFiltresQuery();
     const data=await api(url);
     set({
       ofImports: Array.isArray(data.rows)?data.rows:[],
       ofTotal:   data.total||0,
+      ofCompte:  data.compte||null,
+      ofMachines:Array.isArray(data.machines)?data.machines:[],
       ofImportsLoading:false,
     });
   }catch(e){
@@ -1824,12 +1850,11 @@ async function exportFichesCsv(){
 }
 async function exportOfCsv(){
   try{
-    const q=encodeURIComponent(S.ofSearch||'');
     const all=[];
     let offset=0;
     const limit=200;
     while(true){
-      const url='/api/of/list?limit='+limit+'&offset='+offset+(q?'&q='+q:'');
+      const url='/api/of/list?limit='+limit+'&offset='+offset+ofFiltresQuery();
       const data=await api(url);
       const rows=Array.isArray(data.rows)?data.rows:[];
       all.push(...rows);
@@ -2732,7 +2757,66 @@ const OFE_FEUILLE = {
   outil_2_forme:'ofe-outil2-forme', outil_2_numero:'ofe-outil2-numero', outil_2_angle:'ofe-outil2-angle', outil_2_mag:'ofe-outil2-mag',
   outil_2_cp:'ofe-outil2-cp', outil_2_hauteur:'ofe-outil2-hauteur:number', outil_2_fournisseur:'ofe-outil2-fournisseur',
   plieuse_pignon:'ofe-plieuse', nb_pouces:'ofe-pouces', particularites:'ofe-particularites', observations:'ofe-observations',
+  // Retour de prod (09/12/2026) : la colonne verte « Consommation ».
+  consommation_quantite:'ofe-conso-qte', consommation_quantite_bobines:'ofe-conso-bobines',
+  consommation_metrage_necessaire:'ofe-conso-metrage', consommation_cartons:'ofe-conso-cartons',
+  consommation_autre_carton:'ofe-conso-autre-carton', consommation_mandrins:'ofe-conso-mandrins',
+  consommation_tubes:'ofe-conso-tubes',
 };
+/* Consommations attendues pour un retour de prod complet : les cases vertes
+   dont le théorique est rempli (consommation → théorique), comme
+   RETOUR_ATTENDU de of_import.py. */
+const OFE_RETOUR_ATTENDU=[
+  ['consommation_quantite','qte_etiquettes','Quantité étiquettes'],
+  ['consommation_quantite_bobines','qte_bobines','Quantité bobines'],
+  ['consommation_metrage_necessaire','metrage','Métrage'],
+  ['consommation_cartons','nb_cartons','Cartons'],
+  ['consommation_tubes','nb_tubes','Tubes'],
+];
+function ofeValeurFeuille(m,col){
+  const id=String(OFE_FEUILLE[col]||'').split(':')[0];
+  const el=id&&document.getElementById(id);
+  if(el) return String(el.value||'').trim();
+  if(m&&m._dom&&id&&m._dom[id]!==undefined) return String(m._dom[id]||'').trim();
+  return String(m&&m[col]!=null?m[col]:'').trim();
+}
+/* Les consommations qui manquent : libellés des cases vertes vides dont le
+   théorique est rempli. */
+function ofeRetourManquant(m){
+  return OFE_RETOUR_ATTENDU.filter(function(x){
+    return ofeValeurFeuille(m,x[1])!==''&&ofeValeurFeuille(m,x[0])==='';
+  }).map(function(x){ return x[2]; });
+}
+function ofeTermineCoche(m){
+  const el=document.getElementById('ofe-termine');
+  if(el) return el.value==='1';
+  if(m&&m._dom&&m._dom['ofe-termine']!==undefined) return m._dom['ofe-termine']==='1';
+  return !!(m&&m.termine);
+}
+/* Case « Terminé » : cochée par l'ADV quand elle a saisi son retour de prod
+   (décision du 09/12/2026), comme dans Access. Cocher avec des consommations
+   manquantes demande confirmation, sans bloquer. */
+async function ofeBasculerTermine(){
+  const m=S.ofEditModal;
+  const el=document.getElementById('ofe-termine');
+  if(!m||!el) return;
+  const cocher=el.value!=='1';
+  if(cocher){
+    const manque=ofeRetourManquant(m);
+    if(manque.length&&!(await prodConfirmer({
+      title:'Consommations non saisies',
+      message:'Cases vertes vides : '+manque.join(', ')+'. Cocher « Terminé » quand même ?',
+      confirmLabel:'Cocher',cancelLabel:'Saisir d\'abord'}))) return;
+  }
+  el.value=cocher?'1':'0';
+  const b=document.getElementById('ofe-termine-case');
+  if(b){ b.textContent=cocher?'×':''; b.setAttribute('aria-checked',cocher?'true':'false'); }
+  const band=document.getElementById('ofe-retour-bandeau');
+  if(band) band.style.display=cocher?'none':'';
+  el.dispatchEvent(new Event('change',{bubbles:true}));
+  if(typeof ofeApercuPlusTard==='function') ofeApercuPlusTard(m);
+}
+window.ofeBasculerTermine=ofeBasculerTermine;
 let _ofeModele=null, _ofeModeleEnCours=false;
 function ofeSurFeuille(){ return window.innerWidth>=900; }
 function ofeChargerModele(){
@@ -2758,6 +2842,9 @@ function ofeFeuilleHtml(m){
     const v=(m._dom&&m._dom[id]!==undefined)?m._dom[id]:m[col];
     return v==null?'':String(v);
   };
+  // Production terminée au planning, « Terminé » pas coché : le retour de
+  // prod est attendu (09/12/2026).
+  const retourAttendu=!!m.production_terminee&&!ofeTermineCoche(m);
   const cases=_ofeModele.cases.concat(_ofeModele.zones).map(function(c){
     const d=OFE_FEUILLE[c.cle];
     if(!d) return '';
@@ -2774,7 +2861,11 @@ function ofeFeuilleHtml(m){
     const v=type==='date'?ofeIso(val(id,c.cle)):val(id,c.cle);
     const cadenas=OFE_VERROUILLES.indexOf(id)<0?'':
       '<button type="button" class="ofe-cadenas" data-cadenas="'+id+'" tabindex="-1" style="left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%"></button>';
-    return '<input id="'+id+'" class="ofe-case" type="'+type+'"'+(type==='number'?' step="any"':'')+
+    // Retour de prod attendu : la case verte vide est cerclée tant qu'elle
+    // l'est (:placeholder-shown, aucun script à suivre).
+    const aSaisir=retourAttendu&&OFE_RETOUR_ATTENDU.some(function(x){ return x[0]===c.cle&&ofeValeurFeuille(m,x[1])!==''; });
+    return '<input id="'+id+'" class="ofe-case'+(aSaisir?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
+      (aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'')+
       ' autocomplete="off" value="'+escAttr(v)+'" style="'+pos(c)+(c.align==='d'?';text-align:right':'')+'">'+cadenas;
   }).join('');
   const libres=(_ofeModele.libres||[]).map(function(c){
@@ -2784,13 +2875,23 @@ function ofeFeuilleHtml(m){
   }).join('');
   const b=_ofeModele.bobinettes;
   const bob=b.y.map((y,i)=>'<div class="ofe-bobinette" id="ofe-bob-'+i+'" style="left:'+(b.x/P.l*100)+'%;top:'+((y-b.taille)/P.h*100)+'%;font-size:'+(b.taille/P.l*100)+'cqw"></div>').join('');
-  // Case « Terminé » (09/12/2026) : cochée d'office quand tous les dossiers
-  // de l'OF sont terminés au planning (GET /api/of/{id} → termine), jamais à
-  // la main. Le PDF pose la même croix (of_pdf_generator._TERMINE_CASE).
-  const t=_ofeModele.termine;
-  const term=t?'<div class="ofe-termine" title="'+escAttr(m.termine?'Tous les dossiers de cet OF sont terminés au planning.':'Se coche seule quand tous les dossiers de l\'OF sont terminés au planning.')+'" '+
-    'style="position:absolute;'+pos(Object.assign({taille:t.h*1.2},t))+';display:flex;align-items:center;justify-content:center;line-height:1;font-weight:800;color:var(--text);cursor:help">'+(m.termine?'×':'')+'</div>':'';
-  return '<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
+  // Case « Terminé » (09/12/2026) : cochée par l'ADV quand elle a saisi son
+  // retour de prod, comme dans Access. Le PDF pose la même croix
+  // (of_pdf_generator._TERMINE_CASE).
+  const t=_ofeModele.termine, coche=ofeTermineCoche(m);
+  const term=t?'<input type="hidden" id="ofe-termine" value="'+(coche?'1':'0')+'">'+
+    '<button type="button" id="ofe-termine-case" role="checkbox" aria-checked="'+(coche?'true':'false')+'" aria-label="Terminé" '+
+    'title="Cocher quand le retour de prod est saisi" onclick="ofeBasculerTermine()" '+
+    'style="position:absolute;'+pos(Object.assign({taille:t.h*1.2},t))+';padding:0;margin:0;border:none;background:transparent;'+
+    'display:flex;align-items:center;justify-content:center;line-height:1;font-weight:800;color:var(--text);cursor:pointer;'+
+    'box-shadow:0 0 0 3px var(--accent-bg)">'+(coche?'×':'')+'</button>':'';
+  const manque=retourAttendu?ofeRetourManquant(m):[];
+  const bandeau=m.production_terminee?'<div id="ofe-retour-bandeau" style="'+(coche?'display:none;':'')+
+    'margin:0 0 8px;padding:8px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45">'+
+    '<strong>Production terminée au planning.</strong> Saisissez le retour de prod dans les cases vertes'+
+    (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».</div>':'';
+  const style='<style>.ofe-feuille .ofe-a-saisir:placeholder-shown{box-shadow:inset 0 0 0 2px var(--warn)}</style>';
+  return style+bandeau+'<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
 }
 /* Cases qui découlent du calcul (19/11/2026) : verrouillées sur la feuille.
    Le cadenas les ouvre pour forcer une valeur, qui reste alors signalée dans
@@ -3516,7 +3617,7 @@ async function ofeVoirPdf(){
   const fen=window.open('','_blank');
   try{
     const r=await fetch(API+'/api/of/apercu',{method:'POST',credentials:'include',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(ofeLirePayload(m),{of_id:m.id||null}))});
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(ofeLirePayload(m))});
     if(!r.ok) throw new Error('PDF indisponible ('+r.status+').');
     const url=URL.createObjectURL(await r.blob());
     if(fen) fen.location.href=url;
@@ -3974,7 +4075,7 @@ async function ofeApercu(m){
   let blob=null;
   try{
     const r=await fetch(API+'/api/of/apercu',{method:'POST',credentials:'include',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(ofeLirePayload(m),{of_id:m.id||null}))});
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(ofeLirePayload(m))});
     if(!r.ok) throw new Error('Aperçu indisponible ('+r.status+').');
     blob=await r.blob();
   }catch(e){
@@ -4524,6 +4625,15 @@ function ofeLirePayload(m){
     // ici doit pouvoir les porter, sinon il sort plus pauvre que le papier
     // qu'il remplace.
     ref_matiere_fournisseur: tv('ofe-ref-matiere-f'),
+    // Retour de prod (09/12/2026) : cases vertes et case « Terminé ».
+    consommation_quantite:           tv('ofe-conso-qte'),
+    consommation_quantite_bobines:   tv('ofe-conso-bobines'),
+    consommation_metrage_necessaire: tv('ofe-conso-metrage'),
+    consommation_cartons:            tv('ofe-conso-cartons'),
+    consommation_autre_carton:       tv('ofe-conso-autre-carton'),
+    consommation_mandrins:           tv('ofe-conso-mandrins'),
+    consommation_tubes:              tv('ofe-conso-tubes'),
+    termine:              (function(){ const el=document.getElementById('ofe-termine'); return el?el.value==='1':undefined; })(),
     outil_2_mag:          tv('ofe-outil2-mag'),
     outil_2_hauteur:      nv('ofe-outil2-hauteur'),
     outil_2_fournisseur:  tv('ofe-outil2-fournisseur'),
@@ -7020,11 +7130,23 @@ function ofLigneScan(row){
       title:'Voir le scan de l\'OF terminé',style:{color:'var(--accent)',textDecoration:'none'}},'Scan reçu ↗'),
     ' · ',lienDiscret('Remplacer','Déposer le bon PDF à la place de celui-ci',function(){ ofDeposerScan(row,row.scan_id); }),
     ' · ',lienDiscret('Supprimer','Supprimer ce scan (fichier déposé par erreur)',function(){ ofSupprimerScan(row); }));
-  if(row.termine) return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
+  if(row.production_terminee) return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
     onClick:function(e){ e.preventDefault(); e.stopPropagation(); ofDeposerScan(row); },
     style:Object.assign({},st,{color:'var(--muted)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
     'Scan attendu · ',h('span',{style:{color:'var(--accent)',textDecoration:'underline'}},'Déposer'));
   return null;
+}
+/* Retour de prod (09/12/2026) : la production est terminée au planning et
+   l'ADV n'a pas coché « Terminé » sur l'OF. Le clic ouvre l'OF. */
+function ofLigneRetour(row){
+  const st={fontSize:'11px',fontWeight:'700',whiteSpace:'nowrap',display:'block',marginTop:'2px'};
+  if(row.termine) return h('span',{style:Object.assign({},st,{color:'var(--success)'}),
+    title:'Retour de prod saisi'+(row.termine_par?' par '+row.termine_par:'')+(row.termine_le?' le '+ofDateCourte(row.termine_le)[1]:'')},'OF terminé ✓');
+  if(!row.production_terminee) return null;
+  return h('button',{type:'button',title:'Production terminée au planning : saisir les consommations réelles dans les cases vertes, puis cocher « Terminé »',
+    onClick:function(e){ e.preventDefault(); e.stopPropagation(); openOfEditModal(row); },
+    style:Object.assign({},st,{color:'var(--warn)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
+    'Retour de prod à saisir ›');
 }
 function ofCelluleDossier(row){
   const d=row.dossier;
@@ -7035,6 +7157,7 @@ function ofCelluleDossier(row){
       onClick:function(e){ e.stopPropagation(); ofCreerDossierProd(row); },
       style:'display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;border:1px dashed var(--warn);background:transparent;color:var(--warn);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap'},
       iconEl('calendar',12),'Planifier…'),
+    ofLigneRetour(row),
     ofLigneScan(row));
   // « À placer » se lisait comme une action et ne menait qu'à la fiche
   // (28/11/2026) : c'est un état, « en fin de file, à positionner », et le
@@ -7054,6 +7177,7 @@ function ofCelluleDossier(row){
         title:d.ecarts.map(e=>e.libelle+' : dossier '+e.avant+' · OF '+e.apres).join('\n'),
         style:{fontSize:'11px',color:'var(--danger)',fontWeight:'700',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
         'Écart : '+d.ecarts.map(e=>e.libelle).join(', ')):null),
+    ofLigneRetour(row),
     ofLigneScan(row));
 }
 /* Référence : la fiche produit s'ouvre d'un clic quand c'en est une (le
@@ -7081,6 +7205,54 @@ function ofDateCourte(v){
 function ofCelluleDate(v){
   const d=ofDateCourte(v);
   return h('td',{title:d[1]||'',style:{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}},escHtml(d[0]));
+}
+/* Filtres de la liste des OF (09/12/2026), sur le modèle de « Dossiers sans
+   OF » : une bascule d'états avec leur compte, puis origine et machine. */
+const OF_ETATS=[
+  {cle:'',             lib:'Tous',                      aide:''},
+  {cle:'non_planifie', lib:'Non planifiés',             aide:'OF reliés à aucun dossier du planning.'},
+  {cle:'a_produire',   lib:'À produire',                aide:'Au moins un dossier de l\'OF est en attente ou en cours.'},
+  {cle:'retour',       lib:'Retour de prod à saisir',   aide:'Production terminée au planning, « Terminé » pas coché : saisir les consommations dans les cases vertes, puis cocher « Terminé ».', alerte:true},
+  {cle:'termine',      lib:'Terminés',                  aide:'« Terminé » coché : retour de prod saisi.'},
+  {cle:'scan_attendu', lib:'Scan attendu',              aide:'Production terminée, OF papier annoté pas encore scanné.'},
+];
+async function ofFiltrer(maj){
+  set(Object.assign({ofPage:0},maj));
+  await loadOfImports();
+  render();
+}
+function ofBarreFiltres(){
+  const c=S.ofCompte||{};
+  const choisi=S.ofEtat||'';
+  const bascule=h('div',{role:'tablist','aria-label':'État des OF',
+      style:'display:flex;gap:4px;padding:4px;width:fit-content;max-width:100%;box-sizing:border-box;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:11px'},
+    ...OF_ETATS.map(x=>{
+      const n=c[x.cle||'tous'];
+      const on=x.cle===choisi;
+      return h('button',{type:'button',role:'tab','aria-selected':on?'true':'false',title:x.aide||'Tous les OF',
+        onClick:()=>{ if(!on) ofFiltrer({ofEtat:x.cle}); },
+        style:'display:inline-flex;align-items:center;gap:8px;border:none;padding:7px 12px;border-radius:8px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;'+
+          (on?'background:var(--card);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.12)':'background:none;color:var(--muted)')},
+        x.lib,
+        n==null?null:h('span',{style:'min-width:18px;padding:0 7px;border-radius:999px;font-size:11px;line-height:18px;text-align:center;'+
+          (x.alerte&&n?'background:var(--warn);color:var(--card)':(n?'background:var(--accent-bg);color:var(--accent)':'background:var(--border);color:var(--muted)'))},String(n)));
+    }));
+  const sel=(id,lib,val,options,fn)=>h('label',{style:'display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600'},lib,
+    h('select',{id:id,style:'background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 8px;color:var(--text);font:inherit;font-size:12.5px;cursor:pointer',
+      onChange:function(e){ fn(e.target.value); }},
+      ...options.map(o=>h('option',{value:o[0],selected:o[0]===val},o[1]))));
+  const machines=(S.ofMachines||[]).map(m=>[m.nom,m.nom]);
+  if(S.ofMachine&&!machines.some(m=>m[0]===S.ofMachine)) machines.unshift([S.ofMachine,S.ofMachine]);
+  const actifs=!!(S.ofEtat||S.ofSource||S.ofMachine);
+  const aide=(OF_ETATS.find(x=>x.cle===choisi)||{}).aide;
+  return h('div',{style:'margin:-4px 0 14px'},
+    h('div',{style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap'},
+      bascule,
+      sel('of-filtre-source','Origine',S.ofSource||'',[['','Toutes'],['access','Access'],['mysifa','MySifa'],['pdf','PDF importé']],v=>ofFiltrer({ofSource:v})),
+      sel('of-filtre-machine','Machine',S.ofMachine||'',[['','Toutes']].concat(machines),v=>ofFiltrer({ofMachine:v})),
+      actifs?h('button',{type:'button',onClick:()=>ofFiltrer({ofEtat:'',ofSource:'',ofMachine:''}),
+        style:'background:none;border:none;padding:0;font:inherit;font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;text-decoration:underline'},'Effacer les filtres'):null),
+    aide?h('div',{style:'font-size:12px;color:var(--muted);margin:8px 2px 0'},aide):null);
 }
 function renderOfTab(){
   const PAGE_SIZE=50;
@@ -7155,6 +7327,8 @@ function renderOfTab(){
       : null
   );
 
+  const filtres=ofBarreFiltres();
+
   const rows=(S.ofImports||[]).map(row=>{
     // Mêmes boutons, même ordre, sur chaque ligne (15/11/2026). Ils
     // dépendaient de l'origine de l'OF : Imprimer et Télécharger n'existaient
@@ -7216,12 +7390,13 @@ function renderOfTab(){
 
   const empty=h('tr',null,
     h('td',{colSpan:'8',style:{textAlign:'center',color:'var(--muted)',padding:'24px'}},
-      S.ofImportsLoading?'Chargement…':(S.ofSearch?`Aucun résultat pour « ${escHtml(S.ofSearch)} »`:'Aucun OF importé')
+      S.ofImportsLoading?'Chargement…':(S.ofSearch?`Aucun résultat pour « ${escHtml(S.ofSearch)} »`:((S.ofEtat||S.ofSource||S.ofMachine)?'Aucun OF pour ces filtres.':'Aucun OF importé'))
     )
   );
 
   return h('div',{className:'card',style:{padding:'18px 20px'}},
     toolbar,
+    filtres,
     renderPaginationBar(page,total,50,
       async()=>{if(page>0){set({ofPage:page-1});await loadOfImports();render();}},
       async()=>{if(page<Math.ceil(total/50)-1){set({ofPage:page+1});await loadOfImports();render();}}
