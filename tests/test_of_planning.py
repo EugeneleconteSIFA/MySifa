@@ -565,7 +565,24 @@ class TestOFEnSecond(unittest.TestCase):
         lignes = self.oi.list_of_imports(R())["rows"]
         l = next(x for x in lignes if x["id"] == 121)
         self.assertTrue(l["lie"])
-        self.assertTrue(l["termine"])
+        # Production terminée, case « Terminé » pas cochée : retour à saisir.
+        self.assertTrue(l["production_terminee"])
+        self.assertFalse(l["termine"])
+        self.assertEqual(l["etat"], "retour")
+
+        class F:  # filtres d'état (09/12/2026)
+            query_params = {"etat": "retour", "limit": "200"}
+        r = self.oi.list_of_imports(F())
+        self.assertIn(121, [x["id"] for x in r["rows"]])
+        self.assertEqual(r["total"], r["compte"]["retour"])
+
+        class A:
+            query_params = {"etat": "a_produire", "limit": "200"}
+        self.assertNotIn(121, [x["id"] for x in self.oi.list_of_imports(A())["rows"]])
+
+        class S:
+            query_params = {"etat": "scan_attendu", "limit": "200"}
+        self.assertIn(121, [x["id"] for x in self.oi.list_of_imports(S())["rows"]])
         from app.routers import produits_memoire as pmr
         with get_db() as conn:
             self.assertIn("9932066", [o["of_numero"] for o in pmr._of_attendus(conn)])

@@ -147,6 +147,12 @@ _CHAMPS = [
     ("qte_etiquettes",        477.1, 100.6, 10,   True,  "d", _fmt_qte),
     ("qte_bobines",           479.8, 117.1, 10,   True,  "d", _fmt_dec),
     ("metrage",               477.3, 156.9, 10,   True,  "d", _fmt_qte),
+    # Retour de prod : la colonne verte « Consommation », saisie par l'ADV à
+    # la fin du dossier (`consommation_…` de t_of dans Access, 09/12/2026).
+    # Haut : alignée à droite comme le théorique ; bas : à gauche, idem.
+    ("consommation_quantite",           533.5, 100.6, 10, True, "d", _fmt_qte),
+    ("consommation_quantite_bobines",   533.3, 117.1, 10, True, "d", _fmt_qte),
+    ("consommation_metrage_necessaire", 552.2, 156.9, 10, True, "d", _fmt_qte),
     # Machine et conditionnement
     ("machine",               431.6, 211.2, 10,   True,  "g", _fmt),
     ("bobinettes_completes",  485.9, 231.0, 10,   True,  "g", _fmt),
@@ -162,6 +168,10 @@ _CHAMPS = [
     ("nb_cartons",            429.5, 247.9, 10,   True,  "g", _fmt),
     ("nb_mandrins",           429.0, 277.0, 10,   True,  "g", _fmt),
     ("nb_tubes",              429.0, 291.7, 10,   True,  "g", _fmt),
+    ("consommation_cartons",      487.5, 247.9, 10,   True,  "g", _fmt_qte),
+    ("consommation_autre_carton", 487.5, 262.0, 10,   True,  "g", _fmt_qte),
+    ("consommation_mandrins",     487.5, 277.0, 10,   True,  "g", _fmt_qte),
+    ("consommation_tubes",        487.5, 291.7, 10,   True,  "g", _fmt_qte),
     # Une seule case pour le type de palette. Le modèle papier porte deux
     # cadres, « Europe » et « perdues » — mais le type est un CHOIX parmi des
     # références (« Pallet Europe », « Pallet Perdue », « Anti-bactérienne »),
@@ -210,6 +220,15 @@ _LARGEURS = {
     "cales_sachets":    220.0,
     "mandrins_dia":     138.0,   # « Long. » à x = 224,8
     "palette_type":     104.0,   # bord droit du second cadre, x ≈ 538
+    # Colonne verte : une consommation saisie en clair (« 1 134 000 env. »)
+    # reste dans sa case.
+    "consommation_quantite":           46.0,
+    "consommation_quantite_bobines":   46.0,
+    "consommation_metrage_necessaire": 66.0,
+    "consommation_cartons":            48.0,
+    "consommation_autre_carton":       48.0,
+    "consommation_mandrins":           48.0,
+    "consommation_tubes":              48.0,
 }
 
 # Zones de texte libre : (clé, x, y_bas de la première ligne, largeur, taille,
@@ -222,10 +241,9 @@ _ZONES = [
 ]
 
 # Case à cocher « Terminé », en haut à droite : le cadre relevé dans
-# data/of_modele_cadres.json (x0, y0, x1, y1, y depuis le haut). Elle se coche
-# d'office quand tous les dossiers de l'OF sont terminés au planning (décision
-# du 09/12/2026) : l'état vient des saisies des opérateurs, personne ne la
-# coche à la main — elle ne peut donc pas contredire le planning.
+# data/of_modele_cadres.json (x0, y0, x1, y1, y depuis le haut). L'ADV la
+# coche quand elle a saisi le retour de prod (`of_imports.termine`, comme
+# `t_of.terminé` dans Access ; décision du 09/12/2026).
 _TERMINE_CASE = (431.8, 62.9, 439.9, 71.0)
 
 # Bloc « Texte pour étiquettes bobinettes », en bas à droite.
@@ -343,8 +361,8 @@ def cases_du_modele() -> dict:
              for cle, x, y, largeur, taille, interligne, maxi in _ZONES]
     occupe = [(c["x"], c["y"], c["x"] + c["l"], c["y"] + c["h"]) for c in cases + zones]
     occupe.append((_BOBINETTES_X - 4, _BOBINETTES_Y[0] - 14, 572.0, _BOBINETTES_Y[-1] + 4))
-    # La case « Terminé » se coche seule : elle n'est pas une case libre (de
-    # 5 points de large, elle était de toute façon impossible à viser).
+    # La case « Terminé » est une case à cocher, pas une case libre (de
+    # 5 points de large, une case de texte y était impossible à viser).
     occupe.append(_TERMINE_CASE)
     libres = []
     # Du plus petit au plus grand : un grand cadre qui en englobe trois petits
@@ -536,9 +554,8 @@ def generate_of_pdf(of_data: dict, template_path: Optional[str] = None) -> bytes
             if texte:
                 _poser(l["x"] + 1, l["y"] + l["h"] - 1, texte, l["taille"], True, "g", l["l"] - 2)
 
-    # Terminé : une croix dans la case, posée seulement si l'appelant a établi
-    # que tous les dossiers de l'OF le sont (`_termine`, of_import.of_termine).
-    if d.get("_termine"):
+    # Terminé : une croix dans la case, cochée par l'ADV (`termine`).
+    if str(d.get("termine") or "").strip() not in ("", "0", "False", "false"):
         x0, y0, x1, y1 = _TERMINE_CASE
         m = 1.6
         c.setLineWidth(1.2)
