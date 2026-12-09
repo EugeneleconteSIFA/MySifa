@@ -687,5 +687,15 @@ déjà saisies).
   (case cochée), plus le filtre `scan_attendu` ; `source` et `machine`
   (`cle_machine`) filtrent aussi. `compte` donne le nombre par état. Adresse :
   `?page=of&etat=…&origine=…&machine=…`.
-- Pas encore renvoyé dans Access : un OF présent des deux côtés se coche aussi
-  dans Access.
+- **Archives** (09/12/2026) : `OF_SUIVI_DEPUIS` (`config.py`, défaut
+  2026-12-01). Un OF non planifié ou en retour de prod dont la date la plus
+  récente (création, fin du dernier dossier) précède ce jour passe en
+  `archive` : ni retour ni scan attendus (`retour_attendu()` pour la fenêtre
+  de l'OF). À produire et Terminés ne s'archivent pas. Au 09/12/2026 :
+  1 113 archivés, 15 retours, 8 non planifiés.
+- **Le pont Access apporte le retour de prod** : `access_sync_of.py` envoie
+  `t_of.[terminé]` et les sept consommations, `_retour_access()`
+  (`api_bridge.py`) les écrit par `appliquer_maj` (une saisie MySifa est
+  protégée). Access coché coche l'OF (`termine_par = 'Access'`) ; Access
+  décoché ne décoche que ce qu'Access avait coché. Rien ne repart vers
+  Access : un OF coché dans MySifa seulement reste à cocher dans Access.

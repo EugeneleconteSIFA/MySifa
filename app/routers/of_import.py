@@ -109,7 +109,7 @@ def _vrai(v: Any) -> bool:
 
 
 # États d'un OF pour le filtre de la liste (09/12/2026).
-ETATS_OF = ("non_planifie", "a_produire", "retour", "termine", "scan_attendu")
+ETATS_OF = ("non_planifie", "a_produire", "retour", "termine", "archive", "scan_attendu")
 
 
 # (colonne d'id, colonne texte imprimée sur le document)
@@ -673,16 +673,25 @@ def list_of_imports(request: Request):
               FROM planning_of_links l JOIN planning_entries pe ON pe.id = l.planning_entry_id
         ), a AS (
             SELECT of_id, COUNT(*) AS n,
-                   MIN(CASE WHEN statut = 'termine' THEN 1 ELSE 0 END) AS t
+                   MIN(CASE WHEN statut = 'termine' THEN 1 ELSE 0 END) AS t,
+                   MAX(substr(COALESCE(planned_end, ''), 1, 10)) AS fin
               FROM d GROUP BY of_id
         )
-        SELECT o.id, COALESCE(a.n, 0) AS n, COALESCE(a.t, 0) AS t,
+        SELECT o.id, COALESCE(a.n, 0) AS n, COALESCE(a.t, 0) AS t, a.fin AS fin,
                COALESCE(o.termine, 0) AS ck,
                LOWER(TRIM(COALESCE(o.of_numero, ''))) AS num,
                {_SQL_DATE_CREATION_ISO} AS tri
           FROM of_imports o
           LEFT JOIN a ON a.of_id = o.id
          WHERE 1=1 {filtres}"""
+
+    # Avant OF_SUIVI_DEPUIS, un OF non planifié ou en retour de prod n'est
+    # plus à traiter : « Archives » (09/12/2026). Sa date est la plus récente
+    # de sa création et de la fin de son dernier dossier — un OF de novembre
+    # produit en décembre reste à traiter. À produire et Terminés ne
+    # s'archivent pas.
+    from config import OF_SUIVI_DEPUIS
+    depuis = str(OF_SUIVI_DEPUIS or "")[:10]
 
     with get_db() as conn:
         # Scans d'OF : la règle de _SQL_SCAN_DE_OF (rattaché à l'OF, ou même
@@ -701,8 +710,12 @@ def list_of_imports(request: Request):
             prod_t = bool(r["n"] and r["t"])
             e = ("termine" if r["ck"] else "retour" if prod_t
                  else "a_produire" if r["n"] else "non_planifie")
+            if e in ("retour", "non_planifie") and depuis:
+                derniere = max(str(r["tri"] or "")[:10], str(r["fin"] or "")[:10])
+                if derniere < depuis:
+                    e = "archive"
             scan = int(r["id"]) in scans_id or (r["num"] and r["num"] in scans_num)
-            attendu = prod_t and not scan
+            attendu = prod_t and not scan and e != "archive"
             compte["tous"] += 1
             compte[e] += 1
             if attendu:
@@ -752,6 +765,7 @@ def list_of_imports(request: Request):
         "offset": offset,
         "limit":  limit,
         "compte": compte,
+        "suivi_depuis": depuis,
         "machines": machines,
         "rows":   [{**_row_dict(r), "lie": bool(r["nb_dossiers"]),
                     "etat": etat_de[int(r["id"])][0],
@@ -1075,6 +1089,27 @@ def production_terminee(conn, of_id: Any) -> bool:
         (oid,),
     ).fetchone()
     return bool(r and r["n"] and r["t"])
+
+
+def retour_attendu(conn, of_id: Any) -> bool:
+    """Le retour de prod de l'OF est attendu : production terminée au planning,
+    « Terminé » pas coché, et OF suivi dans MySifa — sa date la plus récente
+    (création, fin de son dernier dossier) n'est pas antérieure à
+    OF_SUIVI_DEPUIS. La même règle que l'état « retour » de /api/of/list."""
+    if not production_terminee(conn, of_id):
+        return False
+    from config import OF_SUIVI_DEPUIS
+    depuis = str(OF_SUIVI_DEPUIS or "")[:10]
+    r = conn.execute(
+        f"""SELECT COALESCE(o.termine, 0) AS ck, {_SQL_DATE_CREATION_ISO} AS tri,
+                   (SELECT MAX(substr(COALESCE(pe.planned_end, ''), 1, 10))
+                      FROM planning_entries pe WHERE {_SQL_DOSSIER_DE_OF}) AS fin
+              FROM of_imports o WHERE o.id = ?""",
+        (int(of_id),),
+    ).fetchone()
+    if not r or r["ck"]:
+        return False
+    return not depuis or max(str(r["tri"] or "")[:10], str(r["fin"] or "")[:10]) >= depuis
 
 
 def _enrich_of_row_from_fiche(of_row: dict) -> dict:
@@ -3470,4 +3505,5 @@ def get_of_import(of_id: int, request: Request):
             l for l in ratt.lister(conn, "of", of_id) if l["piece"] == "commande"
         ]
         of["production_terminee"] = production_terminee(conn, of_id)
+        of["retour_attendu"] = retour_attendu(conn, of_id)
     return of
