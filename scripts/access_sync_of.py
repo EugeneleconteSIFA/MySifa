@@ -101,6 +101,14 @@ SQL_OF = """
            t_of.theorique_mandrins            AS mandrins,
            t_of.theorique_cartons             AS cartons,
            t_of.theorique_tubes               AS tubes,
+           t_of.consommation_quantite           AS c_qte,
+           t_of.consommation_quantite_bobines   AS c_bobines,
+           t_of.consommation_metrage_necessaire AS c_metrage,
+           t_of.consommation_mandrins           AS c_mandrins,
+           t_of.consommation_cartons            AS c_cartons,
+           t_of.consommation_autre_carton       AS c_autre_carton,
+           t_of.consommation_tubes              AS c_tubes,
+           t_of.[terminé]                       AS termine,
            f.matsupport                       AS matiere,
            f.matglassine                      AS glassine,
            f.matlaizestandard                 AS laize,
@@ -228,6 +236,17 @@ def push_of(row, rafraichir: bool = RAFRAICHIR_ACCESS) -> dict:
         "nb_mandrins":      to_int(row.mandrins),
         "nb_cartons":       to_int(row.cartons),
         "nb_tubes":         to_int(row.tubes),
+        # Retour de prod (09/12/2026) : ce que l'ADV recopie à la fin du
+        # dossier, et la case « Terminé ». MySifa ne les écrit pas par-dessus
+        # une saisie faite dans MySifa.
+        "consommation_quantite":           to_str(row.c_qte),
+        "consommation_quantite_bobines":   to_str(row.c_bobines),
+        "consommation_metrage_necessaire": to_str(row.c_metrage),
+        "consommation_mandrins":           to_str(row.c_mandrins),
+        "consommation_cartons":            to_str(row.c_cartons),
+        "consommation_autre_carton":       to_str(row.c_autre_carton),
+        "consommation_tubes":              to_str(row.c_tubes),
+        "termine":          None if row.termine is None else bool(row.termine),
         "enrich_if_exists":     ENRICHIR_EXISTANTS,
         "refresh_access_fields": rafraichir,
     }
@@ -349,7 +368,8 @@ def main():
                 inserted += 1
             elif result.get("reason") == "refreshed":
                 champs = ", ".join(sorted(set((result.get("refreshed_fields") or [])
-                                              + (result.get("enriched_fields") or []))))
+                                              + (result.get("enriched_fields") or [])
+                                              + (result.get("retour_fields") or []))))
                 print(f"  [MAJ]      OF {numero} → {champs}")
                 enriched += 1
             elif result.get("reason") == "enriched":

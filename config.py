@@ -2545,6 +2545,11 @@ REFERENCE_A_VENIR_MOTIF = os.getenv("REFERENCE_A_VENIR_MOTIF", r"[\s?xX.*_#/\-]*
 # Une réservation qui passe en machine dans ce nombre de jours sans commande
 # est signalée urgente (Dossiers sans OF › Réservations, 29/11/2026).
 RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))
+# Liste des OF (09/12/2026) : un OF dont la dernière date (création, ou fin de
+# son dernier dossier) précède ce jour n'est plus « à traiter » — non planifié
+# ou retour de prod en attente, il passe dans « Archives ». Les OF d'avant
+# MySifa ont eu leur retour de prod dans Access.
+OF_SUIVI_DEPUIS = os.getenv("OF_SUIVI_DEPUIS", "2026-12-01")
 
 # ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
 # Recherche IA d'une société : Claude cherche sur le web, lit son site et

@@ -590,7 +590,7 @@
     S.sansOfGroupe=u.get('groupe',null,['trouves','aucun','reservations']);
     if(page==='of'){
       // Liste écrite ici : OF_ETATS est déclarée plus bas dans le fichier.
-      S.ofEtat=u.get('etat','',['','non_planifie','a_produire','retour','termine','scan_attendu']);
+      S.ofEtat=u.get('etat','',['','non_planifie','a_produire','retour','termine','scan_attendu','archive']);
       S.ofSource=u.get('origine','',['','access','mysifa','pdf']);
       var ofm=u.get('machine','');
       S.ofMachine=(ofm.length<=80&&!/[\u0000-\u001f<>]/.test(ofm))?ofm:'';
@@ -1113,6 +1113,7 @@ async function loadOfImports(){
       ofImports: Array.isArray(data.rows)?data.rows:[],
       ofTotal:   data.total||0,
       ofCompte:  data.compte||null,
+      ofSuiviDepuis: data.suivi_depuis||'',
       ofMachines:Array.isArray(data.machines)?data.machines:[],
       ofImportsLoading:false,
     });
@@ -2844,7 +2845,7 @@ function ofeFeuilleHtml(m){
   };
   // Production terminée au planning, « Terminé » pas coché : le retour de
   // prod est attendu (09/12/2026).
-  const retourAttendu=!!m.production_terminee&&!ofeTermineCoche(m);
+  const retourAttendu=!!m.retour_attendu&&!ofeTermineCoche(m);
   const cases=_ofeModele.cases.concat(_ofeModele.zones).map(function(c){
     const d=OFE_FEUILLE[c.cle];
     if(!d) return '';
@@ -2886,7 +2887,7 @@ function ofeFeuilleHtml(m){
     'display:flex;align-items:center;justify-content:center;line-height:1;font-weight:800;color:var(--text);cursor:pointer;'+
     'box-shadow:0 0 0 3px var(--accent-bg)">'+(coche?'×':'')+'</button>':'';
   const manque=retourAttendu?ofeRetourManquant(m):[];
-  const bandeau=m.production_terminee?'<div id="ofe-retour-bandeau" style="'+(coche?'display:none;':'')+
+  const bandeau=m.retour_attendu?'<div id="ofe-retour-bandeau" style="'+(coche?'display:none;':'')+
     'margin:0 0 8px;padding:8px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45">'+
     '<strong>Production terminée au planning.</strong> Saisissez le retour de prod dans les cases vertes'+
     (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».</div>':'';
@@ -7130,7 +7131,7 @@ function ofLigneScan(row){
       title:'Voir le scan de l\'OF terminé',style:{color:'var(--accent)',textDecoration:'none'}},'Scan reçu ↗'),
     ' · ',lienDiscret('Remplacer','Déposer le bon PDF à la place de celui-ci',function(){ ofDeposerScan(row,row.scan_id); }),
     ' · ',lienDiscret('Supprimer','Supprimer ce scan (fichier déposé par erreur)',function(){ ofSupprimerScan(row); }));
-  if(row.production_terminee) return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
+  if(row.production_terminee&&row.etat!=='archive') return h('button',{type:'button',title:'OF terminé, scan pas encore reçu. Cliquer pour déposer le PDF scanné de cet OF',
     onClick:function(e){ e.preventDefault(); e.stopPropagation(); ofDeposerScan(row); },
     style:Object.assign({},st,{color:'var(--muted)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
     'Scan attendu · ',h('span',{style:{color:'var(--accent)',textDecoration:'underline'}},'Déposer'));
@@ -7142,7 +7143,8 @@ function ofLigneRetour(row){
   const st={fontSize:'11px',fontWeight:'700',whiteSpace:'nowrap',display:'block',marginTop:'2px'};
   if(row.termine) return h('span',{style:Object.assign({},st,{color:'var(--success)'}),
     title:'Retour de prod saisi'+(row.termine_par?' par '+row.termine_par:'')+(row.termine_le?' le '+ofDateCourte(row.termine_le)[1]:'')},'OF terminé ✓');
-  if(!row.production_terminee) return null;
+  // Archivé (avant OF_SUIVI_DEPUIS) : son retour a été fait dans Access.
+  if(row.etat!=='retour') return null;
   return h('button',{type:'button',title:'Production terminée au planning : saisir les consommations réelles dans les cases vertes, puis cocher « Terminé »',
     onClick:function(e){ e.preventDefault(); e.stopPropagation(); openOfEditModal(row); },
     style:Object.assign({},st,{color:'var(--warn)',background:'none',border:'none',padding:'0',cursor:'pointer',font:'inherit',fontSize:'11px',fontWeight:'700'})},
@@ -7215,6 +7217,7 @@ const OF_ETATS=[
   {cle:'retour',       lib:'Retour de prod à saisir',   aide:'Production terminée au planning, « Terminé » pas coché : saisir les consommations dans les cases vertes, puis cocher « Terminé ».', alerte:true},
   {cle:'termine',      lib:'Terminés',                  aide:'« Terminé » coché : retour de prod saisi.'},
   {cle:'scan_attendu', lib:'Scan attendu',              aide:'Production terminée, OF papier annoté pas encore scanné.'},
+  {cle:'archive',      lib:'Archives',                  aide:'OF d\'avant le suivi dans MySifa, non planifiés ou sans retour de prod : leur retour a été fait dans Access.'},
 ];
 async function ofFiltrer(maj){
   set(Object.assign({ofPage:0},maj));
@@ -7244,7 +7247,11 @@ function ofBarreFiltres(){
   const machines=(S.ofMachines||[]).map(m=>[m.nom,m.nom]);
   if(S.ofMachine&&!machines.some(m=>m[0]===S.ofMachine)) machines.unshift([S.ofMachine,S.ofMachine]);
   const actifs=!!(S.ofEtat||S.ofSource||S.ofMachine);
-  const aide=(OF_ETATS.find(x=>x.cle===choisi)||{}).aide;
+  let aide=(OF_ETATS.find(x=>x.cle===choisi)||{}).aide;
+  // Date de départ du suivi (OF_SUIVI_DEPUIS) : ce qui la précède est archivé.
+  if(aide&&S.ofSuiviDepuis&&['non_planifie','retour','scan_attendu','archive'].indexOf(choisi)>=0){
+    aide+=' Suivi depuis le '+ofDateCourte(S.ofSuiviDepuis)[1]+(choisi==='archive'?'.':' : les OF plus anciens sont dans Archives.');
+  }
   return h('div',{style:'margin:-4px 0 14px'},
     h('div',{style:'display:flex;align-items:center;gap:12px;flex-wrap:wrap'},
       bascule,

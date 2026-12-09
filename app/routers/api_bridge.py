@@ -133,6 +133,53 @@ class OFPushIn(BaseModel):
     # PDF ou une correction manuelle existe, ils font autorite et rien n'est
     # touche. Sans ce flag, une quantite corrigee dans Access n'arrivait jamais.
     refresh_access_fields: bool = False
+    # Retour de prod (09/12/2026) : ce que l'ADV recopie sur l'OF à la fin du
+    # dossier, dans Access (`t_of.consommation_…`, `t_of.terminé`). En texte,
+    # comme dans Access. Absents d'un script plus ancien : rien ne change.
+    termine: Optional[bool] = None
+    consommation_quantite: Optional[str] = None
+    consommation_quantite_bobines: Optional[str] = None
+    consommation_metrage_necessaire: Optional[str] = None
+    consommation_cartons: Optional[str] = None
+    consommation_autre_carton: Optional[str] = None
+    consommation_mandrins: Optional[str] = None
+    consommation_tubes: Optional[str] = None
+
+
+_CONSOMMATIONS = (
+    "consommation_quantite", "consommation_quantite_bobines",
+    "consommation_metrage_necessaire", "consommation_cartons",
+    "consommation_autre_carton", "consommation_mandrins", "consommation_tubes",
+)
+
+
+def _retour_access(conn, of_id: int, body: "OFPushIn") -> dict:
+    """Reporte le retour de prod saisi dans Access : consommations non vides et
+    case « Terminé ». Passe par appliquer_maj : une valeur saisie dans MySifa
+    est protégée, et le désaccord journalisé.
+
+    « Terminé » : Access coché coche l'OF (qui : « Access »). Access décoché
+    ne décoche que ce qu'Access avait coché — un OF coché dans MySifa avant
+    Access n'est pas un conflit, c'est l'ADV qui a pris de l'avance.
+    """
+    vals = {}
+    for col in _CONSOMMATIONS:
+        v = getattr(body, col, None)
+        if v is not None and str(v).strip():
+            vals[col] = str(v).strip()
+    if body.termine is not None:
+        row = conn.execute("SELECT termine, termine_par FROM of_imports WHERE id = ?",
+                           (of_id,)).fetchone()
+        actuel = int(row["termine"] or 0) if row else 0
+        if body.termine and not actuel:
+            vals.update(termine=1, termine_par="Access",
+                        termine_le=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"))
+        elif not body.termine and actuel and row and row["termine_par"] == "Access":
+            vals["termine"] = 0
+    if not vals:
+        return {"ecrits": [], "conflits": []}
+    return appliquer_maj(conn, "of_imports", of_id, vals,
+                         origine="access_bridge", proteger_manuels=True)
 
 
 # Colonnes que enrich_if_exists a le droit de compléter quand elles sont NULL.
@@ -169,7 +216,9 @@ def bridge_health():
                      # Depuis le 7 août 2026 : les colonnes saisies par un
                      # humain sont protégées champ par champ, et toute écriture
                      # sur un champ de calcul périme la validation du document.
-                     "documents.champs_manuels", "documents.validation_perimable"],
+                     "documents.champs_manuels", "documents.validation_perimable",
+                     # 09/12/2026 : case « Terminé » et consommations d'Access.
+                     "of.retour_de_prod"],
     }
 
 
@@ -277,6 +326,10 @@ def push_of(
                                      and not body.refresh_access_fields),
                 )
                 conn.commit()
+            # Le retour de prod ne remplace rien de ce qu'Access avait déjà
+            # envoyé : il arrive après, à la fin du dossier.
+            retour = _retour_access(conn, existing["id"], body)
+            conn.commit()
 
             enrichis = maj["remplis"]
             rafraichis = maj["corriges"]
@@ -284,7 +337,7 @@ def push_of(
             # quels par scripts/access_sync_of.py : on ne touche ni aux noms ni
             # au sens. `conflit_saisie_manuelle` est un cas nouveau — Access
             # apporte une valeur différente sur un champ que MySifa protège.
-            if rafraichis:
+            if rafraichis or retour.get("ecrits"):
                 reason = "refreshed"
             elif enrichis:
                 reason = "enriched"
@@ -301,7 +354,8 @@ def push_of(
                 "has_pdf": bool(existing["pdf_filename"]),
                 "enriched_fields": enrichis,
                 "refreshed_fields": rafraichis,
-                "conflits": maj["conflits"],
+                "retour_fields": list(retour.get("ecrits") or []),
+                "conflits": maj["conflits"] + list(retour.get("conflits") or []),
                 "validation_retiree": maj["invalide"],
                 "motif_validation": maj["motif"],
             }
@@ -344,6 +398,11 @@ def push_of(
         )
         conn.commit()
         new_id = cur.lastrowid
+        try:
+            _retour_access(conn, new_id, body)
+            conn.commit()
+        except Exception:
+            pass
 
     # Auto-link : relier les dossiers planning dont le numero_of correspond.
     #

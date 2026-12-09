@@ -543,6 +543,11 @@ class TestOFEnSecond(unittest.TestCase):
         self.oi = oi
         self._garde = oi._require_of_access
         oi._require_of_access = lambda request: {"nom": "Essai"}
+        # Le dossier se termine le 20/11/2026 : suivi depuis avant, sinon
+        # l'OF serait archivé (test_archive_avant_le_suivi).
+        import config
+        self._depuis = config.OF_SUIVI_DEPUIS
+        config.OF_SUIVI_DEPUIS = "2026-11-01"
         with get_db() as conn:
             m = _preparer(conn)
             conn.execute("DELETE FROM planning_of_links")
@@ -558,6 +563,8 @@ class TestOFEnSecond(unittest.TestCase):
 
     def tearDown(self):
         self.oi._require_of_access = self._garde
+        import config
+        config.OF_SUIVI_DEPUIS = self._depuis
 
     def test_termine_et_attendu(self):
         class R:  # requête minimale : paramètres de /api/of/list
@@ -583,6 +590,21 @@ class TestOFEnSecond(unittest.TestCase):
         class S:
             query_params = {"etat": "scan_attendu", "limit": "200"}
         self.assertIn(121, [x["id"] for x in self.oi.list_of_imports(S())["rows"]])
+
+    def test_archive_avant_le_suivi(self):
+        # Produit le 20/11/2026, suivi depuis le 01/12/2026 : archivé, ni
+        # retour de prod ni scan attendus.
+        import config
+        config.OF_SUIVI_DEPUIS = "2026-12-01"
+
+        class R:
+            query_params = {"q": "9932066", "limit": "50"}
+        l = next(x for x in self.oi.list_of_imports(R())["rows"] if x["id"] == 121)
+        self.assertEqual(l["etat"], "archive")
+
+        class S:
+            query_params = {"etat": "scan_attendu", "limit": "200"}
+        self.assertNotIn(121, [x["id"] for x in self.oi.list_of_imports(S())["rows"]])
         from app.routers import produits_memoire as pmr
         with get_db() as conn:
             self.assertIn("9932066", [o["of_numero"] for o in pmr._of_attendus(conn)])
