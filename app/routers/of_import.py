@@ -666,10 +666,10 @@ def list_of_imports(request: Request):
     # d'un OF par UNION plutôt que par la jointure en OU de
     # _SQL_DOSSIER_DE_OF : 8 ms contre 430 sur les 1 204 OF de la prod.
     sql_etats = f"""WITH d AS (
-            SELECT pe.of_import_id AS of_id, pe.id AS pe_id, pe.statut
+            SELECT pe.of_import_id AS of_id, pe.id AS pe_id, pe.statut, pe.planned_end
               FROM planning_entries pe WHERE pe.of_import_id IS NOT NULL
             UNION
-            SELECT l.of_import_id, pe.id, pe.statut
+            SELECT l.of_import_id, pe.id, pe.statut, pe.planned_end
               FROM planning_of_links l JOIN planning_entries pe ON pe.id = l.planning_entry_id
         ), a AS (
             SELECT of_id, COUNT(*) AS n,
