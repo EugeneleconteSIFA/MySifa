@@ -15424,6 +15424,7 @@ function buildMatieresAdminAddForm(opts) {
                   code2: rvgiSeed.code2,
                   type_code: rvgiSeed.type_code,
                   matiere_id: created.id,
+                  libelle_technique: rvgiSeed.libelle_technique || null,
                 }),
               });
             } catch (e) {
@@ -23617,7 +23618,8 @@ async function rvgiApparier(ligne, matiereId) {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code1: ligne.code1, code2: ligne.code2,
-                             type_code: ligne.type_code, matiere_id: matiereId || null }),
+                             type_code: ligne.type_code, matiere_id: matiereId || null,
+                             libelle_technique: ligne.libelle_technique || null }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || ('HTTP ' + r.status));
     // L'appariement vaut pour TOUTES les lignes du même article, pas seulement
@@ -24055,9 +24057,15 @@ async function rvgiAnnulerEntree(l, btn) {
 // Le fournisseur affiché est le PRINCIPAL de la fiche matière : le serveur ne
 // renvoie que sa variante, et son nom quand le libellé ne le cite pas.
 function rvgiLibelleChoix(p, avecScore) {
+  // La référence MySifa (libellé commercial) en tête, pour se comparer au
+  // libellé commercial RVGI ; le technique de la variante principale ensuite,
+  // pour séparer deux voisines. Le technique seul en tête cachait la
+  // référence : « Couché 80 g/m² adhésif congélation TT8… » ne disait pas
+  // qu'il s'agissait de « Couché adhésif congélation » (09/12/2026).
   const tech = (p.libelles_techniques || []).join(' / ');
-  let txt = tech || p.reference || ('#' + p.matiere_id);
-  if (!tech && p.designation && p.designation !== p.reference) txt += ' — ' + p.designation;
+  let txt = p.reference || ('#' + p.matiere_id);
+  if (tech && tech !== p.reference) txt += ' — ' + tech;
+  else if (p.designation && p.designation !== p.reference) txt += ' — ' + p.designation;
   const fp = p.fournisseur_principal;
   if (fp && txt.toLowerCase().indexOf(fp.toLowerCase()) < 0) txt += ' — ' + fp;
   const lz = (p.laizes_mm || []).map(v => fN(v)).join(', ');
@@ -24073,7 +24081,8 @@ async function rvgiCreerReference(l) {
     sous_section: famille === 'frontal' ? (l.sous_section || '') : '',
     reference: '',
     designation: l.libelle || '',
-    rvgi: { code1: l.code1, code2: l.code2, type_code: l.type_code, libelle: l.libelle || '' },
+    rvgi: { code1: l.code1, code2: l.code2, type_code: l.type_code, libelle: l.libelle || '',
+            libelle_technique: l.libelle_technique || '' },
   }, { onCreated: async () => { await loadReceptionRvgi(); } });
 }
 
@@ -24100,10 +24109,19 @@ function rvgiLigne(l) {
       'entrée annulée le ' + _rvgiFmtDateHeure(l.annulation.annule_at)
       + (l.annulation.annule_par ? ' par ' + l.annulation.annule_par : '')) : null));
 
+  // Les DEUX libellés de l'article (09/12/2026) : le commercial, dans la même
+  // langue que la référence MySifa à choisir, puis le technique du
+  // fournisseur. N'afficher que le technique (« TYRE 90/ RP2001/WG74DS »)
+  // faisait croire que RVGI et la liste de choix se contredisaient.
+  const libTech = (l.libelle_technique || '').trim();
+  const libCom = (l.libelle || '').trim();
+  const laize = l.laize_mm ? ' · laize ' + l.laize_mm + ' mm' : '';
   tr.appendChild(el('td', { style: 'vertical-align:top;min-width:220px' },
     el('div', { style: 'font-family:var(--mono,monospace);font-weight:700' }, l.article),
-    el('div', { style: petit + ';max-width:420px' },
-      (l.libelle_technique || l.libelle || '') + (l.laize_mm ? ' · laize ' + l.laize_mm + ' mm' : ''))));
+    libCom ? el('div', { style: 'font-size:12.5px;color:var(--text2);margin-top:2px;max-width:420px',
+      attrs: { title: 'Libellé commercial RVGI' } }, libCom + (libTech && libTech !== libCom ? '' : laize)) : null,
+    libTech && libTech !== libCom ? el('div', { style: petit + ';max-width:420px',
+      attrs: { title: 'Libellé technique RVGI (fournisseur)' } }, libTech + laize) : null));
 
   // Colonne matière : la référence appariée, ou le choix à faire. Les
   // candidates sont déjà restreintes à ce que le type RVGI peut désigner —
@@ -24134,8 +24152,11 @@ function rvgiLigne(l) {
       el('option', { attrs: { value: '' } }, props.length || autres.length ? '— choisir —' : '— aucune référence —'),
       peutCreer ? el('option', { attrs: { value: '__creer' } }, '+ Créer une référence…') : null,
       props.length ? el('optgroup', { attrs: { label: 'Proposées' } },
-        ...props.map((p, i) => el('option', {
-          attrs: Object.assign({ value: String(p.matiere_id) }, i === 0 ? { selected: 'selected' } : {}),
+        // Présélection seulement quand le serveur la juge sûre : une
+        // proposition faible reste dans la liste, sans être choisie d'office.
+        ...props.map(p => el('option', {
+          attrs: Object.assign({ value: String(p.matiere_id) },
+            l.preselection != null && p.matiere_id === l.preselection ? { selected: 'selected' } : {}),
         }, rvgiLibelleChoix(p, true)))) : null,
       autres.length ? el('optgroup', { attrs: { label: 'Autres ' + (l.famille || 'références') } },
         ...autres.map(p => el('option', { attrs: { value: String(p.matiere_id) } }, rvgiLibelleChoix(p, false)))) : null);

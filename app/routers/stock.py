@@ -12451,7 +12451,9 @@ async def reception_rvgi_mise_en_service(request: Request):
 async def reception_rvgi_apparier(request: Request):
     """Lie un article RVGI à une référence MySifa.
 
-    Body : { code1, code2, type_code, matiere_id }. `matiere_id` vide délie.
+    Body : { code1, code2, type_code, matiere_id, libelle_technique? }.
+    `matiere_id` vide délie. `libelle_technique` nomme la variante fournisseur
+    créée pour l'article quand la matière n'en a pas encore.
     """
     user = require_stock_matieres_admin(request)
     from app.services import reception_rvgi as _rr
@@ -12463,7 +12465,8 @@ async def reception_rvgi_apparier(request: Request):
                 conn, body.get("code1"), body.get("code2"), body.get("type_code"),
                 body.get("matiere_id"),
                 auteur=(user.get("nom") or user.get("email")),
-                origine="manuel")
+                origine="manuel",
+                libelle_technique=(body.get("libelle_technique") or None))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         conn.commit()
