@@ -221,6 +221,13 @@ _ZONES = [
     ("observations",    32.0, 692.0, 350.0,  9, 11.0, 9),
 ]
 
+# Case à cocher « Terminé », en haut à droite : le cadre relevé dans
+# data/of_modele_cadres.json (x0, y0, x1, y1, y depuis le haut). Elle se coche
+# d'office quand tous les dossiers de l'OF sont terminés au planning (décision
+# du 09/12/2026) : l'état vient des saisies des opérateurs, personne ne la
+# coche à la main — elle ne peut donc pas contredire le planning.
+_TERMINE_CASE = (431.8, 62.9, 439.9, 71.0)
+
 # Bloc « Texte pour étiquettes bobinettes », en bas à droite.
 _BOBINETTES_X = 397.8
 _BOBINETTES_Y = [778.6, 790.5, 802.3, 814.2]
@@ -336,6 +343,9 @@ def cases_du_modele() -> dict:
              for cle, x, y, largeur, taille, interligne, maxi in _ZONES]
     occupe = [(c["x"], c["y"], c["x"] + c["l"], c["y"] + c["h"]) for c in cases + zones]
     occupe.append((_BOBINETTES_X - 4, _BOBINETTES_Y[0] - 14, 572.0, _BOBINETTES_Y[-1] + 4))
+    # La case « Terminé » se coche seule : elle n'est pas une case libre (de
+    # 5 points de large, elle était de toute façon impossible à viser).
+    occupe.append(_TERMINE_CASE)
     libres = []
     # Du plus petit au plus grand : un grand cadre qui en englobe trois petits
     # (ligne Sheeter) ne doit pas les masquer.
@@ -355,7 +365,10 @@ def cases_du_modele() -> dict:
                        "y": round(box[1], 1), "l": round(box[2] - box[0], 1), "h": round(h, 1),
                        "taille": round(max(6.0, min(10.0, h / 1.3)), 1)})
     libres.sort(key=lambda l: (l["y"], l["x"]))
+    tx0, ty0, tx1, ty1 = _TERMINE_CASE
+    termine = {"x": tx0, "y": ty0, "l": round(tx1 - tx0, 1), "h": round(ty1 - ty0, 1)}
     return {"page": {"l": _PAGE_W, "h": _PAGE_H}, "cases": cases, "zones": zones, "libres": libres,
+            "termine": termine,
             "bobinettes": {"x": _BOBINETTES_X, "y": _BOBINETTES_Y, "taille": 10}}
 
 
@@ -522,6 +535,15 @@ def generate_of_pdf(of_data: dict, template_path: Optional[str] = None) -> bytes
             texte = libres.get(l["cle"])
             if texte:
                 _poser(l["x"] + 1, l["y"] + l["h"] - 1, texte, l["taille"], True, "g", l["l"] - 2)
+
+    # Terminé : une croix dans la case, posée seulement si l'appelant a établi
+    # que tous les dossiers de l'OF le sont (`_termine`, of_import.of_termine).
+    if d.get("_termine"):
+        x0, y0, x1, y1 = _TERMINE_CASE
+        m = 1.6
+        c.setLineWidth(1.2)
+        c.line(x0 + m, _PAGE_H - (y0 + m), x1 - m, _PAGE_H - (y1 - m))
+        c.line(x0 + m, _PAGE_H - (y1 - m), x1 - m, _PAGE_H - (y0 + m))
 
     c.save()
     buf.seek(0)
