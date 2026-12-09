@@ -95,6 +95,15 @@ PERIMETRE_SOUS_CONDITION = {
 }
 SEUIL_SOUS_CONDITION = 0.6
 
+# Une proposition n'est PRESELECTIONNEE dans la liste qu'au-dessus de ce
+# seuil ; en dessous, elle reste proposee mais la liste s'ouvre sur
+# « choisir ». Cas du 09/12/2026 : « Couche avec barriere alu adhesif special
+# pneu » (1225/0001, aucune reference MyStock encore) s'ouvrait sur « Couche
+# adhesif congelation » a 50 % -- le seul mot « couche » en commun. Un
+# appariement preselectionne se valide d'un clic, et un appariement faux ne se
+# voit qu'a l'inventaire suivant.
+SEUIL_PRESELECTION = 0.6
+
 
 def perimetre_de(type_code):
     """(categorie, sous-section, regime) d'un type d'achat, ou None."""
@@ -643,6 +652,9 @@ def lignes_a_integrer(conn, conn_erp, limite=300):
             "matiere_ref": (matiere or {}).get("reference"),
             "matiere_designation": (matiere or {}).get("designation"),
             "propositions": propositions,
+            "preselection": (propositions[0]["matiere_id"]
+                             if propositions and propositions[0]["score"] >= SEUIL_PRESELECTION
+                             else None),
             "autres_matieres": autres,
             "famille": perimetre_de(type_code)[0],
             "sous_section": perimetre_de(type_code)[1],
@@ -747,7 +759,8 @@ def historique(conn, conn_erp=None, limite=300, validees=None):
 
 # ── Ecriture : apparier, puis integrer ──────────────────────────────────────
 
-def apparier(conn, code1, code2, type_code, matiere_id, auteur=None, origine="manuel"):
+def apparier(conn, code1, code2, type_code, matiere_id, auteur=None, origine="manuel",
+             libelle_technique=None):
     """Lie un article RVGI a une matiere MyStock. `matiere_id` vide delie.
 
     La cle est le triplet. Rien n'est verifie sur la categorie de la matiere :
@@ -785,16 +798,22 @@ def apparier(conn, code1, code2, type_code, matiere_id, auteur=None, origine="ma
         "  created_at = excluded.created_at, created_by_name = excluded.created_by_name",
         (code1, code2, type_code, mid, origine,
          datetime.now().isoformat(timespec="seconds"), auteur or ""))
-    _rattacher_variante(conn, code1, code2, type_code, mid, auteur)
+    _rattacher_variante(conn, code1, code2, type_code, mid, auteur, libelle_technique)
     return {"code1": code1, "code2": code2, "type_code": type_code, "matiere_id": mid}
 
 
-def _rattacher_variante(conn, code1, code2, type_code, matiere_id, auteur):
-    """L'article apparié est une variante fournisseur de la matière (page matière)."""
+def _rattacher_variante(conn, code1, code2, type_code, matiere_id, auteur, libelle=None):
+    """L'article apparié est une variante fournisseur de la matière (page matière).
+
+    `libelle` : le libelle TECHNIQUE de l'article RVGI. Sans lui, une variante
+    neuve prenait la designation de la matiere -- un libelle commercial, la ou
+    la variante doit dire ce que le fournisseur livre (1225/0001, 09/12/2026).
+    """
     import sqlite3
     try:
         from app.services import mp_variantes
-        mp_variantes.rattacher_article(conn, code1, code2, type_code, matiere_id, auteur)
+        mp_variantes.rattacher_article(conn, code1, code2, type_code, matiere_id, auteur,
+                                       libelle=(str(libelle).strip() or None) if libelle else None)
     except sqlite3.OperationalError:
         pass  # table mp_variantes absente : migration pas encore passée
 
