@@ -934,6 +934,28 @@ def get_of_for_planning_entry(entry_id: int, request: Request):
     return {"linked": True, "of": _row_dict(row), **base}
 
 
+def of_termine(conn, of_id: Any) -> bool:
+    """Vrai si l'OF a au moins un dossier et que TOUS sont terminés au planning.
+
+    La même règle que la colonne `termine` de /api/of/list (et le « scan
+    attendu ») : un OF repris par un nouveau dossier à produire n'est pas
+    terminé. C'est elle qui coche la case « Terminé » de l'OF imprimé.
+    """
+    try:
+        oid = int(of_id)
+    except (TypeError, ValueError):
+        return False
+    r = conn.execute(
+        f"""SELECT COUNT(pe.id) AS n,
+                   MIN(CASE WHEN pe.statut = 'termine' THEN 1 ELSE 0 END) AS t
+              FROM of_imports o
+              JOIN planning_entries pe ON {_SQL_DOSSIER_DE_OF}
+             WHERE o.id = ?""",
+        (oid,),
+    ).fetchone()
+    return bool(r and r["n"] and r["t"])
+
+
 def _enrich_of_row_from_fiche(of_row: dict) -> dict:
     """Complète un OF sans PDF depuis la fiche technique de son produit.
 
@@ -945,7 +967,12 @@ def _enrich_of_row_from_fiche(of_row: dict) -> dict:
     try:
         from app.services.of_depuis_fiche import completer_of
         with get_db() as conn:
-            return completer_of(conn, of_row)
+            of = completer_of(conn, of_row)
+            try:
+                of["_termine"] = of_termine(conn, of_row.get("id"))
+            except Exception:
+                pass
+            return of
     except Exception:
         return dict(of_row) if of_row else {}
 
@@ -2727,6 +2754,9 @@ async def of_apercu(request: Request):
         _appliquer_references(conn, champs, REFERENCES_OF)
         from app.services.of_proposition import libelles_de_la_fiche
         libelles_de_la_fiche(conn, champs, body.get("fiche_id"))
+        # OF déjà enregistré : sa case « Terminé » suit le planning.
+        if body.get("of_id"):
+            champs["_termine"] = of_termine(conn, body.get("of_id"))
     champs["cases_libres"] = body.get("cases_libres")
     try:
         from app.services.of_pdf_generator import generate_of_pdf
@@ -3324,4 +3354,5 @@ def get_of_import(of_id: int, request: Request):
         of["commandes"] = [
             l for l in ratt.lister(conn, "of", of_id) if l["piece"] == "commande"
         ]
+        of["termine"] = of_termine(conn, of_id)
     return of

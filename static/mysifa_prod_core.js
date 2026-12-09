@@ -2784,7 +2784,13 @@ function ofeFeuilleHtml(m){
   }).join('');
   const b=_ofeModele.bobinettes;
   const bob=b.y.map((y,i)=>'<div class="ofe-bobinette" id="ofe-bob-'+i+'" style="left:'+(b.x/P.l*100)+'%;top:'+((y-b.taille)/P.h*100)+'%;font-size:'+(b.taille/P.l*100)+'cqw"></div>').join('');
-  return '<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+bob+'</div>';
+  // Case « Terminé » (09/12/2026) : cochée d'office quand tous les dossiers
+  // de l'OF sont terminés au planning (GET /api/of/{id} → termine), jamais à
+  // la main. Le PDF pose la même croix (of_pdf_generator._TERMINE_CASE).
+  const t=_ofeModele.termine;
+  const term=t?'<div class="ofe-termine" title="'+escAttr(m.termine?'Tous les dossiers de cet OF sont terminés au planning.':'Se coche seule quand tous les dossiers de l\'OF sont terminés au planning.')+'" '+
+    'style="position:absolute;'+pos(Object.assign({taille:t.h*1.2},t))+';display:flex;align-items:center;justify-content:center;line-height:1;font-weight:800;color:var(--text);cursor:help">'+(m.termine?'×':'')+'</div>':'';
+  return '<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
 }
 /* Cases qui découlent du calcul (19/11/2026) : verrouillées sur la feuille.
    Le cadenas les ouvre pour forcer une valeur, qui reste alors signalée dans
@@ -3510,7 +3516,7 @@ async function ofeVoirPdf(){
   const fen=window.open('','_blank');
   try{
     const r=await fetch(API+'/api/of/apercu',{method:'POST',credentials:'include',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(ofeLirePayload(m))});
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(ofeLirePayload(m),{of_id:m.id||null}))});
     if(!r.ok) throw new Error('PDF indisponible ('+r.status+').');
     const url=URL.createObjectURL(await r.blob());
     if(fen) fen.location.href=url;
@@ -3968,7 +3974,7 @@ async function ofeApercu(m){
   let blob=null;
   try{
     const r=await fetch(API+'/api/of/apercu',{method:'POST',credentials:'include',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(ofeLirePayload(m))});
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(ofeLirePayload(m),{of_id:m.id||null}))});
     if(!r.ok) throw new Error('Aperçu indisponible ('+r.status+').');
     blob=await r.blob();
   }catch(e){
