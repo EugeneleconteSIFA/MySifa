@@ -156,6 +156,19 @@ NC_CSS = r"""
 .nc-file-pending img{width:34px;height:34px;object-fit:cover;border-radius:6px}
 .nc-zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:1100;display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
 .nc-zoom img{max-width:100%;max-height:100%;border-radius:8px}
+.nc-ap-ov{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1100;display:flex;align-items:center;justify-content:center;padding:2vh 2vw}
+.nc-ap{background:var(--card);border:1px solid var(--border);border-radius:12px;width:min(1100px,96vw);height:94vh;display:flex;flex-direction:column;overflow:hidden}
+.nc-ap-tete{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.nc-ap-nom{flex:1;min-width:0;display:flex;flex-direction:column}
+.nc-ap-nom b{font-size:14px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nc-ap-nom small{font-size:12px;color:var(--muted)}
+.nc-ap-btn{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer;text-decoration:none;line-height:1}
+.nc-ap-btn:hover{border-color:var(--accent);color:var(--accent)}
+.nc-ap-pos{font-size:12px;color:var(--muted);min-width:44px;text-align:center}
+.nc-ap-corps{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+.nc-ap-corps iframe{width:100%;height:100%;border:0;background:white}
+.nc-ap-corps img{max-width:100%;max-height:100%;object-fit:contain}
+.nc-ap-etat{color:var(--muted);font-size:13px;padding:24px;text-align:center}
 """
 
 NC_JS = r"""
@@ -178,6 +191,7 @@ const NC_ICO = {
   mail: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg>',
   drapeau: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>',
   ia: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>',
+  telecharger: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
   check: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
 };
 
@@ -439,11 +453,11 @@ function renderDetail(){
       <input type="file" multiple onchange="onFileInput(event, ${n.id})">
     </label>
     ${imgs.length?`<div class="nc-photos">${imgs.map(x=>`<div class="nc-photo">
-        <img src="${url(x.id)}" alt="${escAttr(x.original_name||'')}" loading="lazy" onclick="ncZoom('${url(x.id)}')">
+        <img src="${url(x.id)}" alt="${escAttr(x.original_name||'')}" loading="lazy" onclick="ncApercu(${x.id})">
         <button type="button" class="nc-photo-del qual-write" title="Supprimer la photo" onclick="delFichier(${x.id})">${NC_ICO.croix}</button>
       </div>`).join('')}</div>`:''}
     ${docs.length?`<div class="nc-docs">${docs.map(x=>`<div class="nc-doc">${NC_ICO.doc}
-        <a href="${url(x.id)}" target="_blank" rel="noopener" title="${escAttr(x.original_name||'')}">${escHtml(x.original_name||'')}</a>
+        <a href="${url(x.id)}" target="_blank" rel="noopener" title="${escAttr(x.original_name||'')}" onclick="event.preventDefault();ncApercu(${x.id})">${escHtml(x.original_name||'')}</a>
         <span class="nc-doc-meta">${escHtml(fmtDate(x.uploaded_at))}</span>
         <button type="button" class="nc-doc-del qual-write" title="Supprimer" onclick="delFichier(${x.id})">${NC_ICO.croix}</button>
       </div>`).join('')}</div>`:''}
@@ -504,8 +518,8 @@ function renderDetail(){
       }
       const tools=ro?'':`<span class="nc-tl-tools"><label title="Joindre un fichier à cette étape" style="display:flex;padding:3px;border-radius:6px;cursor:pointer;color:var(--muted)">${NC_ICO.trombone}<input type="file" multiple hidden onchange="ncJoindreEtape(${s.id},this.files);this.value=''"></label><button type="button" title="Écrire au client" onclick="ncEmailClient(${s.id})">${NC_ICO.mail}</button><button type="button" title="Modifier" onclick="S.ncEditSuivi=${s.id};renderDetail();requestAnimationFrame(()=>document.getElementById('nc-edit-texte')?.focus())">${NC_ICO.crayon}</button><button type="button" class="del" title="Supprimer l'étape" onclick="ncSupprimerSuivi(${s.id})">${NC_ICO.croix}</button></span>`;
       const pj=(s.fichiers||[]).length?`<div class="nc-tl-pj">${s.fichiers.map(x=>_ncIsImage(x)
-          ? `<img src="${furl(x.id)}" alt="${escAttr(x.original_name||'')}" title="${escAttr(x.original_name||'')}" loading="lazy" onclick="ncZoom('${furl(x.id)}')">`
-          : `<a class="doc" href="${furl(x.id)}" target="_blank" rel="noopener" title="${escAttr(x.original_name||'')}">${NC_ICO.doc}<span>${escHtml(x.original_name||'')}</span></a>`).join('')}</div>`:'';
+          ? `<img src="${furl(x.id)}" alt="${escAttr(x.original_name||'')}" title="${escAttr(x.original_name||'')}" loading="lazy" onclick="ncApercu(${x.id})">`
+          : `<a class="doc" href="${furl(x.id)}" target="_blank" rel="noopener" title="${escAttr(x.original_name||'')}" onclick="event.preventDefault();ncApercu(${x.id})">${NC_ICO.doc}<span>${escHtml(x.original_name||'')}</span></a>`).join('')}</div>`:'';
       const trace=[];
       if(s.email_client_at) trace.push(`${NC_ICO.mail} Email au client le ${escHtml(fmtDateTime(s.email_client_at))} · <b>${escHtml(s.email_client_dest||'')}</b>`);
       if(s.email_interne_at) trace.push(`${NC_ICO.mail} Direction et administration prévenues le ${escHtml(fmtDateTime(s.email_interne_at))}`);
@@ -559,11 +573,6 @@ function ncRetourListe(){
   if(!!S.ncArchives!==!!arch){ ncSetArchives(arch); return; }
   setView('list'); loadNCs();
 }
-function ncZoom(src){
-  const m=document.getElementById('mroot'); if(!m) return;
-  m.innerHTML=`<div class="nc-zoom" onclick="document.getElementById('mroot').innerHTML=''"><img src="${escAttr(src)}" alt=""></div>`;
-}
-
 let _saveTimers={};
 function saveField(field, value){
   if(_ncRo()||!S.current) return;
@@ -848,7 +857,50 @@ function ncConfirmerCloture(){
     </div>
   </div></div>`;
 }
-function ncFermerModale(){ const m=document.getElementById('mroot'); if(m) m.innerHTML=''; }
+function ncFermerModale(){ const m=document.getElementById('mroot'); if(m) m.innerHTML=''; _ncApercuLiberer(); }
+
+// ─── Aperçu d'une pièce jointe ──────────────────────────────────────
+// Photo affichée telle quelle ; tout le reste (PDF, email .eml/.msg, Word,
+// texte) passe par /apercu, qui rend un PDF : rien de déposé n'est affiché en HTML.
+function _ncApercuLiberer(){ if(S.ncApercuBlob){ URL.revokeObjectURL(S.ncApercuBlob); S.ncApercuBlob=null; } }
+async function ncApercu(fid){
+  if(!S.current) return;
+  const n=S.current, files=S.currentFiles||[];
+  const f=files.find(x=>x.id===fid); if(!f) return;
+  _ncApercuLiberer();
+  const i=files.indexOf(f);
+  const brut=`/api/qualite/nc/${n.id}/fichiers/${f.id}`;
+  const et=f.suivi_id?(n.suivis||[]).find(s=>s.id===f.suivi_id):null;
+  const ou=et?`Étape du ${fmtDate(et.date_action)}`:'Pièce de la NC';
+  const nav=files.length>1?`<button type="button" class="nc-ap-btn" title="Pièce précédente" onclick="ncApercu(${files[(i-1+files.length)%files.length].id})">‹</button><span class="nc-ap-pos">${i+1} / ${files.length}</span><button type="button" class="nc-ap-btn" title="Pièce suivante" onclick="ncApercu(${files[(i+1)%files.length].id})">›</button>`:'';
+  document.getElementById('mroot').innerHTML=`<div class="nc-ap-ov" onclick="if(event.target===this)ncFermerModale()"><div class="nc-ap" onclick="event.stopPropagation()">
+    <div class="nc-ap-tete">
+      <div class="nc-ap-nom"><b id="nc-ap-titre"></b><small>${escHtml(ou)} · ${escHtml(fmtDate(f.uploaded_at))}</small></div>
+      ${nav}
+      <a class="nc-ap-btn" href="${brut}" download title="Télécharger le fichier d'origine">${NC_ICO.telecharger} Télécharger</a>
+      <button type="button" class="nc-ap-btn" title="Fermer" onclick="ncFermerModale()">×</button>
+    </div>
+    <div class="nc-ap-corps" id="nc-ap-corps"><div class="nc-ap-etat">Chargement…</div></div>
+  </div></div>`;
+  document.getElementById('nc-ap-titre').textContent=f.original_name||'Fichier';
+  const corps=document.getElementById('nc-ap-corps');
+  if(_ncIsImage(f)){
+    corps.innerHTML=`<img src="${brut}" alt="">`;
+    return;
+  }
+  try{
+    const r=await api(brut+'/apercu');
+    if(document.getElementById('nc-ap-corps')!==corps) return;
+    if(!r.ok){
+      const x=await r.json().catch(()=>({}));
+      corps.innerHTML=`<div class="nc-ap-etat"></div>`;
+      corps.firstChild.textContent=x.detail||'Aperçu impossible — téléchargez le fichier.';
+      return;
+    }
+    S.ncApercuBlob=URL.createObjectURL(await r.blob());
+    corps.innerHTML=`<iframe src="${S.ncApercuBlob}" title="Aperçu"></iframe>`;
+  }catch(e){ if(e.message!=='unauth'){ corps.innerHTML='<div class="nc-ap-etat">Erreur réseau.</div>'; } }
+}
 async function ncCloturer(){
   ncFermerModale();
   const ok=await _ncSuiviRequete('/api/qualite/nc/'+S.current.id+'/cloturer','POST',null,'NC clôturée et archivée.');

@@ -83,6 +83,7 @@ const _QUAL_OUVREURS = [
   ['formuEnvoiOuvrir',             'envoi_formulaire',   a => a[0]],
   ['formuReponseVoir',             'reponse_formulaire', a => a[0]],
   ['ncEmailClient',                'email_client',       a => a[0]],
+  ['ncApercu',                     'apercu',             a => a[0]],
 ];
 const _qualFixe = cle => { const o = _QUAL_OUVREURS.find(x => x[1] === cle); return o ? o[3] || null : null; };
 
@@ -257,6 +258,7 @@ const _QUAL_REOUVRIR = {
   ia_formulaire:        v => { if (v === 'modifier') { if (S.view === 'formulaire-edit') formuIaOuvrir('modifier'); } else formuIaOuvrir('nouveau'); },
   envoi_formulaire:     v => { if (S.view === 'formulaire-edit') formuEnvoiOuvrir(_qualNum(v)); },
   reponse_formulaire:   v => { if (S.view === 'formulaire-edit') formuReponseVoir(_qualNum(v)); },
+  apercu:               async v => { await _qualAttendre(() => S.view === 'detail' && S.current && (S.currentFiles || []).some(f => f.id === _qualNum(v))); ncApercu(_qualNum(v)); },
   email_client:         async v => { await _qualAttendre(() => S.view === 'detail' && S.current && S.current.suivis); ncEmailClient(_qualNum(v)); },
 };
 const _QUAL_FERMER = {

@@ -389,6 +389,23 @@ def _tampon(st: _Styles, texte: str, largeur: float, hauteur: float):
     return PdfReader(io.BytesIO(buf.getvalue())).pages[0]
 
 
+def apercu_pdf(nom: str, data: bytes, mime: str = "", titre: str = "") -> Optional[bytes]:
+    """Une pièce seule mise en PDF pour l'aperçu à l'écran (email, Word, texte…).
+
+    Même rendu que les annexes imprimées, sans page de titre. None si le format
+    ne s'imprime pas.
+    """
+    lot = _Lot(_Styles())
+    lot.etiquette = nom
+    try:
+        ok, _ = _piece(lot, nom, data, mime)
+    except Exception:
+        return None
+    if not ok:
+        return None
+    return _assembler(lot, {"numero": titre})
+
+
 def fusionner(*pdfs: bytes) -> bytes:
     from pypdf import PdfReader, PdfWriter
     ecrivain = PdfWriter()
