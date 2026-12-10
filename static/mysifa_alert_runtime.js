@@ -117,6 +117,7 @@
       '.ta-vis-ligne{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}',
       '.ta-vis-lbl{flex:1;min-width:0;line-height:1.3}',
       '.ta-vis-court{display:none}',
+      '.ta-cl-q-unite{display:none;font-weight:500;color:var(--muted)}',
       '.ta-vis-etat:empty{display:none}',
       '.ta-visuels[hidden]{display:none !important}',
       '.ta-section-visuels .ta-visuels{margin-top:8px}',
@@ -769,7 +770,7 @@
               if (it.target_value != null) _hintParts.push('Cible : ' + _esc(String(it.target_value)) + _u);
               if (_hintParts.length) hint = '<div class="ta-cl-hint" style="font-size:10px;color:var(--muted);margin-top:3px">' + _hintParts.join(' · ') + '</div>';
               const _ecart = (it.target_value != null) ? '<span class="ta-cl-ecart"></span>' : '';
-              const _reqStarV = it.required ? '<span style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
+              const _reqStarV = it.required ? '<span class="ta-cl-req" style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
               const _ph = _esc(it.placeholder || 'Valeur');
               const _colle = it.calcul_colle ? '<span class="ta-cl-colle"></span>' : '';
               const _inp = (sub) => '<input type="number" step="any" inputmode="decimal" class="ta-cl-val" data-point="' + idx + '"' + (sub != null ? ' data-sub="' + sub + '"' : '') + ' placeholder="' + _ph + '" style="flex:1;min-width:0;padding:6px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit;box-sizing:border-box" oninput="window._mysifaAlertOnValueInput(this)">';
@@ -802,7 +803,7 @@
                 + (it.max != null ? ' data-max="' + _esc(String(it.max)) + '"' : '')
                 + (it.target_value != null ? ' data-cible="' + _esc(String(it.target_value)) + '"' : '')
                 + (it.calcul_colle ? ' data-colle="1"' : '') + '>'
-                + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + _reqStarV + '</div>'
+                + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + (it.unit ? '<span class="ta-cl-q-unite">(' + _esc(it.unit) + ')</span>' : '') + _reqStarV + '</div>'
                 + _helpHtml(it)
                 + _champs
                 + hint
@@ -847,7 +848,7 @@
                 + '<textarea class="ta-cl-com-text" data-point="' + idx + '" rows="2" placeholder="Commentaire obligatoire pour valider" style="width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--danger);background:var(--bg);color:var(--text);font-size:12px;box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>'
                 + '</div>'
               : '';
-            const _reqStarC = it.required ? '<span style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
+            const _reqStarC = it.required ? '<span class="ta-cl-req" style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
             if (it.visuel) {
               const _deux = it.responses.length === 2 && !it.allow_other;
               return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (_deux ? ' data-deux="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
@@ -863,7 +864,7 @@
                 + '</div>';
             }
             return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
-              + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span>' + _esc(it.label) + _reqStarC + '</div>'
+              + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + _reqStarC + '</div>'
               + _helpHtml(it)
               + '<div class="ta-cl-chips" style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
               + otherArea
