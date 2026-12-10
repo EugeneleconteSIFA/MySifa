@@ -12,7 +12,7 @@
 .entete-compact .eyebrow .logo-brand{ font-size:13px; letter-spacing:0; margin-right:2mm }
 .page.entete-compact{ position:relative }
 .entete-compact .title{ padding-right:24mm }
-.bandeau{ position:absolute; z-index:2; top:12mm; right:-31mm; width:120mm; transform:rotate(45deg); text-align:center;
+.bandeau{ position:absolute; z-index:2; top:25mm; right:-35mm; width:120mm; transform:translateY(-50%) rotate(45deg); text-indent:1.5px; text-align:center;
   background:var(--accent); color:white; font-size:19px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase;
   padding:3.5mm 0; line-height:1.1; box-shadow:0 1px 4px rgba(15,23,42,.25) }
 .page.p4 h1{ font-size:36px }
@@ -28,7 +28,7 @@
 .cq-tab td.k{ font-size:18px; font-weight:700; color:var(--text); width:42%; white-space:nowrap }
 .cq-tab td.k::before{ content:""; display:inline-block; width:4.2mm; height:4.2mm; border:2px solid var(--text); border-radius:3px; margin-right:3mm; vertical-align:-0.6mm }
 .cq-bas{ display:flex; align-items:center; justify-content:space-between; gap:4mm }
-.cq-oblig{ font-size:17px; font-weight:800; color:white; background:var(--danger); padding:1.8mm 4mm; border-radius:8px }
+.cq-oblig{ font-size:17px; font-weight:800; color:var(--danger); background:var(--card); border:2px solid var(--danger); padding:1.5mm 4mm; border-radius:8px }
 .cq-note{ font-size:17px; font-weight:700; color:var(--text) }
 .extra{ border:2px dashed var(--accent); border-radius:12px; padding:3.5mm 5mm; display:flex; flex-direction:column; gap:2mm }
 .extra-t{ font-size:13px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
@@ -39,6 +39,13 @@
 .page.p5 .cq-tab td{ padding:2.6mm 3mm }
 .p5-droite{ display:flex; flex-direction:column; gap:3mm; justify-content:center }
 .p5-droite .cq-oblig{ text-align:center; font-size:18px; padding:3mm 4mm }
+.regles{ display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-top:auto }
+.regle{ border:2px solid var(--accent); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:1mm }
+.regle .regle-k{ font-size:11px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
+.regle b{ font-size:21px; font-weight:800; color:var(--text); line-height:1.15 }
+.regle span:last-child{ font-size:15px; color:var(--text2) }
+.regle.stop{ background:var(--danger-bg); border-color:var(--danger) }
+.regle.stop .regle-k{ color:var(--danger) }
 .bandeau.aide{ background:var(--warn); font-size:16px }
 .bandeau.deux-roles{ background:var(--text); font-size:15px; padding:2.4mm 0 }
 .deux{ display:grid; grid-template-columns:1fr 1fr; gap:6mm }
@@ -50,6 +57,16 @@
 .steps.gros .d{ font-size:19px; margin-top:1.5mm }
 .page.p1 .check.gros li{ font-size:20px }
 .page.p1 .note, .page.p4 .note{ font-size:16px }
+.page.p4 .check.gros{ gap:5mm }
+.page.p4 .deux + section, .page.p4 > section + section{ margin-top:4mm }
+.page.p4 .check.gros li{ font-size:20px; padding-left:34px }
+.page.p4 .check.gros li::before{ width:22px; height:22px; top:1px }
+.sec-t{ font-size:16px; color:var(--text); letter-spacing:1.5px }
+.sec-t .bar{ height:2px; background:var(--accent) }
+.rythme{ display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-right:14mm }
+.rythme div{ background:var(--accent-bg); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:1mm }
+.rythme span{ font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
+.rythme b{ font-size:22px; font-weight:800; color:var(--text); line-height:1.15 }
 .page.p2 .steps li{ padding:2.2mm 0 }
 .page.p2 .steps .t{ font-size:21px }
 .page.p2 .steps .d{ font-size:16px }
@@ -88,9 +105,11 @@
     </ul>
   </section>
 
-  <div class="note">Lire l'OF et sortir le dossier suivant : fiche <b>« Préparer le dossier suivant »</b>.</div>
+  <div class="regles">
+    <div class="regle stop"><span class="regle-k">Sécurité</span><b>Problème urgent sur la ligne : arrêter la machine</b><span>Échenillage, découpe… Prévenir le conducteur. Aucun réglage sans sa demande. Ne jamais intervenir sur un élément en mouvement.</span></div>
+    <div class="regle"><span class="regle-k">Avant la production</span><b>Lire l'OF et sortir le dossier suivant</b><span>Fiche « Préparer le dossier suivant »</span></div>
+  </div>
 
-  <div class="note danger"><b>Problème urgent sur la ligne (échenillage, découpe…) : arrêter la machine</b> et prévenir le conducteur. Aucun réglage sans sa demande. Ne jamais intervenir sur un élément en mouvement.</div>
 
 
 </div>
@@ -127,9 +146,9 @@
   <section>
     <div class="sec-t">Conduire <span class="bar"></span></div>
     <ol class="steps tight">
-      <li class="alert"><span class="num">1</span><div class="t">Bobines mères <em>prêtes en avance</em>
+      <li><span class="num">1</span><div class="t">Bobines mères <em>prêtes en avance</em>
         <span class="d">Ne pas attendre la fin de bobine.</span></div></li>
-      <li class="alert"><span class="num">2</span><div class="t">Raccord : baisser la vitesse, <em>jamais sous 25 m/min</em></div></li>
+      <li><span class="num">2</span><div class="t">Raccord : baisser la vitesse, <em>jamais sous 25 m/min</em></div></li>
       <li><span class="num">3</span><div class="t">Inspecter les <em>produits finis</em>
         <span class="d">Conformité visuelle et technique, et la renseigner.</span></div></li>
       <li><span class="num">4</span><div class="t">Préparer les dossiers suivants
@@ -185,7 +204,8 @@
         <span class="d">Bonne largeur de mandrin, tension 6 à 8 kg.</span></div></li>
       <li><span class="num">11</span><div class="t">Premier carton vérifié
         <span class="d">Étiquettes, nombre, sens de sortie.</span></div></li>
-      <li><span class="num">12</span><div class="t">MySifa : passage en production <em>à l'instant</em></div></li>
+      <li><span class="num">12</span><div class="t">Calage <em>terminé</em>
+        <span class="d">→ Saisir Production (03) dans MySifa, à l'instant.<br>→ Suivre la fiche « Tenir sa ligne ».</span></div></li>
     </ol>
   </section>
 
@@ -202,22 +222,48 @@
   <div class="bandeau deux-roles">Conducteur<br>et aide conducteur</div>
 
 
+  <div class="rythme">
+    <div><span>Tous les soirs</span><b>15 minutes de nettoyage</b></div>
+    <div><span>Le vendredi</span><b>Tout est net avant de partir</b></div>
+  </div>
+
+  <div class="deux">
+    <section>
+      <div class="sec-t">À nettoyer <span class="bar"></span></div>
+      <ul class="check gros">
+        <li>Rouleaux : étiquettes, colle, silicone</li>
+        <li>Flexo : encriers, anilox, racles</li>
+        <li>Découpe : magnétique, plaque, contre-partie</li>
+        <li>Bacs de colle</li>
+        <li>Bac de rétention de la tête d'enduction</li>
+        <li>Balai de fermeture</li>
+        <li>Colle séchée dans les recoins</li>
+        <li>Établis</li>
+        <li>Sol et déchiqueteuse</li>
+      </ul>
+    </section>
+    <section>
+      <div class="sec-t">À ranger <span class="bar"></span></div>
+      <ul class="check gros">
+        <li>Bac d'encre vidé</li>
+        <li>Poubelles vidées</li>
+        <li>Palettes rangées</li>
+        <li>Clichés et outils à leur place</li>
+      </ul>
+    </section>
+  </div>
+
   <section>
-    <ol class="steps gros">
-      <li><span class="num">1</span><div class="t">Chaque <em>soir</em>
-        <span class="d">Rouleaux sans étiquette collée · établis · bacs de colle · bac d'encre vidé · sol et déchiqueteuse · poubelles vidées · palettes rangées · clichés et outils à leur place.</span></div></li>
-      <li><span class="num">2</span><div class="t">Le <em>vendredi</em> · 15 min ensemble
-        <span class="d">Établis · balai de fermeture · colle séchée dans les recoins.</span></div></li>
-      <li><span class="num">3</span><div class="t">Au fil des <em>dossiers</em>
-        <span class="d">Rouleaux : colle, silicone, papier · flexo : encriers, anilox, racles · découpe : magnétique, plaque, contre-partie · bac de rétention de la tête d'enduction.</span></div></li>
-    </ol>
+    <div class="sec-t">Intervention technique ou machine à l'arrêt <span class="bar"></span></div>
+    <ul class="check gros">
+      <li>Vérifier l'état des rouleaux : propres, sans colle ni étiquette</li>
+    </ul>
   </section>
 
-  <div class="note"><b>Jamais d'affaires personnelles dans l'atelier.</b> Vêtements, sacs, nourriture, boissons : à un seul endroit.</div>
-
-  <div class="note danger"><b>Machine à l'arrêt</b> avant toute intervention.</div>
-
-
+  <div class="regles">
+    <div class="regle stop"><span class="regle-k">Sécurité</span><b>Machine à l'arrêt</b><span>avant toute intervention</span></div>
+    <div class="regle"><span class="regle-k">Atelier</span><b>Jamais d'affaires personnelles</b><span>Vêtements, sacs, nourriture, boissons : à un seul endroit</span></div>
+  </div>
 </div>
 
 </body>
