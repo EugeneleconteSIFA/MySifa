@@ -7475,7 +7475,7 @@ function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
       el('td', { cls: 'lz-l' }, x.label || (fN(x.valeur_mm) + ' mm')),
       el('td', { cls: 'num lz-v' + (m.en_alerte ? ' alert' : '') }, ml > 0 ? fN(Math.round(q * ml)) + ' m' : mpStockLine(q, m)),
       el('td', { cls: 'num lz-b', attrs: mpBobTitre(m, x.laize_id) ? { title: mpBobTitre(m, x.laize_id) } : {} },
-        fN(Math.round(qb * 1000) / 1000) + ' bob.'),
+        fN(Math.round(qb * 100) / 100) + ' bob.'),
       (() => {
         const c = mpCondLaize(m, x.laize_id);
         return el('td', { cls: 'num lz-ml',
@@ -7499,7 +7499,7 @@ function buildMpScLaizes(m, mouvements, fpFiche, cmdFiche) {
     tb.appendChild(el('tr', { cls: 'lz-total' },
       el('td', { cls: 'lz-l' }, 'Total'),
       el('td', { cls: 'num lz-v' }, ml > 0 ? fN(Math.round(totQ * ml)) + ' m' : mpStockLine(totQ, m)),
-      el('td', { cls: 'num lz-b' }, fN(Math.round(totB * 1000) / 1000) + ' bob.'),
+      el('td', { cls: 'num lz-b' }, fN(Math.round(totB * 100) / 100) + ' bob.'),
       el('td', null),
       avecCmd ? el('td', { cls: 'num lz-b' }, cmdFiche.quantite > 0 ? mpStockLine(cmdFiche.quantite, m) : '—') : null,
       el('td', { cls: 'lz-b' }, sansLaize ? sansLaize + ' mouvement' + (sansLaize > 1 ? 's' : '') + ' sans laize' : ''),
@@ -12491,7 +12491,7 @@ function mpMetresDe(m, q) {
 // son métrage est juste. Quand le fournisseur principal livre cette laize dans
 // une autre longueur (conditionnement de la fiche Fournisseurs, `ml_bobine`
 // de stock_par_laize), on recompte les bobines avec elle : 35 977 m de 333
-// livrée en 14 000 m font 2,57 bobines, pas 3,6. Affichage seulement : les
+// livrée en 14 000 m font 2,57 bobines, pas 3,6 (deux décimales). Affichage seulement : les
 // saisies restent dans l'unité du stock.
 function mpCondLaize(m, laizeId) {
   const std = Number((m && m.metres_lineaires_par_bobine) || 0);
@@ -12503,11 +12503,11 @@ function mpCondLaize(m, laizeId) {
 function mpBobLaize(m, laizeId, q) {
   const c = mpCondLaize(m, laizeId);
   const n = Number(q || 0);
-  return c ? Math.round(n * Number(m.metres_lineaires_par_bobine) / c * 1000) / 1000 : n;
+  return c ? Math.round(n * Number(m.metres_lineaires_par_bobine) / c * 100) / 100 : n;
 }
 // Total en bobines physiques, laize par laize (`lignes` : {laize_id, quantite}).
 function mpBobTotal(m, lignes) {
-  return Math.round((lignes || []).reduce((t, x) => t + mpBobLaize(m, x.laize_id, parseFloat(x.quantite) || 0), 0) * 1000) / 1000;
+  return Math.round((lignes || []).reduce((t, x) => t + mpBobLaize(m, x.laize_id, parseFloat(x.quantite) || 0), 0) * 100) / 100;
 }
 function mpBobTitre(m, laizeId) {
   const c = mpCondLaize(m, laizeId);
