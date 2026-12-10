@@ -299,7 +299,7 @@ function _prhFmFormHtml(fm) {
   const champsConge = ferie ? '' : `
       <div class="rh-field"><label title="Jours décomptés à chaque employé">Jours *</label>
         <input type="number" min="0.5" step="0.5" value="${escHtml(String(f.nb_jours))}" onchange="prhFmChamp('nb_jours',this.value)"></div>`;
-  const motif = ferie ? '' : `
+  const champMotifHtml = ferie ? '' : `
       <div class="rh-field"><label>Motif par défaut</label>
         <select onchange="prhFmChamp('type_conge',this.value)">${optionsMotifHtml}</select></div>`;
   const aide = ferie
@@ -314,7 +314,7 @@ function _prhFmFormHtml(fm) {
       <div class="rh-field"><label>Au *</label><input type="date" value="${escHtml(f.date_fin)}" onchange="prhFmChamp('date_fin',this.value)"></div>${champsConge}
     </div>
     ${ferie ? '' : feries}
-    <div class="rh-dm-grid">${motif}
+    <div class="rh-dm-grid">${champMotifHtml}
       <div class="rh-field"><label>Note</label><input type="text" id="prh-fm-note" maxlength="200" placeholder="Optionnel"></div>
     </div>
     ${aide}
