@@ -116,6 +116,17 @@
       '.ta-vis + .ta-vis{border-top:1px solid var(--border)}',
       '.ta-vis-ligne{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}',
       '.ta-vis-lbl{flex:1;min-width:0;line-height:1.3}',
+      '.ta-vis-court{display:none}',
+      '.ta-vis-etat:empty{display:none}',
+      '.ta-visuels[hidden]{display:none !important}',
+      '.ta-section-visuels .ta-visuels{margin-top:8px}',
+      '.ta-vis-ok.ta-off{opacity:.45;cursor:default}',
+      '.ta-vis-nc{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--danger);font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}',
+      '.ta-vis-nc-txt{flex:1}',
+      '.ta-vis-nc-chev{transition:transform .12s}',
+      '.ta-vis-nc.ta-actif{border-color:var(--danger)}',
+      '.ta-vis-nc.ta-actif .ta-vis-nc-chev{transform:rotate(90deg)}',
+      '.ta-vis-nc.ta-nc{background:color-mix(in srgb,var(--danger) 10%,var(--card))}',
       '.ta-vis-etat{flex:0 0 auto;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}',
       '.ta-vis.ok .ta-vis-etat{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}',
       '.ta-vis.defaut .ta-vis-etat{background:var(--danger);color:white}',
@@ -123,7 +134,7 @@
       '.ta-vis-detail{padding:0 12px 12px 12px}',
       '.ta-vis-detail[hidden]{display:none}',
       '.ta-vis-signaler{font-size:11px;color:var(--muted);margin-bottom:6px}',
-      '.ta-vis-ok{display:flex;align-items:center;gap:12px;margin-top:8px;padding:12px 14px;border-radius:10px;border:2px solid var(--border);background:var(--card);cursor:pointer;user-select:none;transition:border-color .12s,background .12s}',
+      '.ta-vis-ok{display:flex;align-items:center;gap:12px;margin-top:0;padding:12px 14px;border-radius:10px;border:2px solid var(--border);background:var(--card);cursor:pointer;user-select:none;transition:border-color .12s,background .12s}',
       '.ta-vis-ok input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--success);cursor:pointer}',
       '.ta-vis-ok b{display:block;font-size:14px;color:var(--text)}',
       '.ta-vis-ok small{display:block;font-size:11px;color:var(--muted);margin-top:2px}',
@@ -452,6 +463,15 @@
     }
     return lib + ' ' + (k + 1);
   }
+  // Libellé court d'une ligne, pour la colonne du contrôle produit (deux
+  // fronts par rang) : « Op. », « 2 », « 3 »… « Pign. ».
+  function _libellePointCourt(lib, k, n) {
+    if (String(lib || '').trim().toLowerCase() === 'front') {
+      if (k === 0) return 'Op.';
+      if (n >= 2 && k === n - 1) return 'Pign.';
+    }
+    return String(k + 1);
+  }
   function _estFront(item) {
     return String(item.getAttribute('data-libelle') || '').trim().toLowerCase() === 'front';
   }
@@ -623,7 +643,12 @@
     const maxi = parseInt(item.getAttribute('data-max-pts'), 10) || 50;
     const lignes = item.querySelectorAll('.ta-cl-libre');
     lignes.forEach((l, k) => {
-      const lbl = l.querySelector('.ta-cl-libre-lbl'); if (lbl) lbl.textContent = _libellePoint(lib, k, lignes.length);
+      const lbl = l.querySelector('.ta-cl-libre-lbl');
+      if (lbl) {
+        lbl.textContent = _libellePoint(lib, k, lignes.length);
+        lbl.setAttribute('data-court', _libellePointCourt(lib, k, lignes.length));
+        lbl.title = lbl.textContent;
+      }
       const inp = l.querySelector('.ta-cl-val'); if (inp) inp.setAttribute('data-sub', String(k));
       const x = l.querySelector('.ta-cl-retirer'); if (x) x.style.visibility = k < mini ? 'hidden' : '';
     });
@@ -666,10 +691,14 @@
     const item = inp.closest('.ta-cl-item');
     if (!item) return;
     _syncChoiceItem(item);
-    if (item.classList.contains('ta-vis')) { item.removeAttribute('data-auto'); _syncVisuel(item); }
+    const wrap = item.closest('.ta-sim');
+    if (item.classList.contains('ta-vis')) {
+      item.removeAttribute('data-auto');
+      _syncVisuel(item);
+      _majVisuels(item.closest('.ta-sim, .ta-apercu'));
+    }
     // Recalcule l'état du bouton Valider : la zone de commentaire vient
     // peut-être d'apparaître, auquel cas Valider doit se bloquer immédiatement.
-    const wrap = item.closest('.ta-sim');
     if (wrap && wrap._alertRef) _updateValidateState(wrap, wrap._alertRef);
   }
   window._mysifaAlertOnChoiceChange = _onChoiceChange;
@@ -708,14 +737,27 @@
   // Méthode opératoire saisie par l'admin, affichée sous la question.
   function _helpHtml(it) {
     if (!it || !it.help) return '';
-    return '<div style="font-size:12px;color:var(--muted);margin:-2px 0 6px 12px;white-space:pre-wrap;line-height:1.4">' + _esc(it.help) + '</div>';
+    return '<div class="ta-cl-aide" style="font-size:12px;color:var(--muted);margin:-2px 0 6px 12px;white-space:pre-wrap;line-height:1.4">' + _esc(it.help) + '</div>';
+  }
+
+  // Aide de la question en infobulle : dans la colonne du contrôle produit,
+  // le texte d'aide est masqué pour que tout tienne sans défiler.
+  function _titreAide(it) {
+    const t = [it && it.label, it && it.help].filter(Boolean).join('\n');
+    return t ? ' title="' + _esc(t) + '"' : '';
+  }
+  // « Impression : centrage, sens et couleur Pantone » → « Impression ».
+  function _libelleCourt(label) {
+    const s = String(label || '');
+    const i = s.indexOf(' : ');
+    return i > 0 ? s.slice(0, i) : s;
   }
 
   // Une question rendue (mesure ou choix), sous son numéro d'origine : la
   // réponse reste rangée sous ce numéro, quelle que soit sa section.
   function _itemHtml(it, idx) {
             if (it.type === 'value') {
-              const unit = it.unit ? '<span style="font-size:12px;color:var(--text2);font-weight:500;min-width:24px">' + _esc(it.unit) + '</span>' : '';
+              const unit = it.unit ? '<span class="ta-cl-unite" style="font-size:12px;color:var(--text2);font-weight:500;min-width:24px">' + _esc(it.unit) + '</span>' : '';
               let hint = '';
               const _u = it.unit ? ' ' + _esc(it.unit) : '';
               const _hintParts = [];
@@ -725,7 +767,7 @@
                 _hintParts.push('Tolérance : ' + _esc(minStr) + ' à ' + _esc(maxStr) + _u);
               }
               if (it.target_value != null) _hintParts.push('Cible : ' + _esc(String(it.target_value)) + _u);
-              if (_hintParts.length) hint = '<div style="font-size:10px;color:var(--muted);margin-top:3px">' + _hintParts.join(' · ') + '</div>';
+              if (_hintParts.length) hint = '<div class="ta-cl-hint" style="font-size:10px;color:var(--muted);margin-top:3px">' + _hintParts.join(' · ') + '</div>';
               const _ecart = (it.target_value != null) ? '<span class="ta-cl-ecart"></span>' : '';
               const _reqStarV = it.required ? '<span style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
               const _ph = _esc(it.placeholder || 'Valeur');
@@ -738,7 +780,7 @@
               const _calcBtn = _calc ? '<button type="button" class="ta-cl-calc" title="Calculette de poids de colle" aria-label="Calculette de poids de colle" onclick="window._mysifaAlertCalculette(this)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="4" rx="1"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/></svg></button>' : '';
               const _multi = Array.isArray(it.points) && it.points.length > 1;
               const _ligneLibre = (k) => '<div class="ta-cl-libre" style="display:flex;align-items:center;gap:8px">'
-                + '<span class="ta-cl-libre-lbl" style="flex:0 0 ' + _lblW + ';font-size:12px;color:var(--text2);font-weight:600">' + _esc(_libellePoint(it.libelle_point, k, it.min_points)) + '</span>'
+                + '<span class="ta-cl-libre-lbl" data-court="' + _esc(_libellePointCourt(it.libelle_point, k, it.min_points)) + '" title="' + _esc(_libellePoint(it.libelle_point, k, it.min_points)) + '" style="flex:0 0 ' + _lblW + ';font-size:12px;color:var(--text2);font-weight:600">' + _esc(_libellePoint(it.libelle_point, k, it.min_points)) + '</span>'
                 + _inp(k) + unit + _ecart + _colle + _calcBtn
                 + '<button type="button" class="ta-cl-retirer" title="Retirer cette mesure" aria-label="Retirer cette mesure" onclick="window._mysifaAlertRetirerMesure(this)" style="flex:0 0 auto;width:26px;height:26px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text2);cursor:pointer;font-size:14px;line-height:1;' + (k < it.min_points ? 'visibility:hidden' : '') + '">×</button>'
                 + '</div>';
@@ -752,7 +794,7 @@
                     + '<span style="flex:0 0 ' + _lblW + ';font-size:12px;color:var(--text2);font-weight:600">' + _esc(pl) + '</span>'
                     + _inp(k) + unit + _ecart + _colle
                     + '</div>').join('') + '</div>'
-                : '<div style="display:flex;align-items:center;gap:8px">' + _inp(null) + unit + _ecart + _colle + '</div>';
+                : '<div class="ta-cl-champ" style="display:flex;align-items:center;gap:8px">' + _inp(null) + unit + _ecart + _colle + '</div>';
               return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="value"'
                 + (it.required ? ' data-required="1"' : '')
                 + (it.points_libres ? ' data-libres="1" data-libelle="' + _esc(it.libelle_point) + '" data-min-pts="' + it.min_points + '" data-max-pts="' + it.max_points + '"' : '')
@@ -760,7 +802,7 @@
                 + (it.max != null ? ' data-max="' + _esc(String(it.max)) + '"' : '')
                 + (it.target_value != null ? ' data-cible="' + _esc(String(it.target_value)) + '"' : '')
                 + (it.calcul_colle ? ' data-colle="1"' : '') + '>'
-                + '<div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + _reqStarV + '</div>'
+                + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + _reqStarV + '</div>'
                 + _helpHtml(it)
                 + _champs
                 + hint
@@ -801,38 +843,41 @@
             const _hasCom = comSet.length > 0 || !!it.other_needs_comment;
             const comArea = _hasCom
               ? '<div class="ta-cl-com-wrap" data-point="' + idx + '" style="display:none;margin-top:6px">'
-                + '<div style="font-size:11px;font-weight:700;color:var(--danger);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Commentaire obligatoire</div>'
-                + '<textarea class="ta-cl-com-text" data-point="' + idx + '" rows="2" placeholder="Explique ce qui s\'est passé — obligatoire pour valider" style="width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--danger);background:var(--bg);color:var(--text);font-size:12px;box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>'
+                + '<div class="ta-cl-com-lbl" style="font-size:11px;font-weight:700;color:var(--danger);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">Commentaire obligatoire</div>'
+                + '<textarea class="ta-cl-com-text" data-point="' + idx + '" rows="2" placeholder="Commentaire obligatoire pour valider" style="width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--danger);background:var(--bg);color:var(--text);font-size:12px;box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>'
                 + '</div>'
               : '';
             const _reqStarC = it.required ? '<span style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
             if (it.visuel) {
-              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
-                + '<button type="button" class="ta-vis-ligne" onclick="window._mysifaAlertVisuel(this)">'
-                +   '<span class="ta-vis-lbl">' + _esc(it.label) + '</span><span class="ta-vis-etat">À voir</span>'
+              const _deux = it.responses.length === 2 && !it.allow_other;
+              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (_deux ? ' data-deux="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
+                + '<button type="button" class="ta-vis-ligne"' + _titreAide(it) + ' onclick="window._mysifaAlertVisuel(this)">'
+                +   '<span class="ta-vis-lbl">' + _esc(it.label) + '</span><span class="ta-vis-court">' + _esc(_libelleCourt(it.label)) + '</span><span class="ta-vis-etat">À voir</span>'
                 + '</button>'
                 + '<div class="ta-vis-detail" hidden>'
                 +   _helpHtml(it)
-                +   '<div style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
+                +   '<div class="ta-vis-reps" style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
                 +   otherArea
                 +   comArea
                 + '</div>'
                 + '</div>';
             }
             return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
-              + '<div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span>' + _esc(it.label) + _reqStarC + '</div>'
+              + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span>' + _esc(it.label) + _reqStarC + '</div>'
               + _helpHtml(it)
-              + '<div style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
+              + '<div class="ta-cl-chips" style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
               + otherArea
               + comArea
               + '</div>';
   }
 
   // Deux sections quand le questionnaire a des tests visuels (contrôle
-  // produit, 10/12/2026) : les tests visuels se valident d'un geste
-  // (« Tests visuels réalisés » coche la réponse conforme de chaque ligne
-  // non signalée), les tests techniques gardent leurs champs. Sans test
-  // visuel, la liste unique d'avant.
+  // produit, 10/12/2026). Tests visuels en deux lignes (retour du même jour) :
+  // « J'atteste que les étiquettes sont conformes visuellement », ou
+  // « Annoncer une non-conformité », qui déplie les tests pour désigner le
+  // ou les défauts. Annoncer une non-conformité vaut tests faits : les
+  // tests non désignés partent conformes. Les tests techniques gardent leurs
+  // champs. Sans test visuel, la liste unique d'avant.
   function _renderChecklist(cl) {
     if (!cl.enabled || !cl.items.length) return '';
     const visuels = [], techniques = [];
@@ -847,9 +892,11 @@
     let n = 0;
     const titre = (t) => '<div class="ta-section-titre"><span class="n">' + (++n) + '</span>' + t + '</div>';
     return '<div class="ta-section ta-section-visuels">' + titre('Tests visuels')
-      +   '<div class="ta-visuels">' + visuels.join('') + '</div>'
       +   '<label class="ta-vis-ok"><input type="checkbox" class="ta-visuels-ok" onchange="window._mysifaAlertVisuelsOk(this)">'
-      +     '<span><b>Tests visuels réalisés</b><small>Tout ce qui n\'est pas signalé est conforme. Un défaut : toucher la ligne.</small></span></label>'
+      +     '<span><b>J\'atteste que les étiquettes sont conformes visuellement</b></span></label>'
+      +   '<button type="button" class="ta-vis-nc" aria-expanded="false" onclick="window._mysifaAlertVisuelsNc(this)">'
+      +     '<span class="ta-vis-nc-txt">Annoncer une non-conformité</span><span class="ta-vis-nc-chev" aria-hidden="true">▸</span></button>'
+      +   '<div class="ta-visuels" hidden>' + visuels.join('') + '</div>'
       + '</div>'
       + (techniques.length
         ? '<div class="ta-section ta-section-techniques">' + titre('Tests techniques')
@@ -859,13 +906,14 @@
 
   // ── Tests visuels ──
   // Une ligne = une question « choix » dont la PREMIÈRE réponse est la
-  // conforme. Toucher la ligne déplie ses réponses pour signaler un défaut.
+  // conforme. Toucher la ligne signale le défaut (deux réponses) ou déplie
+  // ses réponses ; la retoucher l'annule.
   function _syncVisuel(item) {
     const coches = Array.from(item.querySelectorAll('.ta-cl-resp:checked'));
     const premiere = item.querySelector('.ta-cl-resp');
     const etat = item.querySelector('.ta-vis-etat');
     item.classList.remove('ok', 'defaut');
-    if (!coches.length) { if (etat) etat.textContent = 'À voir'; return; }
+    if (!coches.length) { if (etat) etat.textContent = ''; return; }
     const defauts = coches.filter(c => c !== premiere);
     if (defauts.length) {
       item.classList.add('defaut');
@@ -877,31 +925,90 @@
       if (etat) etat.textContent = 'OK';
     }
   }
-  window._mysifaAlertVisuel = function (btn) {
-    const item = btn.closest('.ta-vis');
-    const det = item && item.querySelector('.ta-vis-detail');
-    if (!det) return;
-    // Une ligne en défaut reste ouverte : le commentaire y est attendu.
-    if (!det.hidden && item.classList.contains('defaut')) return;
-    det.hidden = !det.hidden;
-  };
-  window._mysifaAlertVisuelsOk = function (cb) {
-    const wrap = cb.closest('.ta-sim, .ta-apercu');
+  // État de la section : attestation, non-conformités annoncées, réponses
+  // posées d'office (data-auto) sur les tests non désignés.
+  function _majVisuels(wrap, fermerSiRien) {
     if (!wrap) return;
-    wrap.querySelectorAll('.ta-vis').forEach(item => {
-      if (cb.checked) {
-        if (item.querySelector('.ta-cl-resp:checked')) return;
-        const premiere = item.querySelector('.ta-cl-resp');
-        if (premiere) { premiere.checked = true; item.setAttribute('data-auto', '1'); }
-      } else if (item.getAttribute('data-auto') === '1') {
+    const visOk = wrap.querySelector('.ta-visuels-ok');
+    const liste = wrap.querySelector('.ta-visuels');
+    if (!visOk || !liste) return;
+    const items = Array.from(wrap.querySelectorAll('.ta-vis'));
+    const nbNc = items.filter(i => i.classList.contains('defaut')).length;
+    // Une non-conformité annoncée rend l'attestation caduque.
+    if (nbNc) visOk.checked = false;
+    const tousFaits = nbNc > 0 || visOk.checked;
+    items.forEach(item => {
+      const auto = item.getAttribute('data-auto') === '1';
+      const repondu = !!item.querySelector('.ta-cl-resp:checked');
+      if (tousFaits && !repondu) {
+        const p = item.querySelector('.ta-cl-resp');
+        if (p) { p.checked = true; item.setAttribute('data-auto', '1'); }
+      } else if (!tousFaits && auto) {
         item.querySelectorAll('.ta-cl-resp:checked').forEach(c => { c.checked = false; });
         item.removeAttribute('data-auto');
       }
       _syncChoiceItem(item);
       _syncVisuel(item);
     });
-    const ref = wrap._alertRef;
-    if (ref) _updateValidateState(wrap, ref);
+    if (nbNc) liste.hidden = false;
+    else if (fermerSiRien) liste.hidden = true;
+    visOk.disabled = nbNc > 0;
+    const lbl = visOk.closest('.ta-vis-ok');
+    if (lbl) lbl.classList.toggle('ta-off', nbNc > 0);
+    const btn = wrap.querySelector('.ta-vis-nc');
+    if (btn) {
+      btn.setAttribute('aria-expanded', liste.hidden ? 'false' : 'true');
+      btn.classList.toggle('ta-actif', !liste.hidden);
+      btn.classList.toggle('ta-nc', nbNc > 0);
+      const t = btn.querySelector('.ta-vis-nc-txt');
+      if (t) t.textContent = nbNc
+        ? (nbNc > 1 ? nbNc + ' non-conformités annoncées' : '1 non-conformité annoncée')
+        : (liste.hidden ? 'Annoncer une non-conformité' : 'Toucher le test non conforme');
+    }
+    if (wrap._alertRef) _updateValidateState(wrap, wrap._alertRef);
+  }
+  window._mysifaAlertVisuel = function (btn) {
+    const item = btn.closest('.ta-vis');
+    const det = item && item.querySelector('.ta-vis-detail');
+    if (!det) return;
+    const wrap = item.closest('.ta-sim, .ta-apercu');
+    const reps = item.querySelectorAll('.ta-cl-resp:not(.ta-cl-resp-other)');
+    // Retoucher une ligne en défaut (deux réponses) annule le défaut.
+    if (!det.hidden && item.classList.contains('defaut') && reps.length === 2) {
+      reps[0].checked = false;
+      reps[1].checked = false;
+      item.removeAttribute('data-auto');
+      det.hidden = true;
+      _syncChoiceItem(item);
+      _syncVisuel(item);
+      _majVisuels(wrap, true);
+      return;
+    }
+    // Une ligne en défaut reste ouverte : le commentaire y est attendu.
+    if (!det.hidden && item.classList.contains('defaut')) return;
+    // Toucher une ligne, c'est signaler un défaut : avec deux réponses
+    // (conforme / non conforme), la seconde se coche d'elle-même.
+    if (det.hidden && !item.classList.contains('defaut') && reps.length === 2) {
+      reps[0].checked = false;
+      reps[1].checked = true;
+      det.hidden = false;
+      _onChoiceChange(reps[1]);
+      return;
+    }
+    det.hidden = !det.hidden;
+  };
+  window._mysifaAlertVisuelsOk = function (cb) {
+    const wrap = cb.closest('.ta-sim, .ta-apercu');
+    _majVisuels(wrap, cb.checked);
+  };
+  window._mysifaAlertVisuelsNc = function (btn) {
+    const wrap = btn.closest('.ta-sim, .ta-apercu');
+    const liste = wrap && wrap.querySelector('.ta-visuels');
+    if (!liste) return;
+    // Une non-conformité annoncée garde la liste ouverte.
+    if (!liste.hidden && wrap.querySelector('.ta-vis.defaut')) return;
+    liste.hidden = !liste.hidden;
+    _majVisuels(wrap);
   };
 
   function _readResponses(wrap) {
@@ -957,7 +1064,7 @@
     if (!alert.checklist.enabled) return true;
     // Tests visuels : le conducteur affirme les avoir faits.
     const visOk = wrap.querySelector('.ta-visuels-ok');
-    if (visOk && !visOk.checked) return false;
+    if (visOk && !visOk.checked && !wrap.querySelector('.ta-vis.defaut')) return false;
     const items = wrap.querySelectorAll('.ta-cl-item');
     for (const it of items) {
       // v2.5.21 : le commentaire obligatoire se vérifie AVANT le filtre
@@ -1314,7 +1421,7 @@
       + '<div class="ta-sim-title">' + _esc(_stripAutoPrefix(alert.nom)) + '</div>'
       + _descHtml
       + _renderChecklist(alert.checklist)
-      + '<label style="display:block;font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px 0">Commentaire (optionnel)</label>'
+      + '<label class="ta-comment-lbl" style="display:block;font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px 0">Commentaire (optionnel)</label>'
       + '<textarea class="ta-comment" rows="2" placeholder="Ajoute un commentaire libre" style="width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>'
       + '<div class="ta-sim-actions">'
       +   '<button type="button" class="ta-sim-btn ta-validate">' + _esc(alert.validation.button_label) + '</button>'

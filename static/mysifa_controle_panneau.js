@@ -9,9 +9,14 @@
  *      dû (ou lancé à la main), rendue par le moteur des alertes
  *      (mysifa_alert_runtime.js) puis rangée ici. Validation et archive sont
  *      celles des alertes : POST /api/maintenance/alerts/{id}/ack.
- *   3. Historique — le prochain contrôle à réaliser et ceux des 12 dernières
- *      heures sur la machine : conformes, non conformes, manqués (machine
- *      arrêtée alors que le contrôle était dû).
+ *   Historique — entre deux contrôles : le prochain à réaliser et ceux des
+ *      12 dernières heures sur la machine : conformes, non conformes, manqués
+ *      (machine arrêtée alors que le contrôle était dû).
+ *
+ * Retour du 10/12/2026 : rien ne doit défiler. Dans la colonne, la carte
+ * perd description, aides et tolérances (en infobulle), les tests visuels
+ * deviennent des étiquettes, chaque test technique tient sur une ligne et
+ * l'historique s'efface pendant le contrôle.
  *
  * Entre deux contrôles, l'en-tête compte les minutes jusqu'au prochain. Les
  * admins des alertes règlent l'intervalle d'un clic dessus.
@@ -182,7 +187,6 @@
       b.racine.classList.toggle('fc-en-cours', occupe);
       dessinerEtat(b);
       dessinerHisto(b);
-      if (occupe) b.hote.scrollIntoView({ block: 'nearest' });
     }).observe(b.hote, { childList: true });
 
     P.blocs.set(item.id, b);
@@ -229,24 +233,24 @@
     var progression = 0;
     if (!it.echeance) {
       cls += ' fc-etat--pause';
-      b.etatTxt.textContent = P.data && P.data.en_production === false ? 'Machine hors production' : 'En attente de production';
-      b.etatSous.textContent = 'Le compte repart à la reprise de la production.';
+      b.etatTxt.textContent = 'Machine hors production';
+      b.etatSous.textContent = '';
     } else if (restant <= 0) {
       cls += ' fc-etat--afaire';
       var retard = -restant;
       b.etatTxt.textContent = retard >= 1 ? 'En retard de ' + duree(retard) : 'Contrôle à faire';
-      b.etatSous.textContent = 'Dû depuis ' + hhmm(it.echeance) + '.';
+      b.etatSous.textContent = 'depuis ' + hhmm(it.echeance);
       progression = 1;
     } else {
       if (restant <= 5) cls += ' fc-etat--bientot';
       b.etatTxt.textContent = 'Prochain dans ' + duree(restant);
-      b.etatSous.textContent = 'À réaliser à ' + hhmm(it.echeance) + '.';
+      b.etatSous.textContent = 'à ' + hhmm(it.echeance);
       progression = it.intervalle ? Math.max(0, Math.min(1, 1 - restant / it.intervalle)) : 0;
     }
     if (b.racine.classList.contains('fc-en-cours')) {
       cls += ' fc-etat--encours';
       b.etatTxt.textContent = 'Contrôle en cours';
-      b.etatSous.textContent = 'Valider en bas de la colonne.';
+      b.etatSous.textContent = '';
       progression = 1;
     }
     b.etat.className = cls;
@@ -267,7 +271,6 @@
     var h = b.histo;
     h.textContent = '';
     var titre = el('div', 'fc-section-titre');
-    if (b.racine.classList.contains('fc-en-cours')) titre.appendChild(el('span', 'n', '3'));
     titre.appendChild(document.createTextNode('Historique'));
     var hist = it.historique || [];
     var faits = hist.filter(function (x) { return x.etat === 'conforme' || x.etat === 'non_conforme'; }).length;
