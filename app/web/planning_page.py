@@ -5347,7 +5347,27 @@ function rvgiRafraichirResume(entryId){
   else z.innerHTML='';
 }
 
-function dossierFields(numero_of,client,ref_produit,laize,date_livraison,commentaire,exigences_production,fl,fh,dur,statut,showStatut,aPlacer=1,fscRequis=0,fscType="",deptLivraison="",priseRdv=0,dlImposee=0,valide=0,etiqParCarton=null,entryId=null,pourRepiquage=0,repSourceId=null){
+/* Typologie du dossier (Test, Nouveau client…) : référentiel de Paramètres ›
+   Atelier › Typologies de dossier. « - » par défaut. Une typologie désactivée
+   n'est plus proposée, sauf au dossier qui la porte déjà. Tant que la liste
+   n'est pas chargée, le champ n'est pas envoyé : un enregistrement fait trop
+   tôt ne remet pas la typologie à « - ». */
+function typoOptionsHtml(cur){
+  const curS=cur==null?"":String(cur);
+  const liste=(S.typologies||[]).filter(t=>t.actif||String(t.id)===curS);
+  return '<option value="">-</option>'+liste.map(t=>
+    `<option value="${t.id}" ${String(t.id)===curS?"selected":""}>${escHtml(t.libelle)}</option>`).join("");
+}
+async function chargerTypologies(){
+  try{
+    const d=await apiAbs("/api/planning/typologies");
+    S.typologies=(d&&d.typologies)||[];
+  }catch(e){return;}
+  const sel=document.getElementById("f-typo");
+  if(sel){const v=sel.dataset.cur!=null?sel.dataset.cur:sel.value;sel.innerHTML=typoOptionsHtml(v||null);}
+}
+
+function dossierFields(numero_of,client,ref_produit,laize,date_livraison,commentaire,exigences_production,fl,fh,dur,statut,showStatut,aPlacer=1,fscRequis=0,fscType="",deptLivraison="",priseRdv=0,dlImposee=0,valide=0,etiqParCarton=null,entryId=null,pourRepiquage=0,repSourceId=null,typologieId=null){
   const fscOn=fscRequis===1||fscRequis===true;
   const fscTyp=(fscType&&FSC_REQ_CODES.includes(fscType))?fscType:FSC_CLAIM_DEFAUT;
   const rdvOn=priseRdv===1||priseRdv===true;
@@ -5377,6 +5397,7 @@ function dossierFields(numero_of,client,ref_produit,laize,date_livraison,comment
           <option value="en_cours" ${statut==="en_cours"?"selected":""}>En cours</option>
           <option value="termine" ${statut==="termine"?"selected":""}>Terminé</option>
         </select></div>`:""}
+        <div class="fd"><label>Typologie</label><select id="f-typo" data-cur="${typologieId==null?"":escAttr(String(typologieId))}">${typoOptionsHtml(typologieId)}</select></div>
         <div class="fd">
           <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center">
             <label class="dossier-check-lbl" style="margin:0">
@@ -5516,6 +5537,7 @@ function getFormData(withStatut){
     valide:document.getElementById("f-valide")?.checked?1:0,
     departement_livraison:(document.getElementById("f-dept")?.value||"").trim(),
     prise_rdv:document.getElementById("f-rdv")?.checked?1:0,
+    ...(document.getElementById("f-typo")&&S.typologies?{typologie_id:document.getElementById("f-typo").value?parseInt(document.getElementById("f-typo").value,10):null}:{}),
     ...(document.getElementById("f-pour-rep")?{pour_repiquage:document.getElementById("f-pour-rep").checked?1:0}:{}),
     ...(document.getElementById("f-rep-src")&&document.getElementById("f-rep-src").options.length>0&&document.getElementById("f-rep-src").options[0].textContent!=="Chargement…"
       ?{repiquage_source_id:document.getElementById("f-rep-src").value?parseInt(document.getElementById("f-rep-src").value,10):null}:{}),
@@ -5961,7 +5983,7 @@ function openEdit(id){
   const statColor=isTermine?"var(--danger)":"var(--accent)";
 
   setTimeout(()=>rvgiRafraichirResume(e.id??null),0);
-  const fieldsHtml=dossierFields(e.numero_of||e.reference||"",e.client||"",e.ref_produit||"",e.laize||"",e.date_livraison||"",e.commentaire||"",e.exigences_production||"",e.format_l||"",e.format_h||"",e.duree_heures,e.statut,true,e.a_placer??1,e.fsc_requis||0,e.fsc_type_requis||"",e.departement_livraison||"",e.prise_rdv||0,e.date_livraison_imposee||0,e.valide??0,e.etiquettes_par_carton??null,e.id??null,e.pour_repiquage||0,e.repiquage_source_id??null);
+  const fieldsHtml=dossierFields(e.numero_of||e.reference||"",e.client||"",e.ref_produit||"",e.laize||"",e.date_livraison||"",e.commentaire||"",e.exigences_production||"",e.format_l||"",e.format_h||"",e.duree_heures,e.statut,true,e.a_placer??1,e.fsc_requis||0,e.fsc_type_requis||"",e.departement_livraison||"",e.prise_rdv||0,e.date_livraison_imposee||0,e.valide??0,e.etiquettes_par_carton??null,e.id??null,e.pour_repiquage||0,e.repiquage_source_id??null,e.typologie_id??null);
 
   // Bouton déstockage compact en en-tête
   // Repère RVGI (collègue qui déstocke dans l'ERP) — disjoint du stock MySifa.
@@ -8022,6 +8044,7 @@ async function boot(){
   // Vérifier les annonces de mise à jour après le chargement initial
   checkUpdates();
   try{ initPlanningGuides(); }catch(e){}
+  chargerTypologies();
   // Actualise le dossier actif + allonge le slot en_cours toutes les 30 s
   setInterval(async()=>{
     if(!MID) return;

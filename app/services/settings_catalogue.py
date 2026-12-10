@@ -27,6 +27,7 @@ _ICO = {
     "emplacements": '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/><line x1="12" y1="12" x2="12" y2="16"/><line x1="10" y1="14" x2="14" y2="14"/>',
     "laizes": '<polyline points="2 12 22 12"/><line x1="6" y1="9" x2="6" y2="15"/><line x1="10" y1="7" x2="10" y2="17"/><line x1="14" y1="9" x2="14" y2="15"/><line x1="18" y1="7" x2="18" y2="17"/>',
     "mandrins": '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><ellipse cx="12" cy="6" rx="3" ry="1.2"/>',
+    "typologies": '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
     "bridge": '<path d="M6 3v18"/><path d="M18 3v18"/><path d="M6 8h12"/><path d="M6 16h12"/>',
     "typesarticle": '<path d="M3 6h18"/><path d="M7 12h13"/><path d="M11 18h9"/><circle cx="3.5" cy="12" r="1.2"/><circle cx="7.5" cy="18" r="1.2"/>',
     "clients": '<path d="M3 21V7l9-4 9 4v14"/><path d="M9 21V12h6v9"/><path d="M3 21h18"/>',
@@ -72,6 +73,7 @@ FAMILLES = [
         _o("seuils", "Seuils d'arrêt", "Quand la répétition d'un arrêt demande une explication.", "fabrication"),
         _o("maintenance", "Maintenance", "Codes d'incident et alertes opérateurs.", "fabrication"),
         _o("encres", "Couleurs d'encre", "Teinte affichée sur les BAT.", "fabrication"),
+        _o("typologies", "Typologies de dossier", "Test, nouveau client… choisies sur un dossier du planning.", "fabrication"),
     ]},
     {"cle": "matieres", "libelle": "Matières & stock", "onglets": [
         _o("emplacements", "Emplacements", "Plan du site, racks et codes d'emplacement.", "logistique"),
