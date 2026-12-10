@@ -105,7 +105,39 @@
       '.ta-cl-colle-zone label{display:flex;flex-direction:column;gap:2px;font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}',
       '.ta-cl-colle-zone input{width:100% !important;min-width:0;box-sizing:border-box;padding:5px 7px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:13px;text-transform:none;letter-spacing:0}',
       '.ta-cl-colle-zone .ta-cz-aide{grid-column:1/-1;font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400;white-space:normal}',
-      '.ta-cl-colle-regl{flex:0 0 auto;padding:4px 10px;border-radius:6px;border:1px solid var(--accent);background:var(--card);color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer}'
+      '.ta-cl-colle-regl{flex:0 0 auto;padding:4px 10px;border-radius:6px;border:1px solid var(--accent);background:var(--card);color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer}',
+
+      /* Sections du contrôle produit (10/12/2026) : tests visuels validés
+         d'un geste, tests techniques (mesures). */
+      '.ta-section{margin-bottom:14px}',
+      '.ta-section-titre{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}',
+      '.ta-section-titre span.n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:10px;letter-spacing:0}',
+      '.ta-visuels{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--card)}',
+      '.ta-vis + .ta-vis{border-top:1px solid var(--border)}',
+      '.ta-vis-ligne{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}',
+      '.ta-vis-lbl{flex:1;min-width:0;line-height:1.3}',
+      '.ta-vis-etat{flex:0 0 auto;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--bg);color:var(--muted);white-space:nowrap}',
+      '.ta-vis.ok .ta-vis-etat{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}',
+      '.ta-vis.defaut .ta-vis-etat{background:var(--danger);color:white}',
+      '.ta-vis.defaut .ta-vis-ligne{color:var(--danger)}',
+      '.ta-vis-detail{padding:0 12px 12px 12px}',
+      '.ta-vis-detail[hidden]{display:none}',
+      '.ta-vis-signaler{font-size:11px;color:var(--muted);margin-bottom:6px}',
+      '.ta-vis-ok{display:flex;align-items:center;gap:12px;margin-top:8px;padding:12px 14px;border-radius:10px;border:2px solid var(--border);background:var(--card);cursor:pointer;user-select:none;transition:border-color .12s,background .12s}',
+      '.ta-vis-ok input{width:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--success);cursor:pointer}',
+      '.ta-vis-ok b{display:block;font-size:14px;color:var(--text)}',
+      '.ta-vis-ok small{display:block;font-size:11px;color:var(--muted);margin-top:2px}',
+      '.ta-vis-ok:has(input:checked){border-color:var(--success);background:color-mix(in srgb,var(--success) 10%,var(--card))}',
+
+      /* Rangée dans le panneau fixe de la saisie prod : la carte perd son
+         habit de fenêtre (position, ombre, bouton réduire, glisser). */
+      '.ta-sim.ta-dans-panneau{position:static !important;inset:auto;z-index:auto;pointer-events:auto;background:none !important}',
+      '.ta-dans-panneau .ta-sim-alert{position:static !important;width:auto !important;max-width:none !important;max-height:none;overflow:visible;transform:none !important;box-shadow:none;border:none;border-radius:0;padding:0;background:transparent;animation:none}',
+      '.ta-dans-panneau .ta-sim-min,.ta-dans-panneau .ta-sim-restore-icon{display:none !important}',
+      '.ta-dans-panneau .ta-sim-title{display:none}',
+      '.ta-dans-panneau .ta-sim-desc{margin:0 0 12px 0 !important}',
+      '.ta-dans-panneau .ta-sim-actions{position:sticky;bottom:0;padding:10px 0 2px;background:var(--card);margin-top:6px}',
+      '.ta-dans-panneau .ta-sim-btn{padding:12px;font-size:14px}'
     ].join('\n');
     document.head.appendChild(style);
   })();
@@ -251,11 +283,12 @@
         comment_responses: comResponses,
         other_needs_comment: !!(it && it.other_needs_comment),
         help: (it && typeof it.help === 'string') ? it.help : '',
+        visuel: !!(it && it.visuel),
       };
     });
     const description = (typeof p.description === 'string') ? p.description : '';
     // v2.3.12 : placement + size par alerte (fallback sur les défauts si absent)
-    const _pl = ['top-right','center'].indexOf(p && p.placement) >= 0 ? p.placement : null;  // v2.3.17
+    const _pl = ['top-right','center','panneau'].indexOf(p && p.placement) >= 0 ? p.placement : null;  // v2.3.17
     const _sz = ['small','medium','large'].indexOf(p && p.size) >= 0 ? p.size : null;
     return { id: a.id, nom: a.nom, linked_maint_code: a.linked_maint_code || '',
              description: description,
@@ -633,6 +666,7 @@
     const item = inp.closest('.ta-cl-item');
     if (!item) return;
     _syncChoiceItem(item);
+    if (item.classList.contains('ta-vis')) { item.removeAttribute('data-auto'); _syncVisuel(item); }
     // Recalcule l'état du bouton Valider : la zone de commentaire vient
     // peut-être d'apparaître, auquel cas Valider doit se bloquer immédiatement.
     const wrap = item.closest('.ta-sim');
@@ -677,11 +711,9 @@
     return '<div style="font-size:12px;color:var(--muted);margin:-2px 0 6px 12px;white-space:pre-wrap;line-height:1.4">' + _esc(it.help) + '</div>';
   }
 
-  function _renderChecklist(cl) {
-    if (!cl.enabled || !cl.items.length) return '';
-    return '<label style="display:block;font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Points de contrôle</label>'
-      + '<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:10px" class="ta-checklist">'
-      +   cl.items.map((it, idx) => {
+  // Une question rendue (mesure ou choix), sous son numéro d'origine : la
+  // réponse reste rangée sous ce numéro, quelle que soit sa section.
+  function _itemHtml(it, idx) {
             if (it.type === 'value') {
               const unit = it.unit ? '<span style="font-size:12px;color:var(--text2);font-weight:500;min-width:24px">' + _esc(it.unit) + '</span>' : '';
               let hint = '';
@@ -774,6 +806,19 @@
                 + '</div>'
               : '';
             const _reqStarC = it.required ? '<span style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
+            if (it.visuel) {
+              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
+                + '<button type="button" class="ta-vis-ligne" onclick="window._mysifaAlertVisuel(this)">'
+                +   '<span class="ta-vis-lbl">' + _esc(it.label) + '</span><span class="ta-vis-etat">À voir</span>'
+                + '</button>'
+                + '<div class="ta-vis-detail" hidden>'
+                +   _helpHtml(it)
+                +   '<div style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
+                +   otherArea
+                +   comArea
+                + '</div>'
+                + '</div>';
+            }
             return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
               + '<div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span>' + _esc(it.label) + _reqStarC + '</div>'
               + _helpHtml(it)
@@ -781,9 +826,83 @@
               + otherArea
               + comArea
               + '</div>';
-          }).join('')
-      + '</div>';
   }
+
+  // Deux sections quand le questionnaire a des tests visuels (contrôle
+  // produit, 10/12/2026) : les tests visuels se valident d'un geste
+  // (« Tests visuels réalisés » coche la réponse conforme de chaque ligne
+  // non signalée), les tests techniques gardent leurs champs. Sans test
+  // visuel, la liste unique d'avant.
+  function _renderChecklist(cl) {
+    if (!cl.enabled || !cl.items.length) return '';
+    const visuels = [], techniques = [];
+    cl.items.forEach((it, idx) => {
+      (it.type !== 'value' && it.visuel ? visuels : techniques).push(_itemHtml(it, idx));
+    });
+    if (!visuels.length) {
+      return '<label style="display:block;font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Points de contrôle</label>'
+        + '<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:10px" class="ta-checklist">'
+        + techniques.join('') + '</div>';
+    }
+    let n = 0;
+    const titre = (t) => '<div class="ta-section-titre"><span class="n">' + (++n) + '</span>' + t + '</div>';
+    return '<div class="ta-section ta-section-visuels">' + titre('Tests visuels')
+      +   '<div class="ta-visuels">' + visuels.join('') + '</div>'
+      +   '<label class="ta-vis-ok"><input type="checkbox" class="ta-visuels-ok" onchange="window._mysifaAlertVisuelsOk(this)">'
+      +     '<span><b>Tests visuels réalisés</b><small>Tout ce qui n\'est pas signalé est conforme. Un défaut : toucher la ligne.</small></span></label>'
+      + '</div>'
+      + (techniques.length
+        ? '<div class="ta-section ta-section-techniques">' + titre('Tests techniques')
+          + '<div style="display:flex;flex-direction:column;gap:10px" class="ta-checklist">' + techniques.join('') + '</div></div>'
+        : '');
+  }
+
+  // ── Tests visuels ──
+  // Une ligne = une question « choix » dont la PREMIÈRE réponse est la
+  // conforme. Toucher la ligne déplie ses réponses pour signaler un défaut.
+  function _syncVisuel(item) {
+    const coches = Array.from(item.querySelectorAll('.ta-cl-resp:checked'));
+    const premiere = item.querySelector('.ta-cl-resp');
+    const etat = item.querySelector('.ta-vis-etat');
+    item.classList.remove('ok', 'defaut');
+    if (!coches.length) { if (etat) etat.textContent = 'À voir'; return; }
+    const defauts = coches.filter(c => c !== premiere);
+    if (defauts.length) {
+      item.classList.add('defaut');
+      if (etat) etat.textContent = defauts.map(c => (c.parentElement.querySelector('span') || {}).textContent || '').join(', ');
+      const det = item.querySelector('.ta-vis-detail');
+      if (det) det.hidden = false;
+    } else {
+      item.classList.add('ok');
+      if (etat) etat.textContent = 'OK';
+    }
+  }
+  window._mysifaAlertVisuel = function (btn) {
+    const item = btn.closest('.ta-vis');
+    const det = item && item.querySelector('.ta-vis-detail');
+    if (!det) return;
+    // Une ligne en défaut reste ouverte : le commentaire y est attendu.
+    if (!det.hidden && item.classList.contains('defaut')) return;
+    det.hidden = !det.hidden;
+  };
+  window._mysifaAlertVisuelsOk = function (cb) {
+    const wrap = cb.closest('.ta-sim, .ta-apercu');
+    if (!wrap) return;
+    wrap.querySelectorAll('.ta-vis').forEach(item => {
+      if (cb.checked) {
+        if (item.querySelector('.ta-cl-resp:checked')) return;
+        const premiere = item.querySelector('.ta-cl-resp');
+        if (premiere) { premiere.checked = true; item.setAttribute('data-auto', '1'); }
+      } else if (item.getAttribute('data-auto') === '1') {
+        item.querySelectorAll('.ta-cl-resp:checked').forEach(c => { c.checked = false; });
+        item.removeAttribute('data-auto');
+      }
+      _syncChoiceItem(item);
+      _syncVisuel(item);
+    });
+    const ref = wrap._alertRef;
+    if (ref) _updateValidateState(wrap, ref);
+  };
 
   function _readResponses(wrap) {
     const responses = {};
@@ -836,6 +955,9 @@
     // v2.2.85 : ne bloque que sur les questions REQUIRED. Les autres restent
     // optionnelles (l'opérateur peut valider sans y répondre).
     if (!alert.checklist.enabled) return true;
+    // Tests visuels : le conducteur affirme les avoir faits.
+    const visOk = wrap.querySelector('.ta-visuels-ok');
+    if (visOk && !visOk.checked) return false;
     const items = wrap.querySelectorAll('.ta-cl-item');
     for (const it of items) {
       // v2.5.21 : le commentaire obligatoire se vérifie AVANT le filtre
@@ -1203,12 +1325,40 @@
       + '</div>';
   }
 
+  // Colonne fixe du contrôle produit (static/mysifa_controle_panneau.js),
+  // pour une carte placée « panneau » et non bloquante. null = flottante.
+  function _hotePanneau(wrap) {
+    const a = wrap && wrap._alert;
+    if (!a || a.placement !== 'panneau' || a.block_production || wrap.classList.contains('ta-blocking')) return null;
+    const C = window.MySifaControle;
+    return (C && typeof C.hote === 'function') ? (C.hote(a) || null) : null;
+  }
+  // Range chaque carte « panneau » là où elle doit être maintenant : dans la
+  // colonne si elle est affichée, flottante sinon. Les saisies en cours
+  // suivent (déplacement du même élément).
+  function _replacer() {
+    document.querySelectorAll('.ta-sim[data-placement="panneau"]').forEach(wrap => {
+      const hote = _hotePanneau(wrap);
+      const el = wrap.querySelector('.ta-sim-alert');
+      if (hote) {
+        if (wrap.parentNode !== hote) hote.appendChild(wrap);
+        wrap.classList.add('ta-dans-panneau');
+        if (el && el.classList.contains('ta-minimized')) _restoreAlert(el);
+      } else if (wrap.classList.contains('ta-dans-panneau') || wrap.parentNode !== document.body) {
+        wrap.classList.remove('ta-dans-panneau');
+        document.body.appendChild(wrap);
+      }
+    });
+  }
+
   function _renderAlert(alert) {
     const wrap = document.createElement('div');
     // v2.3.12 : priorité aux valeurs par alerte, fallback aux réglages globaux
     const _p = alert.placement || _settings.placement || 'top-right';
     const _s = alert.size || _settings.size || 'medium';
-    wrap.className = 'ta-sim ta-pl-' + _p + ' ta-sz-' + _s;
+    // « panneau » : rangée dans la colonne fixe de la saisie prod quand elle
+    // est affichée (_hotePanneau), sinon carte flottante du coin haut droit.
+    wrap.className = 'ta-sim ta-pl-' + (_p === 'panneau' ? 'top-right' : _p) + ' ta-sz-' + _s;
     wrap.setAttribute('data-alert-runtime-id', String(alert.id));
     // v2.4.17 : mémorise le placement sur le wrap pour que les fonctions
     // drag puissent le passer à _saveAlertPos (invalidation par mismatch).
@@ -1217,7 +1367,10 @@
     if (alert.block_production || _settings.block_production) wrap.classList.add('ta-blocking');
     const html = _alertHtml(alert);
     wrap.innerHTML = html;
-    document.body.appendChild(wrap);
+    wrap._alert = alert;
+    const _hote = _hotePanneau(wrap);
+    if (_hote) { wrap.classList.add('ta-dans-panneau'); _hote.appendChild(wrap); }
+    else document.body.appendChild(wrap);
     // v2.3.29 : garde une référence à l'objet alerte sur le wrap pour que
     // flushOpenAcks() puisse resoumettre les données saisies sans dépendre
     // du closure du bouton Valider.
@@ -1234,8 +1387,9 @@
 
     const titleEl = wrap.querySelector('.ta-sim-title');
     if (titleEl && alertEl && !_isBlocking) {
-      titleEl.addEventListener('mousedown', (ev) => _startDrag(ev, alertEl));
-      titleEl.addEventListener('touchstart', (ev) => _startDrag(ev, alertEl), { passive: false });
+      const _glisser = (ev) => { if (!wrap.classList.contains('ta-dans-panneau')) _startDrag(ev, alertEl); };
+      titleEl.addEventListener('mousedown', _glisser);
+      titleEl.addEventListener('touchstart', _glisser, { passive: false });
     } else if (titleEl && _isBlocking) {
       // Curseur par défaut (pas de grab) pour indiquer que le titre n'est pas cliquable-glissable
       titleEl.style.cursor = 'default';
@@ -1512,6 +1666,11 @@
       _pollTimer = null;
     },
     refresh: function() { return _poll(); },
+    // Contrôle produit : à rappeler quand la colonne de la saisie prod
+    // apparaît ou disparaît (changement d'onglet, largeur d'écran).
+    replacer: function() { _replacer(); },
+    // Carte affichée pour cette alerte (dans la colonne ou flottante), ou null.
+    affichee: function(id) { const w = _displayed.get(id); return (w && w.isConnected) ? w : null; },
     showBlockingAlerts: function(items) { return _showBlockingAlerts(items); },
     // Test qualité lancé à la demande (saisie prod, onglet Qualité) : la
     // vraie carte, validée par /ack comme une alerte poussée. Jamais

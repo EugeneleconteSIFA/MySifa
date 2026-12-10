@@ -156,6 +156,9 @@
       // v2.3.45 : préserver required (v2.2.86 dans settings_page — oublié ici)
       required: !!(it && it.required),
       help: (it && typeof it.help === 'string') ? it.help : '',
+      // Test visuel (10/12/2026) : à préserver comme required, sinon la case
+      // se décoche à chaque réouverture.
+      visuel: !!(it && it.visuel),
     };
   });
   return {
@@ -166,7 +169,7 @@
     validation: Object.assign({ button_label: 'Valider' }, p.validation || {}),
     dismiss_button: Object.assign({ enabled: false, label: 'Fermer l\'alerte' }, p.dismiss_button || {}),
     checklist: cl,
-    placement: (p && ['top-right','center'].indexOf(p.placement) >= 0) ? p.placement : 'top-right',  // v2.3.12
+    placement: (p && ['top-right','center','panneau'].indexOf(p.placement) >= 0) ? p.placement : 'top-right',  // v2.3.12
     size: (p && ['small','medium','large'].indexOf(p.size) >= 0) ? p.size : 'medium',  // v2.3.12
     block_production: !!(p && p.block_production),  // v2.3.22 : persistance à la ré-ouverture
   };
@@ -372,7 +375,9 @@
     +         '<select id="af-placement" class="alert-field-input">'
     +           '<option value="top-right"' + (d.placement === 'top-right' ? ' selected' : '') + '>Coin haut droit</option>'
     +           '<option value="center"' + (d.placement === 'center' ? ' selected' : '') + '>Centre</option>'
+    +           '<option value="panneau"' + (d.placement === 'panneau' ? ' selected' : '') + '>Panneau fixe de la saisie prod (contrôle produit)</option>'
     +         '</select>'
+    +         '<div class="alert-field-help">Panneau fixe : colonne à droite de l\'écran de saisie, avec l\'heure du prochain contrôle et ceux déjà faits. Réservé à une alerte périodique non bloquante ; ailleurs (autres onglets, téléphone), elle s\'affiche dans le coin haut droit.</div>'
     +       '</div>'
     +       '<div><label class="alert-field-label" style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--text2)">Taille</label>'
     +         '<select id="af-size" class="alert-field-input">'
@@ -520,6 +525,10 @@
   )).join('');
   const multi = (item && item.multi === false) ? false : true;
   return '<div class="af-cl-body" data-type="choice">'
+    + '<label style="display:flex;align-items:flex-start;gap:8px;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:var(--accent-bg);cursor:pointer;font-size:12px;color:var(--text2)">'
+    +   '<input type="checkbox" class="af-cl-visuel"' + ((item && item.visuel) ? ' checked' : '') + ' style="width:14px;height:14px;margin-top:1px;accent-color:var(--accent);cursor:pointer">'
+    +   '<span><strong style="color:var(--text)">Test visuel</strong> — rangé dans « Tests visuels » et validé d\'un seul geste par « Tests visuels réalisés ». La <strong style="color:var(--text)">première réponse</strong> doit être la réponse conforme ; l\'opérateur ne touche la ligne que pour signaler un défaut.</span>'
+    + '</label>'
     + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap">'
     +   '<div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Réponses possibles</div>'
     +   '<select class="alert-field-input af-cl-multi-sel" style="flex:0 0 auto;width:auto;padding:5px 8px;font-size:12px">'
@@ -666,7 +675,7 @@
     return n + ' point' + (n > 1 ? 's' : '') + ' de contrôle';
   }
   function _afSumAffichage(placement, size, block) {
-    const pl = placement === 'center' ? 'Centre' : 'Coin haut droit';
+    const pl = placement === 'center' ? 'Centre' : (placement === 'panneau' ? 'Panneau fixe de la saisie prod' : 'Coin haut droit');
     const sz = ({ small: 'petite', medium: 'moyenne', large: 'grande' })[size] || 'moyenne';
     return pl + ' · ' + sz + (block ? ' · bloque la production' : '');
   }
@@ -1086,6 +1095,7 @@
       const _reqCk = !!card.querySelector('.af-cl-required')?.checked;
       const _choiceItem = { type: 'choice', label: label, responses: responses, multi: multi, allow_other: allowOther, other_is_nc: otherIsNc, nc_responses: ncResponses, comment_responses: comResponses, other_needs_comment: otherNeedsComment };
       if (_reqCk) _choiceItem.required = true;
+      if (card.querySelector('.af-cl-visuel')?.checked) _choiceItem.visuel = true;
       const _helpC = (card.querySelector('.af-cl-help')?.value || '').trim();
       if (_helpC) _choiceItem.help = _helpC;
       return _choiceItem;

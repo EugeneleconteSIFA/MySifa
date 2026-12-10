@@ -1,0 +1,94 @@
+/* MySifa — Contrôle produit : colonne fixe à droite de la saisie prod
+   (static/mysifa_controle_panneau.js). La colonne est posée hors de #root,
+   en position fixe ; la grille de la page lui réserve sa place. */
+
+:root{--fc-largeur:360px}
+@media(max-width:1280px){:root{--fc-largeur:320px}}
+
+@media(min-width:901px){
+  body.fab-controle-on #root{grid-template-columns:248px minmax(0,1fr) var(--fc-largeur)}
+  /* Boutons flottants : décalés à gauche de la colonne. */
+  body.fab-controle-on{--mysifa-dock-droite:var(--fc-largeur)}
+}
+
+.fc{
+  position:fixed;right:0;top:0;bottom:190px;width:var(--fc-largeur);
+  z-index:60;display:flex;flex-direction:column;
+  background:var(--card);border-left:1px solid var(--border);
+  box-sizing:border-box;overflow:hidden;
+}
+.fc[hidden]{display:none}
+
+.fc-bloc{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+.fc.fc-plusieurs .fc-bloc{flex:0 0 auto;max-height:100%;border-bottom:1px solid var(--border)}
+
+/* ── En-tête : nom, intervalle, compte à rebours ── */
+.fc-tete{flex:0 0 auto;padding:12px 14px 0;border-bottom:1px solid var(--border)}
+.fc-ligne-titre{display:flex;align-items:center;gap:8px}
+.fc-nom{flex:1;min-width:0;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-intervalle{flex:0 0 auto;padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text2);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.fc-intervalle:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.fc-intervalle:disabled{cursor:default;opacity:.85}
+
+.fc-reglage{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--border)}
+.fc-reglage[hidden]{display:none}
+.fc-reglage-lbl{display:block;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.fc-reglage-rang{display:flex;align-items:center;gap:6px}
+.fc-reglage-inp{width:72px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:14px}
+.fc-reglage-inp:focus{outline:none;border-color:var(--accent)}
+.fc-reglage-u{font-size:12px;color:var(--muted);margin-right:auto}
+.fc-reglage-ok{padding:7px 12px;border-radius:8px;border:none;background:var(--accent);color:white;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.fc-reglage-x{padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
+.fc-reglage-aide{margin-top:6px;font-size:11px;color:var(--muted)}
+
+.fc-etat{margin:10px 0 10px}
+.fc-etat-txt{font-size:20px;font-weight:800;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums}
+.fc-etat-sous{font-size:12px;color:var(--muted);margin-top:2px}
+.fc-etat--bientot .fc-etat-txt{color:var(--warn)}
+.fc-etat--afaire .fc-etat-txt{color:var(--danger)}
+.fc-etat--encours .fc-etat-txt{color:var(--accent)}
+.fc-etat--pause .fc-etat-txt{font-size:16px;color:var(--text2)}
+
+.fc-barre{height:4px;margin:0 -14px;background:var(--bg)}
+.fc-barre i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
+.fc-etat--bientot + .fc-barre i{background:var(--warn)}
+.fc-etat--afaire + .fc-barre i{background:var(--danger)}
+.fc-etat--encours + .fc-barre i{background:var(--accent)}
+
+/* Champs de la carte rangée dans la colonne : fond blanc (design system),
+   la carte n'a plus son propre fond. */
+.fc .ta-dans-panneau .ta-cl-val,
+.fc .ta-dans-panneau textarea,
+.fc .ta-dans-panneau .ta-cl-retirer,
+.fc .ta-dans-panneau .ta-cl-ajouter{background:var(--card) !important}
+.fc .ta-dans-panneau .ta-cl-val:focus,
+.fc .ta-dans-panneau textarea:focus{outline:none;border-color:var(--accent) !important}
+
+/* ── Corps : carte du contrôle, puis historique ── */
+.fc-corps{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 14px 16px;overscroll-behavior:contain}
+.fc-hote:empty{display:none}
+.fc-bloc.fc-en-cours .fc-attente{display:none}
+.fc-faire{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.fc-faire:hover{filter:brightness(1.05)}
+.fc-faire.fc-faire--du{background:var(--danger);border-color:var(--danger);color:white}
+
+.fc-histo{margin-top:16px}
+.fc-bloc.fc-en-cours .fc-histo{padding-top:14px;border-top:1px solid var(--border)}
+.fc-section-titre{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.fc-section-titre span.n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:10px;letter-spacing:0}
+.fc-resume{margin-left:auto;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
+.fc-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.fc-l{display:grid;grid-template-columns:44px auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:12px}
+.fc-l:hover{background:var(--bg)}
+.fc-l-h{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.fc-l-e{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;background:var(--bg);color:var(--text2)}
+.fc-l-q{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-l--ok .fc-l-e{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}
+.fc-l--nc .fc-l-e{background:var(--danger);color:white}
+.fc-l--manque .fc-l-e{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.fc-l--avenir{border:1px dashed var(--border)}
+.fc-l--avenir .fc-l-h{color:var(--muted)}
+.fc-l--avenir .fc-l-e{background:var(--accent-bg);color:var(--accent)}
+.fc-vide{font-size:12px;color:var(--muted);padding:6px 0}
+
+@media(max-width:900px){.fc{display:none !important}}
