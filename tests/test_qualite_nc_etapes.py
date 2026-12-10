@@ -111,6 +111,7 @@ r = c.post(f"/api/qualite/nc/{nid}/suivis/{sid}/email-client",
 check("email client envoyé", r.status_code, 200)
 check("pièce jointe transmise", [a["filename"] for a in (ENVOIS[-1].get("attachments") or [])], ["avoir.pdf"])
 check("réponse au rédacteur", ENVOIS[-1].get("reply_to"), "jeanne@exemple.test")
+check("email client : envoyé depuis la boîte du rédacteur", ENVOIS[-1].get("from_upn"), "jeanne@exemple.test")
 et = next(s for s in r.json()["suivis"] if s["id"] == sid)
 check("trace de l'envoi sur l'étape", et["email_client_dest"], "qualite@client.test")
 d = c.get(f"/api/qualite/nc/{nid}/suivis/{sid}/email-client").json()
@@ -122,6 +123,7 @@ dest = ENVOIS[-1]["to"]
 check("direction et administration prévenues", {"jeanne@exemple.test", "paul@exemple.test"} <= set(dest))
 check("fabrication non prévenue", "lea@exemple.test" in dest, False)
 check("lien vers la NC", f"/qualite?nc={nid}" in ENVOIS[-1]["html"])
+check("info interne : envoyée depuis la boîte de qui prévient", ENVOIS[-1].get("from_upn"), "jeanne@exemple.test")
 
 # Liste des personnes prévenues : choix à l'envoi, puis liste par défaut enregistrée
 d = c.get("/api/qualite/nc-destinataires-internes").json()
