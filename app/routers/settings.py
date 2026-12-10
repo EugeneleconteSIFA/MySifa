@@ -5217,6 +5217,10 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
                 item_out["placeholder"] = placeholder.strip()[:60]
             if help_txt:
                 item_out["help"] = help_txt
+            # Seulement si le dossier est imprimé (10/12/2026) : la saisie
+            # prod écarte la question quand la fiche dit sans impression.
+            if bool(it.get("si_imprime", False)):
+                item_out["si_imprime"] = True
             if it.get("id"):
                 item_out["id"] = str(it["id"])
             clean_items.append(item_out)
@@ -5307,6 +5311,8 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
         # l'historique, les statistiques et la conformité.
         if bool(it.get("visuel", False)):
             _choice_item["visuel"] = True
+        if bool(it.get("si_imprime", False)):
+            _choice_item["si_imprime"] = True
         if help_txt:
             _choice_item["help"] = help_txt
         if it.get("id"):

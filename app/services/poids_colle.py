@@ -98,6 +98,30 @@ def _num(v):
     return f if f > 0 else None
 
 
+def imprime(ft: dict):
+    """Le produit est-il imprimé ? True, False, ou None si la fiche ne le dit pas.
+
+    Une couleur au compteur ou une tête renseignée (pantone, couleur) suffit.
+    Sans impression = compteur à zéro ET aucune tête : c'est ce qui écarte la
+    tenue d'encre de l'inspection des produits finis. Un compteur vide sans
+    tête ne conclut rien (80 fiches sur 998 au 10/12/2026).
+    """
+    if not ft:
+        return None
+    tetes = any((ft.get(f"tete{t}_{c}") or "").strip()
+                for t in (1, 2, 3) for c in ("pantone", "couleur"))
+    nb = ft.get("nb_couleurs")
+    try:
+        nb = int(nb) if nb is not None and str(nb).strip() != "" else None
+    except (TypeError, ValueError):
+        nb = None
+    if tetes or (nb or 0) > 0:
+        return True
+    if nb == 0:
+        return False
+    return None
+
+
 def contexte(conn, no_dossier: str, lignes: list) -> dict:
     """Entrées du calcul pour un dossier. Tout champ inconnu vaut None."""
     vide = {"no_dossier": no_dossier or None, "fiche": None, "format": None,
@@ -123,7 +147,9 @@ def contexte(conn, no_dossier: str, lignes: list) -> dict:
         ft = conn.execute(
             """SELECT id, reference, format, eti_laize, eti_longueur, eti_rayons,
                       support, glassine, tete1_anilox, tete2_anilox, tete3_anilox,
-                      outil1_nb_front, mod_nb_front, mod_laize, laize_optimale, laize
+                      outil1_nb_front, mod_nb_front, mod_laize, laize_optimale, laize,
+                      nb_couleurs, tete1_pantone, tete1_couleur, tete2_pantone,
+                      tete2_couleur, tete3_pantone, tete3_couleur
                  FROM fiches_techniques WHERE id = ?""",
             (ft_id,),
         ).fetchone()
@@ -163,7 +189,8 @@ def contexte(conn, no_dossier: str, lignes: list) -> dict:
     return {
         "no_dossier": ref,
         "fiche": {"id": ft["id"], "reference": ft.get("reference"),
-                  "nb_fronts": int(fronts) if fronts else None} if ft else None,
+                  "nb_fronts": int(fronts) if fronts else None,
+                  "imprime": imprime(ft)} if ft else None,
         "format": fmt,
         "papier": matiere("support", "frontal"),
         "glassine": matiere("glassine", "glassine"),

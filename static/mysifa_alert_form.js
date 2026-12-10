@@ -130,6 +130,7 @@
         target_value: (it && it.target_value != null && it.target_value !== '') ? Number(it.target_value) : null,
         out_of_range_is_nc: !!(it && it.out_of_range_is_nc),
         calcul_colle: !!(it && it.calcul_colle),
+        si_imprime: !!(it && it.si_imprime),
       };
     }
     const responses = Array.isArray(it && it.responses) ? it.responses.filter(r => typeof r === 'string' && r.trim()) : [];
@@ -159,6 +160,7 @@
       // Test visuel (10/12/2026) : à préserver comme required, sinon la case
       // se décoche à chaque réouverture.
       visuel: !!(it && it.visuel),
+      si_imprime: !!(it && it.si_imprime),
     };
   });
   return {
@@ -447,6 +449,10 @@
     + '<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;padding:4px 2px">'
     +   '<input type="checkbox" class="af-cl-required"' + (isRequired ? ' checked' : '') + ' style="width:14px;height:14px;accent-color:var(--danger);cursor:pointer">'
     +   '<span>Obligatoire <span style="color:var(--muted);font-weight:500">(l\'opérateur ne peut pas valider tant que cette question n\'est pas répondue)</span></span>'
+    + '</label>'
+    + '<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;padding:0 2px 4px">'
+    +   '<input type="checkbox" class="af-cl-si-imprime"' + ((item && item.si_imprime) ? ' checked' : '') + ' style="width:14px;height:14px;accent-color:var(--accent);cursor:pointer">'
+    +   '<span>Seulement si le dossier est imprimé <span style="color:var(--muted);font-weight:500">(question masquée en saisie prod quand la fiche technique est sans impression)</span></span>'
     + '</label>'
     + _afChecklistCardBody(item)
     + '<div>'
@@ -1055,6 +1061,7 @@
         // v2.3.28 : required manquait — les items marqués obligatoires
         // repassaient optionnels à chaque save via /maintenance.
         if (card.querySelector('.af-cl-required')?.checked) item.required = true;
+        if (card.querySelector('.af-cl-si-imprime')?.checked) item.si_imprime = true;
         const ph = (card.querySelector('.af-cl-placeholder')?.value || '').trim();
         if (ph) item.placeholder = ph;
         const mode = card.querySelector('.af-cl-mesures')?.value || 'une';
@@ -1096,6 +1103,7 @@
       const _choiceItem = { type: 'choice', label: label, responses: responses, multi: multi, allow_other: allowOther, other_is_nc: otherIsNc, nc_responses: ncResponses, comment_responses: comResponses, other_needs_comment: otherNeedsComment };
       if (_reqCk) _choiceItem.required = true;
       if (card.querySelector('.af-cl-visuel')?.checked) _choiceItem.visuel = true;
+      if (card.querySelector('.af-cl-si-imprime')?.checked) _choiceItem.si_imprime = true;
       const _helpC = (card.querySelector('.af-cl-help')?.value || '').trim();
       if (_helpC) _choiceItem.help = _helpC;
       return _choiceItem;

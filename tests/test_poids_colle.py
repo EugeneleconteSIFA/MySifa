@@ -190,5 +190,12 @@ check("dossier d'une seule pesée cohérente : rien", lignes[5]["aberrants"], {}
 check("compte par dossier", (gs["768"]["nb_aberrants"], gs["771"]["nb_aberrants"]), (2, 0))
 check("grammage de colle comparé aussi", "1" in lignes[1]["aberrants"], False)
 
+# Tenue d'encre seulement sur un dossier imprimé (10/12/2026).
+check("imprimé : couleurs au compteur", poids_colle.imprime({"nb_couleurs": 3}), True)
+check("imprimé : tête renseignée, compteur à zéro", poids_colle.imprime({"nb_couleurs": 0, "tete2_pantone": "485 C"}), True)
+check("vierge : compteur à zéro, aucune tête", poids_colle.imprime({"nb_couleurs": 0, "tete1_couleur": "  "}), False)
+check("muet : compteur vide, aucune tête", poids_colle.imprime({"nb_couleurs": None}), None)
+check("sans fiche", poids_colle.imprime({}), None)
+
 print("\n" + ("TOUT EST VERT" if not FAIL else f"{len(FAIL)} ÉCHEC(S)"))
 sys.exit(1 if FAIL else 0)

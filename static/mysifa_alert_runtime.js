@@ -120,6 +120,7 @@
       '.ta-cl-q-unite{display:none;font-weight:500;color:var(--muted)}',
       '.ta-vis-etat:empty{display:none}',
       '.ta-visuels[hidden]{display:none !important}',
+      '.ta-cl-item[hidden]{display:none !important}',
       '.ta-section-visuels .ta-visuels{margin-top:8px}',
       '.ta-vis-ok.ta-off{opacity:.45;cursor:default}',
       '.ta-vis-nc{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:10px 14px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--danger);font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}',
@@ -277,6 +278,7 @@
           target_value: (it && it.target_value != null && it.target_value !== '' && isFinite(Number(it.target_value))) ? Number(it.target_value) : null,
           out_of_range_is_nc: !!(it && it.out_of_range_is_nc),
           calcul_colle: !!(it && it.calcul_colle),
+          si_imprime: !!(it && it.si_imprime),
         };
       }
       const responses = Array.isArray(it && it.responses) ? it.responses.filter(r => typeof r === 'string' && r.trim()) : [];
@@ -296,6 +298,7 @@
         other_needs_comment: !!(it && it.other_needs_comment),
         help: (it && typeof it.help === 'string') ? it.help : '',
         visuel: !!(it && it.visuel),
+        si_imprime: !!(it && it.si_imprime),
       };
     });
     const description = (typeof p.description === 'string') ? p.description : '';
@@ -589,8 +592,28 @@
     });
   };
 
+  // Question « seulement si le dossier est imprimé » (tenue d'encre…) :
+  // écartée quand la fiche technique du dossier dit sans impression
+  // (fiche.imprime === false, app/services/poids_colle.py). Fiche absente
+  // ou muette : la question reste, mieux vaut un test de trop qu'un oubli.
+  function _initImpression(wrap) {
+    const items = Array.from(wrap.querySelectorAll('.ta-cl-item[data-si-imprime="1"]'));
+    const P = _colleApi();
+    if (!items.length || !P || !P.pret) return;
+    P.pret().then(() => {
+      if (!wrap.isConnected) return;
+      const dos = P.dossier ? P.dossier() : {};
+      const sans = !!(dos && dos.fiche && dos.fiche.imprime === false);
+      items.forEach(item => { item.hidden = sans; });
+      _majVisuels(wrap);
+      const a = wrap._alertRef;
+      if (a) _updateValidateState(wrap, a);
+    }).catch(() => {});
+  }
+
   function _initColle(wrap) {
     _initFronts(wrap);
+    _initImpression(wrap);
     const items = Array.from(wrap.querySelectorAll('.ta-cl-item[data-colle="1"]'));
     if (!items.length) return;
     const P = _colleApi();
@@ -797,6 +820,7 @@
                     + '</div>').join('') + '</div>'
                 : '<div class="ta-cl-champ" style="display:flex;align-items:center;gap:8px">' + _inp(null) + unit + _ecart + _colle + '</div>';
               return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="value"'
+                + (it.si_imprime ? ' data-si-imprime="1"' : '')
                 + (it.required ? ' data-required="1"' : '')
                 + (it.points_libres ? ' data-libres="1" data-libelle="' + _esc(it.libelle_point) + '" data-min-pts="' + it.min_points + '" data-max-pts="' + it.max_points + '"' : '')
                 + (it.min != null ? ' data-min="' + _esc(String(it.min)) + '"' : '')
@@ -851,7 +875,7 @@
             const _reqStarC = it.required ? '<span class="ta-cl-req" style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
             if (it.visuel) {
               const _deux = it.responses.length === 2 && !it.allow_other;
-              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (_deux ? ' data-deux="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
+              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (it.si_imprime ? ' data-si-imprime="1"' : '') + (_deux ? ' data-deux="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
                 + '<button type="button" class="ta-vis-ligne"' + _titreAide(it) + ' onclick="window._mysifaAlertVisuel(this)">'
                 +   '<span class="ta-vis-lbl">' + _esc(it.label) + '</span><span class="ta-vis-court">' + _esc(_libelleCourt(it.label)) + '</span><span class="ta-vis-etat">À voir</span>'
                 + '</button>'
@@ -863,7 +887,7 @@
                 + '</div>'
                 + '</div>';
             }
-            return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
+            return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.si_imprime ? ' data-si-imprime="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
               + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + _reqStarC + '</div>'
               + _helpHtml(it)
               + '<div class="ta-cl-chips" style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
@@ -933,7 +957,7 @@
     const visOk = wrap.querySelector('.ta-visuels-ok');
     const liste = wrap.querySelector('.ta-visuels');
     if (!visOk || !liste) return;
-    const items = Array.from(wrap.querySelectorAll('.ta-vis'));
+    const items = Array.from(wrap.querySelectorAll('.ta-vis')).filter(i => !i.hidden);
     const nbNc = items.filter(i => i.classList.contains('defaut')).length;
     // Une non-conformité annoncée rend l'attestation caduque.
     if (nbNc) visOk.checked = false;
@@ -1015,6 +1039,7 @@
   function _readResponses(wrap) {
     const responses = {};
     wrap.querySelectorAll('.ta-cl-item').forEach(item => {
+      if (item.hidden) return;  // question écartée (dossier sans impression)
       const idx = item.getAttribute('data-point-idx');
       const t = item.getAttribute('data-type') || 'choice';
       if (t === 'value') {
@@ -1068,6 +1093,7 @@
     if (visOk && !visOk.checked && !wrap.querySelector('.ta-vis.defaut')) return false;
     const items = wrap.querySelectorAll('.ta-cl-item');
     for (const it of items) {
+      if (it.hidden) continue;  // question écartée (dossier sans impression)
       // v2.5.21 : le commentaire obligatoire se vérifie AVANT le filtre
       // data-required. C'est la réponse choisie qui l'impose, pas la question :
       // une question optionnelle dont l'opérateur coche une réponse COM doit
