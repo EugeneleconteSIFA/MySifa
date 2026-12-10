@@ -1437,7 +1437,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/chat_widget.js?v=24"></script>
 <script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
-<script src="/static/mysifa_alert_runtime.js?v=2.4.28"></script>
+<script src="/static/mysifa_alert_runtime.js?v=2.4.29"></script>
 <!-- Contrôle produit : colonne fixe à droite de l'onglet Saisie (prochain contrôle, tests, historique). -->
 <link rel="stylesheet" href="/static/mysifa_controle_panneau.css?v=3">
 <script src="/static/mysifa_controle_panneau.js?v=2"></script>
