@@ -677,6 +677,18 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PJ_MAX_OCTETS = 20 * 1024 * 1024
 
 
+def _expediteur_nc(user: dict) -> Optional[str]:
+    """Boîte expéditrice des emails d'une étape : la personne qui a cliqué.
+
+    Sans `from_upn`, le message partait de la boîte globale MS_SENDER_UPN et
+    semblait envoyé par son titulaire, quel que soit l'auteur réel. Si Graph
+    refuse d'envoyer depuis cette boîte, `send_email` retombe sur SMTP, avec
+    l'adresse d'expédition habituelle de MySifa.
+    """
+    addr = str(user.get("email") or "").strip()
+    return addr if "@" in addr else None
+
+
 def _charger_etape(conn, nc_id: int, suivi_id: int):
     nc = conn.execute("SELECT * FROM nc_dossiers WHERE id=?", (nc_id,)).fetchone()
     if not nc:
@@ -824,7 +836,8 @@ def envoyer_email_client(nc_id: int, suivi_id: int, body: NCEmailClientIn, reque
         subtitle="Non-conformité", body_html=_paragraphes_html(message), marque=APP_ORG_NAME,
         footer_note=APP_ORG_NAME,
     )
-    ok = send_email(dest, objet, html_mail, reply_to=(user.get("email") or None), cc=cc or None,
+    ok = send_email(dest, objet, html_mail, reply_to=_expediteur_nc(user), cc=cc or None,
+                    from_upn=_expediteur_nc(user),
                     attachments=pieces or None)
     if not ok:
         raise HTTPException(status_code=502, detail="Envoi impossible — le service email n'a pas accepté le message.")
@@ -955,7 +968,8 @@ def prevenir_direction(nc_id: int, suivi_id: int, request: Request, body: Option
     )
     objet = f"NC {client}{(' · ' + ref) if ref else ''} — étape majeure"
     adresses = [u["email"] for u in dests]
-    ok = send_email(adresses, objet, html_mail, reply_to=(user.get("email") or None))
+    ok = send_email(adresses, objet, html_mail, reply_to=_expediteur_nc(user),
+                    from_upn=_expediteur_nc(user))
     if not ok:
         raise HTTPException(status_code=502, detail="Envoi impossible — le service email n'a pas accepté le message.")
     with get_db() as conn:
