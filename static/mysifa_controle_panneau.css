@@ -50,16 +50,18 @@
 .fc-etat--encours .fc-etat-txt{color:var(--accent)}
 .fc-etat--pause .fc-etat-txt{font-size:15px;color:var(--text2)}
 /* Pendant le contrôle : une seule ligne, état à gauche, intervalle à droite. */
-.fc-bloc.fc-en-cours .fc-tete{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding-top:10px}
+.fc-bloc.fc-en-cours .fc-tete{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;padding-top:10px}
 .fc-bloc.fc-en-cours .fc-ligne-titre{display:contents}
 .fc-bloc.fc-en-cours .fc-nom{display:none}
 /* « Dernier test il y a X min » prend la place de l'intervalle (10/12/2026). */
 .fc-bloc.fc-en-cours .fc-intervalle,
 .fc-bloc.fc-en-cours .fc-reglage{display:none}
 .fc-bloc.fc-en-cours .fc-etat{display:contents}
-.fc-bloc.fc-en-cours .fc-etat-txt{grid-column:1;grid-row:1;font-size:16px}
+.fc-bloc.fc-en-cours .fc-etat-txt{grid-column:1;grid-row:1;font-size:16px;white-space:nowrap}
 .fc-bloc.fc-en-cours .fc-etat-sous{grid-column:2;grid-row:1;justify-self:end;text-align:right;font-size:12.5px;font-weight:700}
 .fc-etat-sous--alerte{color:var(--danger) !important}
+/* Formulaire laissé ouvert : le fermer ne servirait à rien, il revient. */
+.fc-bloc.fc-auto .ta-fermer-demande{display:none !important}
 /* Relance demandée alors que la carte est déjà là : la colonne s'éclaire. */
 .fc-bloc.fc-signal{animation:fc-signal 0.8s ease 3}
 @keyframes fc-signal{50%{background:var(--accent-bg)}}

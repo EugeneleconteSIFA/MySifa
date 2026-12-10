@@ -129,6 +129,7 @@
       P.charge = true;
       layout();
       replacer();
+      P.blocs.forEach(laisserOuvert);
       verifierRelance();
     }
   }
@@ -188,6 +189,9 @@
       b.racine.classList.toggle('fc-en-cours', occupe);
       dessinerEtat(b);
       dessinerHisto(b);
+      // Contrôle validé : un formulaire vierge revient, le temps que le
+      // nouveau délai arrive du serveur.
+      if (!occupe) setTimeout(function () { laisserOuvert(b); }, 900);
     }).observe(b.hote, { childList: true });
 
     P.blocs.set(item.id, b);
@@ -281,12 +285,13 @@
       b.etatSous.textContent = 'à ' + hhmm(it.echeance);
       progression = it.intervalle ? Math.max(0, Math.min(1, 1 - restant / it.intervalle)) : 0;
     }
+    // Formulaire ouvert (il l'est en permanence, machine en production) :
+    // l'état reste celui du compte à rebours, le dernier test à droite.
     if (b.racine.classList.contains('fc-en-cours')) {
-      cls += ' fc-etat--encours';
-      b.etatTxt.textContent = 'Contrôle en cours';
       b.etatSous.textContent = dernierTest(it);
-      progression = 1;
     }
+    // Machine en production : formulaire permanent, sans bouton Fermer.
+    b.racine.classList.toggle('fc-auto', !!it.echeance);
     var sans = minutesSansTest(it);
     var seuil = (P.data && P.data.relance_minutes) || 0;
     b.etatSous.classList.toggle('fc-etat-sous--alerte',
@@ -425,9 +430,25 @@
   }
 
   function tick() {
+    P.blocs.forEach(laisserOuvert);
     verifierRelance();
     P.blocs.forEach(dessinerEtat);
     P.blocs.forEach(function (b) { if (!b.racine.classList.contains('fc-en-cours')) dessinerHisto(b); });
+  }
+
+  // ── Formulaire laissé ouvert (10/12/2026) ──
+  // Machine en production, la colonne montre toujours le contrôle prêt à
+  // remplir : l'opérateur le fait quand il veut, sans passer par un bouton.
+  // L'ouvrir n'envoie rien au serveur ; seule la validation compte.
+  // Machine arrêtée : la colonne garde le bouton et l'historique.
+  function laisserOuvert(b) {
+    if (!b || !b.item || !b.item.echeance) return;
+    if (!P.el || P.el.hidden || !b.racine.isConnected) return;
+    if (P.blocs.get(b.id) !== b) return;
+    if (b.hote.querySelector('.ta-sim')) return;
+    var A = global.MysifaAlerts;
+    if (!A || !A.ouvrir || (A.affichee && A.affichee(b.id))) return;
+    A.ouvrir(b.item, { machine: P.machine || '' });
   }
 
   // ── Actions ──

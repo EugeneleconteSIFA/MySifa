@@ -1625,6 +1625,12 @@
     return wrap;
   }
 
+  function _nbAffichees() {
+    let n = 0;
+    _displayed.forEach(w => { if (!(w && w.getAttribute && w.getAttribute('data-demande') === '1')) n++; });
+    return n;
+  }
+
   async function _poll() {
     const r = await _fetchActive();
     const items = (r && Array.isArray(r.items)) ? r.items : [];
@@ -1648,7 +1654,9 @@
       // Queue mode : au plus UNE alerte visible à la fois sur l'écran de
       // l'opérateur. Tant qu'une alerte est en cours (non validée), on ne
       // pousse rien de nouveau, quelle que soit la file d'attente.
-      if (_settings.stack_mode !== 'stack' && _displayed.size > 0) {
+      // Une carte ouverte à la demande (contrôle laissé ouvert dans la colonne
+      // de la saisie prod, 10/12/2026) ne retient pas les autres alertes.
+      if (_settings.stack_mode !== 'stack' && _nbAffichees() > 0) {
         break;
       }
       const alert = _normalizeAlert(raw);
