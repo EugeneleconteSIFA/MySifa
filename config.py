@@ -1672,6 +1672,12 @@ RENT_ECART_CROISEMENT_PCT = float(os.getenv("RENT_ECART_CROISEMENT_PCT", "2"))
 # Écart toléré entre un poste lu dans un devis et le même poste recalculé par
 # le moteur. Au-delà, le devis est signalé : libellé mal lu ou formule modifiée.
 RENT_TOLERANCE_CONTROLE_PCT = float(os.getenv("RENT_TOLERANCE_CONTROLE_PCT", "1"))
+
+# Contrôle produit dans la colonne de la saisie prod (10/12/2026) : sans
+# contrôle validé depuis ce délai, machine en production, une fenêtre de
+# relance s'ouvre ; fermée, elle revient après CONTROLE_RELANCE_REPETER_MINUTES.
+CONTROLE_RELANCE_MINUTES = int(os.getenv("CONTROLE_RELANCE_MINUTES", "90"))
+CONTROLE_RELANCE_REPETER_MINUTES = int(os.getenv("CONTROLE_RELANCE_REPETER_MINUTES", "15"))
 # Résultat hors de ces bornes = rattachement à vérifier (facture d'une autre
 # commande, matière d'un autre dossier), pas une rentabilité : le dossier sort
 # des compteurs et le dit, au lieu d'écraser le nuage du tableau de bord.

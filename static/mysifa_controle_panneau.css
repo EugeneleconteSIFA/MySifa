@@ -14,7 +14,7 @@
 .fc{
   position:fixed;right:0;top:0;bottom:190px;width:var(--fc-largeur);
   z-index:60;display:flex;flex-direction:column;
-  background:var(--card);border-left:1px solid var(--border);
+  background:var(--bg);border-left:1px solid var(--border);
   box-sizing:border-box;overflow:hidden;
 }
 .fc[hidden]{display:none}
@@ -26,11 +26,11 @@
 .fc-tete{flex:0 0 auto;padding:12px 14px 0;border-bottom:1px solid var(--border)}
 .fc-ligne-titre{display:flex;align-items:center;gap:8px}
 .fc-nom{flex:1;min-width:0;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fc-intervalle{flex:0 0 auto;padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg);color:var(--text2);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.fc-intervalle{flex:0 0 auto;padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
 .fc-intervalle:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
 .fc-intervalle:disabled{cursor:default;opacity:.85}
 
-.fc-reglage{margin-top:8px;padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--border)}
+.fc-reglage{margin-top:8px;padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--border)}
 .fc-reglage[hidden]{display:none}
 .fc-reglage-lbl{display:block;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
 .fc-reglage-rang{display:flex;align-items:center;gap:6px}
@@ -43,7 +43,7 @@
 
 .fc-etat{display:flex;align-items:baseline;gap:8px;margin:8px 0 10px}
 .fc-etat-txt{font-size:18px;font-weight:800;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums}
-.fc-etat-sous{font-size:12px;color:var(--muted)}
+.fc-etat-sous{font-size:12px;font-weight:600;color:var(--text2)}
 .fc-etat-sous:empty{display:none}
 .fc-etat--bientot .fc-etat-txt{color:var(--warn)}
 .fc-etat--afaire .fc-etat-txt{color:var(--danger)}
@@ -53,14 +53,21 @@
 .fc-bloc.fc-en-cours .fc-tete{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding-top:10px}
 .fc-bloc.fc-en-cours .fc-ligne-titre{display:contents}
 .fc-bloc.fc-en-cours .fc-nom{display:none}
-.fc-bloc.fc-en-cours .fc-intervalle{grid-column:2;grid-row:1}
-.fc-bloc.fc-en-cours .fc-etat{grid-column:1;grid-row:1;margin:0}
-.fc-bloc.fc-en-cours .fc-etat-txt{font-size:15px}
+/* « Dernier test il y a X min » prend la place de l'intervalle (10/12/2026). */
+.fc-bloc.fc-en-cours .fc-intervalle,
+.fc-bloc.fc-en-cours .fc-reglage{display:none}
+.fc-bloc.fc-en-cours .fc-etat{display:contents}
+.fc-bloc.fc-en-cours .fc-etat-txt{grid-column:1;grid-row:1;font-size:16px}
+.fc-bloc.fc-en-cours .fc-etat-sous{grid-column:2;grid-row:1;justify-self:end;text-align:right;font-size:12.5px;font-weight:700}
+.fc-etat-sous--alerte{color:var(--danger) !important}
+/* Relance demandée alors que la carte est déjà là : la colonne s'éclaire. */
+.fc-bloc.fc-signal{animation:fc-signal 0.8s ease 3}
+@keyframes fc-signal{50%{background:var(--accent-bg)}}
 .fc-bloc.fc-en-cours .fc-reglage,
 .fc-bloc.fc-en-cours .fc-barre{grid-column:1/-1}
 .fc-bloc.fc-en-cours .fc-barre{margin-top:10px}
 
-.fc-barre{height:4px;margin:0 -14px;background:var(--bg)}
+.fc-barre{height:4px;margin:0 -14px;background:var(--border)}
 .fc-barre i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
 .fc-etat--bientot + .fc-barre i{background:var(--warn)}
 .fc-etat--afaire + .fc-barre i{background:var(--danger)}
@@ -90,10 +97,10 @@
 .fc-resume{margin-left:auto;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
 .fc-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .fc-l{display:grid;grid-template-columns:44px auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:12px}
-.fc-l:hover{background:var(--bg)}
+.fc-l:hover{background:var(--card)}
 .fc-l-h{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
-.fc-l-e{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;background:var(--bg);color:var(--text2)}
-.fc-l-q{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-l-e{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;background:var(--card);color:var(--text2)}
+.fc-l-q{color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fc-l--ok .fc-l-e{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}
 .fc-l--nc .fc-l-e{background:var(--danger);color:white}
 .fc-l--manque .fc-l-e{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
@@ -107,7 +114,7 @@
    (aide en infobulle) ; deux sections numérotées ; chaque test technique sur
    une ligne, intitulé à gauche, réponse dans une colonne commune à droite ;
    Valider reste en bas. */
-.fc{--fc-rep:170px}
+.fc{--fc-rep:182px}
 .fc-bloc.fc-en-cours .fc-corps{display:flex;flex-direction:column;padding-bottom:0}
 .fc-bloc.fc-en-cours .fc-hote{flex:1 0 auto;display:flex;flex-direction:column}
 .fc .ta-dans-panneau{flex:1 0 auto;display:flex !important;flex-direction:column}
@@ -127,7 +134,8 @@
 
 /* Sections : « 1 Tests visuels », « 2 Tests techniques ». */
 .fc .ta-dans-panneau .ta-section{margin-bottom:8px}
-.fc .ta-dans-panneau .ta-section-titre{margin-bottom:6px}
+.fc .ta-dans-panneau .ta-section-titre{margin-bottom:7px;font-size:11.5px !important;font-weight:800 !important;color:var(--text) !important;letter-spacing:.8px !important}
+.fc .ta-dans-panneau .ta-section-titre span.n{width:20px;height:20px;background:var(--card);border:1px solid var(--border);font-size:11px;font-weight:800}
 .fc .ta-dans-panneau .ta-section-techniques{padding-top:8px;border-top:1px solid var(--border)}
 
 /* 1 · Tests visuels : l'attestation, puis « Annoncer une non-conformité » qui
@@ -161,15 +169,19 @@
 .fc .ta-dans-panneau .ta-section-techniques .ta-checklist{gap:0 !important}
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-item{
   display:grid;grid-template-columns:minmax(0,1fr) var(--fc-rep);align-items:center;gap:6px 10px;
-  padding:4px 0;border-top:1px solid color-mix(in srgb,var(--border) 70%,transparent)}
+  padding:4px 0;border-top:1px solid var(--border)}
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-item:first-child{border-top:none;padding-top:0}
-.fc .ta-dans-panneau .ta-section-techniques .ta-cl-q{grid-column:1;margin:0 !important;font-size:13px !important;font-weight:600 !important;line-height:1.25;display:block !important}
-.fc .ta-dans-panneau .ta-cl-q-unite{display:inline;margin-left:4px;font-size:12px}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-q{grid-column:1;margin:0 !important;font-size:13.5px !important;font-weight:700 !important;color:var(--text) !important;line-height:1.25;display:block !important}
+.fc .ta-dans-panneau .ta-cl-q-unite{display:inline;margin-left:4px;font-size:12.5px;font-weight:600;color:var(--text2)}
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-champ{grid-column:2;min-width:0}
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-champ .ta-cl-val{width:100%}
 /* Réponses à choix : boutons de même largeur, centrés. */
-.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips{grid-column:2;display:grid !important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px !important}
-.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip{justify-content:center;padding:5px 4px;font-size:11.5px;min-width:0}
+/* Réponses à choix : un bloc partagé en parts égales, la réponse choisie
+   en plein (version C retenue le 10/12/2026). */
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips{grid-column:2;display:grid !important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 !important;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--card)}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip{justify-content:center;padding:7px 2px;font-size:12.5px;font-weight:700;min-width:0;border:none !important;border-radius:0 !important;background:var(--card);color:var(--text)}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip + .ta-chip{border-left:1px solid var(--border) !important}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip:has(input:checked){background:var(--accent);color:white}
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-com-wrap,
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-other-text,
 .fc .ta-dans-panneau .ta-section-techniques .ta-cl-libres,
@@ -182,8 +194,8 @@
 .fc .ta-dans-panneau .ta-cl-ajouter{grid-column:2;grid-row:1;justify-self:end;margin-top:0 !important;padding:2px 8px !important;font-size:11px !important}
 .fc .ta-dans-panneau .ta-cl-libres{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px !important}
 .fc .ta-dans-panneau .ta-cl-libre{gap:4px !important;min-width:0}
-.fc .ta-dans-panneau .ta-cl-libre-lbl{flex:0 0 34px !important;font-size:0 !important;color:var(--muted) !important}
-.fc .ta-dans-panneau .ta-cl-libre-lbl::before{content:attr(data-court);font-size:11px;font-weight:600}
+.fc .ta-dans-panneau .ta-cl-libre-lbl{flex:0 0 36px !important;font-size:0 !important;color:var(--text2) !important}
+.fc .ta-dans-panneau .ta-cl-libre-lbl::before{content:attr(data-court);font-size:12.5px;font-weight:700}
 .fc .ta-dans-panneau .ta-cl-libre .ta-cl-val{min-width:38px;padding:4px 6px !important}
 .fc .ta-dans-panneau .ta-cl-colle{min-width:0;font-size:11px}
 .fc .ta-dans-panneau .ta-cl-libre:not(:first-child) .ta-cl-calc,
@@ -192,12 +204,25 @@
 .fc .ta-dans-panneau .ta-cl-retirer{width:20px !important;height:22px !important}
 .fc .ta-dans-panneau .ta-cl-colle-calc{margin-top:0;padding:5px 8px;font-size:11px}
 
-.fc .ta-dans-panneau .ta-cl-val{padding:5px 8px !important}
+.fc .ta-dans-panneau .ta-cl-val{padding:6px 9px !important;font-size:13.5px !important;font-weight:600;color:var(--text) !important}
+.fc .ta-dans-panneau .ta-cl-val::placeholder,
+.fc .ta-dans-panneau textarea::placeholder{color:var(--text2);opacity:.7;font-weight:500}
+.fc .ta-dans-panneau .ta-vis-ok b{color:var(--text)}
 .fc .ta-dans-panneau textarea{min-height:34px;height:34px;resize:none}
 
 /* Valider toujours visible, au pied de la colonne. */
 .fc .ta-dans-panneau .ta-sim-actions{margin-top:auto;padding:8px 0 10px}
 .fc .ta-dans-panneau .ta-sim-btn{padding:10px}
 
-@media(max-width:1280px){.fc{--fc-rep:156px}}
+@media(max-width:1280px){.fc{--fc-rep:168px}.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip{font-size:11.5px}}
+/* ── Relance : aucun contrôle depuis 1 h 30 ── */
+.fc-relance{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgb(0 0 0 / .5)}
+.fc-relance-boite{width:min(440px,100%);box-sizing:border-box;padding:22px 22px 18px;border-radius:14px;background:var(--card);border:2px solid var(--danger);box-shadow:0 18px 50px rgb(0 0 0 / .35)}
+.fc-relance-titre{margin:0 0 8px;font-size:20px;font-weight:800;color:var(--danger)}
+.fc-relance-texte{margin:0 0 18px;font-size:14px;line-height:1.45;color:var(--text)}
+.fc-relance-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.fc-relance-faire{padding:11px 18px;border-radius:10px;border:none;background:var(--danger);color:white;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.fc-relance-tard{padding:11px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text2);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.fc-relance-faire:hover,.fc-relance-tard:hover{filter:brightness(1.05)}
+
 @media(max-width:900px){.fc{display:none !important}}

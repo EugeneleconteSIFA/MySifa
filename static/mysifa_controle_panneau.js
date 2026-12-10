@@ -129,6 +129,7 @@
       P.charge = true;
       layout();
       replacer();
+      verifierRelance();
     }
   }
 
@@ -226,6 +227,39 @@
     return Math.ceil((e.getTime() - maintenant().getTime()) / 60000);
   }
 
+  // Dernier contrôle validé, conforme ou non, de l'historique affiché.
+  function dateDernierTest(it) {
+    var dern = null;
+    (it.historique || []).forEach(function (x) {
+      if (x.etat !== 'conforme' && x.etat !== 'non_conforme') return;
+      var d = dateDe(x.le);
+      if (d && (!dern || d > dern)) dern = d;
+    });
+    return dern;
+  }
+  // « Dernier test il y a 32 min », à la place de l'intervalle pendant le
+  // contrôle (10/12/2026).
+  function dernierTest(it) {
+    var dern = dateDernierTest(it);
+    if (!dern) return 'Aucun test depuis ' + ((P.data && P.data.historique_heures) || 12) + ' h';
+    var min = Math.max(0, Math.floor((maintenant().getTime() - dern.getTime()) / 60000));
+    return min < 1 ? 'Dernier test à l\u2019instant' : 'Dernier test il y a ' + duree(min);
+  }
+  // Minutes sans contrôle, machine en production : depuis le dernier test,
+  // ou, sans test dans l'historique, depuis le début de l'intervalle en cours
+  // (échéance moins intervalle : la production a démarré là). null = machine
+  // hors production.
+  function minutesSansTest(it) {
+    if (!it.echeance) return null;
+    var base = dateDernierTest(it);
+    if (!base) {
+      var e = dateDe(it.echeance);
+      if (!e) return null;
+      base = new Date(e.getTime() - (it.intervalle || 0) * 60000);
+    }
+    return Math.floor((maintenant().getTime() - base.getTime()) / 60000);
+  }
+
   function dessinerEtat(b) {
     var it = b.item;
     var cls = 'fc-etat';
@@ -250,9 +284,13 @@
     if (b.racine.classList.contains('fc-en-cours')) {
       cls += ' fc-etat--encours';
       b.etatTxt.textContent = 'Contrôle en cours';
-      b.etatSous.textContent = '';
+      b.etatSous.textContent = dernierTest(it);
       progression = 1;
     }
+    var sans = minutesSansTest(it);
+    var seuil = (P.data && P.data.relance_minutes) || 0;
+    b.etatSous.classList.toggle('fc-etat-sous--alerte',
+      b.racine.classList.contains('fc-en-cours') && seuil > 0 && sans !== null && sans >= seuil);
     b.etat.className = cls;
     b.barreIn.style.width = Math.round(progression * 100) + '%';
     b.faire.textContent = (it.echeance && restant <= 0) ? 'Faire le contrôle' : 'Faire le contrôle maintenant';
@@ -306,7 +344,88 @@
     }
   }
 
+  // ── Relance : pas de contrôle validé depuis 1 h 30 (CONTROLE_RELANCE_MINUTES
+  // de config.py), machine en production. Une fenêtre au milieu de l'écran,
+  // même si la carte attend déjà dans la colonne. Fermée, elle revient après
+  // CONTROLE_RELANCE_REPETER_MINUTES tant qu'aucun test n'est validé.
+  function verifierRelance() {
+    var seuil = (P.data && P.data.relance_minutes) || 0;
+    if (!seuil || !P.el || P.el.hidden) { fermerRelance(); return; }
+    var pire = null;
+    P.blocs.forEach(function (b) {
+      var m = minutesSansTest(b.item);
+      if (m !== null && m >= seuil && (!pire || m > pire.min)) pire = { b: b, min: m };
+    });
+    if (!pire) { fermerRelance(); P.relanceRepos = 0; return; }
+    if (P.relance) { majRelance(pire); return; }
+    if (P.relanceRepos && Date.now() < P.relanceRepos) return;
+    ouvrirRelance(pire);
+  }
+
+  function majRelance(p) {
+    P.relance.cible = p.b;
+    P.relance.titre.textContent = 'Aucun contrôle depuis ' + duree(p.min);
+    var dern = dateDernierTest(p.b.item);
+    P.relance.texte.textContent = (dern
+      ? 'Dernier test validé à ' + String(dern.getHours()).padStart(2, '0') + ':' + String(dern.getMinutes()).padStart(2, '0') + '. '
+      : 'Aucun test validé depuis le début de la production. ')
+      + (p.b.item.nom || 'Contrôle produit') + ' à faire maintenant.';
+  }
+
+  function ouvrirRelance(p) {
+    var voile = el('div', 'fc-relance');
+    voile.setAttribute('role', 'alertdialog');
+    voile.setAttribute('aria-modal', 'true');
+    var boite = el('div', 'fc-relance-boite');
+    var titre = el('h2', 'fc-relance-titre');
+    titre.id = 'fc-relance-titre';
+    voile.setAttribute('aria-labelledby', titre.id);
+    var texte = el('p', 'fc-relance-texte');
+    var faire = el('button', 'fc-relance-faire', 'Faire le contrôle');
+    faire.type = 'button';
+    var plusTard = el('button', 'fc-relance-tard', 'Rappeler dans ' + duree((P.data && P.data.relance_repeter_minutes) || 15));
+    plusTard.type = 'button';
+    boite.appendChild(titre); boite.appendChild(texte);
+    var actions = el('div', 'fc-relance-actions');
+    actions.appendChild(plusTard); actions.appendChild(faire);
+    boite.appendChild(actions);
+    voile.appendChild(boite);
+    P.relance = { voile: voile, titre: titre, texte: texte, cible: p.b };
+    majRelance(p);
+    faire.addEventListener('click', function () {
+      var b = P.relance && P.relance.cible;
+      reporterRelance();
+      if (!b) return;
+      if (b.racine.classList.contains('fc-en-cours')) signaler(b);
+      else faireMaintenant(b);
+    });
+    plusTard.addEventListener('click', reporterRelance);
+    document.body.appendChild(voile);
+    requestAnimationFrame(function () { faire.focus(); });
+  }
+
+  function reporterRelance() {
+    var rep = (P.data && P.data.relance_repeter_minutes) || 15;
+    P.relanceRepos = Date.now() + rep * 60000;
+    fermerRelance();
+  }
+
+  function fermerRelance() {
+    if (!P.relance) return;
+    P.relance.voile.remove();
+    P.relance = null;
+  }
+
+  // La carte est déjà dans la colonne : la faire remarquer.
+  function signaler(b) {
+    b.racine.classList.remove('fc-signal');
+    void b.racine.offsetWidth;
+    b.racine.classList.add('fc-signal');
+    setTimeout(function () { b.racine.classList.remove('fc-signal'); }, 2400);
+  }
+
   function tick() {
+    verifierRelance();
     P.blocs.forEach(dessinerEtat);
     P.blocs.forEach(function (b) { if (!b.racine.classList.contains('fc-en-cours')) dessinerHisto(b); });
   }

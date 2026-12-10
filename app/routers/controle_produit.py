@@ -43,6 +43,8 @@ router = APIRouter()
 
 # Profondeur de l'historique affiché : un poste et demi, pour qu'un poste de
 # nuit voie encore ses premiers contrôles au matin.
+from config import CONTROLE_RELANCE_MINUTES, CONTROLE_RELANCE_REPETER_MINUTES
+
 HISTORIQUE_HEURES = 12
 
 
@@ -171,6 +173,8 @@ def controle_panneau(request: Request, machine: str = ""):
         "en_production": en_production,
         "maintenant": maintenant.strftime("%Y-%m-%dT%H:%M:%S"),
         "historique_heures": HISTORIQUE_HEURES,
+        "relance_minutes": CONTROLE_RELANCE_MINUTES,
+        "relance_repeter_minutes": CONTROLE_RELANCE_REPETER_MINUTES,
         "peut_regler": role in _ALERTS_ADMIN_ROLES_PANNEAU,
         "items": items,
     }
