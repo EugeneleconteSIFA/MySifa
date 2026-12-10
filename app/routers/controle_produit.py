@@ -43,7 +43,12 @@ router = APIRouter()
 
 # Profondeur de l'historique affiché : un poste et demi, pour qu'un poste de
 # nuit voie encore ses premiers contrôles au matin.
-from config import CONTROLE_RELANCE_MINUTES, CONTROLE_RELANCE_REPETER_MINUTES
+from config import (
+    CONTROLE_BADGE_ROUGE_MINUTES,
+    CONTROLE_BADGE_VERT_MINUTES,
+    CONTROLE_RELANCE_MINUTES,
+    CONTROLE_RELANCE_REPETER_MINUTES,
+)
 
 HISTORIQUE_HEURES = 12
 
@@ -61,6 +66,22 @@ def _est_panneau(params: dict) -> bool:
     return (params.get("placement") == "panneau"
             and trig.get("type") == "periodic"
             and not params.get("block_production"))
+
+
+def _partie(params: dict, items: list) -> str:
+    """« visuel », « technique » ou "" (contrôle qui mélange les deux).
+
+    Déduite des questions, pas seulement lue dans `params.partie` : un
+    enregistrement depuis MyMaintenance reconstruit les params et ne la garde
+    pas (migration controle_produit_deux_parties, 10/12/2026)."""
+    p = params.get("partie")
+    if p in ("visuel", "technique"):
+        return p
+    if items and all(it.get("visuel") for it in items):
+        return "visuel"
+    if items and not any(it.get("visuel") for it in items):
+        return "technique"
+    return ""
 
 
 def _historique(conn, alert_id: int, machine: str, items_actuels: list, depuis: str) -> list:
@@ -167,7 +188,11 @@ def controle_panneau(request: Request, machine: str = ""):
                 "a_faire": echeance is not None and maintenant >= echeance,
                 "retard_min": retard,
                 "historique": historique,
+                "partie": _partie(params, items_actuels),
             })
+    # Tests visuels d'abord, puis techniques : l'ordre de la fiche au poste.
+    _ordre = {"visuel": 0, "technique": 1}
+    items.sort(key=lambda x: _ordre.get(x["partie"], 2))
     return {
         "machine": cible,
         "en_production": en_production,
@@ -175,6 +200,8 @@ def controle_panneau(request: Request, machine: str = ""):
         "historique_heures": HISTORIQUE_HEURES,
         "relance_minutes": CONTROLE_RELANCE_MINUTES,
         "relance_repeter_minutes": CONTROLE_RELANCE_REPETER_MINUTES,
+        "badge_vert_minutes": CONTROLE_BADGE_VERT_MINUTES,
+        "badge_rouge_minutes": CONTROLE_BADGE_ROUGE_MINUTES,
         "peut_regler": role in _ALERTS_ADMIN_ROLES_PANNEAU,
         "items": items,
     }

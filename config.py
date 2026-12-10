@@ -1678,6 +1678,11 @@ RENT_TOLERANCE_CONTROLE_PCT = float(os.getenv("RENT_TOLERANCE_CONTROLE_PCT", "1"
 # relance s'ouvre ; fermée, elle revient après CONTROLE_RELANCE_REPETER_MINUTES.
 CONTROLE_RELANCE_MINUTES = int(os.getenv("CONTROLE_RELANCE_MINUTES", "90"))
 CONTROLE_RELANCE_REPETER_MINUTES = int(os.getenv("CONTROLE_RELANCE_REPETER_MINUTES", "15"))
+# Badge du dernier test, en tête de la colonne : vert en dessous de
+# CONTROLE_BADGE_VERT_MINUTES, rouge au-delà de CONTROLE_BADGE_ROUGE_MINUTES,
+# orange entre les deux (10/12/2026).
+CONTROLE_BADGE_VERT_MINUTES = int(os.getenv("CONTROLE_BADGE_VERT_MINUTES", "30"))
+CONTROLE_BADGE_ROUGE_MINUTES = int(os.getenv("CONTROLE_BADGE_ROUGE_MINUTES", "45"))
 # Résultat hors de ces bornes = rattachement à vérifier (facture d'une autre
 # commande, matière d'un autre dossier), pas une rentabilité : le dossier sort
 # des compteurs et le dit, au lieu d'écraser le nuage du tableau de bord.

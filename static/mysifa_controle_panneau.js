@@ -139,6 +139,8 @@
     var b = P.blocs.get(item.id);
     if (b) return b;
     b = { id: item.id, item: item };
+    b.badge = el('div', 'fc-badge');
+    if (P.badges) P.badges.appendChild(b.badge);
     b.racine = el('section', 'fc-bloc');
     b.racine.setAttribute('data-controle', String(item.id));
 
@@ -186,6 +188,7 @@
     // la colonne bascule entre « en cours » et « en attente ».
     new MutationObserver(function () {
       var occupe = !!b.hote.querySelector('.ta-sim');
+      if (occupe) rangerVisuel(b);
       b.racine.classList.toggle('fc-en-cours', occupe);
       dessinerEtat(b);
       dessinerHisto(b);
@@ -218,11 +221,14 @@
     P.blocs.forEach(function (b, id) {
       if (vus.has(id)) return;
       P.blocs.delete(id);
+      if (b.badge) b.badge.remove();
       var carte = b.hote.querySelector('.ta-sim');
       if (carte) document.body.appendChild(carte);
       b.racine.remove();
     });
     P.el.classList.toggle('fc-plusieurs', items.length > 1);
+    // Les badges portent le nom de leur partie dès qu'il y a deux contrôles.
+    P.blocs.forEach(dessinerEtat);
   }
 
   function minutesRestantes(item) {
@@ -243,9 +249,22 @@
   }
   // « Dernier test il y a 32 min », à la place de l'intervalle pendant le
   // contrôle (10/12/2026).
-  function dernierTest(it) {
+  // Libellé court d'un contrôle dans l'en-tête, quand il y en a plusieurs.
+  function libelleCourt(it) {
+    if (it.partie === 'visuel') return 'Visuel';
+    if (it.partie === 'technique') return 'Technique';
+    return it.nom || 'Contrôle';
+  }
+  function dernierTest(it, court) {
     var dern = dateDernierTest(it);
-    if (!dern) return 'Aucun test depuis ' + ((P.data && P.data.historique_heures) || 12) + ' h';
+    var h = ((P.data && P.data.historique_heures) || 12) + ' h';
+    if (court) {
+      var lib = libelleCourt(it);
+      if (!dern) return lib + ' · aucun test depuis ' + h;
+      var m = Math.max(0, Math.floor((maintenant().getTime() - dern.getTime()) / 60000));
+      return lib + ' · ' + (m < 1 ? 'à l\u2019instant' : 'il y a ' + duree(m));
+    }
+    if (!dern) return 'Aucun test depuis ' + h;
     var min = Math.max(0, Math.floor((maintenant().getTime() - dern.getTime()) / 60000));
     return min < 1 ? 'Dernier test à l\u2019instant' : 'Dernier test il y a ' + duree(min);
   }
@@ -264,40 +283,47 @@
     return Math.floor((maintenant().getTime() - base.getTime()) / 60000);
   }
 
+  // En-tête (10/12/2026) : un seul titre, « Conformité », et un badge sur
+  // le dernier test validé : vert sous CONTROLE_BADGE_VERT_MINUTES, rouge
+  // au-delà de CONTROLE_BADGE_ROUGE_MINUTES, orange entre les deux
+  // (config.py). Machine arrêtée : badge neutre, rien ne presse.
+  function tonDernierTest(it) {
+    if (!it.echeance) return 'neutre';
+    var sans = minutesSansTest(it);
+    if (sans === null) return 'neutre';
+    var vert = (P.data && P.data.badge_vert_minutes) || 30;
+    var rouge = (P.data && P.data.badge_rouge_minutes) || 45;
+    if (!dateDernierTest(it) || sans > rouge) return 'retard';
+    return sans < vert ? 'ok' : 'bientot';
+  }
+
+  // Barre de l'en-tête : le contrôle le plus en retard, pleine au seuil rouge.
+  var RANG_TON = { neutre: 0, ok: 1, bientot: 2, retard: 3 };
+  function majBarre() {
+    if (!P.barre) return;
+    var pire = null, pireSans = 0;
+    var rouge = (P.data && P.data.badge_rouge_minutes) || 45;
+    P.blocs.forEach(function (b) {
+      if (!b.item || !b.ton) return;
+      var s = minutesSansTest(b.item);
+      if (!pire || RANG_TON[b.ton] > RANG_TON[pire.ton] || (b.ton === pire.ton && (s || 0) > pireSans)) { pire = b; pireSans = s || 0; }
+    });
+    P.barre.className = 'fc-barre fc-barre--' + (pire ? pire.ton : 'neutre');
+    var largeur = (!pire || pire.ton === 'neutre') ? 0 : Math.min(1, Math.max(0, pireSans / rouge));
+    P.barreIn.style.width = Math.round(largeur * 100) + '%';
+  }
+
   function dessinerEtat(b) {
     var it = b.item;
-    var cls = 'fc-etat';
+    var ton = tonDernierTest(it);
     var restant = minutesRestantes(it);
-    var progression = 0;
-    if (!it.echeance) {
-      cls += ' fc-etat--pause';
-      b.etatTxt.textContent = 'Machine hors production';
-      b.etatSous.textContent = '';
-    } else if (restant <= 0) {
-      cls += ' fc-etat--afaire';
-      var retard = -restant;
-      b.etatTxt.textContent = retard >= 1 ? 'En retard de ' + duree(retard) : 'Contrôle à faire';
-      b.etatSous.textContent = 'depuis ' + hhmm(it.echeance);
-      progression = 1;
-    } else {
-      if (restant <= 5) cls += ' fc-etat--bientot';
-      b.etatTxt.textContent = 'Prochain dans ' + duree(restant);
-      b.etatSous.textContent = 'à ' + hhmm(it.echeance);
-      progression = it.intervalle ? Math.max(0, Math.min(1, 1 - restant / it.intervalle)) : 0;
-    }
-    // Formulaire ouvert (il l'est en permanence, machine en production) :
-    // l'état reste celui du compte à rebours, le dernier test à droite.
-    if (b.racine.classList.contains('fc-en-cours')) {
-      b.etatSous.textContent = dernierTest(it);
-    }
+    b.ton = ton;
+    b.badge.textContent = dernierTest(it, P.blocs.size > 1);
+    b.badge.className = 'fc-badge fc-badge--' + ton;
+    b.badge.title = it.echeance ? (it.nom || 'Contrôle produit') + ' · prochain à ' + hhmm(it.echeance) : 'Machine hors production';
+    majBarre();
     // Machine en production : formulaire permanent, sans bouton Fermer.
     b.racine.classList.toggle('fc-auto', !!it.echeance);
-    var sans = minutesSansTest(it);
-    var seuil = (P.data && P.data.relance_minutes) || 0;
-    b.etatSous.classList.toggle('fc-etat-sous--alerte',
-      b.racine.classList.contains('fc-en-cours') && seuil > 0 && sans !== null && sans >= seuil);
-    b.etat.className = cls;
-    b.barreIn.style.width = Math.round(progression * 100) + '%';
     b.faire.textContent = (it.echeance && restant <= 0) ? 'Faire le contrôle' : 'Faire le contrôle maintenant';
     b.faire.classList.toggle('fc-faire--du', !!(it.echeance && restant <= 0));
   }
@@ -436,6 +462,24 @@
     P.blocs.forEach(function (b) { if (!b.racine.classList.contains('fc-en-cours')) dessinerHisto(b); });
   }
 
+  // Carte des seuls tests visuels : « Valider » sur la même ligne que
+  // « Annoncer une non-conformité », pour que les deux contrôles tiennent
+  // dans la colonne. Les gestionnaires de la carte cherchent leurs éléments
+  // dans la carte, pas par position : les déplacer ne change rien.
+  function rangerVisuel(b) {
+    var carte = b.hote.querySelector('.ta-sim');
+    if (!carte || carte._fcRangee) return;
+    if (!carte.querySelector('.ta-section-visuels') || carte.querySelector('.ta-section-techniques')) return;
+    var nc = carte.querySelector('.ta-vis-nc');
+    var actions = carte.querySelector('.ta-sim-actions');
+    if (!nc || !actions) return;
+    var rang = el('div', 'fc-vis-rang');
+    nc.parentNode.insertBefore(rang, nc);
+    rang.appendChild(nc);
+    rang.appendChild(actions);
+    carte._fcRangee = true;
+  }
+
   // ── Formulaire laissé ouvert (10/12/2026) ──
   // Machine en production, la colonne montre toujours le contrôle prêt à
   // remplir : l'opérateur le fait quand il veut, sans passer par un bouton.
@@ -521,6 +565,17 @@
     P.el.id = 'fab-controle';
     P.el.setAttribute('aria-label', 'Contrôle produit');
     P.el.hidden = true;
+    // En-tête commun : « Conformité » et un badge par contrôle (tests
+    // visuels, tests techniques), au-dessus des formulaires.
+    var tete = el('header', 'fc-tete-globale');
+    tete.appendChild(el('div', 'fc-titre', 'Conformité'));
+    P.badges = el('div', 'fc-badges');
+    tete.appendChild(P.badges);
+    P.barre = el('div', 'fc-barre');
+    P.barreIn = el('i');
+    P.barre.appendChild(P.barreIn);
+    tete.appendChild(P.barre);
+    P.el.appendChild(tete);
     document.body.appendChild(P.el);
     setInterval(charger, POLL_MS);
     setInterval(tick, TICK_MS);
