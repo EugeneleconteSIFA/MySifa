@@ -123,6 +123,8 @@ from app.routers.maintenance_alertes_ia import router as maintenance_alertes_ia_
 # Aide machine : onglet de la Saisie Production (documentation, diagnostic IA, fiches).
 from app.routers.aide_machine import router as aide_machine_router
 from app.routers.maintenance_alertes_stats import router as maintenance_alertes_stats_router
+# Contrôle produit : panneau fixe de la saisie prod (échéance, historique).
+from app.routers.controle_produit import router as controle_produit_router
 from app.routers.poids_colle import router as poids_colle_router
 from app.routers.portail_espace import router_api as portail_espace_api_router
 from app.routers.portail_espace import router_html as portail_espace_html_router
@@ -1030,6 +1032,7 @@ app.include_router(qualite_formulaires_router)
 app.include_router(maintenance_alertes_ia_router)
 app.include_router(aide_machine_router)
 app.include_router(maintenance_alertes_stats_router)
+app.include_router(controle_produit_router)
 app.include_router(poids_colle_router)
 app.include_router(portail_espace_api_router)
 app.include_router(portail_espace_html_router)

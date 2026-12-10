@@ -10,6 +10,37 @@
 .entete-compact .title .ligne{ display:flex; justify-content:space-between; align-items:center; gap:4mm }
 .entete-compact .hd-m{ font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; padding:5px 12px; border:1.5px solid var(--accent); border-radius:999px; color:var(--accent); white-space:nowrap }
 .entete-compact .eyebrow .logo-brand{ font-size:13px; letter-spacing:0; margin-right:2mm }
+.page.entete-compact{ position:relative }
+.entete-compact .title{ padding-right:24mm }
+.bandeau{ position:absolute; z-index:2; top:12mm; right:-31mm; width:120mm; transform:rotate(45deg); text-align:center;
+  background:var(--accent); color:white; font-size:19px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase;
+  padding:3.5mm 0; line-height:1.1; box-shadow:0 1px 4px rgba(15,23,42,.25) }
+.page.p4 h1{ font-size:36px }
+.cq{ border:2.5px solid var(--accent); border-radius:12px; padding:4mm 5mm; background:var(--accent-bg); display:flex; flex-direction:column; gap:3mm }
+.cq-t{ font-size:24px; font-weight:800; color:var(--accent); letter-spacing:-.3px }
+.cq-quand{ display:flex; align-items:center; gap:2.5mm; flex-wrap:wrap }
+.cq-k{ font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--text2); margin-right:1mm }
+.cq-chip{ font-size:16px; font-weight:700; padding:1.5mm 4mm; border-radius:999px; background:var(--card); border:1.5px solid var(--accent); color:var(--accent) }
+.cq-chip.fort{ background:var(--accent); color:white }
+.cq-tab{ width:100%; border-collapse:collapse; background:var(--card); border-radius:8px; overflow:hidden }
+.cq-tab td{ padding:2.4mm 3mm; border-bottom:1px solid var(--border); font-size:15px; color:var(--text2) }
+.cq-tab tr:last-child td{ border-bottom:none }
+.cq-tab td.k{ font-size:18px; font-weight:700; color:var(--text); width:42%; white-space:nowrap }
+.cq-tab td.k::before{ content:""; display:inline-block; width:4.2mm; height:4.2mm; border:2px solid var(--text); border-radius:3px; margin-right:3mm; vertical-align:-0.6mm }
+.cq-bas{ display:flex; align-items:center; justify-content:space-between; gap:4mm }
+.cq-oblig{ font-size:17px; font-weight:800; color:white; background:var(--danger); padding:1.8mm 4mm; border-radius:8px }
+.cq-note{ font-size:17px; font-weight:700; color:var(--text) }
+.extra{ border:2px dashed var(--accent); border-radius:12px; padding:3.5mm 5mm; display:flex; flex-direction:column; gap:2mm }
+.extra-t{ font-size:13px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
+.extra-l{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:1.5mm }
+.extra-l li{ font-size:19px; font-weight:700; color:var(--text) }
+.extra-l li::before{ content:"+"; color:var(--accent); font-weight:800; margin-right:3mm }
+.cq-tab.cadre{ border:1.5px solid var(--border) }
+.page.p5 .cq-tab td{ padding:2.6mm 3mm }
+.p5-droite{ display:flex; flex-direction:column; gap:3mm; justify-content:center }
+.p5-droite .cq-oblig{ text-align:center; font-size:18px; padding:3mm 4mm }
+.bandeau.aide{ background:var(--warn); font-size:16px }
+.bandeau.deux-roles{ background:var(--text); font-size:15px; padding:2.4mm 0 }
 .deux{ display:grid; grid-template-columns:1fr 1fr; gap:6mm }
 .check.gros li{ font-size:17px; font-weight:600 }
 .check li small{ display:block; font-size:14px; font-weight:500; color:var(--text2) }
@@ -18,8 +49,8 @@
 .steps.gros .t{ font-size:27px }
 .steps.gros .d{ font-size:19px; margin-top:1.5mm }
 .page.p1 .check.gros li{ font-size:20px }
-.page.p1 .note{ font-size:16px }
-.page.p2 .steps li{ padding:3.8mm 0 }
+.page.p1 .note, .page.p4 .note{ font-size:16px }
+.page.p2 .steps li{ padding:2.2mm 0 }
 .page.p2 .steps .t{ font-size:21px }
 .page.p2 .steps .d{ font-size:16px }
 .check.gros li{ font-size:17px }
@@ -32,21 +63,20 @@
   <div class="title">
     <div class="ligne">
       <h1>Pendant que la <em>ligne tourne</em></h1>
-      <span class="hd-m">Cohésio</span>
     </div>
-    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · aide conducteur · en production, hors calage</span>
   </div>
+  <div class="bandeau aide">Aide conducteur</div>
 
   <section>
     <div class="sec-t">Dans cet ordre <span class="bar"></span></div>
     <ol class="steps gros">
-      <li class="alert"><span class="num">1</span><div class="t">Qualité des <em>bobines filles</em>
-        <span class="d">Chaque bobine qui sort est regardée avant le carton. Un défaut : prévenir le conducteur.</span></div></li>
-      <li><span class="num">2</span><div class="t">Consommables toujours là
-        <span class="d">Mandrins · cartons · palettes.</span></div></li>
+      <li class="alert"><span class="num">1</span><div class="t">Vérifier la conformité des <em>produits finis</em>
+        <span class="d">Aspect visuel · tension du papier · fluage. Un défaut : prévenir le conducteur.</span></div></li>
+      <li><span class="num">2</span><div class="t">Gérer les consommables
+        <span class="d">Mandrins dans le distributeur et en quantité suffisante · cartons · palettes.</span></div></li>
       <li><span class="num">3</span><div class="t">Alimenter la ligne
         <span class="d">Encre remplie · bobine mère changée, la suivante prête au débobineur · fondoir toujours plein.</span></div></li>
-      <li><span class="num">4</span><div class="t">Disponible pour un <em>coup de main</em></div></li>
+      <li><span class="num">4</span><div class="t">Se rendre disponible pour <em>aider le conducteur</em></div></li>
     </ol>
   </section>
 
@@ -60,42 +90,38 @@
 
   <div class="note">Lire l'OF et sortir le dossier suivant : fiche <b>« Préparer le dossier suivant »</b>.</div>
 
-  <div class="note danger"><b>Aucun réglage machine sans demande du conducteur.</b> Jamais la main dans un élément en mouvement.</div>
+  <div class="note danger"><b>Problème urgent sur la ligne (échenillage, découpe…) : arrêter la machine</b> et prévenir le conducteur. Aucun réglage sans sa demande. Ne jamais intervenir sur un élément en mouvement.</div>
 
-  <div class="ft"><span>Cohésio · Aide conducteur en production</span><span>1 / 4</span></div>
+
 </div>
 
 <!-- FICHE 2 : conducteur en production -->
 <div class="page p2 entete-compact">
   <div class="title">
     <div class="ligne">
-      <h1>Tenir la <em>ligne</em></h1>
-      <span class="hd-m">Cohésio</span>
+      <h1>Tenir sa <em>ligne</em></h1>
     </div>
-    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · conducteur · en production, hors calage</span>
   </div>
+  <div class="bandeau">Conducteur</div>
 
-  <div class="deux">
-    <section>
-      <div class="sec-t">Toutes les heures <span class="bar"></span></div>
-      <ul class="check gros">
-        <li>Release et découpe</li>
-        <li>Poids de colle</li>
-        <li>Perfo</li>
-        <li>Stenne test</li>
-        <li>Matières, cartons, étiquettes</li>
-        <li>Feuille de production</li>
-      </ul>
-    </section>
-    <section>
-      <div class="sec-t">Un test qui sert <span class="bar"></span></div>
-      <ul class="check">
-        <li>Petites étiquettes : en peser plus.</li>
-        <li>Grammage changé : nouvelle pesée.</li>
-        <li>Release : grande étiquette d'essai.</li>
-        <li>Noter chaque résultat.</li>
-      </ul>
-    </section>
+  <div class="cq">
+    <div class="cq-t">Contrôle qualité produit</div>
+    <div class="cq-quand">
+      <span class="cq-k">Quand</span>
+      <span class="cq-chip">Toutes les 45 minutes</span>
+      <span class="cq-chip fort">Grammage ou vitesse changé → on revérifie</span>
+    </div>
+    <table class="cq-tab">
+      <tr><td class="k">Release</td><td>Sur petites étiquettes : faire une grande étiquette d'essai</td></tr>
+      <tr><td class="k">Découpe</td><td>Recontrôlée aussi à chaque bobine</td></tr>
+      <tr><td class="k">Poids de colle</td><td>Petites étiquettes : en peser plus</td></tr>
+      <tr><td class="k">Perfo</td><td></td></tr>
+      <tr><td class="k">Matières, cartons, étiquettes</td><td>Conformes à l'OF</td></tr>
+    </table>
+    <div class="cq-bas">
+      <div class="cq-oblig">Échantillon obligatoire à chaque dossier</div>
+      <div class="cq-note">Chaque résultat est à saisir.</div>
+    </div>
   </div>
 
   <section>
@@ -110,11 +136,18 @@
         <span class="d">Règle des 7 heures.</span></div></li>
       <li><span class="num">5</span><div class="t">Abords de la ligne propres</div></li>
       <li><span class="num">6</span><div class="t">Saisie de prod dans MySifa</div></li>
-      <li><span class="num">7</span><div class="t">Remplacer les aides · consommer les <em>matières déjà entamées</em></div></li>
     </ol>
   </section>
 
-  <div class="ft"><span>Cohésio · Conducteur en production</span><span>2 / 4</span></div>
+  <div class="extra">
+    <div class="extra-t">Extra · pour optimiser</div>
+    <ul class="extra-l">
+      <li>Remplacer les aides pendant leur pause</li>
+      <li>Consommer d'abord les matières déjà entamées</li>
+    </ul>
+  </div>
+
+
 </div>
 
 <!-- FICHE 3 : conducteur au calage -->
@@ -122,10 +155,9 @@
   <div class="title">
     <div class="ligne">
       <h1>Caler le <em>dossier</em></h1>
-      <span class="hd-m">Cohésio</span>
     </div>
-    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · conducteur · pendant le calage</span>
   </div>
+  <div class="bandeau">Conducteur</div>
 
   <div class="note"><b>Tout est déjà au pied de la ligne.</b> L'aide prépare l'Errepi et le conditionnement.</div>
 
@@ -157,58 +189,35 @@
     </ol>
   </section>
 
-  <div class="ft"><span>Cohésio · Conducteur au calage</span><span>3 / 4</span></div>
+
 </div>
 
 <!-- FICHE 4 : nettoyer la Cohésio et autour -->
-<div class="page entete-compact">
+<div class="page p4 entete-compact">
   <div class="title">
     <div class="ligne">
       <h1>Nettoyer la <em>Cohésio</em> et autour</h1>
-      <span class="hd-m">Cohésio</span>
     </div>
-    <span class="eyebrow"><span class="logo-brand">My<i>Sifa</i></span> Fiche atelier · conducteur et aide conducteur</span>
   </div>
+  <div class="bandeau deux-roles">Conducteur<br>et aide conducteur</div>
 
-  <div class="note danger"><b>Machine à l'arrêt</b> avant toute intervention.</div>
+
+  <section>
+    <ol class="steps gros">
+      <li><span class="num">1</span><div class="t">Chaque <em>soir</em>
+        <span class="d">Rouleaux sans étiquette collée · établis · bacs de colle · bac d'encre vidé · sol et déchiqueteuse · poubelles vidées · palettes rangées · clichés et outils à leur place.</span></div></li>
+      <li><span class="num">2</span><div class="t">Le <em>vendredi</em> · 15 min ensemble
+        <span class="d">Établis · balai de fermeture · colle séchée dans les recoins.</span></div></li>
+      <li><span class="num">3</span><div class="t">Au fil des <em>dossiers</em>
+        <span class="d">Rouleaux : colle, silicone, papier · flexo : encriers, anilox, racles · découpe : magnétique, plaque, contre-partie · bac de rétention de la tête d'enduction.</span></div></li>
+    </ol>
+  </section>
 
   <div class="note"><b>Jamais d'affaires personnelles dans l'atelier.</b> Vêtements, sacs, nourriture, boissons : à un seul endroit.</div>
 
-  <div class="deux">
-    <section>
-      <div class="sec-t">Chaque soir <span class="bar"></span></div>
-      <ul class="check gros">
-        <li>Rouleaux sans étiquette collée</li>
-        <li>Établis</li>
-        <li>Bacs de colle</li>
-        <li>Bac d'encre vidé</li>
-        <li>Sol et déchiqueteuse</li>
-        <li>Poubelles vidées</li>
-        <li>Palettes rangées</li>
-        <li>Clichés et outils à leur place</li>
-      </ul>
-    </section>
-    <section>
-      <div class="sec-t">Le vendredi · 15 min <span class="bar"></span></div>
-      <ul class="check gros">
-        <li>Établis</li>
-        <li>Balai de fermeture</li>
-        <li>Colle séchée dans les recoins</li>
-      </ul>
-    </section>
-  </div>
+  <div class="note danger"><b>Machine à l'arrêt</b> avant toute intervention.</div>
 
-  <section>
-    <div class="sec-t">Au fil des dossiers <span class="bar"></span></div>
-    <ul class="check gros">
-      <li>Rouleaux : colle, silicone, papier</li>
-      <li>Flexo : encriers, anilox, racles</li>
-      <li>Découpe : magnétique, plaque, contre-partie</li>
-      <li>Bac de rétention de la tête d'enduction</li>
-    </ul>
-  </section>
 
-  <div class="ft"><span>Cohésio · Nettoyer</span><span>4 / 4</span></div>
 </div>
 
 </body>
