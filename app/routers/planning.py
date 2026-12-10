@@ -266,6 +266,28 @@ def _horaire_affiche(conn, machine_id: int, date: str) -> Optional[str]:
         return None
 
 
+def _poser_typologie(conn, entry_id: int, body: dict) -> None:
+    """Typologie du dossier (Test, Nouveau client…), écrite seulement si
+    envoyée. Vide = « - ». Un id inconnu est refusé (400)."""
+    if "typologie_id" not in (body or {}):
+        return
+    from app.services import planning_typologies as _typologies
+    try:
+        tid = _typologies.lire_id(conn, body.get("typologie_id"))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    conn.execute("UPDATE planning_entries SET typologie_id=? WHERE id=?", (tid, entry_id))
+
+
+def _typologie_journal(conn, avant: dict, apres: dict) -> None:
+    """Le journal nomme la typologie (« Test »), pas son id."""
+    if "typologie_id" not in apres:
+        return
+    from app.services import planning_typologies as _typologies
+    avant["typologie"] = _typologies.libelle(conn, _entier_ou_none(avant.pop("typologie_id", None))) or "-"
+    apres["typologie"] = _typologies.libelle(conn, _entier_ou_none(apres.pop("typologie_id", None))) or "-"
+
+
 # Champs d'un dossier qui n'apprennent rien dans le journal : techniques,
 # recalculés, ou déjà portés par l'objet de la ligne.
 _DIFF_IGNORES = {
@@ -1262,6 +1284,7 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "qte_etiquettes": qte_etiquettes,
         "nb_palettes": _compute_nb_palettes(e),
         "prise_rdv": int(e.get("prise_rdv") or 0),
+        "typologie_id": _entier_ou_none(e.get("typologie_id")),
         "date_livraison_imposee": int(e.get("date_livraison_imposee") or 0),
         "pour_repiquage": int(e.get("pour_repiquage") or 0),
         "repiquage_source_id": e.get("repiquage_source_id"),
@@ -2609,6 +2632,7 @@ async def add_entry(machine_id: int, request: Request):
             new_id = int(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
             _backfill_group_id(conn, new_id, pe_cols)
             _poser_source_repiquage(conn, new_id, body)
+            _poser_typologie(conn, new_id, body)
             _invalidate_attente_plans(conn, machine_id)
             conn.commit()
     except HTTPException:
@@ -2853,6 +2877,8 @@ async def update_entry(machine_id: int, entry_id: int, request: Request):
             conn.execute("UPDATE planning_entries SET pour_repiquage=? WHERE id=?",
                          (_parse_a_placer(body.get("pour_repiquage"), default=0), entry_id))
         _poser_source_repiquage(conn, entry_id, body)
+        _poser_typologie(conn, entry_id, body)
+        _typologie_journal(conn, audit_avant, audit_apres)
 
         # Dossier « à placer » qui devient placé : il garde la place où la
         # timeline l'affichait (fin de file), au lieu de reprendre la position
