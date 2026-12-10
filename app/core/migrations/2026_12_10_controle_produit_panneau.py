@@ -156,7 +156,7 @@ def appliquer(conn):
         encre = _prendre(restants, lambda q: est_choix(q) and "encre" in _norm(q.get("label"))) or _choix("Tenue d'encre", AIDE_ENCRE)
         tack = _prendre(restants, lambda q: est_choix(q) and _norm(q.get("label")) == "tack") or _choix("Tack", AIDE_TACK)
         echantillon = _prendre(restants, lambda q: "chantillon" in _norm(q.get("label"))) or _choix(
-            "Échantillon rangé dans le dossier de production", AIDE_ECHANTILLON, ("Fait", "Non fait"))
+            "Échantillon dans le dossier", AIDE_ECHANTILLON, ("Fait", "Non fait"))
         nouveaux += [colle, papier, release, encre, tack, echantillon]
         # Questions existantes que la fiche ne cite pas : gardées, en fin de liste.
         nouveaux += restants

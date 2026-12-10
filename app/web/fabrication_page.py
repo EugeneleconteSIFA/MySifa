@@ -283,19 +283,19 @@ body.light .fab-fsc-bandeau .fab-fsc-bandeau-etat{
   font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;
   text-transform:uppercase;letter-spacing:.5px;
 }
-.fab-table-wrap{flex:1;overflow-y:auto;padding:0}
+.fab-table-wrap{flex:1;overflow-y:auto;overflow-x:hidden;padding:0}
 table.fab-table{width:100%;border-collapse:collapse}
 table.fab-table th{
   position:sticky;top:0;z-index:10;
   background:var(--bg);
   font-size:10px;color:var(--muted);
   letter-spacing:1px;text-transform:uppercase;
-  padding:8px 14px;text-align:left;
+  padding:8px 10px;text-align:left;
   border-bottom:1px solid var(--border);
   font-weight:700;
 }
 table.fab-table td{
-  padding:8px 14px;font-size:13px;
+  padding:8px 10px;font-size:13px;
   border-bottom:1px solid rgba(255,255,255,.04);
   vertical-align:middle;
   color:var(--text2);
@@ -308,7 +308,17 @@ body.light table.fab-table tr.fab-row-last td{
   background:color-mix(in srgb,var(--accent,#0891b2) 6%,transparent);
 }
 .fab-time{font-family:monospace;font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;letter-spacing:.2px}
-.fab-client-cell{display:inline-block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.fab-client-cell{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+/* Saisies : heure seule (la date n'apparaît que pour un autre jour), le code
+   d'opération devient une pastille de couleur devant son libellé, et le
+   commentaire prend la place qui reste — jamais de défilement horizontal. */
+.fab-heure{display:flex;flex-direction:column;line-height:1.15}
+.fab-heure-jour{font-size:10px;font-weight:600;color:var(--muted);font-family:inherit}
+.fab-op-cell{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+table.fab-table .fab-metrage,table.fab-table .fab-metrage-btn{white-space:nowrap}
+.fab-op-dot{flex:none;width:8px;height:8px;border-radius:50%}
+table.fab-table td.fab-td-comment{width:100%;max-width:0}
+table.fab-table td.fab-td-comment .fab-comment-cell{display:block;max-width:none}
 .fab-op-chip{
   display:inline-flex;align-items:center;gap:5px;
   font-size:11px;font-weight:700;padding:2px 8px;border-radius:12px;
@@ -1427,10 +1437,10 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/chat_widget.js?v=24"></script>
 <script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
-<script src="/static/mysifa_alert_runtime.js?v=2.4.26"></script>
+<script src="/static/mysifa_alert_runtime.js?v=2.4.27"></script>
 <!-- Contrôle produit : colonne fixe à droite de l'onglet Saisie (prochain contrôle, tests, historique). -->
-<link rel="stylesheet" href="/static/mysifa_controle_panneau.css?v=1">
-<script src="/static/mysifa_controle_panneau.js?v=1"></script>
+<link rel="stylesheet" href="/static/mysifa_controle_panneau.css?v=2">
+<script src="/static/mysifa_controle_panneau.js?v=2"></script>
 <!-- Memoire produit : fiche par reference produit, partagee avec MyProd -->
 <script src="/static/mysifa_produit_memoire.js?v=3.3"></script>
 <!-- Au poste, la fiche s'ouvre sur le dernier OF scanne, les precedents a la demande. -->
@@ -1871,6 +1881,19 @@ function fmtTime(iso){
   const hh = String(d.getHours()).padStart(2,'0');
   const mm = String(d.getMinutes()).padStart(2,'0');
   return dd+'/'+mo+'/'+yr+' '+hh+':'+mm;
+}
+// Heure d'une saisie : « 09:55 ». La date ne s'ajoute (au-dessus, en petit)
+// que pour une saisie d'un autre jour — un dossier peut commencer la veille.
+function heureSaisie(iso){
+  const d = iso ? new Date(iso) : null;
+  if(!d || isNaN(d)) return h('span',{className:'fab-time'}, iso ? String(iso).slice(11,16) : '--:--');
+  const hh = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  const auj = new Date();
+  const memeJour = d.getFullYear()===auj.getFullYear() && d.getMonth()===auj.getMonth() && d.getDate()===auj.getDate();
+  if(memeJour) return h('span',{className:'fab-time',title:fmtTime(iso)}, hh);
+  return h('span',{className:'fab-time fab-heure',title:fmtTime(iso)},
+    h('span',{className:'fab-heure-jour'}, String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')),
+    hh);
 }
 function fmtDate(iso){
   if(!iso) return '';
@@ -5934,7 +5957,6 @@ function renderMain(){
     h('th',null,'Heure'),
     ...(isAdminView ? [h('th',null,'Opérateur')] : []),
     h('th',null,'Client'),
-    h('th',null,'Code'),
     h('th',null,'Opération'),
     h('th',null,'Métrages'),
     h('th',null,'Commentaire'),
@@ -5996,18 +6018,14 @@ function renderMain(){
         return h('tr',{className:'fab-table-row'+(isLast?' fab-row-last':'')+(fictifRow?' fab-row-fictif':'')+(annuleRow?' fab-row-annule':''),
           title: annuleRow ? ('Saisie annulee avec le dossier'+(s.annule_motif?' — '+s.annule_motif:''))
                : cycleAnnule ? ('Cycle annule — '+s.annule_motif+' · la saisie reste comptee') : undefined},
-          h('td',null, h('span',{className:'fab-time'}, fmtTime(s.date_operation))),
+          h('td',null, heureSaisie(s.date_operation)),
           ...(isAdminView ? [h('td',null, h('span',{style:fictifRow?undefined:{fontWeight:'800',color:'var(--text)'}}, opNom))] : []),
           h('td',null, clientNom
             ? h('span',{className:'fab-client-cell',title:clientNom}, clientNom)
             : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
-          h('td',null,
-            h('span',{className:'fab-op-chip',style:{background:chipColor+'22',color:chipColor}},
-              h('span',{className:'fab-op-chip-code'},code)
-            )
-          ),
-          h('td',null, h('span',{...(opLblStyle?{style:opLblStyle}:{})},
-            op.label||s.operation||code),
+          h('td',null, h('span',{className:'fab-op-cell',title:'Code '+code},
+            h('span',{className:'fab-op-dot',style:{background:chipColor}}),
+            h('span',{...(opLblStyle?{style:opLblStyle}:{})}, op.label||s.operation||code)),
             annuleRow ? h('span',{className:'fab-annule-tag'},'Annulé') : null,
             cycleAnnule ? h('span',{className:'fab-annule-tag',style:{opacity:'.75'}},'Cycle annulé') : null),
           h('td',null, metrageText
@@ -6018,7 +6036,7 @@ function renderMain(){
                     metrageText, svgIcon('edit',11))
                 : h('span',{className:'fab-metrage'},metrageText))
             : null),
-          h('td',null, s.commentaire
+          h('td',{className:'fab-td-comment'}, s.commentaire
             ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
             : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')
           ),
@@ -6026,7 +6044,7 @@ function renderMain(){
         );
       })
     : [h('tr',null,
-        h('td',{colspan: isAdminView ? '7' : '7'},
+        h('td',{colspan:'6'},
           h('div',{className:'fab-empty'},
             h('div',{className:'fab-empty-icon'},svgIcon('file',32)),
             S.etat==='sans_session'
@@ -6078,7 +6096,7 @@ function renderAutresToggle(autres, ouvert, ref){
   const n = autres.length;
   const txt = n+' saisie'+(n>1?'s':'')+' de '+(noms.join(', ')||'un autre conducteur')+' sur ce dossier';
   return h('tr',{className:'fab-autres-toggle'},
-    h('td',{colspan:'7'},
+    h('td',{colspan:'6'},
       h('button',{type:'button',className:'fab-autres-btn','aria-expanded':ouvert?'true':'false',
         onClick:()=>set({autresOuvertsRef: ouvert ? null : ref})},
         h('span',{className:'fab-autres-chev'}, ouvert ? '▾' : '▸'),
@@ -6098,27 +6116,17 @@ function renderAutreRow(s){
   if(s.quantite_traitee&&Number(s.quantite_traitee)>0) metrageText += (metrageText?' | ':'')+fN(s.quantite_traitee)+' étiq.';
   if(s.metrage_compteur!=null) metrageText += (metrageText?' | ':'')+'Compteur '+fN(s.metrage_compteur)+' m';
   const opNom = (s.operateur_nom||s.operateur||'').trim();
-  // Une saisie d'un autre jour porte sa date : le dossier a pu commencer la veille.
-  const brut = String(s.date_operation||'');
-  const iso = /^\d{2}\/\d{2}\/\d{4}/.test(brut)
-    ? brut.slice(6,10)+'-'+brut.slice(3,5)+'-'+brut.slice(0,2) : brut.slice(0,10);
-  const d = new Date();
-  const auj = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  const heure = fmtTime(s.date_operation);
-  const quand = (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso!==auj)
-    ? iso.slice(8,10)+'/'+iso.slice(5,7)+' '+heure : heure;
   return h('tr',{className:'fab-table-row fab-row-autre',title:'Saisie de '+(opNom||'un autre conducteur')+' — lecture seule'},
-    h('td',null, h('span',{className:'fab-time'}, quand)),
+    h('td',null, heureSaisie(s.date_operation)),
     h('td',null, s.client
       ? h('span',{className:'fab-client-cell',title:s.client}, s.client)
       : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
-    h('td',null,
-      h('span',{className:'fab-op-chip',style:{background:chipColor+'22',color:chipColor}},
-        h('span',{className:'fab-op-chip-code'},code))),
-    h('td',null, h('span',null, op.label||s.operation||code),
+    h('td',null, h('span',{className:'fab-op-cell',title:'Code '+code},
+        h('span',{className:'fab-op-dot',style:{background:chipColor}}),
+        h('span',null, op.label||s.operation||code)),
       opNom ? h('span',{className:'fab-autre-tag'}, opNom) : null),
     h('td',null, metrageText ? h('span',{className:'fab-metrage'},metrageText) : null),
-    h('td',null, s.commentaire
+    h('td',{className:'fab-td-comment'}, s.commentaire
       ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
       : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
     h('td',null)

@@ -333,8 +333,8 @@
     if(S.page==='saisies'||sousEff==='saisies'){
       var so=S.sortState||{};
       if(so.col){ p.tri=so.col; if(so.asc===false) p.sens='desc'; }
-      // Bascules d'affichage (Saisies prod, Sorties matière, Entrées Z1,
-      // Alertes) : toutes actives par défaut, l'adresse nomme celles coupées.
+      // Bascules d'affichage (Saisies prod, Matière, Alertes) : toutes
+      // actives par défaut, l'adresse nomme celles coupées.
       try{
         var aff=saisiesAffichage(), off=SAISIES_AFFICHAGE_CLES.filter(function(k){return aff[k]===false;});
         if(off.length) p.masquer=off.join(',');
@@ -623,11 +623,12 @@
     if(tri&&!_RE_CLE.test(tri)) tri=null;
     if(page==='saisies'||(page==='production'&&S.subPage==='saisies')){
       S.sortState=tri?{col:tri,asc:!desc}:{col:null,asc:true};
-      // masquer=sorties,alertes : bascules coupées. Absent : au démarrage, la
+      // masquer=matiere,alertes : bascules coupées. Absent : au démarrage, la
       // préférence du navigateur reste ; au Retour, tout redevient visible.
+      // Les anciennes adresses (sorties, z1) coupent la bascule Matière.
       if(u.a('masquer')||complet){
         try{
-          var off=(u.get('masquer','')||'').split(',');
+          var off=(u.get('masquer','')||'').split(',').map(function(k){ return (k==='sorties'||k==='z1')?'matiere':k; });
           var aff={};
           SAISIES_AFFICHAGE_CLES.forEach(function(k){ aff[k]=off.indexOf(k)===-1; });
           if(JSON.stringify(aff)!==JSON.stringify(saisiesAffichage())){ S.saisiesAffichage=aff; S.selectedRows=new Set(); }
@@ -14567,18 +14568,20 @@ async function supprimerLigneAnnexe(row){
   throw new Error('Ligne non supprimable.');
 }
 
-// Afficher ou masquer les entrées Z1, les sorties matière, les saisies de
-// production et les alertes validées. Préférence propre au poste : elle ne
-// concerne que la lecture de la liste.
+// Afficher ou masquer les mouvements matière (entrées et sorties matière,
+// entrées Z1), les saisies de production et les alertes validées. Préférence
+// propre au poste : elle ne concerne que la lecture de la liste.
 const SAISIES_AFFICHAGE_CLE = 'mysifa_saisies_affichage';
-const SAISIES_AFFICHAGE_CLES = ['prod','sorties','z1','alertes'];
+const SAISIES_AFFICHAGE_CLES = ['prod','matiere','alertes'];
 function saisiesAffichage(){
   if(!S.saisiesAffichage){
-    let p = {prod:true, sorties:true, z1:true, alertes:true};
+    let p = {prod:true, matiere:true, alertes:true};
     try{
       const brut = JSON.parse(localStorage.getItem(SAISIES_AFFICHAGE_CLE)||'null');
       if(brut && typeof brut==='object'){
         SAISIES_AFFICHAGE_CLES.forEach(k=>{ if(typeof brut[k]==='boolean') p[k] = brut[k]; });
+        // Ancienne préférence : Sorties et Z1 coupées toutes les deux = Matière coupée.
+        if(typeof brut.matiere!=='boolean' && brut.sorties===false && brut.z1===false) p.matiere = false;
       }
     }catch(e){}
     S.saisiesAffichage = p;
@@ -14590,16 +14593,15 @@ function saisiesAffichage(){
 function saisieVisible(r, aff){
   aff = aff || saisiesAffichage();
   if(!aff.alertes && r.kind==='alert_ack') return false;
-  if(!aff.z1 && (r.kind==='stock_pf' || r.operation_category==='stock_pf')) return false;
-  if(!aff.sorties && r.kind==='stock_mp' && String(r.operation_code||'').trim()==='SM') return false;
+  if(!aff.matiere && (r.kind==='stock_pf' || r.kind==='stock_mp'
+      || r.operation_category==='stock_pf' || r.operation_category==='stock_mp')) return false;
   if(!aff.prod && (!r.kind || r.kind==='prod')) return false;
   return true;
 }
 function basculesSaisies(court){
   return [
     basculeSaisies('prod', court?'Prod':'Saisies prod','Afficher ou masquer les saisies de production'),
-    basculeSaisies('sorties', court?'Sorties':'Sorties matière','Afficher ou masquer les sorties matière'),
-    basculeSaisies('z1', court?'Z1':'Entrées Z1','Afficher ou masquer les entrées en stock Z1'),
+    basculeSaisies('matiere','Matière','Afficher ou masquer les entrées et sorties matière et les entrées en stock Z1'),
     basculeSaisies('alertes','Alertes','Afficher ou masquer les alertes validées'),
   ];
 }

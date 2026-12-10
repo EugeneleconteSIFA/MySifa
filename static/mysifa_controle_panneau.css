@@ -41,13 +41,24 @@
 .fc-reglage-x{padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
 .fc-reglage-aide{margin-top:6px;font-size:11px;color:var(--muted)}
 
-.fc-etat{margin:10px 0 10px}
-.fc-etat-txt{font-size:20px;font-weight:800;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums}
-.fc-etat-sous{font-size:12px;color:var(--muted);margin-top:2px}
+.fc-etat{display:flex;align-items:baseline;gap:8px;margin:8px 0 10px}
+.fc-etat-txt{font-size:18px;font-weight:800;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums}
+.fc-etat-sous{font-size:12px;color:var(--muted)}
+.fc-etat-sous:empty{display:none}
 .fc-etat--bientot .fc-etat-txt{color:var(--warn)}
 .fc-etat--afaire .fc-etat-txt{color:var(--danger)}
 .fc-etat--encours .fc-etat-txt{color:var(--accent)}
-.fc-etat--pause .fc-etat-txt{font-size:16px;color:var(--text2)}
+.fc-etat--pause .fc-etat-txt{font-size:15px;color:var(--text2)}
+/* Pendant le contrôle : une seule ligne, état à gauche, intervalle à droite. */
+.fc-bloc.fc-en-cours .fc-tete{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:8px;padding-top:10px}
+.fc-bloc.fc-en-cours .fc-ligne-titre{display:contents}
+.fc-bloc.fc-en-cours .fc-nom{display:none}
+.fc-bloc.fc-en-cours .fc-intervalle{grid-column:2;grid-row:1}
+.fc-bloc.fc-en-cours .fc-etat{grid-column:1;grid-row:1;margin:0}
+.fc-bloc.fc-en-cours .fc-etat-txt{font-size:15px}
+.fc-bloc.fc-en-cours .fc-reglage,
+.fc-bloc.fc-en-cours .fc-barre{grid-column:1/-1}
+.fc-bloc.fc-en-cours .fc-barre{margin-top:10px}
 
 .fc-barre{height:4px;margin:0 -14px;background:var(--bg)}
 .fc-barre i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
@@ -65,15 +76,15 @@
 .fc .ta-dans-panneau textarea:focus{outline:none;border-color:var(--accent) !important}
 
 /* ── Corps : carte du contrôle, puis historique ── */
-.fc-corps{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px 14px 16px;overscroll-behavior:contain}
+.fc-corps{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px 14px;overscroll-behavior:contain}
 .fc-hote:empty{display:none}
 .fc-bloc.fc-en-cours .fc-attente{display:none}
 .fc-faire{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .fc-faire:hover{filter:brightness(1.05)}
 .fc-faire.fc-faire--du{background:var(--danger);border-color:var(--danger);color:white}
 
-.fc-histo{margin-top:16px}
-.fc-bloc.fc-en-cours .fc-histo{padding-top:14px;border-top:1px solid var(--border)}
+.fc-histo{margin-top:14px}
+.fc-bloc.fc-en-cours .fc-histo{display:none}
 .fc-section-titre{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
 .fc-section-titre span.n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:10px;letter-spacing:0}
 .fc-resume{margin-left:auto;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
@@ -90,5 +101,92 @@
 .fc-l--avenir .fc-l-h{color:var(--muted)}
 .fc-l--avenir .fc-l-e{background:var(--accent-bg);color:var(--accent)}
 .fc-vide{font-size:12px;color:var(--muted);padding:6px 0}
+
+/* ── Carte du contrôle dans la colonne : tout tient sans défiler ──
+   Retour du 10/12/2026 : description, aides, tolérances et intitulés de
+   section disparaissent (aide en infobulle) ; Valider reste en bas. */
+.fc-bloc.fc-en-cours .fc-corps{display:flex;flex-direction:column;padding-bottom:0}
+.fc-bloc.fc-en-cours .fc-hote{flex:1 0 auto;display:flex;flex-direction:column}
+.fc .ta-dans-panneau{flex:1 0 auto;display:flex !important;flex-direction:column}
+.fc .ta-dans-panneau .ta-sim-alert{flex:1 0 auto;display:flex;flex-direction:column}
+.fc .ta-dans-panneau .ta-sim-desc,
+.fc .ta-dans-panneau .ta-cl-aide,
+.fc .ta-dans-panneau .ta-cl-hint,
+.fc .ta-dans-panneau .ta-cl-puce,
+.fc .ta-dans-panneau .ta-cl-com-lbl,
+.fc .ta-dans-panneau .ta-comment-lbl,
+.fc .ta-dans-panneau .ta-comment,
+.fc .ta-dans-panneau .ta-section-titre,
+.fc .ta-dans-panneau .ta-vis-ok small{display:none !important}
+.fc .ta-dans-panneau .ta-section{margin-bottom:10px}
+.fc .ta-dans-panneau .ta-section-techniques{padding-top:10px;border-top:1px solid var(--border)}
+
+/* Tests visuels : l'attestation, puis « Annoncer une non-conformité » qui
+   déplie une étiquette par test. Toucher une étiquette = signaler le défaut ;
+   elle s'ouvre sur toute la largeur. */
+.fc .ta-dans-panneau .ta-section-visuels{display:flex;flex-direction:column}
+.fc .ta-dans-panneau .ta-vis-ok{padding:8px 12px}
+.fc .ta-dans-panneau .ta-vis-ok b{font-size:13px !important;line-height:1.3}
+.fc .ta-dans-panneau .ta-vis-nc{padding:8px 12px}
+.fc .ta-dans-panneau .ta-section-visuels .ta-visuels{margin-top:6px}
+.fc .ta-dans-panneau .ta-visuels{flex-direction:row;flex-wrap:wrap;gap:5px;border:none;border-radius:0;overflow:visible;background:none}
+.fc .ta-dans-panneau .ta-vis{border:1px solid var(--border);border-radius:999px;background:var(--card);min-width:0}
+.fc .ta-dans-panneau .ta-vis + .ta-vis{border-top:1px solid var(--border)}
+.fc .ta-dans-panneau .ta-vis-ligne{padding:4px 8px;font-size:11.5px;gap:8px}
+.fc .ta-dans-panneau .ta-vis-lbl,
+.fc .ta-dans-panneau .ta-vis-etat{display:none}
+.fc .ta-dans-panneau .ta-vis-court{display:inline;white-space:nowrap}
+.fc .ta-dans-panneau .ta-vis.ok{border-color:var(--success);background:color-mix(in srgb,var(--success) 12%,var(--card))}
+.fc .ta-dans-panneau .ta-vis.ok .ta-vis-ligne{color:var(--success)}
+.fc .ta-dans-panneau .ta-vis:has(.ta-vis-detail:not([hidden])){flex-basis:100%;border-radius:10px}
+.fc .ta-dans-panneau .ta-vis:has(.ta-vis-detail:not([hidden])) .ta-vis-etat{display:inline-block;margin-left:auto}
+.fc .ta-dans-panneau .ta-vis.defaut{border-color:var(--danger)}
+.fc .ta-dans-panneau .ta-vis-detail{padding:0 8px 8px}
+/* Conforme / non conforme : le défaut est déjà choisi, reste le commentaire.
+   Retoucher la ligne annule (le « × » de l'état). */
+.fc .ta-dans-panneau .ta-vis.defaut[data-deux] .ta-vis-reps{display:none !important}
+.fc .ta-dans-panneau .ta-vis.defaut[data-deux] .ta-vis-etat::after{content:" ×"}
+.fc .ta-dans-panneau .ta-vis:has(.ta-vis-detail:not([hidden])) .ta-vis-ligne{padding:6px 8px}
+
+/* Tests techniques : intitulé à gauche, champ ou réponses à droite. */
+.fc .ta-dans-panneau .ta-section-techniques .ta-checklist{flex-direction:row !important;flex-wrap:wrap;gap:8px 12px !important}
+.fc .ta-dans-panneau .ta-section-techniques .ta-checklist > .ta-cl-item{flex:1 1 100%;min-width:0}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-item{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-q{flex:1 1 90px;min-width:0;margin:0 !important;font-size:13px !important}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-champ{flex:0 1 150px;min-width:0}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips{flex:0 0 auto;justify-content:flex-end}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-libres,
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-colle-calc,
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-com-wrap,
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-other-text{flex:1 1 100%}
+/* Pesée par front : deux fronts par rang, libellé court (nom complet en
+   infobulle), calculette sur le premier (elle remplit le premier front vide),
+   « × » sur le dernier. */
+.fc .ta-dans-panneau .ta-cl-libres{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px !important}
+.fc .ta-dans-panneau .ta-cl-libre{gap:4px !important;min-width:0}
+.fc .ta-dans-panneau .ta-cl-libre-lbl{flex:0 0 30px !important;font-size:0 !important}
+.fc .ta-dans-panneau .ta-cl-libre-lbl::before{content:attr(data-court);font-size:11px}
+.fc .ta-dans-panneau .ta-cl-libre .ta-cl-unite,
+.fc .ta-dans-panneau .ta-cl-fronts-note,
+.fc .ta-dans-panneau .ta-cl-ecart:empty{display:none !important}
+.fc .ta-dans-panneau .ta-cl-libre .ta-cl-val{min-width:38px;padding:5px 6px !important}
+.fc .ta-dans-panneau .ta-cl-colle{min-width:0;font-size:11px}
+.fc .ta-dans-panneau .ta-cl-libre:not(:first-child) .ta-cl-calc,
+.fc .ta-dans-panneau .ta-cl-libre:not(:last-child) .ta-cl-retirer{display:none !important}
+.fc .ta-dans-panneau .ta-cl-calc{width:24px;height:24px}
+.fc .ta-dans-panneau .ta-cl-retirer{width:20px !important;height:22px !important}
+/* « + Ajouter : Front » sur la ligne de l'intitulé, à droite. */
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-item[data-libres] .ta-cl-libres{order:2}
+.fc .ta-dans-panneau .ta-cl-ajouter{order:1;flex:0 0 auto;align-self:center !important;margin-top:0 !important;padding:2px 8px !important;font-size:11px !important}
+.fc .ta-dans-panneau .ta-cl-colle-calc{order:3;margin-top:0;padding:5px 8px;font-size:11px}
+.fc .ta-dans-panneau .ta-cl-com-wrap{margin-top:0 !important}
+.fc .ta-dans-panneau .ta-cl-val{padding:5px 8px !important}
+.fc .ta-dans-panneau .ta-chip{padding:5px 10px}
+.fc .ta-dans-panneau textarea{min-height:34px;height:34px;resize:none}
+.fc .ta-dans-panneau .ta-comment{margin-top:2px}
+
+/* Valider toujours visible, au pied de la colonne. */
+.fc .ta-dans-panneau .ta-sim-actions{margin-top:auto;padding:8px 0 10px}
+.fc .ta-dans-panneau .ta-sim-btn{padding:10px}
 
 @media(max-width:900px){.fc{display:none !important}}
