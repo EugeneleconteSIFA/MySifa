@@ -20,7 +20,36 @@
 .fc[hidden]{display:none}
 
 .fc-bloc{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
-.fc.fc-plusieurs .fc-bloc{flex:0 0 auto;max-height:100%;border-bottom:1px solid var(--border)}
+/* Deux contrôles (tests visuels, tests techniques, 10/12/2026) : un seul
+   défilement pour la colonne, en-tête commun accroché en haut. */
+.fc.fc-plusieurs{overflow-y:auto;overscroll-behavior:contain}
+.fc.fc-plusieurs .fc-bloc{flex:0 0 auto;min-height:auto}
+.fc.fc-plusieurs .fc-bloc + .fc-bloc .fc-corps{padding-top:4px}
+.fc.fc-plusieurs .fc-corps{flex:none;overflow:visible;padding-bottom:6px}
+.fc.fc-plusieurs .fc-tete-globale{position:sticky;top:0;z-index:3}
+/* En-tête commun : « Conformité » et un badge par contrôle. */
+.fc-tete-globale{flex:0 0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;padding:12px 14px 0;background:var(--bg);border-bottom:1px solid var(--border)}
+.fc-titre{font-size:16px;font-weight:800;color:var(--text);white-space:nowrap}
+.fc-badges{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+.fc-tete-globale .fc-barre{grid-column:1/-1;margin-top:10px}
+.fc-bloc > .fc-tete{display:none}
+.fc-barre--ok i{background:var(--success)}
+.fc-barre--bientot i{background:var(--warn)}
+.fc-barre--retard i{background:var(--danger)}
+.fc-barre--neutre i{background:var(--muted)}
+/* Sections numérotées dans l'ordre de la colonne (1 visuels, 2 techniques),
+   même quand chaque carte ne porte qu'une partie. */
+.fc{counter-reset:fc-sec}
+.fc .ta-dans-panneau .ta-section-titre span.n{font-size:0 !important}
+.fc .ta-dans-panneau .ta-section-titre span.n::before{counter-increment:fc-sec;content:counter(fc-sec);font-size:11px}
+.fc.fc-plusieurs .fc-badge{padding:3px 9px;font-size:12px}
+/* Tests visuels seuls : « Valider » à droite de « Annoncer une non-conformité ». */
+.fc .fc-vis-rang{display:flex;align-items:stretch;gap:8px;margin-top:6px}
+.fc .fc-vis-rang .ta-vis-nc{flex:1 1 auto;min-width:0;margin-top:0 !important}
+.fc .fc-vis-rang .ta-sim-actions{flex:0 0 auto;margin:0 !important;padding:0 !important;position:static !important;background:none !important;display:flex}
+.fc .fc-vis-rang .ta-sim-btn{padding:7px 18px !important}
+.fc.fc-plusieurs .ta-section-techniques ~ .ta-sim-actions .ta-sim-btn,
+.fc.fc-plusieurs .ta-dans-panneau .ta-sim-actions .ta-sim-btn{padding:8px}
 
 /* ── En-tête : nom, intervalle, compte à rebours ── */
 .fc-tete{flex:0 0 auto;padding:12px 14px 0;border-bottom:1px solid var(--border)}
@@ -41,39 +70,30 @@
 .fc-reglage-x{padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
 .fc-reglage-aide{margin-top:6px;font-size:11px;color:var(--muted)}
 
-.fc-etat{display:flex;align-items:baseline;gap:8px;margin:8px 0 10px}
-.fc-etat-txt{font-size:18px;font-weight:800;color:var(--text);line-height:1.2;font-variant-numeric:tabular-nums}
-.fc-etat-sous{font-size:12px;font-weight:600;color:var(--text2)}
-.fc-etat-sous:empty{display:none}
-.fc-etat--bientot .fc-etat-txt{color:var(--warn)}
-.fc-etat--afaire .fc-etat-txt{color:var(--danger)}
-.fc-etat--encours .fc-etat-txt{color:var(--accent)}
-.fc-etat--pause .fc-etat-txt{font-size:15px;color:var(--text2)}
-/* Pendant le contrôle : une seule ligne, état à gauche, intervalle à droite. */
-.fc-bloc.fc-en-cours .fc-tete{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;padding-top:10px}
-.fc-bloc.fc-en-cours .fc-ligne-titre{display:contents}
-.fc-bloc.fc-en-cours .fc-nom{display:none}
-/* « Dernier test il y a X min » prend la place de l'intervalle (10/12/2026). */
-.fc-bloc.fc-en-cours .fc-intervalle,
-.fc-bloc.fc-en-cours .fc-reglage{display:none}
-.fc-bloc.fc-en-cours .fc-etat{display:contents}
-.fc-bloc.fc-en-cours .fc-etat-txt{grid-column:1;grid-row:1;font-size:16px;white-space:nowrap}
-.fc-bloc.fc-en-cours .fc-etat-sous{grid-column:2;grid-row:1;justify-self:end;text-align:right;font-size:12.5px;font-weight:700}
-.fc-etat-sous--alerte{color:var(--danger) !important}
+.fc-etat{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.fc-etat-txt{font-size:16px;font-weight:800;color:var(--text);line-height:1.2;white-space:nowrap}
+/* Un seul titre, « Conformité », et le badge du dernier test (10/12/2026).
+   Nom du contrôle et intervalle ne s'affichent plus : l'intervalle se règle
+   dans MyMaintenance. */
+.fc-nom,.fc-intervalle,.fc-reglage{display:none !important}
+.fc-ligne-titre{display:none}
+.fc-tete{padding-top:12px}
+.fc-badge{flex:0 1 auto;min-width:0;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;line-height:1.25;text-align:center;font-variant-numeric:tabular-nums;background:var(--card);color:var(--text2);border:1px solid var(--border)}
+.fc-badge--ok{background:var(--success);border-color:var(--success);color:white}
+.fc-badge--bientot{background:var(--warn);border-color:var(--warn);color:white}
+.fc-badge--retard{background:var(--danger);border-color:var(--danger);color:white}
 /* Formulaire laissé ouvert : le fermer ne servirait à rien, il revient. */
 .fc-bloc.fc-auto .ta-fermer-demande{display:none !important}
 /* Relance demandée alors que la carte est déjà là : la colonne s'éclaire. */
 .fc-bloc.fc-signal{animation:fc-signal 0.8s ease 3}
 @keyframes fc-signal{50%{background:var(--accent-bg)}}
-.fc-bloc.fc-en-cours .fc-reglage,
-.fc-bloc.fc-en-cours .fc-barre{grid-column:1/-1}
-.fc-bloc.fc-en-cours .fc-barre{margin-top:10px}
 
 .fc-barre{height:4px;margin:0 -14px;background:var(--border)}
 .fc-barre i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
+.fc-etat--ok + .fc-barre i{background:var(--success)}
 .fc-etat--bientot + .fc-barre i{background:var(--warn)}
-.fc-etat--afaire + .fc-barre i{background:var(--danger)}
-.fc-etat--encours + .fc-barre i{background:var(--accent)}
+.fc-etat--retard + .fc-barre i{background:var(--danger)}
+.fc-etat--neutre + .fc-barre i{background:var(--muted)}
 
 /* Champs de la carte rangée dans la colonne : fond blanc (design system),
    la carte n'a plus son propre fond. */

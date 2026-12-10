@@ -903,12 +903,19 @@
   // ou les défauts. Annoncer une non-conformité vaut tests faits : les
   // tests non désignés partent conformes. Les tests techniques gardent leurs
   // champs. Sans test visuel, la liste unique d'avant.
-  function _renderChecklist(cl) {
+  // `sections` : contrôle de la colonne de la saisie prod. Coupé en deux
+  // (tests visuels, tests techniques, 10/12/2026), sa moitié technique garde
+  // sa section titrée, même sans test visuel.
+  function _renderChecklist(cl, sections) {
     if (!cl.enabled || !cl.items.length) return '';
     const visuels = [], techniques = [];
     cl.items.forEach((it, idx) => {
       (it.type !== 'value' && it.visuel ? visuels : techniques).push(_itemHtml(it, idx));
     });
+    if (!visuels.length && sections) {
+      return '<div class="ta-section ta-section-techniques"><div class="ta-section-titre"><span class="n">1</span>Tests techniques</div>'
+        + '<div style="display:flex;flex-direction:column;gap:10px" class="ta-checklist">' + techniques.join('') + '</div></div>';
+    }
     if (!visuels.length) {
       return '<label style="display:block;font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Points de contrôle</label>'
         + '<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:10px" class="ta-checklist">'
@@ -1447,7 +1454,7 @@
       + '</span>'
       + '<div class="ta-sim-title">' + _esc(_stripAutoPrefix(alert.nom)) + '</div>'
       + _descHtml
-      + _renderChecklist(alert.checklist)
+      + _renderChecklist(alert.checklist, alert.placement === 'panneau')
       + '<label class="ta-comment-lbl" style="display:block;font-size:10px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:8px 0 4px 0">Commentaire (optionnel)</label>'
       + '<textarea class="ta-comment" rows="2" placeholder="Ajoute un commentaire libre" style="width:100%;padding:7px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>'
       + '<div class="ta-sim-actions">'
