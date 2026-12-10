@@ -1,6 +1,6 @@
-/* Paramètres › Atelier › Typologies de dossier.
+/* Paramètres › Atelier › Produits spéciaux (table planning_typologies).
    Référentiel du planning (table planning_typologies) : la liste proposée dans
-   la fiche d'un dossier, « - » par défaut. Rien ne dépend d'un libellé.
+   la fiche d'un dossier, « Non » par défaut. Rien ne dépend d'un libellé.
    Données : GET    /api/planning/typologies/admin
              POST   /api/planning/typologies/admin          (création)
              PUT    /api/planning/typologies/admin/{id}     (modification)
@@ -61,7 +61,7 @@
     var enregistrer = function () {
       if (!d.libelle.trim()) { toastMsg('Libellé obligatoire.', true); return; }
       var p = t ? req('/' + t.id, { method: 'PUT', body: JSON.stringify(d) }) : req('', { method: 'POST', body: JSON.stringify(d) });
-      p.then(function () { toastMsg(t ? 'Typologie enregistrée.' : 'Typologie créée.'); S.edition = null; charger(); })
+      p.then(function () { toastMsg(t ? 'Produit spécial enregistré.' : 'Produit spécial créé.'); S.edition = null; charger(); })
         .catch(function (e) { toastMsg(e.message, true); });
     };
     var champ = el('input', { type: 'text', value: d.libelle, maxlength: '60', style: CHAMP + ';width:100%',
@@ -87,19 +87,19 @@
       if (S.edition === t.id) { racine.appendChild(formulaire(t, racine)); return; }
       racine.appendChild(el('div', { style: CARTE + ';display:flex;gap:12px;align-items:center;flex-wrap:wrap' + (t.actif ? '' : ';opacity:.6') },
         el('div', { style: 'flex:1;min-width:200px' },
-          el('div', { style: 'font-size:14px;font-weight:700;color:var(--text)', text: t.libelle + (t.actif ? '' : ' (inactive)') }),
+          el('div', { style: 'font-size:14px;font-weight:700;color:var(--text)', text: t.libelle + (t.actif ? '' : ' (inactif)') }),
           el('div', { style: 'font-size:12px;color:var(--muted);margin-top:3px', text: t.nb_dossiers + ' dossier(s)' })),
         el('button', { type: 'button', style: BTN_CARD, text: 'Modifier', onClick: function () { S.edition = t.id; rendre(racine); } }),
         (t.actif || !t.nb_dossiers) ? el('button', { type: 'button', style: BTN_DANGER, text: t.nb_dossiers ? 'Désactiver' : 'Supprimer', onClick: function () {
-          var msg = t.nb_dossiers ? 'Désactiver « ' + t.libelle + ' » ? Ses ' + t.nb_dossiers + ' dossier(s) la gardent.' : 'Supprimer « ' + t.libelle + ' » ?';
+          var msg = t.nb_dossiers ? 'Désactiver « ' + t.libelle + ' » ? Ses ' + t.nb_dossiers + ' dossier(s) le gardent.' : 'Supprimer « ' + t.libelle + ' » ?';
           if (!window.confirm(msg)) return;
           req('/' + t.id, { method: 'DELETE' })
-            .then(function (r) { toastMsg(r.resultat === 'supprime' ? 'Typologie supprimée.' : 'Typologie désactivée.'); charger(); })
+            .then(function (r) { toastMsg(r.resultat === 'supprime' ? 'Produit spécial supprimé.' : 'Produit spécial désactivé.'); charger(); })
             .catch(function (e) { toastMsg(e.message, true); });
         } }) : null));
     });
     if (S.edition === 'nouveau') racine.appendChild(formulaire(null, racine));
-    else racine.appendChild(el('button', { type: 'button', style: BTN_CARD, text: '+ Ajouter une typologie', onClick: function () { S.edition = 'nouveau'; rendre(racine); } }));
+    else racine.appendChild(el('button', { type: 'button', style: BTN_CARD, text: '+ Ajouter un produit spécial', onClick: function () { S.edition = 'nouveau'; rendre(racine); } }));
   }
 
   function charger() {

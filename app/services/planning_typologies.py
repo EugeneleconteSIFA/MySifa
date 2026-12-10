@@ -1,7 +1,10 @@
-"""Typologies de dossier du planning (référentiel `planning_typologies`).
+"""Produits spéciaux du planning (référentiel `planning_typologies`).
+
+Affiché « Produit spécial » partout ; le nom technique reste celui de la
+migration déjà partie sur staging.
 
 Un dossier porte au plus une typologie (`planning_entries.typologie_id`) ;
-NULL = « - », le cas courant. La logique ne lit jamais un libellé : la
+NULL = « Non », le cas courant. La logique ne lit jamais un libellé : la
 typologie est une information pour les équipes, rien n'en dépend.
 """
 from __future__ import annotations
@@ -25,6 +28,15 @@ def libelle(conn, typo_id: Optional[int]) -> Optional[str]:
         return None
     r = conn.execute("SELECT libelle FROM planning_typologies WHERE id=?", (typo_id,)).fetchone()
     return r["libelle"] if r else None
+
+
+def libelles(conn) -> dict:
+    """{id: libellé} de tout le référentiel (désactivés compris)."""
+    try:
+        return {r["id"]: r["libelle"] for r in conn.execute(
+            "SELECT id, libelle FROM planning_typologies").fetchall()}
+    except Exception:
+        return {}
 
 
 def lire_id(conn, valeur: Any) -> Optional[int]:

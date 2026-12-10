@@ -268,7 +268,7 @@ def _horaire_affiche(conn, machine_id: int, date: str) -> Optional[str]:
 
 def _poser_typologie(conn, entry_id: int, body: dict) -> None:
     """Typologie du dossier (Test, Nouveau client…), écrite seulement si
-    envoyée. Vide = « - ». Un id inconnu est refusé (400)."""
+    envoyée. Vide = « Non ». Un id inconnu est refusé (400)."""
     if "typologie_id" not in (body or {}):
         return
     from app.services import planning_typologies as _typologies
@@ -284,8 +284,8 @@ def _typologie_journal(conn, avant: dict, apres: dict) -> None:
     if "typologie_id" not in apres:
         return
     from app.services import planning_typologies as _typologies
-    avant["typologie"] = _typologies.libelle(conn, _entier_ou_none(avant.pop("typologie_id", None))) or "-"
-    apres["typologie"] = _typologies.libelle(conn, _entier_ou_none(apres.pop("typologie_id", None))) or "-"
+    avant["typologie"] = _typologies.libelle(conn, _entier_ou_none(avant.pop("typologie_id", None))) or "Non"
+    apres["typologie"] = _typologies.libelle(conn, _entier_ou_none(apres.pop("typologie_id", None))) or "Non"
 
 
 # Champs d'un dossier qui n'apprennent rien dans le journal : techniques,

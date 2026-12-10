@@ -1,5 +1,5 @@
-"""Typologies de dossier du planning : liste pour le formulaire de dossier,
-édition dans Paramètres › Atelier › Typologies de dossier."""
+"""Produits spéciaux du planning (table planning_typologies) : liste pour le
+formulaire de dossier, édition dans Paramètres › Atelier › Produits spéciaux."""
 from fastapi import APIRouter, HTTPException, Request
 
 from database import get_db
@@ -13,7 +13,7 @@ router = APIRouter()
 
 @router.get("/api/planning/typologies")
 def typologies(request: Request):
-    """Typologies actives, pour la liste du formulaire de dossier."""
+    """Tout le référentiel ; le formulaire ne propose que les actifs."""
     require_planning_view(request)
     with get_db() as conn:
         return {"typologies": pt.lister(conn)}
@@ -39,7 +39,7 @@ async def creer_typologie(request: Request):
         except ValueError as e:
             raise HTTPException(400, str(e))
     log_action(user=user, action="CREATE", module="planning",
-               objet=f"Typologie de dossier · {t['libelle']}", detail=t, request=request)
+               objet=f"Produit spécial · {t['libelle']}", detail=t, request=request)
     return t
 
 
@@ -55,7 +55,7 @@ async def modifier_typologie(typo_id: int, request: Request):
         except LookupError as e:
             raise HTTPException(404, str(e))
     log_action(user=user, action="UPDATE", module="planning",
-               objet=f"Typologie de dossier · {t['libelle']}", detail=t, request=request)
+               objet=f"Produit spécial · {t['libelle']}", detail=t, request=request)
     return t
 
 
@@ -69,5 +69,5 @@ def supprimer_typologie(typo_id: int, request: Request):
         except LookupError as e:
             raise HTTPException(404, str(e))
     log_action(user=user, action="DELETE" if resultat == "supprime" else "UPDATE", module="planning",
-               objet=f"Typologie de dossier · {lib}", detail={"resultat": resultat}, request=request)
+               objet=f"Produit spécial · {lib}", detail={"resultat": resultat}, request=request)
     return {"resultat": resultat}

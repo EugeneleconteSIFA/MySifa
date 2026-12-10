@@ -73,7 +73,7 @@ FAMILLES = [
         _o("seuils", "Seuils d'arrêt", "Quand la répétition d'un arrêt demande une explication.", "fabrication"),
         _o("maintenance", "Maintenance", "Codes d'incident et alertes opérateurs.", "fabrication"),
         _o("encres", "Couleurs d'encre", "Teinte affichée sur les BAT.", "fabrication"),
-        _o("typologies", "Typologies de dossier", "Test, nouveau client… choisies sur un dossier du planning.", "fabrication"),
+        _o("typologies", "Produits spéciaux", "Test, nouveau client… signalés sur un dossier et au conducteur.", "fabrication"),
     ]},
     {"cle": "matieres", "libelle": "Matières & stock", "onglets": [
         _o("emplacements", "Emplacements", "Plan du site, racks et codes d'emplacement.", "logistique"),

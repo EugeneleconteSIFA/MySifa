@@ -2852,7 +2852,7 @@ function renderPlanAgendaJour(col, todayIso, pxParHeure, minHeightSlot){
       onclick="hideTip();ouvrirResumeDossier(${s.entry_id||idx});event.stopPropagation()">
       <div class="rail"></div>
       <div class="dur">${escHtml(dur)}</div>
-      <div class="l1"><em>${escHtml(cli)}</em>${fscBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</div>
+      <div class="l1"><em>${escHtml(cli)}</em>${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</div>
       ${l2?`<div class="l2">${escHtml(l2)}</div>`:''}
       <div class="l3">${l3parts.map(escHtml).join(' · ')}</div>
       ${exig?`<div class="exig" title="${escAttr(exig)}">${escHtml(exig)}</div>`:''}
@@ -3979,7 +3979,7 @@ function mkTL(mon,slots){
       ${destock?`<div style="position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:rgba(71,85,105,.9);pointer-events:none;z-index:5;flex-shrink:0"></div>`:""}
       ${resizeHandle}
       ${psmSlotHtml(s)}${pcoSlotHtml(s)}
-      ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
+      ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
   });
 
   const np=gp(now);
@@ -4037,7 +4037,7 @@ function mkRow(e,i,slots){
     style="animation:slideIn .3s ease ${i*.03}s both;${i===0?`border-left:3px solid ${co}`:"border-left:3px solid transparent"};${isLocked?"cursor:not-allowed;opacity:.9":""}">
     <span class="dh-handle">⠿</span>
     <div><div class="cd" style="background:${co}"></div></div>
-    <span class="lbl-main">${escAttr(cli)}${fscBadgeHtml(e)}${annuleBadgeHtml(e)}${isRelanceAnnulation(e)?`<br>${relanceAnnulationHtml(e,"tr-relance")}`:""}${reelBadge?`<br><span style="display:inline-block;margin-top:2px">${reelBadge}</span>`:""}</span>
+    <span class="lbl-main">${escAttr(cli)}${fscBadgeHtml(e)}${psBadgeHtml(e)}${annuleBadgeHtml(e)}${isRelanceAnnulation(e)?`<br>${relanceAnnulationHtml(e,"tr-relance")}`:""}${reelBadge?`<br><span style="display:inline-block;margin-top:2px">${reelBadge}</span>`:""}</span>
     <span class="cell-mini">${escAttr(fm)}${fm!=="—"?" mm":""}</span>
     <span class="cell-mini">${of}</span>
     <span class="cell-mini">${rfp}</span>
@@ -5216,6 +5216,14 @@ function ouvrirDepartExpe(departId){
   window.open("/expe?depart="+encodeURIComponent(departId)+"#suivi_departs","_blank","noopener");
 }
 
+/* Produit spécial : pastille « Spécial » sur le dossier, la nature au survol. */
+function psBadgeHtml(e){
+  if(!e||e.typologie_id==null) return "";
+  const t=(S.typologies||[]).find(x=>String(x.id)===String(e.typologie_id));
+  const title="Produit spécial"+(t?" · "+t.libelle:"");
+  return `<span title="${escAttr(title)}" style="background:var(--accent);color:var(--bg);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle">Spécial</span>`;
+}
+
 function fscBadgeHtml(e){
   if(!e||!(e.fsc_requis===1||e.fsc_requis===true)) return "";
   const typeLbl=fscTypeRequisLabel(e.fsc_type_requis);
@@ -5347,15 +5355,16 @@ function rvgiRafraichirResume(entryId){
   else z.innerHTML='';
 }
 
-/* Typologie du dossier (Test, Nouveau client…) : référentiel de Paramètres ›
-   Atelier › Typologies de dossier. « - » par défaut. Une typologie désactivée
+/* Produit spécial (Test, Nouveau client…) : référentiel de Paramètres ›
+   Atelier › Produits spéciaux (table planning_typologies). « Non » par défaut.
+   Le conducteur le voit en bandeau dans Saisie Prod. Une typologie désactivée
    n'est plus proposée, sauf au dossier qui la porte déjà. Tant que la liste
    n'est pas chargée, le champ n'est pas envoyé : un enregistrement fait trop
-   tôt ne remet pas la typologie à « - ». */
+   tôt ne remet pas le produit spécial à « Non ». */
 function typoOptionsHtml(cur){
   const curS=cur==null?"":String(cur);
   const liste=(S.typologies||[]).filter(t=>t.actif||String(t.id)===curS);
-  return '<option value="">-</option>'+liste.map(t=>
+  return '<option value="">Non</option>'+liste.map(t=>
     `<option value="${t.id}" ${String(t.id)===curS?"selected":""}>${escHtml(t.libelle)}</option>`).join("");
 }
 async function chargerTypologies(){
@@ -5397,7 +5406,7 @@ function dossierFields(numero_of,client,ref_produit,laize,date_livraison,comment
           <option value="en_cours" ${statut==="en_cours"?"selected":""}>En cours</option>
           <option value="termine" ${statut==="termine"?"selected":""}>Terminé</option>
         </select></div>`:""}
-        <div class="fd"><label>Typologie</label><select id="f-typo" data-cur="${typologieId==null?"":escAttr(String(typologieId))}">${typoOptionsHtml(typologieId)}</select></div>
+        <div class="fd"><label>Produit spécial</label><select id="f-typo" data-cur="${typologieId==null?"":escAttr(String(typologieId))}">${typoOptionsHtml(typologieId)}</select></div>
         <div class="fd">
           <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center">
             <label class="dossier-check-lbl" style="margin:0">

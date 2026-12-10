@@ -124,7 +124,7 @@ _LIBELLES = {
     "fsc_type_requis": "Type FSC",
     "departement_livraison": "Département de livraison",
     "prise_rdv": "Prise de RDV",
-    "typologie": "Typologie",
+    "typologie": "Produit spécial",
     "valide": "Validé",
     "etiquettes_par_carton": "Étiquettes par carton",
     "planned_end_manual": "Fin fixée à la main",

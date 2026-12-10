@@ -187,6 +187,21 @@ input,select,textarea{font-family:inherit;color:var(--text)}
   0%,100%{border-color:#065f46;box-shadow:inset 0 0 0 2px rgba(255,255,255,.60), 0 0 12px rgba(4,120,87,.45)}
   50%    {border-color:#10b981;box-shadow:inset 0 0 0 2px rgba(255,255,255,.18), 0 0 4px rgba(4,120,87,.14)}
 }
+/* Produit spécial (Planning › fiche du dossier) : bandeau fixe en tête de
+   tous les onglets, comme le FSC, sans pulsation — c'est une information à
+   lire avant de lancer, pas une alerte. */
+.fab-ps-bandeau{
+  flex-shrink:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:8px 12px;padding:9px 16px;font-size:12px;font-weight:700;line-height:1.4;
+  background:color-mix(in srgb,var(--accent) 14%,var(--card));color:var(--text);
+  border:2px solid var(--accent);border-radius:10px;
+}
+.fab-ps-badge{
+  display:inline-flex;align-items:center;flex-shrink:0;padding:2px 8px;border-radius:5px;
+  font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+  background:var(--accent);color:var(--bg);
+}
+.fab-picker-item--ps{border-right:3px solid var(--accent)}
 .fab-fsc-bandeau{
   flex-shrink:0;
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;
@@ -4260,6 +4275,21 @@ function _fscInvalidateStatut(){
   _fscRefreshStatut();
 }
 
+/* ── Bandeau Produit spécial ──────────────────────────────────────
+   Posé sur le dossier dans le planning (Test, Nouveau client…). */
+function renderProduitSpecialBanner(){
+  const ps = S.dossier && S.dossier.produit_special;
+  if(!ps) return null;
+  return h('div',{className:'fab-ps-bandeau',role:'status'},
+    h('span',{className:'fab-ps-badge'},'Produit spécial'),
+    h('span',{style:{flex:'1',minWidth:'180px'}}, ps),
+    // Les exigences de production saisies au planning, quand il y en a :
+    // c'est là que vit la consigne propre à ce produit.
+    (S.dossier.exigences_production||'').trim()
+      ? h('span',{style:{flexBasis:'100%',fontWeight:'600'}}, S.dossier.exigences_production.trim()) : null
+  );
+}
+
 function renderFscBanner(){
   const dos = S.dossier;
   if(!fscDossierRequis(dos)) return null;
@@ -6973,14 +7003,16 @@ function _buildPickerItems(q){
     // arrivée trop tard.
     const dFsc = (d.fsc_requis === 1 || d.fsc_requis === true);
     const dFscType = dFsc ? fscTypeRequisLabel(d.fsc_type_requis) : '';
-    return h('div',{className:'fab-picker-item'+(hi?' fab-picker-item--hi':'')+(dFsc?' fab-picker-item--fsc':''),onClick:()=>selectDossier(d)},
+    return h('div',{className:'fab-picker-item'+(hi?' fab-picker-item--hi':'')+(dFsc?' fab-picker-item--fsc':'')+(d.produit_special?' fab-picker-item--ps':''),onClick:()=>selectDossier(d)},
       h('div',{className:'fab-picker-line1'},
         h('span',{className:'fab-picker-ref'},d.reference),
         h('span',{className:'fab-picker-sep'},'|'),
         h('span',{className:'fab-picker-client'},d.client||'Client non renseigné'),
         dFsc ? h('span',{className:'fab-fsc-badge',
           title:'Certification FSC requise'+(dFscType?' — '+dFscType:'')},
-          'FSC'+(dFscType?' · '+dFscType:'')) : null
+          'FSC'+(dFscType?' · '+dFscType:'')) : null,
+        d.produit_special ? h('span',{className:'fab-ps-badge',title:'Produit spécial · '+d.produit_special},
+          'Spécial · '+d.produit_special) : null
       ),
       line2 ? h('div',{className:'fab-picker-line2'},line2) : null,
       metaParts.length ? h('div',{className:'fab-picker-meta'},
@@ -10628,6 +10660,10 @@ function render(){
   const fscBanner = renderFscBanner();
   if(fscBanner && mainEl && mainEl.insertBefore){
     mainEl.insertBefore(fscBanner, mainEl.firstChild);
+  }
+  const psBanner = renderProduitSpecialBanner();
+  if(psBanner && mainEl && mainEl.insertBefore){
+    mainEl.insertBefore(psBanner, mainEl.firstChild);
   }
   root.appendChild(mainEl);
   root.appendChild(renderFooter());
