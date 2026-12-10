@@ -422,6 +422,10 @@ body.light .rh-table tr:hover td{background:rgba(0,0,0,.02)}
 .rh-cal tfoot th,.rh-cal tfoot td{border-bottom:none}
 @media(max-width:700px){.rh-cg-grid{grid-template-columns:1fr}.rh-cg-aide{grid-column:auto}.rh-cal-legende{margin-left:0}}
 /* Fermetures collectives (static/planning_rh_fermetures.js) */
+.rh-fm-natures{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.rh-fm-nature{flex:1;min-width:180px;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:border-color .15s,background .15s}
+.rh-fm-nature:hover{border-color:var(--accent)}
+.rh-fm-nature.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 .rh-fm-box{max-width:820px}
 .rh-fm-ligne{cursor:pointer}
 .rh-fm-ligne:hover td{background:var(--accent-bg)}
@@ -839,7 +843,7 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <!-- Formulaire de congé (jours tirés des dates) et calendrier des absences. -->
 <script src="/static/planning_rh_conges.js?v=2"></script>
 <!-- Fermetures collectives (fermeture annuelle, pont) : un congé posé à chacun. -->
-<script src="/static/planning_rh_fermetures.js?v=1"></script>
+<script src="/static/planning_rh_fermetures.js?v=2"></script>
 <!-- Outils du responsable (génération, publication, notes, équité) et vue employé. -->
 <script src="/static/planning_rh_outils.js?v=3"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
@@ -954,6 +958,8 @@ function isSpecialRowAssignment(a, machineCode){
 const TYPE_CONGE_LABELS = { CP:'Congés payés', maladie:'Maladie', autre:'Autre' };
 // Jours fériés nationaux {AAAA-MM-JJ: libellé}, tirés de config.FERIES_NATIONAUX_FR.
 window.PRH_FERIES = __PRH_FERIES__;
+// Nationaux gardés à part : les fériés saisis (fermeture « Jour férié ») s'y ajoutent au chargement.
+window.PRH_FERIES_NATIONAUX = Object.assign({}, window.PRH_FERIES);
 const STATUT_CONGE_LABELS = { pose:'Posé', valide:'Validé', refuse:'Refusé' };
 
 // ── Helpers bitmask jours (Lun=bit0 … Ven=bit4, Sam=bit5 ; 31=lun–ven, 32=samedi) ──
@@ -1269,9 +1275,18 @@ async function loadMachines(){
   }
 }
 
+// Fériés saisis dans Planning RH (aucun congé) : ajoutés aux nationaux de window.PRH_FERIES.
+async function prhChargerFeries(){
+  try{
+    const d=await api('/jours-feries');
+    window.PRH_FERIES=Object.assign({},window.PRH_FERIES_NATIONAUX||{},(d&&d.feries)||{});
+  }catch(e){}
+}
+
 async function loadData(){
   S.loading=true; render();
   try{
+    await prhChargerFeries();
     const scope = (S.view==='rh') ? 'rh' : 'atelier';
     const weeks=getWeeksToShow();
     const from=weeks[0]; const to=weeks[weeks.length-1];
