@@ -188,13 +188,19 @@
     // la colonne bascule entre « en cours » et « en attente ».
     new MutationObserver(function () {
       var occupe = !!b.hote.querySelector('.ta-sim');
+      // Contrôle validé, machine en production : le formulaire vierge revient
+      // tout de suite, avant que l'écran ne se redessine. Attendre laissait
+      // voir un instant l'ancienne vue (bouton et historique), retour du
+      // 10/12/2026. La carte neuve se range d'elle-même dans la colonne.
+      if (!occupe && b.racine.classList.contains('fc-auto')) {
+        laisserOuvert(b);
+        occupe = !!b.hote.querySelector('.ta-sim');
+        if (!occupe) setTimeout(function () { laisserOuvert(b); }, 900);
+      }
       if (occupe) rangerVisuel(b);
       b.racine.classList.toggle('fc-en-cours', occupe);
       dessinerEtat(b);
       dessinerHisto(b);
-      // Contrôle validé : un formulaire vierge revient, le temps que le
-      // nouveau délai arrive du serveur.
-      if (!occupe) setTimeout(function () { laisserOuvert(b); }, 900);
     }).observe(b.hote, { childList: true });
 
     P.blocs.set(item.id, b);
