@@ -2514,15 +2514,15 @@ __SETTINGS_FAMILLES__
       <div id="notifs-admin-root" style="max-width:1100px"></div>
     </section>
 
-    <!-- Typologies de dossier (planning) : static/settings_typologies.js -->
+    <!-- Produits spéciaux (planning, table planning_typologies) : static/settings_typologies.js -->
     <section id="panel-typologies" class="hidden" data-req-section="fabrication">
       <div style="max-width:1100px">
         <div style="margin-bottom:18px">
-          <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:6px">Typologies de dossier</div>
+          <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:6px">Produits spéciaux</div>
           <div style="font-size:13px;color:var(--muted);line-height:1.55">
-            Proposées dans la fiche d'un dossier du planning. Par défaut un dossier n'en a pas (« - ») :
-            la typologie signale un dossier qui sort de l'ordinaire. Une typologie portée par des dossiers
-            ne se supprime pas, elle se désactive.
+            Proposés dans la fiche d'un dossier du planning, champ « Produit spécial » (« Non » par défaut).
+            Un dossier marqué porte la pastille « Spécial » sur le planning, et le conducteur voit un bandeau
+            « Produit spécial » dans Saisie Prod. Une nature portée par des dossiers ne se supprime pas, elle se désactive.
           </div>
         </div>
         <div id="typologies-root"></div>
@@ -3288,7 +3288,7 @@ __SETTINGS_FAMILLES__
 <script src="/static/settings_perf.js?v=1"></script>
 <script src="/static/settings_mobile.js?v=1"></script>
 <script src="/static/settings_reunion_types.js?v=1"></script>
-<script src="/static/settings_typologies.js?v=1"></script>
+<script src="/static/settings_typologies.js?v=2"></script>
 <link rel="stylesheet" href="/static/plan_site.css?v=2">
 <script src="/static/plan_site.js?v=2"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
@@ -3395,7 +3395,7 @@ function syncSettingsPageHead(tabId) {
     importations: { title: 'Grilles transporteurs', sub: 'Grilles tarifaires et historiques' },
     updates:      { title: 'Mises à jour',    sub: 'Annonces de release' },
     reuniontypes: { title: 'Types de réunion', sub: 'Visibilité et proposition IA du compte-rendu' },
-    typologies:   { title: 'Typologies de dossier', sub: 'Choisies sur un dossier du planning' },
+    typologies:   { title: 'Produits spéciaux', sub: 'Signalés sur un dossier et au conducteur' },
     notifications: { title: 'Notifications',  sub: "Pastilles rouges par service, sur les applis de l'écran d'accueil" },
     audit:        { title: 'Audit',           sub: 'Log d\'activité' },
     fsc:          { title: 'Registre FSC',    sub: '' },

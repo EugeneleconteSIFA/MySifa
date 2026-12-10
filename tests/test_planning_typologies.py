@@ -1,5 +1,5 @@
 """
-Planning : typologie d'un dossier (Test, Nouveau client…).
+Planning : produit spécial (Test, Nouveau client…), table planning_typologies.
 
 Demande d'Eugène (10/12/2026) : une typologie de dossier, « - » par défaut,
 choisie dans la fiche du dossier. Ce que le test verrouille :
@@ -76,7 +76,7 @@ with get_db() as conn:
 
     avant, apres = {"typologie_id": None}, {"typologie_id": test_id}
     pl._typologie_journal(conn, avant, apres)
-    check("journal : libellés, pas d'id", (avant, apres), ({"typologie": "-"}, {"typologie": "Test"}))
+    check("journal : libellés, pas d'id", (avant, apres), ({"typologie": "Non"}, {"typologie": "Test"}))
 
     check("suppression d'une typologie portée → désactivée", pt.supprimer(conn, test_id), "desactive")
     check("désactivée : reste lisible sur le dossier", pt.libelle(conn, lire()), "Test")
@@ -100,4 +100,4 @@ print()
 if FAIL:
     print(f"ECHEC : {len(FAIL)} vérification(s)")
     sys.exit(1)
-print("Typologies de dossier : OK")
+print("Produits spéciaux : OK")

@@ -991,6 +991,21 @@ def list_fournisseurs_fsc_fabrication(request: Request):
     return [dict(r) for r in rows]
 
 
+def _produit_special(conn, dossiers) -> None:
+    """Pose `produit_special` (libellé, ou None) sur chaque dossier : le
+    conducteur doit savoir qu'un dossier sort de l'ordinaire. N'empêche jamais
+    une lecture."""
+    try:
+        from app.services.planning_typologies import libelles
+        noms = libelles(conn)
+    except Exception:
+        noms = {}
+    for d in dossiers:
+        if isinstance(d, dict):
+            tid = d.get("typologie_id")
+            d["produit_special"] = noms.get(tid) if tid is not None else None
+
+
 @router.get("/api/fabrication/dossiers")
 def list_dossiers(request: Request, machine_id: int = None):
     """Dossiers planning pour le picker début de production.
@@ -1056,8 +1071,10 @@ def list_dossiers(request: Request, machine_id: int = None):
             ).fetchall()
             machine = None
 
+        dossiers = [dict(r) for r in rows]
+        _produit_special(conn, dossiers)
         return {
-            "dossiers": [dict(r) for r in rows],
+            "dossiers": dossiers,
             "machine": dict(machine) if machine else None,
         }
 
@@ -1157,6 +1174,7 @@ def get_session(request: Request, machine_id: int = None):
             ).fetchone()
             if row:
                 dossier = dict(row)
+                _produit_special(conn, [dossier])
                 # Vitesse et calage du devis rattaché : le conducteur les lit
                 # dans le pied de page en lançant le dossier.
                 try:
