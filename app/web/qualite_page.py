@@ -481,7 +481,7 @@ __NC_CREATE_MODAL__
 <div class="toast-wrap" id="toast-wrap"></div>
 
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/qualite_url.js?v=6"></script>
+<script src="/static/qualite_url.js?v=7"></script>
 <script>
 'use strict';
 

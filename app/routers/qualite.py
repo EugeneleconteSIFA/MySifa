@@ -1215,6 +1215,41 @@ def download_fichier(nc_id: int, file_id: int, request: Request):
                                  "X-Content-Type-Options": "nosniff"})
 
 
+@router.get("/api/qualite/nc/{nc_id}/fichiers/{file_id}/apercu")
+def apercu_fichier(nc_id: int, file_id: int, request: Request):
+    """La pièce mise en PDF pour être lue dans la page, quel que soit son format :
+    email (.eml, .msg) avec ses propres pièces, Word, texte. Photo et PDF sont
+    rendus tels quels. Rien de ce qui a été déposé n'est servi en HTML : le
+    navigateur n'affiche que du PDF ou une image."""
+    _require_qualite_view(request)
+    from fastapi.responses import Response
+    from app.services.nc_pdf_annexes import apercu_pdf
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT n.numero, f.* FROM nc_fichiers f JOIN nc_dossiers n ON n.id=f.nc_id WHERE f.id=? AND f.nc_id=?",
+            (file_id, nc_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Fichier introuvable")
+    d = dict(row)
+    path = os.path.join(QUALITE_UPLOAD_DIR, os.path.basename(d["filename"] or ""))
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Fichier absent du serveur")
+    with open(path, "rb") as fh:
+        data = fh.read()
+    nom = d.get("original_name") or "fichier"
+    if data[:5] == b"%PDF-":
+        pdf = data
+    else:
+        pdf = apercu_pdf(nom, data, d.get("mime_type") or "", d.get("numero") or "")
+    if not pdf:
+        raise HTTPException(status_code=415, detail="Aperçu impossible pour ce format — téléchargez le fichier.")
+    nom_pdf = (nom.rsplit(".", 1)[0] if "." in nom else nom).replace('"', "") + ".pdf"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{nom_pdf}"',
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300"})
+
+
 @router.delete("/api/qualite/nc/{nc_id}/fichiers/{file_id}")
 def delete_fichier(nc_id: int, file_id: int, request: Request):
     user = _require_qualite_access(request)
