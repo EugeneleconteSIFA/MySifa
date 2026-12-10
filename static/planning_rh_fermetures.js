@@ -4,6 +4,8 @@
  * Une fermeture pose un congé à chaque employé actif sur la même période,
  * avec un motif par défaut. Chaque congé reste ajustable un par un : motif
  * (sans solde, RTT…), nombre de jours, ou retrait (l'employé travaille).
+ * Un « jour férié » (nature 'ferie') ne pose aucun congé : ses dates sont
+ * non travaillées pour tous, comme les fériés nationaux (window.PRH_FERIES).
  * API : app/routers/planning_rh_fermetures.py.
  *
  * Fenêtre unique S.modal === 'fermetures', trois écrans tenus dans S.fm :
@@ -86,7 +88,7 @@ function prhFmNouvelle() {
   const fm = prhFmEtat();
   const an = S.annee || new Date().getFullYear();
   fm.detail = null;
-  fm.form = { id: null, libelle: 'Fermeture annuelle', date_debut: an + '-12-28', date_fin: an + '-12-31',
+  fm.form = { id: null, nature: 'fermeture', libelle: 'Fermeture annuelle', date_debut: an + '-12-28', date_fin: an + '-12-31',
     nb_jours: '', nb_auto: true, type_conge: 'CP', note: '', apercu: null, exclus: {} };
   render();
   prhFmApercu();
@@ -94,7 +96,7 @@ function prhFmNouvelle() {
 
 function prhFmModifier() {
   const fm = prhFmEtat(); const d = fm.detail; if (!d) return;
-  fm.form = { id: d.id, libelle: d.libelle, date_debut: d.date_debut, date_fin: d.date_fin,
+  fm.form = { id: d.id, nature: d.nature || 'fermeture', libelle: d.libelle, date_debut: d.date_debut, date_fin: d.date_fin,
     nb_jours: d.nb_jours, nb_auto: false, type_conge: d.type_conge, note: d.note || '', apercu: null, exclus: {} };
   render();
 }
@@ -127,6 +129,15 @@ function prhFmChamp(cle, val) {
   }
 }
 
+// Fermeture (congés posés) ou jour férié (aucun congé) : choisi à la création seulement.
+const PRH_FM_LIB_DEFAUT = { fermeture: 'Fermeture annuelle', ferie: 'Jour férié' };
+function prhFmNature(nature) {
+  const f = prhFmEtat().form; if (!f || f.id || f.nature === nature) return;
+  if (!String(f.libelle || '').trim() || f.libelle === PRH_FM_LIB_DEFAUT[f.nature]) f.libelle = PRH_FM_LIB_DEFAUT[nature];
+  f.nature = nature;
+  render();
+}
+
 function prhFmBasculer(uid, coche) {
   const f = prhFmEtat().form; if (!f) return;
   if (coche) delete f.exclus[uid]; else f.exclus[uid] = true;
@@ -144,10 +155,11 @@ async function prhFmEnregistrer() {
   const fm = prhFmEtat(); const f = fm.form; if (!f) return;
   if (!String(f.libelle || '').trim()) { toast('Nom de la fermeture obligatoire.', 'error'); return; }
   if (!f.date_debut || !f.date_fin) { toast('Dates de début et de fin obligatoires.', 'error'); return; }
-  const nb = parseFloat(f.nb_jours);
-  if (!(nb > 0)) { toast('Nombre de jours invalide — valeur supérieure à 0.', 'error'); return; }
+  const ferie = f.nature === 'ferie';
+  const nb = ferie ? 0 : parseFloat(f.nb_jours);
+  if (!ferie && !(nb > 0)) { toast('Nombre de jours invalide — valeur supérieure à 0.', 'error'); return; }
   const corps = { libelle: f.libelle.trim(), date_debut: f.date_debut, date_fin: f.date_fin,
-    nb_jours: nb, type_conge: f.type_conge, note: f.note };
+    nb_jours: nb, type_conge: f.type_conge, note: f.note, nature: f.nature };
   try {
     let d;
     if (f.id) {
@@ -157,7 +169,7 @@ async function prhFmEnregistrer() {
       corps.exclus = Object.keys(f.exclus).map(Number);
       d = await api('/fermetures', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
       const b = (d && d.bilan) || {};
-      toast((b.ajoutes || 0) + ' congé(s) posé(s).', 'success');
+      toast(ferie ? 'Jour férié enregistré.' : (b.ajoutes || 0) + ' congé(s) posé(s).', 'success');
     }
     fm.form = null; fm.detail = d;
     await prhFmChargerSoldes(String(d.date_debut).slice(0, 4));
@@ -198,7 +210,10 @@ async function prhFmAppliquer() {
 async function prhFmSupprimer() {
   const fm = prhFmEtat(); const d = fm.detail; if (!d) return;
   const n = (d.compte && d.compte.couvert) || 0;
-  if (!confirm('Supprimer « ' + d.libelle + ' » et les ' + n + ' congé(s) posés par cette fermeture ?')) return;
+  const question = d.nature === 'ferie'
+    ? 'Supprimer le jour férié « ' + d.libelle + ' » ? Ses dates redeviennent travaillées.'
+    : 'Supprimer « ' + d.libelle + ' » et les ' + n + ' congé(s) posés par cette fermeture ?';
+  if (!confirm(question)) return;
   try {
     await api('/fermetures/' + d.id, { method: 'DELETE' });
     toast('Fermeture supprimée.', 'success');
@@ -215,7 +230,14 @@ function _prhFmMotifLibelle(code) { return TYPE_CONGE_LABELS[code] || code || ''
 function _prhFmJours(n) { const v = parseFloat(n); return (isNaN(v) ? '—' : String(v).replace('.', ',')) + ' j'; }
 
 function _prhFmListeHtml(fm) {
-  const lignes = (fm.liste || []).map(f => `
+  const lignes = (fm.liste || []).map(f => f.nature === 'ferie' ? `
+    <tr class="rh-fm-ligne" onclick="prhFmOuvrir(${Number(f.id)})">
+      <td style="font-weight:600">${escHtml(f.libelle)}</td>
+      <td>${_prhFmPeriode(f)}</td>
+      <td>—</td>
+      <td>Jour férié</td>
+      <td>—</td>
+    </tr>` : `
     <tr class="rh-fm-ligne" onclick="prhFmOuvrir(${Number(f.id)})">
       <td style="font-weight:600">${escHtml(f.libelle)}</td>
       <td>${_prhFmPeriode(f)}</td>
@@ -225,7 +247,7 @@ function _prhFmListeHtml(fm) {
     </tr>`).join('');
   return `
     <h3>Fermetures collectives</h3>
-    <p class="rh-dm-aide" style="margin-bottom:12px">Une fermeture pose le même congé à tous les employés actifs. Le motif et les jours restent modifiables employé par employé.</p>
+    <p class="rh-dm-aide" style="margin-bottom:12px">Une fermeture pose le même congé à tous les employés actifs. Le motif et les jours restent modifiables employé par employé. Un jour férié ne pose aucun congé : le jour est non travaillé pour tous.</p>
     <div class="rh-dm-scroll"><table class="rh-table">
       <thead><tr><th>Fermeture</th><th>Période</th><th>Jours</th><th>Motif par défaut</th><th>Congés</th></tr></thead>
       <tbody>${lignes || `<tr><td colspan="5" class="rh-empty">${fm.charge ? 'Aucune fermeture.' : 'Chargement…'}</td></tr>`}</tbody>
@@ -236,8 +258,9 @@ function _prhFmListeHtml(fm) {
 function _prhFmFormHtml(fm) {
   const f = fm.form;
   const ap = f.apercu;
+  const ferie = f.nature === 'ferie';
   let personnes = '';
-  if (!f.id) {
+  if (!f.id && !ferie) {
     if (f.erreur) personnes = `<p class="rh-dm-aide" style="color:var(--danger)">${escHtml(f.erreur)}</p>`;
     else if (!ap) personnes = '<p class="rh-dm-aide">Chargement des employés…</p>';
     else {
@@ -266,31 +289,58 @@ function _prhFmFormHtml(fm) {
   const optionsMotifHtml = prhMotifsOptions(f.type_conge || 'CP');   // déjà échappées
   const feries = ap && ap.feries && ap.feries.length
     ? `<div class="rh-dm-aide">Férié(s) non compté(s) : ${ap.feries.map(x => escHtml(x.libelle) + ' (' + fmtDateFull(x.date) + ')').join(', ')}</div>` : '';
-  return `
-    <h3>${f.id ? 'Modifier la fermeture' : 'Nouvelle fermeture collective'}</h3>
-    <div class="rh-field"><label>Nom *</label><input type="text" id="prh-fm-lib" maxlength="80" placeholder="ex : Fermeture annuelle"></div>
-    <div class="rh-fm-grid3">
-      <div class="rh-field"><label>Du *</label><input type="date" value="${escHtml(f.date_debut)}" onchange="prhFmChamp('date_debut',this.value)"></div>
-      <div class="rh-field"><label>Au *</label><input type="date" value="${escHtml(f.date_fin)}" onchange="prhFmChamp('date_fin',this.value)"></div>
+  const titre = f.id ? (ferie ? 'Modifier le jour férié' : 'Modifier la fermeture')
+    : (ferie ? 'Nouveau jour férié' : 'Nouvelle fermeture collective');
+  const natures = f.id ? '' : `
+    <div class="rh-fm-natures" role="radiogroup" aria-label="Nature">
+      <button type="button" class="rh-fm-nature${ferie ? '' : ' on'}" aria-pressed="${!ferie}" onclick="prhFmNature('fermeture')">Fermeture · congé posé à chacun</button>
+      <button type="button" class="rh-fm-nature${ferie ? ' on' : ''}" aria-pressed="${ferie}" onclick="prhFmNature('ferie')">Jour férié · aucun congé</button>
+    </div>`;
+  const champsConge = ferie ? '' : `
       <div class="rh-field"><label title="Jours décomptés à chaque employé">Jours *</label>
-        <input type="number" min="0.5" step="0.5" value="${escHtml(String(f.nb_jours))}" onchange="prhFmChamp('nb_jours',this.value)"></div>
-    </div>
-    ${feries}
-    <div class="rh-dm-grid">
+        <input type="number" min="0.5" step="0.5" value="${escHtml(String(f.nb_jours))}" onchange="prhFmChamp('nb_jours',this.value)"></div>`;
+  const motif = ferie ? '' : `
       <div class="rh-field"><label>Motif par défaut</label>
-        <select onchange="prhFmChamp('type_conge',this.value)">${optionsMotifHtml}</select></div>
+        <select onchange="prhFmChamp('type_conge',this.value)">${optionsMotifHtml}</select></div>`;
+  const aide = ferie
+    ? '<p class="rh-dm-aide">Aucun congé n\'est posé : ces dates sont non travaillées pour tous et ne se décomptent d\'aucun solde, comme un férié national.</p>'
+    : (f.id ? '<p class="rh-dm-aide">Les dates s\'appliquent à tous les congés de la fermeture. Le motif et les jours, seulement aux employés qui n\'ont pas été ajustés un par un.</p>' : '');
+  return `
+    <h3>${titre}</h3>
+    ${natures}
+    <div class="rh-field"><label>Nom *</label><input type="text" id="prh-fm-lib" maxlength="80" placeholder="ex : ${ferie ? 'Veille de Noël' : 'Fermeture annuelle'}"></div>
+    <div class="${ferie ? 'rh-dm-grid' : 'rh-fm-grid3'}">
+      <div class="rh-field"><label>Du *</label><input type="date" value="${escHtml(f.date_debut)}" onchange="prhFmChamp('date_debut',this.value)"></div>
+      <div class="rh-field"><label>Au *</label><input type="date" value="${escHtml(f.date_fin)}" onchange="prhFmChamp('date_fin',this.value)"></div>${champsConge}
+    </div>
+    ${ferie ? '' : feries}
+    <div class="rh-dm-grid">${motif}
       <div class="rh-field"><label>Note</label><input type="text" id="prh-fm-note" maxlength="200" placeholder="Optionnel"></div>
     </div>
-    ${f.id ? '<p class="rh-dm-aide">Les dates s\'appliquent à tous les congés de la fermeture. Le motif et les jours, seulement aux employés qui n\'ont pas été ajustés un par un.</p>' : ''}
+    ${aide}
     ${personnes}
     <div class="rh-modal-acts">
       <button class="rh-btn secondary" onclick="${f.id ? 'prhFmAnnulerForm()' : 'prhFmRetourListe()'}">Annuler</button>
-      <button class="rh-btn primary" onclick="prhFmEnregistrer()">${icon('check', 13)} ${f.id ? 'Enregistrer' : 'Créer et poser les congés'}</button>
+      <button class="rh-btn primary" onclick="prhFmEnregistrer()">${icon('check', 13)} ${f.id ? 'Enregistrer' : (ferie ? 'Créer le jour férié' : 'Créer et poser les congés')}</button>
+    </div>`;
+}
+
+function _prhFmDetailFerieHtml(d) {
+  return `
+    <button class="rh-act-btn" style="margin-bottom:10px" onclick="prhFmRetourListe()">← Fermetures</button>
+    <h3>${escHtml(d.libelle)}</h3>
+    <div class="rh-fm-resume"><span>${_prhFmPeriode(d)}</span><span>·</span><span>Jour férié</span></div>
+    ${d.note ? `<div class="rh-dm-note">${escHtml(d.note)}</div>` : ''}
+    <p class="rh-dm-aide" style="margin:12px 0">Aucun congé posé : ces dates sont non travaillées pour tous et ne se décomptent d'aucun solde.</p>
+    <div class="rh-modal-acts">
+      <button class="rh-btn danger" onclick="prhFmSupprimer()">${icon('trash', 13)} Supprimer</button>
+      <button class="rh-btn secondary" onclick="prhFmModifier()">${icon('edit', 13)} Modifier</button>
     </div>`;
 }
 
 function _prhFmDetailHtml(fm) {
   const d = fm.detail;
+  if (d.nature === 'ferie') return _prhFmDetailFerieHtml(d);
   const c = d.compte || {};
   const pastilles = Object.keys(PRH_FM_ETATS).filter(k => c[k]).map(k =>
     `<span class="rh-badge rh-fm-${k}">${c[k]} · ${PRH_FM_ETATS[k]}</span>`).join(' ');

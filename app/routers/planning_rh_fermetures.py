@@ -18,6 +18,10 @@ Règles :
     le nombre de jours seulement sur ceux qui suivaient encore la valeur
     d'origine (un ajustement individuel n'est jamais écrasé).
 
+Une fermeture de nature 'ferie' (jour férié) ne pose aucun congé : ses dates
+sont non travaillées pour tous, comme les fériés nationaux (feries_entre de
+planning_rh.py), et ne se décomptent d'aucun solde.
+
 Écriture réservée aux éditeurs RH (comptabilité, direction, superadmin) :
 une fermeture touche tous les services.
 """
@@ -31,11 +35,11 @@ from app.routers.planning_rh import (
     _planning_rh_nom_excluded,
     _require_hr_edit,
     _require_hr_view,
+    feries_entre,
     jours_affectes_pendant,
     jours_ouvres,
 )
 from app.services.audit_service import log_action
-from config import national_holidays_between
 from database import get_db
 
 router = APIRouter(prefix="/api/rh", tags=["planning_rh_fermetures"])
@@ -43,8 +47,20 @@ router = APIRouter(prefix="/api/rh", tags=["planning_rh_fermetures"])
 
 # ── Calcul ───────────────────────────────────────────────────────
 def _ouvres_et_feries(d_deb: date, d_fin: date) -> tuple[float, list[dict]]:
-    feries = national_holidays_between(d_deb.isoformat(), d_fin.isoformat())
-    return jours_ouvres(d_deb, d_fin), [{"date": d, "libelle": l} for d, l in sorted(feries)]
+    feries = feries_entre(d_deb, d_fin)
+    return jours_ouvres(d_deb, d_fin), [{"date": d, "libelle": l} for d, l in feries]
+
+
+NATURES = ("fermeture", "ferie")
+
+
+def _est_ferie(f: dict) -> bool:
+    return (f.get("nature") or "fermeture") == "ferie"
+
+
+def _refuser_si_ferie(f: dict) -> None:
+    if _est_ferie(f):
+        raise HTTPException(409, "Un jour férié ne pose pas de congé.")
 
 
 def _dates(body: dict) -> tuple[date, date]:
@@ -101,7 +117,9 @@ def _absence_qui_chevauche(conn, user_id: int, f: dict) -> Optional[dict]:
 
 
 def _detail(conn, f: dict) -> dict:
-    """La fermeture et la situation de chaque employé actif."""
+    """La fermeture et la situation de chaque employé actif (aucune pour un jour férié)."""
+    if _est_ferie(f):
+        return {**f, "employes": [], "compte": {}}
     conges = {
         r["user_id"]: dict(r) for r in conn.execute(
             "SELECT id, user_id, type_conge, nb_jours, statut FROM rh_conges WHERE fermeture_id = ?",
@@ -218,18 +236,23 @@ async def creer_fermeture(request: Request):
     if not libelle:
         raise HTTPException(400, "Nom de la fermeture obligatoire.")
     d_deb, d_fin = _dates(body)
-    nb_defaut = jours_ouvres(d_deb, d_fin)
-    nb = _nb(body.get("nb_jours"), nb_defaut)
-    type_conge = str(body.get("type_conge") or "CP")
-    exclus = [int(u) for u in (body.get("exclus") or []) if str(u).isdigit()]
+    nature = str(body.get("nature") or "fermeture")
+    if nature not in NATURES:
+        raise HTTPException(400, "Nature invalide — fermeture ou jour férié.")
+    ferie = nature == "ferie"
+    # Un jour férié ne décompte rien : ni jours, ni motif.
+    nb = 0.0 if ferie else _nb(body.get("nb_jours"), jours_ouvres(d_deb, d_fin))
+    type_conge = "CP" if ferie else str(body.get("type_conge") or "CP")
+    exclus = [] if ferie else [int(u) for u in (body.get("exclus") or []) if str(u).isdigit()]
     par = editor.get("email")
     with get_db() as conn:
-        _assert_motif_actif(conn, type_conge)
+        if not ferie:
+            _assert_motif_actif(conn, type_conge)
         cur = conn.execute(
-            """INSERT INTO rh_fermetures (libelle, date_debut, date_fin, nb_jours, type_conge, note, cree_par)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            """INSERT INTO rh_fermetures (libelle, date_debut, date_fin, nb_jours, type_conge, note, cree_par, nature)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (libelle, d_deb.isoformat(), d_fin.isoformat(), nb, type_conge,
-             (str(body.get("note") or "").strip() or None), par),
+             (str(body.get("note") or "").strip() or None), par, nature),
         )
         fid = cur.lastrowid
         for uid in exclus:
@@ -238,11 +261,13 @@ async def creer_fermeture(request: Request):
                 (fid, uid, par),
             )
         f = _fermeture(conn, fid)
-        bilan = _appliquer(conn, f, par)
+        bilan = {"ajoutes": 0, "deja_absents": []} if ferie else _appliquer(conn, f, par)
         conn.commit()
         det = _detail(conn, f)
+    quoi = "Jour férié" if ferie else "Fermeture"
+    suite = "" if ferie else f" · {bilan['ajoutes']} congé(s)"
     log_action(user=editor, action="CREATE", module="rh",
-               objet=f"Fermeture « {libelle} » · {d_deb.isoformat()} → {d_fin.isoformat()} · {bilan['ajoutes']} congé(s)",
+               objet=f"{quoi} « {libelle} » · {d_deb.isoformat()} → {d_fin.isoformat()}{suite}",
                ip=request.client.host if request.client else None)
     return {**det, "bilan": bilan}
 
@@ -259,8 +284,10 @@ async def modifier_fermeture(fid: int, request: Request):
             raise HTTPException(400, "Nom de la fermeture obligatoire.")
         d_deb, d_fin = _dates({"date_debut": body.get("date_debut", avant["date_debut"]),
                                "date_fin": body.get("date_fin", avant["date_fin"])})
-        nb = _nb(body.get("nb_jours"), float(avant["nb_jours"]))
-        type_conge = str(body.get("type_conge") or avant["type_conge"])
+        # La nature ne change pas : un férié n'a ni jours ni motif à reporter.
+        ferie = _est_ferie(avant)
+        nb = float(avant["nb_jours"]) if ferie else _nb(body.get("nb_jours"), float(avant["nb_jours"]))
+        type_conge = avant["type_conge"] if ferie else str(body.get("type_conge") or avant["type_conge"])
         if type_conge != avant["type_conge"]:
             _assert_motif_actif(conn, type_conge)
         note = body.get("note", avant["note"])
@@ -302,6 +329,7 @@ def appliquer_fermeture(fid: int, request: Request):
     editor = _require_hr_edit(request)
     with get_db() as conn:
         f = _fermeture(conn, fid)
+        _refuser_si_ferie(f)
         bilan = _appliquer(conn, f, editor.get("email"))
         conn.commit()
         det = _detail(conn, f)
@@ -325,6 +353,7 @@ async def ajuster_employe(fid: int, user_id: int, request: Request):
     par = editor.get("email")
     with get_db() as conn:
         f = _fermeture(conn, fid)
+        _refuser_si_ferie(f)
         u = conn.execute("SELECT nom FROM users WHERE id = ?", (user_id,)).fetchone()
         if not u:
             raise HTTPException(404, "Employé introuvable.")
