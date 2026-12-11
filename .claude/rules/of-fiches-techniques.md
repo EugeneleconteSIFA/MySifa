@@ -711,6 +711,8 @@ compris, calage compris). Bobines, cartons, tubes, mandrins : saisis nulle part,
 jamais proposés. Un dossier qui porte un autre OF ne propose rien. Le bandeau
 de l'OF montre la proposition et « Reprendre dans les cases vertes » remplit les
 seules cases vides (une étape d'historique) ; rien n'est écrit sans « Enregistrer ».
+Chaque case verte vide montre aussi sa valeur proposée en grisé (placeholder),
+et la touche espace la recopie (`ofeAccepterPropose`), case par case.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.

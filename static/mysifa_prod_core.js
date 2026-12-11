@@ -2847,6 +2847,17 @@ function ofeReprendreSaisies(){
   toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' des saisies : à relire avant d\'enregistrer.','success');
 }
 window.ofeReprendreSaisies=ofeReprendreSaisies;
+/* Espace dans une case verte vide qui porte une proposition : la recopie. */
+function ofeAccepterPropose(ev,el){
+  if(ev.key!==' '||String(el.value||'')!==''||!el.dataset.propose) return;
+  ev.preventDefault();
+  const m=S.ofEditModal;
+  if(m) ofeMemoriser(m);
+  el.value=el.dataset.propose;
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+  el.dispatchEvent(new Event('change',{bubbles:true}));
+}
+window.ofeAccepterPropose=ofeAccepterPropose;
 let _ofeModele=null, _ofeModeleEnCours=false;
 function ofeSurFeuille(){ return window.innerWidth>=900; }
 function ofeChargerModele(){
@@ -2914,8 +2925,14 @@ function ofeFeuilleHtml(m){
     // Retour de prod attendu : la case verte vide est cerclée tant qu'elle
     // l'est (:placeholder-shown, aucun script à suivre).
     const aSaisir=retourAttendu&&OFE_RETOUR_ATTENDU.some(function(x){ return x[0]===c.cle&&ofeValeurFeuille(m,x[1])!==''; });
-    return '<input id="'+id+'" class="ofe-case'+(aSaisir?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
-      (aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'')+
+    // Valeur proposée par les saisies de production (11/12/2026) : affichée
+    // en clair dans la case vide, la touche espace la recopie.
+    const prop=retourAttendu&&m.retour_propose&&m.retour_propose.valeurs?m.retour_propose.valeurs[c.cle]:null;
+    const attrs=prop?' placeholder="'+escAttr(prop)+'" data-propose="'+escAttr(prop)+'" onkeydown="ofeAccepterPropose(event,this)"'+
+      ' title="Proposé depuis les saisies de production : espace pour le recopier"':
+      (aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'');
+    return '<input id="'+id+'" class="ofe-case'+(aSaisir||prop?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
+      attrs+
       ' autocomplete="off" value="'+escAttr(v)+'" style="'+pos(c)+(c.align==='d'?';text-align:right':'')+'">'+cadenas;
   }).join('');
   const libres=(_ofeModele.libres||[]).map(function(c){
@@ -2940,7 +2957,8 @@ function ofeFeuilleHtml(m){
     'margin:0 0 8px;padding:8px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45">'+
     '<strong>Production terminée au planning.</strong> Saisissez le retour de prod dans les cases vertes'+
     (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».'+ofeRetourProposeHtml(m)+'</div>':'';
-  const style='<style>.ofe-feuille .ofe-a-saisir:placeholder-shown{box-shadow:inset 0 0 0 2px var(--warn)}</style>';
+  const style='<style>.ofe-feuille .ofe-a-saisir:placeholder-shown{box-shadow:inset 0 0 0 2px var(--warn)}'+
+    '.ofe-feuille .ofe-a-saisir::placeholder{color:var(--muted);opacity:.75;font-style:italic}</style>';
   return style+bandeau+'<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
 }
 /* Cases qui découlent du calcul (19/11/2026) : verrouillées sur la feuille.
