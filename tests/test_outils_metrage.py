@@ -21,6 +21,8 @@ Ce que chaque cas protège (07/12/2026) :
 8. **Le journal des poses** porte le métrage total de l'outil, le même
    chiffre que la liste et la fiche, et regroupe en un passage les
    redémarrages d'une plaque restée en place.
+9. **Les clichés ont la page des plaques** : seuil, jauge, journal, HS depuis
+   la fiche et depuis le changement saisi.
 
 Lancer : python3 tests/test_outils_metrage.py
 """
@@ -253,6 +255,67 @@ class TestMetrageAutresNatures(unittest.TestCase):
         # K1 dès 50 200, K2 dès 50 300, jusqu'à 53 000 : un nouveau dossier ne les démonte pas.
         self.assertEqual(tot, {"k1": 2800, "k2": 2700})
         self.assertEqual(len(self.k["intervalles"]["k2"]), 3)
+
+
+class TestClichesCommeLesPlaques(unittest.TestCase):
+    """Les clichés ont la page des plaques (demande du 11/12/2026) : seuil
+    d'usure, jauge, journal des poses, signalement HS depuis la fiche et
+    depuis le changement saisi. Rien n'est propre aux plaques dans ce
+    parcours : ce test le garde."""
+
+    def test_parcours_complet(self):
+        from app.services import outils_parc as op
+        from config import OUTIL_REMISE
+        m = "Test Cliches"
+        with get_db() as conn:
+          try:
+            k1 = ref.creer_outil(conn, type_cle="cliche", numero="KC1")["id"]
+            k2 = ref.creer_outil(conn, type_cle="cliche", numero="KC2")["id"]
+            ref.regler_seuil_usure(conn, "cliche", 1500)
+            _saisie(conn, "10:00", m, "H1", "01", debut=70000)
+            _saisie(conn, "10:10", m, "H1", "75", compteur=70100, avant=None, apres=k1)
+            _saisie(conn, "10:20", m, "H1", "75", compteur=70200, avant=None, apres=k2)
+            _saisie(conn, "11:00", m, "H1", "89", fin=71000)
+            _saisie(conn, "12:00", m, "H2", "01", debut=71000)
+            s_id = _saisie(conn, "12:30", m, "H2", "75", compteur=71500, avant=k2, apres=None)
+            # Le cliché démonté est signalé HS au changement (SaisieProd).
+            self.assertTrue(op.signaler_hs(conn, outil_id=k2, motif="Fendu", qui="Testeur",
+                                           saisie_id=s_id))
+            _saisie(conn, "13:00", m, "H2", "89", fin=72000)
+            conn.commit()
+
+            parc = {o["numero"]: o for o in op.parc(conn, "cliche")["outils"]}
+            journal = op.derniers(conn, nature="cliche", machine=m)["journal"]["lignes"]
+
+            # HS depuis la fiche MyProd, puis remise en service.
+            op.constater(conn, type_cle="cliche", numero="KC1", etat="hs",
+                         commentaire="Usé", qui="Testeur")
+            etat_k1 = {o["numero"]: o for o in op.parc(conn, "cliche")["outils"]}["KC1"]["etat"]["cle"]
+            op.constater(conn, type_cle="cliche", numero="KC1", etat=OUTIL_REMISE[0],
+                         commentaire=None, qui="Testeur")
+            apres_remise = {o["numero"]: o for o in op.parc(conn, "cliche")["outils"]}["KC1"]
+
+          finally:
+            # Machine propre à ce cas : retirée, pour ne pas peser sur les
+            # autres classes (qui calculent toutes les machines).
+            conn.rollback()
+            ref.regler_seuil_usure(conn, "cliche", None)
+            conn.execute("DELETE FROM production_data WHERE machine = ?", (m,))
+            conn.commit()
+
+        # Métrage, jauge : KC1 en place de 70 100 à 72 000, KC2 de 70 200 à 71 500.
+        self.assertEqual(parc["KC1"]["metrage"]["total"], 1900)
+        self.assertTrue(parc["KC1"]["metrage"]["usure"]["depasse"])
+        self.assertEqual(parc["KC2"]["metrage"]["total"], 1300)
+        self.assertFalse(parc["KC2"]["metrage"]["usure"]["depasse"])
+        self.assertEqual(parc["KC2"]["etat"]["cle"], "hs")
+        # Journal : un passage par cliché, les deux ouverts ensemble.
+        vu = {l["numero"]: ((l["fin"] or "")[11:16], l["dossiers"], l["metres"]) for l in journal}
+        self.assertEqual(vu, {"KC1": ("", ["H1", "H2"], 1900),
+                              "KC2": ("12:30", ["H1", "H2"], 1300)})
+        self.assertEqual(etat_k1, "hs")
+        self.assertNotEqual(apres_remise["etat"]["cle"], "hs")
+        self.assertEqual(apres_remise["metrage"]["usure"]["metres"], 0)
 
 
 if __name__ == "__main__":

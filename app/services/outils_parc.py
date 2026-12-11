@@ -816,6 +816,29 @@ def _passages(rows, plusieurs: set) -> List[Dict[str, Any]]:
     return passages
 
 
+def _dossiers_du_passage(g: Dict[str, Any], calcul: Optional[Dict[str, Any]],
+                         numero: Optional[str]) -> List[str]:
+    """Les dossiers d'un passage : ceux de ses poses, plus ceux où l'outil a
+    tourné sur cette machine pendant le passage d'après le métrage. Une plaque
+    est reconfirmée à chaque démarrage, un cliché n'est saisi qu'à son
+    changement : sans ce complément, son passage ne citerait que le dossier
+    où il a été monté (11/12/2026)."""
+    dossiers = list(g["dossiers"])
+    if not calcul or not numero:
+        return dossiers
+    machine = (g["r"]["machine"] or "").strip()
+    debut, fin = str(g["r"]["dt"] or ""), str(g["fin"] or "")
+    segs = [s for s in calcul.get("segments", {}).get(str(numero).strip().lower(), [])
+            if (s.get("machine") or "").strip() == machine
+            and str(s.get("fin") or "") > debut
+            and (not fin or str(s.get("debut") or "") < fin)]
+    for s in sorted(segs, key=lambda s: str(s.get("debut") or "")):
+        d = (s.get("dossier") or "").strip()
+        if d and d != "—" and d not in dossiers:
+            dossiers.append(d)
+    return dossiers
+
+
 def _completer_journal(conn, page_passages, pose) -> List[Dict[str, Any]]:
     """Lignes du journal, une par passage, avec le métrage total de l'outil
     (le même chiffre que la liste et la fiche, et son usure au regard du
@@ -833,13 +856,13 @@ def _completer_journal(conn, page_passages, pose) -> List[Dict[str, Any]]:
     for g in page_passages:
         r = g["r"]
         p = pose(r)
-        p["dossiers"] = g["dossiers"]
+        calcul = calculs.get(r["type_cle"])
+        p["dossiers"] = _dossiers_du_passage(g, calcul, p["numero"])
         p["dossier"] = g["dossiers"][0] if g["dossiers"] else p["dossier"]
         p["fin"] = g["fin"]
         p["derniere"] = g["derniere"]
         p["nb_poses"] = g["nb_poses"]
         p["conforme"] = g["conforme"]
-        calcul = calculs.get(r["type_cle"])
         cs = constats.get(int(r["oid"]), [])
         p["metres"] = None
         p["metrage"] = None
