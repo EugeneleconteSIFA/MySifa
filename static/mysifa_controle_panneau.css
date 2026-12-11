@@ -1,0 +1,250 @@
+/* MySifa — Contrôle produit : colonne fixe à droite de la saisie prod
+   (static/mysifa_controle_panneau.js). La colonne est posée hors de #root,
+   en position fixe ; la grille de la page lui réserve sa place. */
+
+:root{--fc-largeur:360px}
+@media(max-width:1280px){:root{--fc-largeur:320px}}
+
+@media(min-width:901px){
+  body.fab-controle-on #root{grid-template-columns:248px minmax(0,1fr) var(--fc-largeur)}
+  /* Boutons flottants : décalés à gauche de la colonne. */
+  body.fab-controle-on{--mysifa-dock-droite:var(--fc-largeur)}
+}
+
+.fc{
+  position:fixed;right:0;top:0;bottom:190px;width:var(--fc-largeur);
+  z-index:60;display:flex;flex-direction:column;
+  background:var(--bg);border-left:1px solid var(--border);
+  box-sizing:border-box;overflow:hidden;
+}
+.fc[hidden]{display:none}
+
+.fc-bloc{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+/* Deux contrôles (tests visuels, tests techniques, 10/12/2026) : un seul
+   défilement pour la colonne, en-tête commun accroché en haut. */
+.fc.fc-plusieurs{overflow-y:auto;overscroll-behavior:contain}
+.fc.fc-plusieurs .fc-bloc{flex:0 0 auto;min-height:auto}
+.fc.fc-plusieurs .fc-bloc + .fc-bloc .fc-corps{padding-top:4px}
+.fc.fc-plusieurs .fc-corps{flex:none;overflow:visible;padding-bottom:6px}
+.fc.fc-plusieurs .fc-tete-globale{position:sticky;top:0;z-index:3}
+/* En-tête commun : « Conformité » et un badge par contrôle. */
+.fc-tete-globale{flex:0 0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:10px;padding:12px 14px 0;background:var(--bg);border-bottom:1px solid var(--border)}
+.fc-titre{font-size:16px;font-weight:800;color:var(--text);white-space:nowrap}
+.fc-badges{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0}
+.fc-tete-globale .fc-barre{grid-column:1/-1;margin-top:10px}
+.fc-bloc > .fc-tete{display:none}
+.fc-barre--ok i{background:var(--success)}
+.fc-barre--bientot i{background:var(--warn)}
+.fc-barre--retard i{background:var(--danger)}
+.fc-barre--neutre i{background:var(--muted)}
+/* Sections numérotées dans l'ordre de la colonne (1 visuels, 2 techniques),
+   même quand chaque carte ne porte qu'une partie. */
+.fc{counter-reset:fc-sec}
+.fc .ta-dans-panneau .ta-section-titre span.n{font-size:0 !important}
+.fc .ta-dans-panneau .ta-section-titre span.n::before{counter-increment:fc-sec;content:counter(fc-sec);font-size:11px}
+.fc.fc-plusieurs .fc-badge{padding:3px 9px;font-size:12px}
+/* Tests visuels seuls : « Valider » à droite de « Annoncer une non-conformité ». */
+.fc .fc-vis-rang{display:flex;align-items:stretch;gap:8px;margin-top:6px}
+.fc .fc-vis-rang .ta-vis-nc{flex:1 1 auto;min-width:0;margin-top:0 !important}
+.fc .fc-vis-rang .ta-sim-actions{flex:0 0 auto;margin:0 !important;padding:0 !important;position:static !important;background:none !important;display:flex}
+.fc .fc-vis-rang .ta-sim-btn{padding:7px 18px !important}
+.fc.fc-plusieurs .ta-section-techniques ~ .ta-sim-actions .ta-sim-btn,
+.fc.fc-plusieurs .ta-dans-panneau .ta-sim-actions .ta-sim-btn{padding:8px}
+
+/* ── En-tête : nom, intervalle, compte à rebours ── */
+.fc-tete{flex:0 0 auto;padding:12px 14px 0;border-bottom:1px solid var(--border)}
+.fc-ligne-titre{display:flex;align-items:center;gap:8px}
+.fc-nom{flex:1;min-width:0;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-intervalle{flex:0 0 auto;padding:3px 9px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.fc-intervalle:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.fc-intervalle:disabled{cursor:default;opacity:.85}
+
+.fc-reglage{margin-top:8px;padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--border)}
+.fc-reglage[hidden]{display:none}
+.fc-reglage-lbl{display:block;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.fc-reglage-rang{display:flex;align-items:center;gap:6px}
+.fc-reglage-inp{width:72px;padding:7px 9px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font:inherit;font-size:14px}
+.fc-reglage-inp:focus{outline:none;border-color:var(--accent)}
+.fc-reglage-u{font-size:12px;color:var(--muted);margin-right:auto}
+.fc-reglage-ok{padding:7px 12px;border-radius:8px;border:none;background:var(--accent);color:white;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.fc-reglage-x{padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:12px;cursor:pointer}
+.fc-reglage-aide{margin-top:6px;font-size:11px;color:var(--muted)}
+
+.fc-etat{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.fc-etat-txt{font-size:16px;font-weight:800;color:var(--text);line-height:1.2;white-space:nowrap}
+/* Un seul titre, « Conformité », et le badge du dernier test (10/12/2026).
+   Nom du contrôle et intervalle ne s'affichent plus : l'intervalle se règle
+   dans MyMaintenance. */
+.fc-nom,.fc-intervalle,.fc-reglage{display:none !important}
+.fc-ligne-titre{display:none}
+.fc-tete{padding-top:12px}
+.fc-badge{flex:0 1 auto;min-width:0;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;line-height:1.25;text-align:center;font-variant-numeric:tabular-nums;background:var(--card);color:var(--text2);border:1px solid var(--border)}
+.fc-badge--ok{background:var(--success);border-color:var(--success);color:white}
+.fc-badge--bientot{background:var(--warn);border-color:var(--warn);color:white}
+.fc-badge--retard{background:var(--danger);border-color:var(--danger);color:white}
+/* Formulaire laissé ouvert : le fermer ne servirait à rien, il revient. */
+.fc-bloc.fc-auto .ta-fermer-demande{display:none !important}
+/* Relance demandée alors que la carte est déjà là : la colonne s'éclaire. */
+.fc-bloc.fc-signal{animation:fc-signal 0.8s ease 3}
+@keyframes fc-signal{50%{background:var(--accent-bg)}}
+
+.fc-barre{height:4px;margin:0 -14px;background:var(--border)}
+.fc-barre i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
+.fc-etat--ok + .fc-barre i{background:var(--success)}
+.fc-etat--bientot + .fc-barre i{background:var(--warn)}
+.fc-etat--retard + .fc-barre i{background:var(--danger)}
+.fc-etat--neutre + .fc-barre i{background:var(--muted)}
+
+/* Champs de la carte rangée dans la colonne : fond blanc (design system),
+   la carte n'a plus son propre fond. */
+.fc .ta-dans-panneau .ta-cl-val,
+.fc .ta-dans-panneau textarea,
+.fc .ta-dans-panneau .ta-cl-retirer,
+.fc .ta-dans-panneau .ta-cl-ajouter{background:var(--card) !important}
+.fc .ta-dans-panneau .ta-cl-val:focus,
+.fc .ta-dans-panneau textarea:focus{outline:none;border-color:var(--accent) !important}
+
+/* ── Corps : carte du contrôle, puis historique ── */
+.fc-corps{flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px 14px;overscroll-behavior:contain}
+.fc-hote:empty{display:none}
+.fc-bloc.fc-en-cours .fc-attente{display:none}
+.fc-faire{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.fc-faire:hover{filter:brightness(1.05)}
+.fc-faire.fc-faire--du{background:var(--danger);border-color:var(--danger);color:white}
+
+.fc-histo{margin-top:14px}
+.fc-bloc.fc-en-cours .fc-histo{display:none}
+.fc-section-titre{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px}
+.fc-section-titre span.n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--accent-bg);color:var(--accent);font-size:10px;letter-spacing:0}
+.fc-resume{margin-left:auto;font-weight:600;text-transform:none;letter-spacing:0;color:var(--muted)}
+.fc-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.fc-l{display:grid;grid-template-columns:44px auto minmax(0,1fr);align-items:center;gap:8px;padding:6px 8px;border-radius:8px;font-size:12px}
+.fc-l:hover{background:var(--card)}
+.fc-l-h{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.fc-l-e{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;background:var(--card);color:var(--text2)}
+.fc-l-q{color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fc-l--ok .fc-l-e{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}
+.fc-l--nc .fc-l-e{background:var(--danger);color:white}
+.fc-l--manque .fc-l-e{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.fc-l--avenir{border:1px dashed var(--border)}
+.fc-l--avenir .fc-l-h{color:var(--muted)}
+.fc-l--avenir .fc-l-e{background:var(--accent-bg);color:var(--accent)}
+.fc-vide{font-size:12px;color:var(--muted);padding:6px 0}
+
+/* ── Carte du contrôle dans la colonne : tout tient sans défiler ──
+   Retours du 10/12/2026 : description, aides et tolérances disparaissent
+   (aide en infobulle) ; deux sections numérotées ; chaque test technique sur
+   une ligne, intitulé à gauche, réponse dans une colonne commune à droite ;
+   Valider reste en bas. */
+.fc{--fc-rep:182px}
+.fc-bloc.fc-en-cours .fc-corps{display:flex;flex-direction:column;padding-bottom:0}
+.fc-bloc.fc-en-cours .fc-hote{flex:1 0 auto;display:flex;flex-direction:column}
+.fc .ta-dans-panneau{flex:1 0 auto;display:flex !important;flex-direction:column}
+.fc .ta-dans-panneau .ta-sim-alert{flex:1 0 auto;display:flex;flex-direction:column}
+.fc .ta-dans-panneau .ta-sim-desc,
+.fc .ta-dans-panneau .ta-cl-aide,
+.fc .ta-dans-panneau .ta-cl-hint,
+.fc .ta-dans-panneau .ta-cl-puce,
+.fc .ta-dans-panneau .ta-cl-req,
+.fc .ta-dans-panneau .ta-cl-com-lbl,
+.fc .ta-dans-panneau .ta-comment-lbl,
+.fc .ta-dans-panneau .ta-comment,
+.fc .ta-dans-panneau .ta-cl-fronts-note,
+.fc .ta-dans-panneau .ta-cl-unite,
+.fc .ta-dans-panneau .ta-cl-ecart:empty,
+.fc .ta-dans-panneau .ta-vis-ok small{display:none !important}
+
+/* Sections : « 1 Tests visuels », « 2 Tests techniques ». */
+.fc .ta-dans-panneau .ta-section{margin-bottom:8px}
+.fc .ta-dans-panneau .ta-section-titre{margin-bottom:7px;font-size:11.5px !important;font-weight:800 !important;color:var(--text) !important;letter-spacing:.8px !important}
+.fc .ta-dans-panneau .ta-section-titre span.n{width:20px;height:20px;background:var(--card);border:1px solid var(--border);font-size:11px;font-weight:800}
+.fc .ta-dans-panneau .ta-section-techniques{padding-top:8px;border-top:1px solid var(--border)}
+
+/* 1 · Tests visuels : l'attestation, puis « Annoncer une non-conformité » qui
+   déplie une étiquette par test. Toucher une étiquette = signaler le défaut ;
+   elle s'ouvre sur toute la largeur. */
+.fc .ta-dans-panneau .ta-section-visuels{display:flex;flex-direction:column}
+.fc .ta-dans-panneau .ta-vis-ok{padding:7px 12px;gap:10px}
+.fc .ta-dans-panneau .ta-vis-ok b{font-size:13px !important;line-height:1.3}
+.fc .ta-dans-panneau .ta-vis-nc{padding:7px 12px}
+.fc .ta-dans-panneau .ta-section-visuels .ta-visuels{margin-top:8px}
+.fc .ta-dans-panneau .ta-visuels{flex-direction:row;flex-wrap:wrap;gap:5px;border:none;border-radius:0;overflow:visible;background:none}
+.fc .ta-dans-panneau .ta-vis{border:1px solid var(--border);border-radius:999px;background:var(--card);min-width:0}
+.fc .ta-dans-panneau .ta-vis + .ta-vis{border-top:1px solid var(--border)}
+.fc .ta-dans-panneau .ta-vis-ligne{padding:4px 9px;font-size:12px;gap:8px}
+.fc .ta-dans-panneau .ta-vis-lbl,
+.fc .ta-dans-panneau .ta-vis-etat{display:none}
+.fc .ta-dans-panneau .ta-vis-court{display:inline;white-space:nowrap}
+.fc .ta-dans-panneau .ta-vis.ok{border-color:var(--success);background:color-mix(in srgb,var(--success) 12%,var(--card))}
+.fc .ta-dans-panneau .ta-vis.ok .ta-vis-ligne{color:var(--success)}
+.fc .ta-dans-panneau .ta-vis:has(.ta-vis-detail:not([hidden])){flex-basis:100%;border-radius:10px}
+.fc .ta-dans-panneau .ta-vis:has(.ta-vis-detail:not([hidden])) .ta-vis-etat{display:inline-block;margin-left:auto}
+.fc .ta-dans-panneau .ta-vis:has(.ta-vis-detail:not([hidden])) .ta-vis-ligne{padding:6px 8px}
+.fc .ta-dans-panneau .ta-vis.defaut{border-color:var(--danger)}
+.fc .ta-dans-panneau .ta-vis-detail{padding:0 8px 8px}
+/* Conforme / non conforme : le défaut est déjà choisi, reste le commentaire.
+   Retoucher la ligne annule (le « × » de l'état). */
+.fc .ta-dans-panneau .ta-vis.defaut[data-deux] .ta-vis-reps{display:none !important}
+.fc .ta-dans-panneau .ta-vis.defaut[data-deux] .ta-vis-etat::after{content:" ×"}
+
+/* 2 · Tests techniques : une ligne par test, réponses alignées à droite. */
+.fc .ta-dans-panneau .ta-section-techniques .ta-checklist{gap:0 !important}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-item{
+  display:grid;grid-template-columns:minmax(0,1fr) var(--fc-rep);align-items:center;gap:6px 10px;
+  padding:4px 0;border-top:1px solid var(--border)}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-item:first-child{border-top:none;padding-top:0}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-q{grid-column:1;margin:0 !important;font-size:13.5px !important;font-weight:700 !important;color:var(--text) !important;line-height:1.25;display:block !important}
+.fc .ta-dans-panneau .ta-cl-q-unite{display:inline;margin-left:4px;font-size:12.5px;font-weight:600;color:var(--text2)}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-champ{grid-column:2;min-width:0}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-champ .ta-cl-val{width:100%}
+/* Réponses à choix : boutons de même largeur, centrés. */
+/* Réponses à choix : un bloc partagé en parts égales, la réponse choisie
+   en plein (version C retenue le 10/12/2026). */
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips{grid-column:2;display:grid !important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0 !important;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--card)}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip{justify-content:center;padding:7px 2px;font-size:12.5px;font-weight:700;min-width:0;border:none !important;border-radius:0 !important;background:var(--card);color:var(--text)}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip + .ta-chip{border-left:1px solid var(--border) !important}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip:has(input:checked){background:var(--accent);color:white}
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-com-wrap,
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-other-text,
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-libres,
+.fc .ta-dans-panneau .ta-section-techniques .ta-cl-colle-calc{grid-column:1/-1}
+.fc .ta-dans-panneau .ta-cl-com-wrap{margin-top:0 !important}
+
+/* Pesée par front : intitulé et « + Front » sur la première ligne, puis deux
+   fronts par rang, libellé court (nom complet en infobulle), calculette sur
+   le premier (elle remplit le premier front vide), « × » sur le dernier. */
+.fc .ta-dans-panneau .ta-cl-ajouter{grid-column:2;grid-row:1;justify-self:end;margin-top:0 !important;padding:2px 8px !important;font-size:11px !important}
+.fc .ta-dans-panneau .ta-cl-libres{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px !important}
+.fc .ta-dans-panneau .ta-cl-libre{gap:4px !important;min-width:0}
+.fc .ta-dans-panneau .ta-cl-libre-lbl{flex:0 0 36px !important;font-size:0 !important;color:var(--text2) !important}
+.fc .ta-dans-panneau .ta-cl-libre-lbl::before{content:attr(data-court);font-size:12.5px;font-weight:700}
+.fc .ta-dans-panneau .ta-cl-libre .ta-cl-val{min-width:38px;padding:4px 6px !important}
+.fc .ta-dans-panneau .ta-cl-colle{min-width:0;font-size:11px}
+.fc .ta-dans-panneau .ta-cl-libre:not(:first-child) .ta-cl-calc,
+.fc .ta-dans-panneau .ta-cl-libre:not(:last-child) .ta-cl-retirer{display:none !important}
+.fc .ta-dans-panneau .ta-cl-calc{width:24px;height:24px}
+.fc .ta-dans-panneau .ta-cl-retirer{width:20px !important;height:22px !important}
+.fc .ta-dans-panneau .ta-cl-colle-calc{margin-top:0;padding:5px 8px;font-size:11px}
+
+.fc .ta-dans-panneau .ta-cl-val{padding:6px 9px !important;font-size:13.5px !important;font-weight:600;color:var(--text) !important}
+.fc .ta-dans-panneau .ta-cl-val::placeholder,
+.fc .ta-dans-panneau textarea::placeholder{color:var(--text2);opacity:.7;font-weight:500}
+.fc .ta-dans-panneau .ta-vis-ok b{color:var(--text)}
+.fc .ta-dans-panneau textarea{min-height:34px;height:34px;resize:none}
+
+/* Valider toujours visible, au pied de la colonne. */
+.fc .ta-dans-panneau .ta-sim-actions{margin-top:auto;padding:8px 0 10px}
+.fc .ta-dans-panneau .ta-sim-btn{padding:10px}
+
+@media(max-width:1280px){.fc{--fc-rep:168px}.fc .ta-dans-panneau .ta-section-techniques .ta-cl-chips .ta-chip{font-size:11.5px}}
+/* ── Relance : aucun contrôle depuis 1 h 30 ── */
+.fc-relance{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgb(0 0 0 / .5)}
+.fc-relance-boite{width:min(440px,100%);box-sizing:border-box;padding:22px 22px 18px;border-radius:14px;background:var(--card);border:2px solid var(--danger);box-shadow:0 18px 50px rgb(0 0 0 / .35)}
+.fc-relance-titre{margin:0 0 8px;font-size:20px;font-weight:800;color:var(--danger)}
+.fc-relance-texte{margin:0 0 18px;font-size:14px;line-height:1.45;color:var(--text)}
+.fc-relance-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.fc-relance-faire{padding:11px 18px;border-radius:10px;border:none;background:var(--danger);color:white;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+.fc-relance-tard{padding:11px 14px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text2);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.fc-relance-faire:hover,.fc-relance-tard:hover{filter:brightness(1.05)}
+
+@media(max-width:900px){.fc{display:none !important}}

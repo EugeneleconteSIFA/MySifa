@@ -95,6 +95,15 @@ PERIMETRE_SOUS_CONDITION = {
 }
 SEUIL_SOUS_CONDITION = 0.6
 
+# Une proposition n'est PRESELECTIONNEE dans la liste qu'au-dessus de ce
+# seuil ; en dessous, elle reste proposee mais la liste s'ouvre sur
+# « choisir ». Cas du 09/12/2026 : « Couche avec barriere alu adhesif special
+# pneu » (1225/0001, aucune reference MyStock encore) s'ouvrait sur « Couche
+# adhesif congelation » a 50 % -- le seul mot « couche » en commun. Un
+# appariement preselectionne se valide d'un clic, et un appariement faux ne se
+# voit qu'a l'inventaire suivant.
+SEUIL_PRESELECTION = 0.6
+
 
 def perimetre_de(type_code):
     """(categorie, sous-section, regime) d'un type d'achat, ou None."""
@@ -643,6 +652,9 @@ def lignes_a_integrer(conn, conn_erp, limite=300):
             "matiere_ref": (matiere or {}).get("reference"),
             "matiere_designation": (matiere or {}).get("designation"),
             "propositions": propositions,
+            "preselection": (propositions[0]["matiere_id"]
+                             if propositions and propositions[0]["score"] >= SEUIL_PRESELECTION
+                             else None),
             "autres_matieres": autres,
             "famille": perimetre_de(type_code)[0],
             "sous_section": perimetre_de(type_code)[1],
@@ -747,7 +759,8 @@ def historique(conn, conn_erp=None, limite=300, validees=None):
 
 # ── Ecriture : apparier, puis integrer ──────────────────────────────────────
 
-def apparier(conn, code1, code2, type_code, matiere_id, auteur=None, origine="manuel"):
+def apparier(conn, code1, code2, type_code, matiere_id, auteur=None, origine="manuel",
+             libelle_technique=None):
     """Lie un article RVGI a une matiere MyStock. `matiere_id` vide delie.
 
     La cle est le triplet. Rien n'est verifie sur la categorie de la matiere :
@@ -785,16 +798,22 @@ def apparier(conn, code1, code2, type_code, matiere_id, auteur=None, origine="ma
         "  created_at = excluded.created_at, created_by_name = excluded.created_by_name",
         (code1, code2, type_code, mid, origine,
          datetime.now().isoformat(timespec="seconds"), auteur or ""))
-    _rattacher_variante(conn, code1, code2, type_code, mid, auteur)
+    _rattacher_variante(conn, code1, code2, type_code, mid, auteur, libelle_technique)
     return {"code1": code1, "code2": code2, "type_code": type_code, "matiere_id": mid}
 
 
-def _rattacher_variante(conn, code1, code2, type_code, matiere_id, auteur):
-    """L'article apparié est une variante fournisseur de la matière (page matière)."""
+def _rattacher_variante(conn, code1, code2, type_code, matiere_id, auteur, libelle=None):
+    """L'article apparié est une variante fournisseur de la matière (page matière).
+
+    `libelle` : le libelle TECHNIQUE de l'article RVGI. Sans lui, une variante
+    neuve prenait la designation de la matiere -- un libelle commercial, la ou
+    la variante doit dire ce que le fournisseur livre (1225/0001, 09/12/2026).
+    """
     import sqlite3
     try:
         from app.services import mp_variantes
-        mp_variantes.rattacher_article(conn, code1, code2, type_code, matiere_id, auteur)
+        mp_variantes.rattacher_article(conn, code1, code2, type_code, matiere_id, auteur,
+                                       libelle=(str(libelle).strip() or None) if libelle else None)
     except sqlite3.OperationalError:
         pass  # table mp_variantes absente : migration pas encore passée
 
@@ -930,7 +949,7 @@ def integrer(conn, ligne, user, appliquer_mouvement):
                         else "Entrée en stock — les codes-barres se rattachent au scan.")}
 
 
-def annuler(conn, lif_id, user, appliquer_mouvement):
+def annuler(conn, lif_id, user, appliquer_mouvement, motif=None):
     """Defait l'entree en stock d'une reception validee par erreur.
 
     Le stock est repris par une SORTIE qui pointe le mouvement d'entree
@@ -960,7 +979,8 @@ def annuler(conn, lif_id, user, appliquer_mouvement):
             raise ValueError("%d bobine(s) déjà scannée(s) sur cette réception — "
                              "les retirer d'abord du stock." % n)
 
-    origine = "Annulation réception RVGI %s/%s du %s" % (
+    origine = "%s %s/%s du %s" % (
+        motif or "Annulation réception RVGI",
         i.get("numero"), i.get("ligne"), i.get("amjl") or "?")
     q = float(i.get("quantite") or 0)
     mouvement_id = None
@@ -1059,6 +1079,130 @@ def integrer_tout(conn, conn_erp, user, appliquer_mouvement, limite=500):
                              "motif": getattr(e, "detail", None) or str(e)})
     return {"depuis": file.get("depuis"), "integrees": faites,
             "refusees": refusees, "non_appariees": en_attente}
+
+
+# ── Rapprochement : ce que l'ERP a defait apres l'integration ──────────────
+#
+# Une reception entree en stock pouvait ensuite etre supprimee ou corrigee dans
+# RVGI sans que MySifa le sache : la synchro ne regardait que les lignes
+# NOUVELLES. Releve de l'inventaire du 08/12/2026 : trois lignes supprimees
+# puis ressaisies le 14/10 (glassine 470 : 325 170 m, Eco 470 : 36 240 m,
+# velin 570 : 151 318 m) restaient en stock a cote de leur ressaisie, et la
+# quantite de 6081/1, baissee de 289 180 a 270 980 m dans l'ERP, n'avait
+# jamais suivi.
+#
+# `rapprocher` tourne apres chaque reconstruction du miroir. Une ligne absente
+# du miroir ou mise a la corbeille est annulee (meme chemin qu'a la main : une
+# sortie qui pointe l'entree, trace dans `erp_reception_annulee`). Une quantite
+# modifiee fait l'objet d'un mouvement pour la difference, dans la meme unite
+# qu'a l'integration (regle de trois sur la quantite convertie).
+
+SEUIL_RETRAITS = 10      # au-dela, on suspend les retraits et on le dit
+PART_MIROIR_MIN = 0.8    # part des lignes integrees que le miroir doit porter
+
+
+def _lignes_lif(conn_erp, ids):
+    """`lif_ligne` par id, corbeille comprise : une ligne absente n'y est pas."""
+    res = {}
+    ids = list(ids)
+    for k in range(0, len(ids), 500):
+        lot = ids[k:k + 500]
+        for r in conn_erp.execute(
+                "SELECT id, qte, corbeille FROM lif_ligne WHERE id IN (%s)"
+                % ",".join("?" * len(lot)), lot).fetchall():
+            res[int(r["id"])] = r
+    return res
+
+
+def rapprocher(conn, conn_erp, user, appliquer_mouvement, seuil_retraits=SEUIL_RETRAITS):
+    """Reporte dans MyStock les receptions supprimees ou modifiees dans RVGI.
+
+    Deux garde-fous, parce qu'un retrait de stock ne se voit pas :
+
+    - un miroir qui ne porte plus l'essentiel des lignes integrees est un
+      export rate, pas une vague de suppressions : rien n'est touche ;
+    - plus de `seuil_retraits` lignes disparues d'un coup : les retraits sont
+      suspendus et listes, une personne tranche.
+
+    Une reception dont des bobines ont deja ete scannees n'est jamais retiree
+    en silence (`annuler` refuse) : elle part dans `a_verifier`.
+
+    Ne committe pas.
+    """
+    bilan = {"retirees": [], "modifiees": [], "a_verifier": [], "suspendu": None}
+    integrees = [dict(r) for r in conn.execute(
+        "SELECT lif_id, numero, ligne, amjl, qte_rvgi, quantite, matiere_id, laize_id, "
+        "       reception_id FROM erp_reception_integree").fetchall()]
+    if not integrees:
+        return bilan
+    erp = _lignes_lif(conn_erp, [i["lif_id"] for i in integrees])
+    if len(erp) < PART_MIROIR_MIN * len(integrees):
+        bilan["suspendu"] = ("Miroir RVGI incomplet (%d ligne(s) sur %d) — rapprochement suspendu."
+                             % (len(erp), len(integrees)))
+        return bilan
+
+    def _supprimee(r):
+        return r is None or (_f(r["corbeille"]) or 0) != 0 or _f(r["qte"]) is None
+
+    disparues = [i for i in integrees if _supprimee(erp.get(int(i["lif_id"])))]
+    if len(disparues) > seuil_retraits:
+        bilan["suspendu"] = ("%d réception(s) disparues de RVGI d'un coup — retraits suspendus, "
+                             "à vérifier." % len(disparues))
+        bilan["a_verifier"] = [{"lif_id": i["lif_id"], "motif": "Supprimée dans RVGI"}
+                               for i in disparues]
+        disparues = []
+
+    for i in disparues:
+        conn.execute("SAVEPOINT rapprocher")
+        try:
+            res = annuler(conn, i["lif_id"], user, appliquer_mouvement,
+                          motif="Réception supprimée dans RVGI")
+            conn.execute("RELEASE SAVEPOINT rapprocher")
+            bilan["retirees"].append(res)
+        except Exception as e:
+            conn.execute("ROLLBACK TO SAVEPOINT rapprocher")
+            conn.execute("RELEASE SAVEPOINT rapprocher")
+            bilan["a_verifier"].append({"lif_id": i["lif_id"],
+                                        "motif": getattr(e, "detail", None) or str(e)})
+
+    retirees = {int(r["lif_id"]) for r in bilan["retirees"]}
+    for i in integrees:
+        lif_id = int(i["lif_id"])
+        r = erp.get(lif_id)
+        if lif_id in retirees or _supprimee(r):
+            continue
+        avant, apres = _f(i["qte_rvgi"]), _f(r["qte"])
+        q = _f(i["quantite"])
+        if not avant or not apres or not q or abs(apres - avant) < 0.5:
+            continue
+        nouvelle = round(q * apres / avant, 4)
+        delta = round(nouvelle - q, 6)
+        note = "Réception RVGI %s/%s modifiée dans l'ERP : %s → %s" % (
+            i.get("numero"), i.get("ligne"), _n(avant), _n(apres))
+        conn.execute("SAVEPOINT rapprocher")
+        try:
+            mouvement_id = None
+            if abs(delta) > 1e-6 and i.get("matiere_id"):
+                res = appliquer_mouvement(
+                    conn, user, int(i["matiere_id"]), "entree" if delta > 0 else "sortie",
+                    abs(delta), laize_id=i.get("laize_id"), note=note,
+                    autoriser_negatif=True)
+                mouvement_id = res.get("mouvement_id")
+            conn.execute("UPDATE erp_reception_integree SET qte_rvgi=?, quantite=? WHERE lif_id=?",
+                         (apres, nouvelle, lif_id))
+            if i.get("reception_id"):
+                conn.execute("UPDATE stock_receptions SET rvgi_qte_attendue=? WHERE id=?",
+                             (nouvelle, i["reception_id"]))
+            conn.execute("RELEASE SAVEPOINT rapprocher")
+            bilan["modifiees"].append({"lif_id": lif_id, "qte_avant": avant, "qte_apres": apres,
+                                       "quantite_avant": q, "quantite_apres": nouvelle,
+                                       "mouvement_id": mouvement_id})
+        except Exception as e:
+            conn.execute("ROLLBACK TO SAVEPOINT rapprocher")
+            conn.execute("RELEASE SAVEPOINT rapprocher")
+            bilan["a_verifier"].append({"lif_id": lif_id,
+                                        "motif": getattr(e, "detail", None) or str(e)})
+    return bilan
 
 
 # ── Recherche : un article RVGI a referencer ────────────────────────────────

@@ -90,7 +90,7 @@ PLANNING_HTML = r"""<!DOCTYPE html>
 <link rel="stylesheet" href="/static/mysifa_theme.css?v=__V_LABEL__">
 <link rel="stylesheet" href="/static/mysifa_user_chip.css">
 <link rel="stylesheet" href="/static/mysifa_sidebar.css?v=__V_LABEL__">
-<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=8">
+<link rel="stylesheet" href="/static/planning_stock_matiere.css?v=10">
 <link rel="stylesheet" href="/static/motion.css">
 <!-- Cette feuille n'avait aucun cache-buster : une modification n'arrivait
      jamais sur un poste qui l'avait deja chargee. -->
@@ -1197,7 +1197,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/planning_url.js?v=8"></script>
 <script src="/static/mysifa_bulles.js?v=1"></script>
-<script src="/static/planning_stock_matiere.js?v=11"></script>
+<script src="/static/planning_stock_matiere.js?v=13"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
 <script>
@@ -2852,7 +2852,7 @@ function renderPlanAgendaJour(col, todayIso, pxParHeure, minHeightSlot){
       onclick="hideTip();ouvrirResumeDossier(${s.entry_id||idx});event.stopPropagation()">
       <div class="rail"></div>
       <div class="dur">${escHtml(dur)}</div>
-      <div class="l1"><em>${escHtml(cli)}</em>${fscBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</div>
+      <div class="l1"><em>${escHtml(cli)}</em>${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</div>
       ${l2?`<div class="l2">${escHtml(l2)}</div>`:''}
       <div class="l3">${l3parts.map(escHtml).join(' · ')}</div>
       ${exig?`<div class="exig" title="${escAttr(exig)}">${escHtml(exig)}</div>`:''}
@@ -3979,7 +3979,7 @@ function mkTL(mon,slots){
       ${destock?`<div style="position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:rgba(71,85,105,.9);pointer-events:none;z-index:5;flex-shrink:0"></div>`:""}
       ${resizeHandle}
       ${psmSlotHtml(s)}${pcoSlotHtml(s)}
-      ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
+      ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
   });
 
   const np=gp(now);
@@ -4037,7 +4037,7 @@ function mkRow(e,i,slots){
     style="animation:slideIn .3s ease ${i*.03}s both;${i===0?`border-left:3px solid ${co}`:"border-left:3px solid transparent"};${isLocked?"cursor:not-allowed;opacity:.9":""}">
     <span class="dh-handle">⠿</span>
     <div><div class="cd" style="background:${co}"></div></div>
-    <span class="lbl-main">${escAttr(cli)}${fscBadgeHtml(e)}${annuleBadgeHtml(e)}${isRelanceAnnulation(e)?`<br>${relanceAnnulationHtml(e,"tr-relance")}`:""}${reelBadge?`<br><span style="display:inline-block;margin-top:2px">${reelBadge}</span>`:""}</span>
+    <span class="lbl-main">${escAttr(cli)}${fscBadgeHtml(e)}${psBadgeHtml(e)}${annuleBadgeHtml(e)}${isRelanceAnnulation(e)?`<br>${relanceAnnulationHtml(e,"tr-relance")}`:""}${reelBadge?`<br><span style="display:inline-block;margin-top:2px">${reelBadge}</span>`:""}</span>
     <span class="cell-mini">${escAttr(fm)}${fm!=="—"?" mm":""}</span>
     <span class="cell-mini">${of}</span>
     <span class="cell-mini">${rfp}</span>
@@ -5216,6 +5216,14 @@ function ouvrirDepartExpe(departId){
   window.open("/expe?depart="+encodeURIComponent(departId)+"#suivi_departs","_blank","noopener");
 }
 
+/* Produit spécial : pastille « Spécial » sur le dossier, la nature au survol. */
+function psBadgeHtml(e){
+  if(!e||e.typologie_id==null) return "";
+  const t=(S.typologies||[]).find(x=>String(x.id)===String(e.typologie_id));
+  const title="Produit spécial"+(t?" · "+t.libelle:"");
+  return `<span title="${escAttr(title)}" style="background:var(--accent);color:var(--bg);font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;margin-left:4px;vertical-align:middle">Spécial</span>`;
+}
+
 function fscBadgeHtml(e){
   if(!e||!(e.fsc_requis===1||e.fsc_requis===true)) return "";
   const typeLbl=fscTypeRequisLabel(e.fsc_type_requis);
@@ -5347,7 +5355,28 @@ function rvgiRafraichirResume(entryId){
   else z.innerHTML='';
 }
 
-function dossierFields(numero_of,client,ref_produit,laize,date_livraison,commentaire,exigences_production,fl,fh,dur,statut,showStatut,aPlacer=1,fscRequis=0,fscType="",deptLivraison="",priseRdv=0,dlImposee=0,valide=0,etiqParCarton=null,entryId=null,pourRepiquage=0,repSourceId=null){
+/* Produit spécial (Test, Nouveau client…) : référentiel de Paramètres ›
+   Atelier › Produits spéciaux (table planning_typologies). « Non » par défaut.
+   Le conducteur le voit en bandeau dans Saisie Prod. Une typologie désactivée
+   n'est plus proposée, sauf au dossier qui la porte déjà. Tant que la liste
+   n'est pas chargée, le champ n'est pas envoyé : un enregistrement fait trop
+   tôt ne remet pas le produit spécial à « Non ». */
+function typoOptionsHtml(cur){
+  const curS=cur==null?"":String(cur);
+  const liste=(S.typologies||[]).filter(t=>t.actif||String(t.id)===curS);
+  return '<option value="">Non</option>'+liste.map(t=>
+    `<option value="${t.id}" ${String(t.id)===curS?"selected":""}>${escHtml(t.libelle)}</option>`).join("");
+}
+async function chargerTypologies(){
+  try{
+    const d=await apiAbs("/api/planning/typologies");
+    S.typologies=(d&&d.typologies)||[];
+  }catch(e){return;}
+  const sel=document.getElementById("f-typo");
+  if(sel){const v=sel.dataset.cur!=null?sel.dataset.cur:sel.value;sel.innerHTML=typoOptionsHtml(v||null);}
+}
+
+function dossierFields(numero_of,client,ref_produit,laize,date_livraison,commentaire,exigences_production,fl,fh,dur,statut,showStatut,aPlacer=1,fscRequis=0,fscType="",deptLivraison="",priseRdv=0,dlImposee=0,valide=0,etiqParCarton=null,entryId=null,pourRepiquage=0,repSourceId=null,typologieId=null){
   const fscOn=fscRequis===1||fscRequis===true;
   const fscTyp=(fscType&&FSC_REQ_CODES.includes(fscType))?fscType:FSC_CLAIM_DEFAUT;
   const rdvOn=priseRdv===1||priseRdv===true;
@@ -5377,6 +5406,7 @@ function dossierFields(numero_of,client,ref_produit,laize,date_livraison,comment
           <option value="en_cours" ${statut==="en_cours"?"selected":""}>En cours</option>
           <option value="termine" ${statut==="termine"?"selected":""}>Terminé</option>
         </select></div>`:""}
+        <div class="fd"><label>Produit spécial</label><select id="f-typo" data-cur="${typologieId==null?"":escAttr(String(typologieId))}">${typoOptionsHtml(typologieId)}</select></div>
         <div class="fd">
           <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:center">
             <label class="dossier-check-lbl" style="margin:0">
@@ -5516,6 +5546,7 @@ function getFormData(withStatut){
     valide:document.getElementById("f-valide")?.checked?1:0,
     departement_livraison:(document.getElementById("f-dept")?.value||"").trim(),
     prise_rdv:document.getElementById("f-rdv")?.checked?1:0,
+    ...(document.getElementById("f-typo")&&S.typologies?{typologie_id:document.getElementById("f-typo").value?parseInt(document.getElementById("f-typo").value,10):null}:{}),
     ...(document.getElementById("f-pour-rep")?{pour_repiquage:document.getElementById("f-pour-rep").checked?1:0}:{}),
     ...(document.getElementById("f-rep-src")&&document.getElementById("f-rep-src").options.length>0&&document.getElementById("f-rep-src").options[0].textContent!=="Chargement…"
       ?{repiquage_source_id:document.getElementById("f-rep-src").value?parseInt(document.getElementById("f-rep-src").value,10):null}:{}),
@@ -5961,7 +5992,7 @@ function openEdit(id){
   const statColor=isTermine?"var(--danger)":"var(--accent)";
 
   setTimeout(()=>rvgiRafraichirResume(e.id??null),0);
-  const fieldsHtml=dossierFields(e.numero_of||e.reference||"",e.client||"",e.ref_produit||"",e.laize||"",e.date_livraison||"",e.commentaire||"",e.exigences_production||"",e.format_l||"",e.format_h||"",e.duree_heures,e.statut,true,e.a_placer??1,e.fsc_requis||0,e.fsc_type_requis||"",e.departement_livraison||"",e.prise_rdv||0,e.date_livraison_imposee||0,e.valide??0,e.etiquettes_par_carton??null,e.id??null,e.pour_repiquage||0,e.repiquage_source_id??null);
+  const fieldsHtml=dossierFields(e.numero_of||e.reference||"",e.client||"",e.ref_produit||"",e.laize||"",e.date_livraison||"",e.commentaire||"",e.exigences_production||"",e.format_l||"",e.format_h||"",e.duree_heures,e.statut,true,e.a_placer??1,e.fsc_requis||0,e.fsc_type_requis||"",e.departement_livraison||"",e.prise_rdv||0,e.date_livraison_imposee||0,e.valide??0,e.etiquettes_par_carton??null,e.id??null,e.pour_repiquage||0,e.repiquage_source_id??null,e.typologie_id??null);
 
   // Bouton déstockage compact en en-tête
   // Repère RVGI (collègue qui déstocke dans l'ERP) — disjoint du stock MySifa.
@@ -8022,6 +8053,7 @@ async function boot(){
   // Vérifier les annonces de mise à jour après le chargement initial
   checkUpdates();
   try{ initPlanningGuides(); }catch(e){}
+  chargerTypologies();
   // Actualise le dossier actif + allonge le slot en_cours toutes les 30 s
   setInterval(async()=>{
     if(!MID) return;

@@ -623,9 +623,55 @@ def jours_affectes_pendant(conn, user_id: int, d_deb: date, d_fin: date) -> list
     return [{"semaine": s, "jours": [JOURS_ABREVS[i] for i in sorted(out[s])]} for s in sorted(out)]
 
 
+def feries_saisis(d_deb: Optional[date] = None, d_fin: Optional[date] = None) -> dict:
+    """Jours fériés saisis dans Planning RH (fermeture de nature 'ferie') : {AAAA-MM-JJ: libellé}.
+
+    Ils ne posent aucun congé ; ils s'ajoutent aux fériés nationaux de config.
+    """
+    out: dict = {}
+    try:
+        with get_db() as conn:
+            q = "SELECT libelle, date_debut, date_fin FROM rh_fermetures WHERE nature = 'ferie'"
+            params: list = []
+            if d_deb and d_fin:
+                q += " AND date_debut <= ? AND date_fin >= ?"
+                params = [d_fin.isoformat(), d_deb.isoformat()]
+            rows = conn.execute(q, params).fetchall()
+    except Exception:
+        return out
+    for r in rows:
+        try:
+            d, fin = date.fromisoformat(r["date_debut"]), date.fromisoformat(r["date_fin"])
+        except (TypeError, ValueError):
+            continue
+        while d <= fin:
+            if (not d_deb or d >= d_deb) and (not d_fin or d <= d_fin):
+                out.setdefault(d.isoformat(), r["libelle"])
+            d += timedelta(days=1)
+    return out
+
+
+def feries_entre(d_deb: date, d_fin: date) -> list[tuple[str, str]]:
+    """Fériés nationaux et fériés saisis de la période, triés : [(AAAA-MM-JJ, libellé)]."""
+    tous = dict(national_holidays_between(d_deb.isoformat(), d_fin.isoformat()))
+    for ds, lib in feries_saisis(d_deb, d_fin).items():
+        tous.setdefault(ds, lib)
+    return sorted(tous.items())
+
+
+@router.get("/jours-feries")
+def get_jours_feries(request: Request):
+    """Fériés saisis (la page a déjà les nationaux) : lus par toute personne qui voit le planning."""
+    try:
+        _require_atelier_view(request)
+    except HTTPException:
+        _require_hr_view(request)
+    return {"feries": feries_saisis()}
+
+
 def jours_ouvres(d_deb: date, d_fin: date) -> float:
-    """Jours ouvrés (lundi–vendredi) de la période, jours fériés nationaux retirés."""
-    feries = {ds for ds, _ in national_holidays_between(d_deb.isoformat(), d_fin.isoformat())}
+    """Jours ouvrés (lundi–vendredi) de la période, jours fériés (nationaux et saisis) retirés."""
+    feries = {ds for ds, _ in feries_entre(d_deb, d_fin)}
     n, d = 0, d_deb
     while d <= d_fin:
         if d.weekday() < 5 and d.isoformat() not in feries:

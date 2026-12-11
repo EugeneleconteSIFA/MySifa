@@ -677,6 +677,18 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _PJ_MAX_OCTETS = 20 * 1024 * 1024
 
 
+def _expediteur_nc(user: dict) -> Optional[str]:
+    """Boîte expéditrice des emails d'une étape : la personne qui a cliqué.
+
+    Sans `from_upn`, le message partait de la boîte globale MS_SENDER_UPN et
+    semblait envoyé par son titulaire, quel que soit l'auteur réel. Si Graph
+    refuse d'envoyer depuis cette boîte, `send_email` retombe sur SMTP, avec
+    l'adresse d'expédition habituelle de MySifa.
+    """
+    addr = str(user.get("email") or "").strip()
+    return addr if "@" in addr else None
+
+
 def _charger_etape(conn, nc_id: int, suivi_id: int):
     nc = conn.execute("SELECT * FROM nc_dossiers WHERE id=?", (nc_id,)).fetchone()
     if not nc:
@@ -824,7 +836,8 @@ def envoyer_email_client(nc_id: int, suivi_id: int, body: NCEmailClientIn, reque
         subtitle="Non-conformité", body_html=_paragraphes_html(message), marque=APP_ORG_NAME,
         footer_note=APP_ORG_NAME,
     )
-    ok = send_email(dest, objet, html_mail, reply_to=(user.get("email") or None), cc=cc or None,
+    ok = send_email(dest, objet, html_mail, reply_to=_expediteur_nc(user), cc=cc or None,
+                    from_upn=_expediteur_nc(user),
                     attachments=pieces or None)
     if not ok:
         raise HTTPException(status_code=502, detail="Envoi impossible — le service email n'a pas accepté le message.")
@@ -955,7 +968,8 @@ def prevenir_direction(nc_id: int, suivi_id: int, request: Request, body: Option
     )
     objet = f"NC {client}{(' · ' + ref) if ref else ''} — étape majeure"
     adresses = [u["email"] for u in dests]
-    ok = send_email(adresses, objet, html_mail, reply_to=(user.get("email") or None))
+    ok = send_email(adresses, objet, html_mail, reply_to=_expediteur_nc(user),
+                    from_upn=_expediteur_nc(user))
     if not ok:
         raise HTTPException(status_code=502, detail="Envoi impossible — le service email n'a pas accepté le message.")
     with get_db() as conn:
@@ -1199,6 +1213,41 @@ def download_fichier(nc_id: int, file_id: int, request: Request):
                         filename=d["original_name"],
                         headers={"Content-Disposition": f'{dispo}; filename="{d["original_name"]}"',
                                  "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/api/qualite/nc/{nc_id}/fichiers/{file_id}/apercu")
+def apercu_fichier(nc_id: int, file_id: int, request: Request):
+    """La pièce mise en PDF pour être lue dans la page, quel que soit son format :
+    email (.eml, .msg) avec ses propres pièces, Word, texte. Photo et PDF sont
+    rendus tels quels. Rien de ce qui a été déposé n'est servi en HTML : le
+    navigateur n'affiche que du PDF ou une image."""
+    _require_qualite_view(request)
+    from fastapi.responses import Response
+    from app.services.nc_pdf_annexes import apercu_pdf
+    with get_db() as conn:
+        row = conn.execute(
+            "SELECT n.numero, f.* FROM nc_fichiers f JOIN nc_dossiers n ON n.id=f.nc_id WHERE f.id=? AND f.nc_id=?",
+            (file_id, nc_id),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Fichier introuvable")
+    d = dict(row)
+    path = os.path.join(QUALITE_UPLOAD_DIR, os.path.basename(d["filename"] or ""))
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Fichier absent du serveur")
+    with open(path, "rb") as fh:
+        data = fh.read()
+    nom = d.get("original_name") or "fichier"
+    if data[:5] == b"%PDF-":
+        pdf = data
+    else:
+        pdf = apercu_pdf(nom, data, d.get("mime_type") or "", d.get("numero") or "")
+    if not pdf:
+        raise HTTPException(status_code=415, detail="Aperçu impossible pour ce format — téléchargez le fichier.")
+    nom_pdf = (nom.rsplit(".", 1)[0] if "." in nom else nom).replace('"', "") + ".pdf"
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{nom_pdf}"',
+                             "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=300"})
 
 
 @router.delete("/api/qualite/nc/{nc_id}/fichiers/{file_id}")
@@ -1570,11 +1619,20 @@ def export_nc_pdf(nc_id: int, request: Request, pieces: int = 0):
         pdf_bytes = fusionner(render_nc_pdf(nc, fichiers, sommaire=sommaire), annexes)
     else:
         pdf_bytes = render_nc_pdf(nc, fichiers)
-    fname = (nc.get("numero") or f"NC_{nc_id}").replace(" ", "_") + ".pdf"
+    # Le numero porte le n° de commande AR, qui peut contenir « / »
+    # (« NC AR9932489 / 9939401 ») : interdit dans un nom de fichier. Un
+    # caractere hors latin-1 ferait en plus tomber l'en-tete HTTP : nom ASCII
+    # de repli, et nom complet en UTF-8 (RFC 5987).
+    from urllib.parse import quote
+    import unicodedata
+    base = re.sub(r"[\\/:*?\"<>|]+", "-", nc.get("numero") or f"NC_{nc_id}")
+    base = re.sub(r"\s+", "_", base).strip("_-") or f"NC_{nc_id}"
+    ascii_nom = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode() or f"NC_{nc_id}"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{fname}"'},
+        headers={"Content-Disposition": "inline; filename=\"%s.pdf\"; filename*=UTF-8''%s.pdf"
+                 % (ascii_nom, quote(base))},
     )
 
 

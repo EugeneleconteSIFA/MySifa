@@ -169,6 +169,34 @@ with get_db() as c:
     reste = c.execute("SELECT COUNT(*) FROM rh_conges WHERE user_id=?", (U_C,)).fetchone()[0]
 check("le congé personnel de Carla reste", reste, 1)
 
+# 7. Jour férié : aucun congé, jour non travaillé pour tous.
+from datetime import date  # noqa: E402
+planning_rh._require_atelier_view = lambda request: dict(EDITEUR)
+check("avant : 21 → 25/12 = 4 jours ouvrés (Noël)", planning_rh.jours_ouvres(date(2026, 12, 21), date(2026, 12, 25)), 4.0)
+with get_db() as c:
+    n_avant = c.execute("SELECT COUNT(*) FROM rh_conges").fetchone()[0]
+st, det = appel(fm.creer_fermeture, Req({"libelle": "Veille de Noël", "date_debut": "2026-12-24",
+                                         "date_fin": "2026-12-24", "nature": "ferie", "nb_jours": 0}))
+check("création d'un jour férié", st, 200)
+FERIE = det["id"]
+with get_db() as c:
+    n_apres = c.execute("SELECT COUNT(*) FROM rh_conges").fetchone()[0]
+check("jour férié : aucun congé posé", n_apres, n_avant)
+check("jour férié : aucun employé concerné", det["employes"], [])
+check("jour férié retiré des jours ouvrés", planning_rh.jours_ouvres(date(2026, 12, 21), date(2026, 12, 25)), 3.0)
+check("lu par la page", planning_rh.get_jours_feries(Req())["feries"].get("2026-12-24"), "Veille de Noël")
+st, ap = appel(fm.apercu_fermeture, Req(), "2026-12-21", "2026-12-25")
+check("aperçu d'une fermeture : le férié saisi est signalé",
+      [x["date"] for x in ap["feries"]], ["2026-12-24", "2026-12-25"])
+st, _ = appel(fm.appliquer_fermeture, FERIE, Req())
+check("appliquer un jour férié refusé (409)", st, 409)
+st, _ = appel(fm.ajuster_employe, FERIE, U_A, Req({"inclus": True}))
+check("poser un congé sur un jour férié refusé (409)", st, 409)
+st, det = appel(fm.modifier_fermeture, FERIE, Req({"date_debut": "2026-12-31", "date_fin": "2026-12-31"}))
+check("jour férié déplacé au 31/12", (st, det["date_debut"], det["nb_jours"]), (200, "2026-12-31", 0.0))
+st, _ = appel(fm.supprimer_fermeture, FERIE, Req())
+check("jour férié supprimé : 28 → 31/12 = 4 jours ouvrés", planning_rh.jours_ouvres(date(2026, 12, 28), date(2026, 12, 31)), 4.0)
+
 print()
 print("ÉCHECS : " + ", ".join(ECHECS) if ECHECS else "Tous les contrôles passent.")
 sys.exit(1 if ECHECS else 0)

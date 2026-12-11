@@ -5108,7 +5108,9 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
     out["block_production"] = bool(params.get("block_production", False))
 
     # v2.3.12 : placement et size par alerte (au lieu du singleton global).
-    _valid_placements = {"top-right", "center"}  # v2.3.17 : bottom-right retiré
+    # « panneau » (10/12/2026) : colonne fixe à droite de la saisie prod
+    # (static/mysifa_controle_panneau.js). Ailleurs, coin haut droit.
+    _valid_placements = {"top-right", "center", "panneau"}  # v2.3.17 : bottom-right retiré
     _valid_sizes = {"small", "medium", "large"}
     _p = str(params.get("placement", "") or "").strip()
     if _p in _valid_placements:
@@ -5215,6 +5217,10 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
                 item_out["placeholder"] = placeholder.strip()[:60]
             if help_txt:
                 item_out["help"] = help_txt
+            # Seulement si le dossier est imprimé (10/12/2026) : la saisie
+            # prod écarte la question quand la fiche dit sans impression.
+            if bool(it.get("si_imprime", False)):
+                item_out["si_imprime"] = True
             if it.get("id"):
                 item_out["id"] = str(it["id"])
             clean_items.append(item_out)
@@ -5298,6 +5304,15 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
                         "other_needs_comment": other_needs_comment}
         if required_choice:
             _choice_item["required"] = True
+        # Test visuel (10/12/2026) : rangé dans la section « Tests visuels »
+        # et validé d'un seul geste (« Tests visuels réalisés » coche la
+        # première réponse, la conforme). Le conducteur ne touche la ligne
+        # que pour signaler un défaut. Reste une question « choix » pour
+        # l'historique, les statistiques et la conformité.
+        if bool(it.get("visuel", False)):
+            _choice_item["visuel"] = True
+        if bool(it.get("si_imprime", False)):
+            _choice_item["si_imprime"] = True
         if help_txt:
             _choice_item["help"] = help_txt
         if it.get("id"):
@@ -6673,6 +6688,17 @@ def _blocking_for_machine_impl(request: Request, machine: str = ""):
     return {"items": items}
 
 
+# Rôles qui gèrent les alertes (MyMaintenance) — et qui règlent l'intervalle
+# du contrôle produit depuis le panneau de la saisie prod (controle_produit.py).
+_ALERTS_ADMIN_ROLES_PANNEAU = (
+    ROLE_SUPERADMIN,
+    ROLE_DIRECTION,
+    ROLE_ADMINISTRATION,
+    ROLE_ADMINISTRATION_VENTES,
+    ROLE_ADMINISTRATION_TECHNIQUE,
+)
+
+
 def _require_alerts_admin(request: Request) -> dict:
     """v2.2.18 — Élargi aux rôles direction et administration pour permettre
     la gestion des alertes maintenance depuis MyMaintenance (l'admin métier
@@ -6682,13 +6708,7 @@ def _require_alerts_admin(request: Request) -> dict:
     admin, gate déjà ouverte dans maintenance_events._ADMIN_ROLES v2.2.46).
     """
     user = get_current_user(request)
-    if user.get("role") not in (
-        ROLE_SUPERADMIN,
-        ROLE_DIRECTION,
-        ROLE_ADMINISTRATION,
-        ROLE_ADMINISTRATION_VENTES,
-        ROLE_ADMINISTRATION_TECHNIQUE,
-    ):
+    if user.get("role") not in _ALERTS_ADMIN_ROLES_PANNEAU:
         raise HTTPException(status_code=403, detail="Réservé aux administrateurs maintenance.")
     return user
 
@@ -7165,6 +7185,16 @@ def _is_machine_in_production(conn, machine: str, exclude_saisie_id: int = None)
 
 def _is_periodic_alert_due(conn, alert_id: int, params: dict, machine: str, now_paris: datetime, exclude_saisie_id: int = None) -> bool:
     """Décide si une alerte périodique doit s'afficher maintenant pour cette machine.
+    Voir _periodic_due_dt, qui donne l'échéance elle-même."""
+    due_dt = _periodic_due_dt(conn, alert_id, params, machine, exclude_saisie_id=exclude_saisie_id)
+    return due_dt is not None and now_paris >= due_dt
+
+
+def _periodic_due_dt(conn, alert_id: int, params: dict, machine: str, exclude_saisie_id: int = None):
+    """Échéance (datetime Paris naïf) d'une alerte périodique sur cette
+    machine, ou None si elle n'a pas d'échéance (machine hors production,
+    intervalle nul). Le panneau de contrôle de la saisie prod l'affiche ;
+    _is_periodic_alert_due la compare à maintenant.
 
     v2.3.31 : `exclude_saisie_id` (optionnel) exclut une ligne production_data
     de tous les calculs. Utilisé par _auto_ack_periodic_alerts_on_arret pour
@@ -7185,15 +7215,15 @@ def _is_periodic_alert_due(conn, alert_id: int, params: dict, machine: str, now_
     """
     trig = params.get("trigger") or {}
     if trig.get("type") != "periodic":
-        return False
+        return None
     try:
         interval_min = int(trig.get("interval_minutes") or 0)
     except (TypeError, ValueError):
         interval_min = 0
     if interval_min <= 0:
-        return False
+        return None
     if not _is_machine_in_production(conn, machine, exclude_saisie_id=exclude_saisie_id):
-        return False
+        return None
 
     # v2.3.31 : morceau de SQL/params à ajouter pour exclure la saisie courante
     _excl_sql = " AND id<>?" if exclude_saisie_id is not None else ""
@@ -7231,7 +7261,7 @@ def _is_periodic_alert_due(conn, alert_id: int, params: dict, machine: str, now_
         ).fetchone()
     session_start_dt = _parse_paris_dt(session_row["m"]) if session_row else None
     if not session_start_dt:
-        return False
+        return None
 
     # 3. Dernier ack pour cette alerte sur cette machine
     ack_row = conn.execute(
@@ -7261,7 +7291,7 @@ def _is_periodic_alert_due(conn, alert_id: int, params: dict, machine: str, now_
             grace_min = 0
         due_dt = session_start_dt + timedelta(minutes=grace_min)
 
-    return now_paris >= due_dt
+    return due_dt
 
 
 def _last_calendar_occurrence(trig: dict, now_paris: datetime):

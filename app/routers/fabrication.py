@@ -991,6 +991,21 @@ def list_fournisseurs_fsc_fabrication(request: Request):
     return [dict(r) for r in rows]
 
 
+def _produit_special(conn, dossiers) -> None:
+    """Pose `produit_special` (libellé, ou None) sur chaque dossier : le
+    conducteur doit savoir qu'un dossier sort de l'ordinaire. N'empêche jamais
+    une lecture."""
+    try:
+        from app.services.planning_typologies import libelles
+        noms = libelles(conn)
+    except Exception:
+        noms = {}
+    for d in dossiers:
+        if isinstance(d, dict):
+            tid = d.get("typologie_id")
+            d["produit_special"] = noms.get(tid) if tid is not None else None
+
+
 @router.get("/api/fabrication/dossiers")
 def list_dossiers(request: Request, machine_id: int = None):
     """Dossiers planning pour le picker début de production.
@@ -1056,8 +1071,10 @@ def list_dossiers(request: Request, machine_id: int = None):
             ).fetchall()
             machine = None
 
+        dossiers = [dict(r) for r in rows]
+        _produit_special(conn, dossiers)
         return {
-            "dossiers": [dict(r) for r in rows],
+            "dossiers": dossiers,
             "machine": dict(machine) if machine else None,
         }
 
@@ -1157,6 +1174,7 @@ def get_session(request: Request, machine_id: int = None):
             ).fetchone()
             if row:
                 dossier = dict(row)
+                _produit_special(conn, [dossier])
                 # Vitesse et calage du devis rattaché : le conducteur les lit
                 # dans le pied de page en lançant le dossier.
                 try:
@@ -4630,6 +4648,21 @@ async def completer_changement_outil(saisie_id: int, request: Request):
         ).fetchone()
         saisie = dict(maj)
         _enrich_saisies_outils(conn, [saisie])
+        if hs_signale:
+            # Email au labo (11/12/2026) : après l'écriture, dans un fil à part.
+            try:
+                from app.services import outils as _ref_outils, outils_hs_email
+                o = _ref_outils.get_outil(conn, o_avant) or {}
+                outils_hs_email.prevenir(
+                    type_cle=o.get("type_cle"),
+                    type_label=_ref_outils.label_type(conn, o.get("type_cle")),
+                    numero=o.get("numero") or "", libelle=o.get("label"),
+                    motif=hs_motif,
+                    qui=(row["operateur"] or user.get("nom") or user.get("email") or ""),
+                    le=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+                    machine=row["machine"], dossier=row["no_dossier"], depuis="saisie")
+            except Exception:
+                logger.exception("email HS de l'outil %s non envoyé", o_avant)
 
     log_action(
         user=user, action="SAISIE", module="fabrication",

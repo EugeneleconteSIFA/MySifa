@@ -123,6 +123,8 @@ from app.routers.maintenance_alertes_ia import router as maintenance_alertes_ia_
 # Aide machine : onglet de la Saisie Production (documentation, diagnostic IA, fiches).
 from app.routers.aide_machine import router as aide_machine_router
 from app.routers.maintenance_alertes_stats import router as maintenance_alertes_stats_router
+# Contrôle produit : panneau fixe de la saisie prod (échéance, historique).
+from app.routers.controle_produit import router as controle_produit_router
 from app.routers.poids_colle import router as poids_colle_router
 from app.routers.portail_espace import router_api as portail_espace_api_router
 from app.routers.portail_espace import router_html as portail_espace_html_router
@@ -161,6 +163,7 @@ from app.routers.etiq_atelier import router as etiq_atelier_router
 from app.routers.etiq_avance import router as etiq_avance_router
 from app.routers.besoins_matieres import router as besoins_matieres_router
 from app.routers.planning_stock_matiere import router as planning_stock_matiere_router
+from app.routers.planning_typologies import router as planning_typologies_router
 from app.routers.taches import router as taches_api_router
 from app.web.taches_page import router as taches_page_router
 # ERP : lecture seule du miroir RVGI (data/erp_mirror.db), superadmin.
@@ -938,6 +941,7 @@ app.include_router(planning_router)
 app.include_router(router_stock)
 app.include_router(besoins_matieres_router)
 app.include_router(planning_stock_matiere_router)
+app.include_router(planning_typologies_router)
 app.include_router(reconciliation_router)
 app.include_router(support_router)
 app.include_router(arret_seuils_router)
@@ -1030,6 +1034,7 @@ app.include_router(qualite_formulaires_router)
 app.include_router(maintenance_alertes_ia_router)
 app.include_router(aide_machine_router)
 app.include_router(maintenance_alertes_stats_router)
+app.include_router(controle_produit_router)
 app.include_router(poids_colle_router)
 app.include_router(portail_espace_api_router)
 app.include_router(portail_espace_html_router)

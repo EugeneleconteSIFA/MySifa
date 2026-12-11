@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Contrôles qualité</title><style>@page { size: A4 portrait; margin: 0 }
+:root{--bg:#ffffff;--card:#ffffff;--border:#cbd5e1;--text:#0f172a;--text2:#334155;--muted:#64748b;--accent:#0891b2;--accent-bg:#e6f6fa;--warn:#c2410c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Inter","Helvetica Neue",Arial,sans-serif;color:var(--text);background:var(--bg);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:10mm 13mm 9mm;display:flex;flex-direction:column;gap:4mm;overflow:hidden;page-break-after:always;break-after:page}
+.page:last-child{page-break-after:auto;break-after:auto}
+header{border-bottom:3px solid var(--accent);padding-bottom:3mm;display:flex;justify-content:space-between;align-items:flex-end;gap:4mm}
+.kicker{font-size:10.5pt;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+h1{font-size:28pt;line-height:1.05;font-weight:800;letter-spacing:-.02em;margin-top:1.5mm;display:flex;align-items:center;gap:3mm}
+.chip{background:var(--accent-bg);color:var(--accent);border:1.5px solid var(--accent);border-radius:999px;padding:1.6mm 4.5mm;font-size:13pt;font-weight:800;white-space:nowrap}
+.band{border-radius:12px;padding:3mm 5mm;display:flex;align-items:center;gap:4mm;color:#fff}
+.band svg{flex:none}
+.freq{background:var(--accent)} .freq p{font-size:18pt;font-weight:800}
+.ecart{background:var(--warn)} .ecart p{font-size:14pt;font-weight:800;line-height:1.25}
+.bloc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:2mm 6mm;display:flex;flex-direction:column}
+.t{display:grid;grid-template-columns:7mm 1fr;gap:4mm;padding:3.2mm 0;border-top:1px solid var(--border)}
+.t:first-child{border-top:none}
+.box{width:7mm;height:7mm;border:2.4px solid var(--accent);border-radius:3px;margin-top:.4mm}
+.t h3{font-size:16pt;font-weight:800;line-height:1.2}
+.t p{font-size:12.5pt;color:var(--text2);line-height:1.38;margin-top:1mm}
+.spacer{flex:1}
+.info{display:flex;align-items:center;gap:2.5mm;font-size:11.5pt;font-weight:600;color:var(--text2);margin-top:-1.5mm}
+.info svg{flex:none}
+.info u{text-decoration-thickness:1.5px;text-underline-offset:2px}
+.tech .t{padding:4.6mm 0}
+.tech .t h3{font-size:18pt}
+.tech .t p{font-size:13.5pt}
+.num{width:8mm;height:8mm;border-radius:50%;background:var(--accent);color:#fff;font-size:12pt;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:.2mm}
+.t.n{grid-template-columns:8mm 1fr}
+.act .bloc-head{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding:2mm 0 2.5mm}
+.act h2{font-size:20pt;font-weight:800;display:flex;align-items:center;gap:3mm}
+.act .chip{font-size:12pt;padding:1.3mm 4mm}
+.act .bloc{padding:3mm 6mm}
+.a{display:flex;align-items:center;gap:4mm;padding:1.9mm 1mm}
+.a .box{margin:0;flex:none}
+.a h3{font-size:16pt;font-weight:800;line-height:1.25}
+</style></head><body>
+<div class="page act">
+<header><div><div class="kicker">Procédure machine</div><h1>Contrôles qualité en production</h1></div></header>
+<div class="info"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg><span>Plus de détails dans le <u>livret conducteur · Aide conducteur</u></span></div>
+<div class="band freq"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9.5 2.5h5"/></svg><p>Toutes les 45 minutes</p></div>
+<section class="bloc"><div class="bloc-head"><h2><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Contrôles visuels</h2><span class="chip">Tous les fronts</span></div><div class="a"><div class="box"></div><h3>Centrage</h3></div><div class="a"><div class="box"></div><h3>Sens d&#x27;enroulement</h3></div><div class="a"><div class="box"></div><h3>Impression : centrage, sens et couleur Pantone</h3></div><div class="a"><div class="box"></div><h3>Empreinte de découpe</h3></div><div class="a"><div class="box"></div><h3>Pas entre étiquettes régulier</h3></div><div class="a"><div class="box"></div><h3>Perforation</h3></div><div class="a"><div class="box"></div><h3>Bobine finie : aspect général, serrage, découpe des bandes, fluage</h3></div></section>
+<section class="bloc"><div class="bloc-head"><h2><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M5 8h14"/><path d="M7 8l-3 7a3 3 0 0 0 6 0z"/><path d="M17 8l-3 7a3 3 0 0 0 6 0z"/><path d="M12 6v14"/><path d="M8 20h8"/></svg>Contrôles techniques</h2><span class="chip">Plusieurs fronts</span></div><div class="a"><div class="box"></div><h3>Grammage de colle</h3></div><div class="a"><div class="box"></div><h3>Grammage papier</h3></div><div class="a"><div class="box"></div><h3>Release</h3></div><div class="a"><div class="box"></div><h3>Tenue d&#x27;encre</h3></div><div class="a"><div class="box"></div><h3>Tack</h3></div></section>
+<section class="bloc"><div class="a"><div class="box"></div><h3>Échantillon dans le dossier de production</h3></div></section>
+<div class="spacer"></div>
+<div class="band ecart"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><p>Un écart constaté ? Arrêtez la machine et prévenez un responsable de production.</p></div>
+</div>
+<div class="page ">
+<header><div><div class="kicker">Contrôles qualité · comment faire</div><h1><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Contrôles visuels</h1></div><span class="chip">Tous les fronts</span></header>
+<section class="bloc"><div class="t n"><div class="num">1</div><div><h3>Centrage</h3><p>Comparer à l&#x27;échantillon validé du dossier : marges égales de chaque côté de l&#x27;étiquette sur le support.</p></div></div><div class="t n"><div class="num">2</div><div><h3>Sens d&#x27;enroulement</h3><p>Dérouler quelques tours et comparer au sens indiqué dans le dossier : impression à l&#x27;extérieur ou à l&#x27;intérieur, tête ou pied en premier.</p></div></div><div class="t n"><div class="num">3</div><div><h3>Impression : centrage, sens et couleur Pantone</h3><p>Comparer au BAT ou à l&#x27;échantillon validé : impression centrée dans la découpe, dans le bon sens, teinte conforme au nuancier Pantone, à la lumière du jour.</p></div></div><div class="t n"><div class="num">4</div><div><h3>Empreinte de découpe</h3><p>Décoller une étiquette : le contour doit se détacher net. Retourner la bande : le support ne doit pas être marqué ni coupé.</p></div></div><div class="t n"><div class="num">5</div><div><h3>Pas entre étiquettes régulier</h3><p>Mesurer au réglet l&#x27;espace entre plusieurs étiquettes à la suite : il doit rester identique.</p></div></div><div class="t n"><div class="num">6</div><div><h3>Perforation</h3><p>Vérifier sa présence et sa position. La bande doit se détacher à la main sans se déchirer d&#x27;elle-même au déroulement.</p></div></div><div class="t n"><div class="num">7</div><div><h3>Bobine finie : aspect général, serrage, découpe des bandes, fluage</h3><p>Flancs propres et plats, sans pli ni télescopage. Bobine ferme sous la pression de la main. Bords de bande nets et sans bavure. Aucune colle sortie sur les flancs.</p></div></div></section>
+<div class="spacer"></div>
+<div class="band ecart"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><p>Un écart constaté ? Arrêtez la machine et prévenez un responsable de production.</p></div>
+</div>
+<div class="page tech">
+<header><div><div class="kicker">Contrôles qualité · comment faire</div><h1><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0891b2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M5 8h14"/><path d="M7 8l-3 7a3 3 0 0 0 6 0z"/><path d="M17 8l-3 7a3 3 0 0 0 6 0z"/><path d="M12 6v14"/><path d="M8 20h8"/></svg>Contrôles techniques</h1></div><span class="chip">Plusieurs fronts</span></header>
+<section class="bloc"><div class="t n"><div class="num">8</div><div><h3>Grammage de colle</h3><p>Peser plusieurs étiquettes d&#x27;une même bande, sur tous les fronts, et comparer les pesées entre elles.</p></div></div><div class="t n"><div class="num">9</div><div><h3>Grammage papier</h3><p>Découper un échantillon au gabarit et le peser. Comparer à la valeur de la fiche technique.</p></div></div><div class="t n"><div class="num">10</div><div><h3>Release</h3><p>Réaliser le test avec le test-release présent sur le poste.</p></div></div><div class="t n"><div class="num">11</div><div><h3>Tenue d&#x27;encre</h3><p>Appliquer un ruban adhésif sur l&#x27;impression, bien appuyer, arracher d&#x27;un coup sec : aucune encre ne doit partir sur le ruban.</p></div></div><div class="t n"><div class="num">12</div><div><h3>Tack</h3><p>Poser l&#x27;étiquette sur la surface d&#x27;application prévue, appuyer, puis décoller.</p></div></div></section><section class="bloc"><div class="t n"><div class="num">13</div><div><h3>Échantillon dans le dossier de production</h3><p>À chaque contrôle, toutes les 45 minutes, prélever une bande, noter la date, l&#x27;heure et le front, et la ranger dans le dossier de production.</p></div></div></section>
+<div class="spacer"></div>
+<div class="band ecart"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><p>Un écart constaté ? Arrêtez la machine et prévenez un responsable de production.</p></div>
+</div>
+</body></html>

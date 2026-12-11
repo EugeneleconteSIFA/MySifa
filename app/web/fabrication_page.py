@@ -187,6 +187,21 @@ input,select,textarea{font-family:inherit;color:var(--text)}
   0%,100%{border-color:#065f46;box-shadow:inset 0 0 0 2px rgba(255,255,255,.60), 0 0 12px rgba(4,120,87,.45)}
   50%    {border-color:#10b981;box-shadow:inset 0 0 0 2px rgba(255,255,255,.18), 0 0 4px rgba(4,120,87,.14)}
 }
+/* Produit spécial (Planning › fiche du dossier) : bandeau fixe en tête de
+   tous les onglets, comme le FSC, sans pulsation — c'est une information à
+   lire avant de lancer, pas une alerte. */
+.fab-ps-bandeau{
+  flex-shrink:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  margin:8px 12px;padding:9px 16px;font-size:12px;font-weight:700;line-height:1.4;
+  background:color-mix(in srgb,var(--accent) 14%,var(--card));color:var(--text);
+  border:2px solid var(--accent);border-radius:10px;
+}
+.fab-ps-badge{
+  display:inline-flex;align-items:center;flex-shrink:0;padding:2px 8px;border-radius:5px;
+  font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+  background:var(--accent);color:var(--bg);
+}
+.fab-picker-item--ps{border-right:3px solid var(--accent)}
 .fab-fsc-bandeau{
   flex-shrink:0;
   display:flex;align-items:center;gap:10px;flex-wrap:wrap;
@@ -283,19 +298,19 @@ body.light .fab-fsc-bandeau .fab-fsc-bandeau-etat{
   font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;
   text-transform:uppercase;letter-spacing:.5px;
 }
-.fab-table-wrap{flex:1;overflow-y:auto;padding:0}
+.fab-table-wrap{flex:1;overflow-y:auto;overflow-x:hidden;padding:0}
 table.fab-table{width:100%;border-collapse:collapse}
 table.fab-table th{
   position:sticky;top:0;z-index:10;
   background:var(--bg);
   font-size:10px;color:var(--muted);
   letter-spacing:1px;text-transform:uppercase;
-  padding:8px 14px;text-align:left;
+  padding:8px 10px;text-align:left;
   border-bottom:1px solid var(--border);
   font-weight:700;
 }
 table.fab-table td{
-  padding:8px 14px;font-size:13px;
+  padding:8px 10px;font-size:13px;
   border-bottom:1px solid rgba(255,255,255,.04);
   vertical-align:middle;
   color:var(--text2);
@@ -308,7 +323,17 @@ body.light table.fab-table tr.fab-row-last td{
   background:color-mix(in srgb,var(--accent,#0891b2) 6%,transparent);
 }
 .fab-time{font-family:monospace;font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;letter-spacing:.2px}
-.fab-client-cell{display:inline-block;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.fab-client-cell{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+/* Saisies : heure seule (la date n'apparaît que pour un autre jour), le code
+   d'opération devient une pastille de couleur devant son libellé, et le
+   commentaire prend la place qui reste — jamais de défilement horizontal. */
+.fab-heure{display:flex;flex-direction:column;line-height:1.15}
+.fab-heure-jour{font-size:10px;font-weight:600;color:var(--muted);font-family:inherit}
+.fab-op-cell{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+table.fab-table .fab-metrage,table.fab-table .fab-metrage-btn{white-space:nowrap}
+.fab-op-dot{flex:none;width:8px;height:8px;border-radius:50%}
+table.fab-table td.fab-td-comment{width:100%;max-width:0}
+table.fab-table td.fab-td-comment .fab-comment-cell{display:block;max-width:none}
 .fab-op-chip{
   display:inline-flex;align-items:center;gap:5px;
   font-size:11px;font-weight:700;padding:2px 8px;border-radius:12px;
@@ -1410,7 +1435,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_aide_machine.css?v=1">
 <link rel="stylesheet" href="/static/mysifa_maint_saisie.css?v=5">
-<link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=2">
+<link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
 <link rel="stylesheet" href="/static/mysifa_cmdk.css">
 <link rel="stylesheet" href="/static/mysifa_fournisseur_picker.css?v=1.0">
@@ -1427,7 +1452,10 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/chat_widget.js?v=24"></script>
 <script src="/static/chat_widget_v2.js?v=12"></script>
 <script src="/static/mysifa_cal_rappel.js?v=9"></script>
-<script src="/static/mysifa_alert_runtime.js?v=2.4.25"></script>
+<script src="/static/mysifa_alert_runtime.js?v=2.4.31"></script>
+<!-- Contrôle produit : colonne fixe à droite de l'onglet Saisie (prochain contrôle, tests, historique). -->
+<link rel="stylesheet" href="/static/mysifa_controle_panneau.css?v=6">
+<script src="/static/mysifa_controle_panneau.js?v=6"></script>
 <!-- Memoire produit : fiche par reference produit, partagee avec MyProd -->
 <script src="/static/mysifa_produit_memoire.js?v=3.3"></script>
 <!-- Au poste, la fiche s'ouvre sur le dernier OF scanne, les precedents a la demande. -->
@@ -1442,7 +1470,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
 <script src="/static/mysifa_aide_machine.js?v=1"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
-<script src="/static/mysifa_poids_colle.js?v=7"></script>
+<script src="/static/mysifa_poids_colle.js?v=8"></script>
 <script>
   // Dossier en cours pour le widget Poids de colle : lu à l'ouverture.
   window.mysifaPoidsColleContexte = function () {
@@ -1868,6 +1896,19 @@ function fmtTime(iso){
   const hh = String(d.getHours()).padStart(2,'0');
   const mm = String(d.getMinutes()).padStart(2,'0');
   return dd+'/'+mo+'/'+yr+' '+hh+':'+mm;
+}
+// Heure d'une saisie : « 09:55 ». La date ne s'ajoute (au-dessus, en petit)
+// que pour une saisie d'un autre jour — un dossier peut commencer la veille.
+function heureSaisie(iso){
+  const d = iso ? new Date(iso) : null;
+  if(!d || isNaN(d)) return h('span',{className:'fab-time'}, iso ? String(iso).slice(11,16) : '--:--');
+  const hh = String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  const auj = new Date();
+  const memeJour = d.getFullYear()===auj.getFullYear() && d.getMonth()===auj.getMonth() && d.getDate()===auj.getDate();
+  if(memeJour) return h('span',{className:'fab-time',title:fmtTime(iso)}, hh);
+  return h('span',{className:'fab-time fab-heure',title:fmtTime(iso)},
+    h('span',{className:'fab-heure-jour'}, String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')),
+    hh);
 }
 function fmtDate(iso){
   if(!iso) return '';
@@ -4234,6 +4275,21 @@ function _fscInvalidateStatut(){
   _fscRefreshStatut();
 }
 
+/* ── Bandeau Produit spécial ──────────────────────────────────────
+   Posé sur le dossier dans le planning (Test, Nouveau client…). */
+function renderProduitSpecialBanner(){
+  const ps = S.dossier && S.dossier.produit_special;
+  if(!ps) return null;
+  return h('div',{className:'fab-ps-bandeau',role:'status'},
+    h('span',{className:'fab-ps-badge'},'Produit spécial'),
+    h('span',{style:{flex:'1',minWidth:'180px'}}, ps),
+    // Les exigences de production saisies au planning, quand il y en a :
+    // c'est là que vit la consigne propre à ce produit.
+    (S.dossier.exigences_production||'').trim()
+      ? h('span',{style:{flexBasis:'100%',fontWeight:'600'}}, S.dossier.exigences_production.trim()) : null
+  );
+}
+
 function renderFscBanner(){
   const dos = S.dossier;
   if(!fscDossierRequis(dos)) return null;
@@ -5931,7 +5987,6 @@ function renderMain(){
     h('th',null,'Heure'),
     ...(isAdminView ? [h('th',null,'Opérateur')] : []),
     h('th',null,'Client'),
-    h('th',null,'Code'),
     h('th',null,'Opération'),
     h('th',null,'Métrages'),
     h('th',null,'Commentaire'),
@@ -5993,18 +6048,14 @@ function renderMain(){
         return h('tr',{className:'fab-table-row'+(isLast?' fab-row-last':'')+(fictifRow?' fab-row-fictif':'')+(annuleRow?' fab-row-annule':''),
           title: annuleRow ? ('Saisie annulee avec le dossier'+(s.annule_motif?' — '+s.annule_motif:''))
                : cycleAnnule ? ('Cycle annule — '+s.annule_motif+' · la saisie reste comptee') : undefined},
-          h('td',null, h('span',{className:'fab-time'}, fmtTime(s.date_operation))),
+          h('td',null, heureSaisie(s.date_operation)),
           ...(isAdminView ? [h('td',null, h('span',{style:fictifRow?undefined:{fontWeight:'800',color:'var(--text)'}}, opNom))] : []),
           h('td',null, clientNom
             ? h('span',{className:'fab-client-cell',title:clientNom}, clientNom)
             : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
-          h('td',null,
-            h('span',{className:'fab-op-chip',style:{background:chipColor+'22',color:chipColor}},
-              h('span',{className:'fab-op-chip-code'},code)
-            )
-          ),
-          h('td',null, h('span',{...(opLblStyle?{style:opLblStyle}:{})},
-            op.label||s.operation||code),
+          h('td',null, h('span',{className:'fab-op-cell',title:'Code '+code},
+            h('span',{className:'fab-op-dot',style:{background:chipColor}}),
+            h('span',{...(opLblStyle?{style:opLblStyle}:{})}, op.label||s.operation||code)),
             annuleRow ? h('span',{className:'fab-annule-tag'},'Annulé') : null,
             cycleAnnule ? h('span',{className:'fab-annule-tag',style:{opacity:'.75'}},'Cycle annulé') : null),
           h('td',null, metrageText
@@ -6015,7 +6066,7 @@ function renderMain(){
                     metrageText, svgIcon('edit',11))
                 : h('span',{className:'fab-metrage'},metrageText))
             : null),
-          h('td',null, s.commentaire
+          h('td',{className:'fab-td-comment'}, s.commentaire
             ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
             : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')
           ),
@@ -6023,7 +6074,7 @@ function renderMain(){
         );
       })
     : [h('tr',null,
-        h('td',{colspan: isAdminView ? '7' : '7'},
+        h('td',{colspan:'6'},
           h('div',{className:'fab-empty'},
             h('div',{className:'fab-empty-icon'},svgIcon('file',32)),
             S.etat==='sans_session'
@@ -6075,7 +6126,7 @@ function renderAutresToggle(autres, ouvert, ref){
   const n = autres.length;
   const txt = n+' saisie'+(n>1?'s':'')+' de '+(noms.join(', ')||'un autre conducteur')+' sur ce dossier';
   return h('tr',{className:'fab-autres-toggle'},
-    h('td',{colspan:'7'},
+    h('td',{colspan:'6'},
       h('button',{type:'button',className:'fab-autres-btn','aria-expanded':ouvert?'true':'false',
         onClick:()=>set({autresOuvertsRef: ouvert ? null : ref})},
         h('span',{className:'fab-autres-chev'}, ouvert ? '▾' : '▸'),
@@ -6095,27 +6146,17 @@ function renderAutreRow(s){
   if(s.quantite_traitee&&Number(s.quantite_traitee)>0) metrageText += (metrageText?' | ':'')+fN(s.quantite_traitee)+' étiq.';
   if(s.metrage_compteur!=null) metrageText += (metrageText?' | ':'')+'Compteur '+fN(s.metrage_compteur)+' m';
   const opNom = (s.operateur_nom||s.operateur||'').trim();
-  // Une saisie d'un autre jour porte sa date : le dossier a pu commencer la veille.
-  const brut = String(s.date_operation||'');
-  const iso = /^\d{2}\/\d{2}\/\d{4}/.test(brut)
-    ? brut.slice(6,10)+'-'+brut.slice(3,5)+'-'+brut.slice(0,2) : brut.slice(0,10);
-  const d = new Date();
-  const auj = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  const heure = fmtTime(s.date_operation);
-  const quand = (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso!==auj)
-    ? iso.slice(8,10)+'/'+iso.slice(5,7)+' '+heure : heure;
   return h('tr',{className:'fab-table-row fab-row-autre',title:'Saisie de '+(opNom||'un autre conducteur')+' — lecture seule'},
-    h('td',null, h('span',{className:'fab-time'}, quand)),
+    h('td',null, heureSaisie(s.date_operation)),
     h('td',null, s.client
       ? h('span',{className:'fab-client-cell',title:s.client}, s.client)
       : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
-    h('td',null,
-      h('span',{className:'fab-op-chip',style:{background:chipColor+'22',color:chipColor}},
-        h('span',{className:'fab-op-chip-code'},code))),
-    h('td',null, h('span',null, op.label||s.operation||code),
+    h('td',null, h('span',{className:'fab-op-cell',title:'Code '+code},
+        h('span',{className:'fab-op-dot',style:{background:chipColor}}),
+        h('span',null, op.label||s.operation||code)),
       opNom ? h('span',{className:'fab-autre-tag'}, opNom) : null),
     h('td',null, metrageText ? h('span',{className:'fab-metrage'},metrageText) : null),
-    h('td',null, s.commentaire
+    h('td',{className:'fab-td-comment'}, s.commentaire
       ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
       : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
     h('td',null)
@@ -6962,14 +7003,16 @@ function _buildPickerItems(q){
     // arrivée trop tard.
     const dFsc = (d.fsc_requis === 1 || d.fsc_requis === true);
     const dFscType = dFsc ? fscTypeRequisLabel(d.fsc_type_requis) : '';
-    return h('div',{className:'fab-picker-item'+(hi?' fab-picker-item--hi':'')+(dFsc?' fab-picker-item--fsc':''),onClick:()=>selectDossier(d)},
+    return h('div',{className:'fab-picker-item'+(hi?' fab-picker-item--hi':'')+(dFsc?' fab-picker-item--fsc':'')+(d.produit_special?' fab-picker-item--ps':''),onClick:()=>selectDossier(d)},
       h('div',{className:'fab-picker-line1'},
         h('span',{className:'fab-picker-ref'},d.reference),
         h('span',{className:'fab-picker-sep'},'|'),
         h('span',{className:'fab-picker-client'},d.client||'Client non renseigné'),
         dFsc ? h('span',{className:'fab-fsc-badge',
           title:'Certification FSC requise'+(dFscType?' — '+dFscType:'')},
-          'FSC'+(dFscType?' · '+dFscType:'')) : null
+          'FSC'+(dFscType?' · '+dFscType:'')) : null,
+        d.produit_special ? h('span',{className:'fab-ps-badge',title:'Produit spécial · '+d.produit_special},
+          'Spécial · '+d.produit_special) : null
       ),
       line2 ? h('div',{className:'fab-picker-line2'},line2) : null,
       metaParts.length ? h('div',{className:'fab-picker-meta'},
@@ -10618,6 +10661,10 @@ function render(){
   if(fscBanner && mainEl && mainEl.insertBefore){
     mainEl.insertBefore(fscBanner, mainEl.firstChild);
   }
+  const psBanner = renderProduitSpecialBanner();
+  if(psBanner && mainEl && mainEl.insertBefore){
+    mainEl.insertBefore(psBanner, mainEl.firstChild);
+  }
   root.appendChild(mainEl);
   root.appendChild(renderFooter());
   root.appendChild(renderTopbar());
@@ -10670,6 +10717,18 @@ function render(){
 
 function bootFabWidgets(){
   if(window.MySifaPoidsColle) window.MySifaPoidsColle.monter();
+  // Contrôle produit : colonne fixe de l'onglet Saisie, hors de #root (un
+  // contrôle à moitié rempli survit aux rendus). Recalée après chaque rendu.
+  if(window.MySifaControle && S.user){
+    window.MySifaControle.monter({
+      machine: () => (S.machine && S.machine.nom) || '',
+      // Pas de contrôle sans dossier ouvert (calage, production, arrêt) :
+      // hors session, à l'arrivée ou entre deux dossiers, la colonne
+      // disparaît (retour du 11/12/2026).
+      visible: () => S.fabTab === 'saisie' && !isRepiquageMode()
+        && (S.etat === 'en_calage' || S.etat === 'en_cours_production' || S.etat === 'en_arret'),
+    });
+  }
   if(S.user){
     window.__MYSIFA_USER__={nom:S.user.nom||'',role:S.user.role||''};
   }

@@ -816,6 +816,12 @@ OUTIL_REMISE = ("remis", "Remettre en service")
 # Un commentaire RVGI qui commence par ce motif (« HS au 11/12/2025 ») est
 # rappelé à côté de l'état, sans valoir signalement MySifa (09/12/2026).
 OUTIL_RVGI_HS_MOTIF = os.getenv("OUTIL_RVGI_HS_MOTIF", r"^\s*hs\b")
+# Outil signalé HS : un email part tout de suite (décision du 11/12/2026).
+# Natures concernées (clés de outil_types, séparées par des virgules), à qui
+# il part, et la boîte qui l'envoie : celle de la production. Vide = coupé.
+OUTIL_HS_EMAIL_NATURES = [c.strip() for c in os.getenv("OUTIL_HS_EMAIL_NATURES", "plaque").split(",") if c.strip()]
+OUTIL_HS_EMAIL_A = [a.strip() for a in os.getenv("OUTIL_HS_EMAIL_A", "fmehdi@sifa.pro,laboratoire@sifa.pro").split(",") if a.strip()]
+OUTIL_HS_EMAIL_DE = os.getenv("OUTIL_HS_EMAIL_DE", "production@sifa.pro")
 
 
 def outil_etats() -> list:
@@ -1672,6 +1678,17 @@ RENT_ECART_CROISEMENT_PCT = float(os.getenv("RENT_ECART_CROISEMENT_PCT", "2"))
 # Écart toléré entre un poste lu dans un devis et le même poste recalculé par
 # le moteur. Au-delà, le devis est signalé : libellé mal lu ou formule modifiée.
 RENT_TOLERANCE_CONTROLE_PCT = float(os.getenv("RENT_TOLERANCE_CONTROLE_PCT", "1"))
+
+# Contrôle produit dans la colonne de la saisie prod (10/12/2026) : sans
+# contrôle validé depuis ce délai, machine en production, une fenêtre de
+# relance s'ouvre ; fermée, elle revient après CONTROLE_RELANCE_REPETER_MINUTES.
+CONTROLE_RELANCE_MINUTES = int(os.getenv("CONTROLE_RELANCE_MINUTES", "90"))
+CONTROLE_RELANCE_REPETER_MINUTES = int(os.getenv("CONTROLE_RELANCE_REPETER_MINUTES", "15"))
+# Badge du dernier test, en tête de la colonne : vert en dessous de
+# CONTROLE_BADGE_VERT_MINUTES, rouge au-delà de CONTROLE_BADGE_ROUGE_MINUTES,
+# orange entre les deux (10/12/2026).
+CONTROLE_BADGE_VERT_MINUTES = int(os.getenv("CONTROLE_BADGE_VERT_MINUTES", "30"))
+CONTROLE_BADGE_ROUGE_MINUTES = int(os.getenv("CONTROLE_BADGE_ROUGE_MINUTES", "45"))
 # Résultat hors de ces bornes = rattachement à vérifier (facture d'une autre
 # commande, matière d'un autre dossier), pas une rentabilité : le dossier sort
 # des compteurs et le dit, au lieu d'écraser le nuage du tableau de bord.

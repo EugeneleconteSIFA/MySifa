@@ -6653,6 +6653,31 @@ def list_matieres_premieres(request: Request, all: int = 0):
             ORDER BY l.ordre ASC, l.valeur_mm ASC
             """
         ).fetchall()
+        # Longueur de bobine que livre le fournisseur principal, laize par
+        # laize (conditionnement saisi sur la fiche Fournisseurs). Le stock
+        # reste tenu en bobines au metrage standard -- reception, destockage
+        # et inventaire convertissent avec lui -- mais une 333 livree en
+        # 14 000 m ne fait pas 3,6 bobines quand il en reste 35 977 m : l'ecran
+        # recompte les bobines physiques avec cette longueur. Plusieurs
+        # longueurs differentes chez le principal : aucune, on ne choisit pas.
+        cond_laize: dict[tuple[int, int], Optional[float]] = {}
+        try:
+            for cr in conn.execute(
+                """SELECT c.matiere_id, c.laize_id, c.ml_bobine
+                     FROM mp_conditionnements_fournisseur c
+                     JOIN mp_variantes v ON v.matiere_id = c.matiere_id
+                                        AND v.fournisseur_id = c.fournisseur_id
+                                        AND v.actif = 1 AND v.principal = 1
+                    WHERE c.ml_bobine > 0"""
+            ).fetchall():
+                k = (int(cr["matiere_id"]), int(cr["laize_id"]))
+                v = round(float(cr["ml_bobine"]), 1)
+                if k not in cond_laize:
+                    cond_laize[k] = v
+                elif cond_laize[k] != v:
+                    cond_laize[k] = None
+        except sqlite3.OperationalError:
+            cond_laize = {}
         fourn_by_mat: dict[int, dict[int, list[dict]]] = {}
         fourn_rows = conn.execute("""
             SELECT mlf.matiere_id, mlf.laize_id, f.id, f.nom, COALESCE(f.has_fsc, 1) AS has_fsc,
@@ -6743,6 +6768,7 @@ def list_matieres_premieres(request: Request, all: int = 0):
             "quantite": float(r["quantite"] or 0),
             "prix_eur_m2": l_prix,
             "fournisseurs": fourn_by_mat.get(int(mat_id), {}).get(int(laize_id), []),
+            "ml_bobine": cond_laize.get((int(mat_id), int(laize_id))),
         })
     out = []
     for r in rows:
@@ -12425,7 +12451,9 @@ async def reception_rvgi_mise_en_service(request: Request):
 async def reception_rvgi_apparier(request: Request):
     """Lie un article RVGI à une référence MySifa.
 
-    Body : { code1, code2, type_code, matiere_id }. `matiere_id` vide délie.
+    Body : { code1, code2, type_code, matiere_id, libelle_technique? }.
+    `matiere_id` vide délie. `libelle_technique` nomme la variante fournisseur
+    créée pour l'article quand la matière n'en a pas encore.
     """
     user = require_stock_matieres_admin(request)
     from app.services import reception_rvgi as _rr
@@ -12437,7 +12465,8 @@ async def reception_rvgi_apparier(request: Request):
                 conn, body.get("code1"), body.get("code2"), body.get("type_code"),
                 body.get("matiere_id"),
                 auteur=(user.get("nom") or user.get("email")),
-                origine="manuel")
+                origine="manuel",
+                libelle_technique=(body.get("libelle_technique") or None))
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         conn.commit()

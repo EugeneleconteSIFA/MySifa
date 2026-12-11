@@ -61,11 +61,11 @@
     var S2 = surface(s), n = nb(s.nombre), p = nb(s.pese), f = nb(s.frontal);
     var enc = nb(s.encre), cov = nb(s.couverture);
     var encre = (enc > 0 && cov > 0) ? enc * cov / 100 : 0;
-    if (!(S2 > 0)) return { manque: "Format incomplet ou rayon trop grand pour le format." };
-    if (!(n >= 1)) return { manque: "Nombre d'étiquettes pesées." };
-    if (!(f > 0)) return { manque: "Grammage du papier." };
+    if (!(S2 > 0)) return { champ: "format", manque: "Format incomplet ou rayon trop grand pour le format." };
+    if (!(n >= 1)) return { champ: "nombre", manque: "Nombre d'étiquettes pesées." };
+    if (!(f > 0)) return { champ: "frontal", manque: "Grammage du papier." };
     var theorique = S2 * n * (f + encre) / 1e6;
-    if (!(p > 0)) return { surface: S2, theorique: theorique, manque: "Poids pesé." };
+    if (!(p > 0)) return { champ: "pese", surface: S2, theorique: theorique, manque: "Poids pesé." };
     return { surface: S2, theorique: theorique, adhesif: (p - theorique) / (S2 * n) * 1e6 };
   }
 
@@ -79,9 +79,21 @@
   function fmt(v, d) {
     return isFinite(v) ? Number(v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
   }
+  // Partie numérotée de la calculette : 1 Format, 2 Matières, 3 Pesée.
+  function partie(body, n, titre) {
+    var p = el("section", "pc-partie");
+    var t = el("div", "pc-partie-titre");
+    t.appendChild(el("span", "n", String(n)));
+    t.appendChild(document.createTextNode(titre));
+    p.appendChild(t);
+    body.appendChild(p);
+    return p;
+  }
   function champ(lib, input, unite) {
     var c = el("label", "pc-champ");
-    c.appendChild(el("span", "pc-lib", lib + (unite ? " (" + unite + ")" : "")));
+    var l = el("span", "pc-lib", lib);
+    if (unite) l.appendChild(el("span", "pc-unite", " " + unite));
+    c.appendChild(l);
     c.appendChild(input);
     return c;
   }
@@ -89,7 +101,9 @@
     var i = el("input");
     i.type = "text";
     i.inputMode = "decimal";
-    i.placeholder = ph || "";
+    // Un exemple, pas une valeur : un chiffre gris passait pour déjà saisi
+    // (« 70 » affiché, « Manque : grammage » en dessous).
+    i.placeholder = ph ? "ex. " + ph : "";
     i.value = val == null ? "" : String(val);
     i.addEventListener("input", function () { onInput(i.value); });
     return i;
@@ -201,7 +215,8 @@
     tete.appendChild(recharger);
     body.appendChild(tete);
 
-    // Forme
+    // 1. Format
+    var pFormat = partie(body, 1, "Format de l'étiquette");
     var formes = el("div", "pc-seg");
     [["rectangle", "Rectangle"], ["ronde", "Ronde"]].forEach(function (f) {
       var b = el("button", s.forme === f[0] ? "on" : "", f[1]);
@@ -209,7 +224,7 @@
       b.addEventListener("click", function () { s.forme = f[0]; ecrireLS(); rendre(); });
       formes.appendChild(b);
     });
-    body.appendChild(formes);
+    pFormat.appendChild(formes);
     var dims = el("div", "pc-ligne");
     if (s.forme === "ronde") {
       dims.appendChild(champ("Diamètre", nombre(s.diametre, "50", function (v) { s.diametre = v; maj(); }), "mm"));
@@ -218,10 +233,11 @@
       dims.appendChild(champ("Hauteur", nombre(s.hauteur, "210", function (v) { s.hauteur = v; maj(); }), "mm"));
       dims.appendChild(champ("Rayon", nombre(s.rayon, "6", function (v) { s.rayon = v; maj(); }), "mm"));
     }
-    body.appendChild(dims);
-    if (d.format && d.format.texte) body.appendChild(el("div", "pc-aide", "Fiche : " + d.format.texte + (d.format.source === "dossier" ? " · dimensions du dossier" : "")));
+    pFormat.appendChild(dims);
+    if (d.format && d.format.texte) pFormat.appendChild(el("div", "pc-aide", "Fiche : " + d.format.texte + (d.format.source === "dossier" ? " · dimensions du dossier" : "")));
 
-    // Papier
+    // 2. Matières
+    var pMat = partie(body, 2, "Papier et encre");
     var inpF = nombre(s.frontal, "70", function (v) {
       s.frontal = v;
       var l = ligne(s.papier);
@@ -237,13 +253,13 @@
     var pap = el("div", "pc-ligne pc-matiere");
     pap.appendChild(champ("Papier", selP));
     pap.appendChild(champ("Grammage", inpF, "g/m²"));
-    body.appendChild(pap);
+    pMat.appendChild(pap);
     if (d.papier) {
       var txt = "Fiche : " + d.papier.texte;
       if (!d.papier.choix) txt += (d.papier.candidats || []).length > 1 ? " — plusieurs papiers possibles, à choisir" : " — absent du référentiel, saisir le grammage";
-      body.appendChild(el("div", "pc-aide", txt));
+      pMat.appendChild(el("div", "pc-aide", txt));
     }
-    if (d.glassine) body.appendChild(el("div", "pc-aide", "Glassine : " + d.glassine.texte + " — non comptée, l'étiquette se pèse décollée."));
+    if (d.glassine) pMat.appendChild(el("div", "pc-aide", "Glassine : " + d.glassine.texte + " — non comptée, l'étiquette se pèse décollée."));
 
     // Encre
     var inpE = nombre(s.encre, "2", function (v) {
@@ -266,18 +282,22 @@
     var enc = el("div", "pc-ligne pc-matiere");
     enc.appendChild(champ("Anilox", selA));
     enc.appendChild(champ("Encre", inpE, "g/m²"));
-    enc.appendChild(champ("Couverture", nombre(s.couverture, "0", function (v) { s.couverture = v; maj(); }), "%"));
-    body.appendChild(enc);
+    enc.appendChild(champ("Couverture", nombre(s.couverture, "30", function (v) { s.couverture = v; maj(); }), "%"));
+    pMat.appendChild(enc);
     if ((d.anilox || []).length) {
-      body.appendChild(el("div", "pc-aide", "Fiche : " + d.anilox.map(function (a) { return "tête " + a.tete + " " + a.texte; }).join(" · ")));
+      pMat.appendChild(el("div", "pc-aide", "Fiche : " + d.anilox.map(function (a) { return "tête " + a.tete + " " + a.texte; }).join(" · ")));
     }
 
-    // Pesée
-    var pes = el("div", "pc-ligne");
-    pes.appendChild(champ("Étiquettes pesées", nombre(s.nombre, "1", function (v) { s.nombre = v; maj(); })));
+    // 3. Pesée
+    var pPes = partie(body, 3, "Pesée");
+    var pes = el("div", "pc-ligne pc-pesee");
+    var inpN = nombre(s.nombre, "1", function (v) { s.nombre = v; maj(); });
+    pes.appendChild(champ("Étiquettes pesées", inpN));
     var inpP = nombre(s.pese, "3,043", function (v) { s.pese = v; maj(); });
     pes.appendChild(champ("Poids pesé", inpP, "g"));
-    body.appendChild(pes);
+    pPes.appendChild(pes);
+    // Champ à remplir pour avoir un résultat : entouré, plutôt qu'une phrase.
+    var aRemplir = { format: Array.prototype.slice.call(dims.querySelectorAll("input")), nombre: [inpN], frontal: [inpF], pese: [inpP] };
 
     var res = el("div", "pc-res pc-vide");
     var val = el("div", "pc-res-val", "—");
@@ -292,6 +312,9 @@
         valider.textContent = cible ? "Valider → " + cible : "Valider";
         valider.disabled = !(nb(s.pese) > 0) || !cible;
       }
+      Object.keys(aRemplir).forEach(function (k) {
+        aRemplir[k].forEach(function (i) { i.classList.toggle("pc-manque", r.champ === k); });
+      });
       det.textContent = r.surface ? "Surface " + fmt(r.surface, 0) + " mm² · sans colle " + fmt(r.theorique, 3) + " g" : "";
       if (r.adhesif != null) {
         val.textContent = fmt(r.adhesif, 1);
@@ -300,8 +323,8 @@
         res.classList.toggle("pc-neg", r.adhesif < 0);
         if (r.adhesif < 0) lib.textContent = "négatif : poids pesé ou grammage du papier à revoir";
       } else {
-        val.textContent = "—";
-        lib.textContent = "Manque : " + r.manque;
+        val.textContent = "";
+        lib.textContent = "À remplir : " + r.manque.charAt(0).toLowerCase() + r.manque.slice(1);
         res.classList.add("pc-vide");
         res.classList.remove("pc-neg");
       }

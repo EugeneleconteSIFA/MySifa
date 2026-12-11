@@ -2514,6 +2514,21 @@ __SETTINGS_FAMILLES__
       <div id="notifs-admin-root" style="max-width:1100px"></div>
     </section>
 
+    <!-- Produits spéciaux (planning, table planning_typologies) : static/settings_typologies.js -->
+    <section id="panel-typologies" class="hidden" data-req-section="fabrication">
+      <div style="max-width:1100px">
+        <div style="margin-bottom:18px">
+          <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:6px">Produits spéciaux</div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.55">
+            Proposés dans la fiche d'un dossier du planning, champ « Produit spécial » (« Non » par défaut).
+            Un dossier marqué porte la pastille « Spécial » sur le planning, et le conducteur voit un bandeau
+            « Produit spécial » dans Saisie Prod. Une nature portée par des dossiers ne se supprime pas, elle se désactive.
+          </div>
+        </div>
+        <div id="typologies-root"></div>
+      </div>
+    </section>
+
     <!-- Types de réunion (espace Réunions) : static/settings_reunion_types.js -->
     <section id="panel-reuniontypes" class="hidden" data-req-section="communication">
       <div style="max-width:1100px">
@@ -3273,6 +3288,7 @@ __SETTINGS_FAMILLES__
 <script src="/static/settings_perf.js?v=1"></script>
 <script src="/static/settings_mobile.js?v=1"></script>
 <script src="/static/settings_reunion_types.js?v=1"></script>
+<script src="/static/settings_typologies.js?v=2"></script>
 <link rel="stylesheet" href="/static/plan_site.css?v=2">
 <script src="/static/plan_site.js?v=2"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
@@ -3379,6 +3395,7 @@ function syncSettingsPageHead(tabId) {
     importations: { title: 'Grilles transporteurs', sub: 'Grilles tarifaires et historiques' },
     updates:      { title: 'Mises à jour',    sub: 'Annonces de release' },
     reuniontypes: { title: 'Types de réunion', sub: 'Visibilité et proposition IA du compte-rendu' },
+    typologies:   { title: 'Produits spéciaux', sub: 'Signalés sur un dossier et au conducteur' },
     notifications: { title: 'Notifications',  sub: "Pastilles rouges par service, sur les applis de l'écran d'accueil" },
     audit:        { title: 'Audit',           sub: 'Log d\'activité' },
     fsc:          { title: 'Registre FSC',    sub: '' },
@@ -3779,7 +3796,7 @@ function settingsFiltrer(q) {
   });
 })();
 
-const VALID_TABS = ['menu','users','matrix','defaults','fournisseurs','clients','operations','seuils','maintenance','machines','encres','emplacements','laizes','mandrins','importations','bridge','transport','typesarticle','updates','notifications','reuniontypes','audit','fsc','blocs','api','iausage','coherence','promote','printers','formations','diagnostic','perf'];
+const VALID_TABS = ['menu','users','matrix','defaults','fournisseurs','clients','operations','seuils','maintenance','machines','encres','emplacements','laizes','mandrins','importations','bridge','transport','typesarticle','updates','notifications','reuniontypes','typologies','audit','fsc','blocs','api','iausage','coherence','promote','printers','formations','diagnostic','perf'];
 
 function setTab(id, opts) {
   if (!VALID_TABS.includes(id)) id = 'menu';
@@ -3792,7 +3809,7 @@ function setTab(id, opts) {
   document.querySelectorAll('.nav-btn[data-tab]').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === id);
   });
-  ['menu', 'users', 'matrix', 'defaults', 'fournisseurs', 'clients', 'operations', 'seuils', 'maintenance', 'machines', 'encres', 'emplacements', 'laizes', 'mandrins', 'importations', 'bridge', 'transport', 'typesarticle', 'updates', 'notifications', 'reuniontypes', 'audit', 'fsc', 'blocs', 'api', 'iausage', 'coherence', 'promote', 'printers', 'formations', 'diagnostic', 'perf'].forEach(p => {
+  ['menu', 'users', 'matrix', 'defaults', 'fournisseurs', 'clients', 'operations', 'seuils', 'maintenance', 'machines', 'encres', 'emplacements', 'laizes', 'mandrins', 'importations', 'bridge', 'transport', 'typesarticle', 'updates', 'notifications', 'reuniontypes', 'typologies', 'audit', 'fsc', 'blocs', 'api', 'iausage', 'coherence', 'promote', 'printers', 'formations', 'diagnostic', 'perf'].forEach(p => {
     const el = document.getElementById('panel-' + p);
     if (el) el.classList.toggle('hidden', p !== id);
   });
@@ -3829,6 +3846,7 @@ function setTab(id, opts) {
   if (id === 'coherence' && window.initCoherencePanel) window.initCoherencePanel();
   if (id === 'perf' && window.initPerfPanel) window.initPerfPanel();
   if (id === 'reuniontypes' && window.initReunionTypesPanel) window.initReunionTypesPanel();
+  if (id === 'typologies' && window.initTypologiesPanel) window.initTypologiesPanel();
   if (id === 'promote') loadPromoteStatus();
   if (id === 'diagnostic') initDiagnosticPanel();
 }
@@ -8979,10 +8997,10 @@ async function unlinkBridge(mp_id) {
 <script src="/static/mysifa_timepicker.js?v=1.0"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
 <script src="/static/mysifa_postes_deroulement.js?v=2"></script>
-<script src="/static/mysifa_alert_form.js?v=2.4.23"></script>
+<script src="/static/mysifa_alert_form.js?v=2.4.25"></script>
 <script src="/static/mysifa_confirm.js?v=4"></script>
 <script src="/static/mysifa_maint_form.js?v=2.7.5-confirm"></script>
-<script src="/static/mysifa_alert_runtime.js?v=2.4.25"></script>
+<script src="/static/mysifa_alert_runtime.js?v=2.4.31"></script>
 <script src="/static/mysifa_impersonate.js?v=3"></script>
 <!-- Panneau Déploiement (Promouvoir v1→v2 + Sync DB) — fonctions en fichier externe
      autonome pour éviter qu'un refacto du script inline ne les supprime à nouveau. -->
