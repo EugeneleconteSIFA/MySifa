@@ -10686,7 +10686,11 @@ function bootFabWidgets(){
   if(window.MySifaControle && S.user){
     window.MySifaControle.monter({
       machine: () => (S.machine && S.machine.nom) || '',
-      visible: () => S.fabTab === 'saisie' && !isRepiquageMode(),
+      // Pas de contrôle sans dossier ouvert (calage, production, arrêt) :
+      // hors session, à l'arrivée ou entre deux dossiers, la colonne
+      // disparaît (retour du 11/12/2026).
+      visible: () => S.fabTab === 'saisie' && !isRepiquageMode()
+        && (S.etat === 'en_calage' || S.etat === 'en_cours_production' || S.etat === 'en_arret'),
     });
   }
   if(S.user){
