@@ -317,10 +317,12 @@ def lire_ia(file_bytes: bytes, filename: str, mime: str, kind: str) -> tuple[Opt
     try:
         reponse = client.messages.create(
             model=FSC_LECTURE_IA_MODELE,
-            max_tokens=1500,
-            system=_CONSIGNE,
+            max_tokens=8000,
+            system=_CONSIGNE + "\n\nRéponds uniquement en appelant l'outil enregistrer_certificat_fsc.",
             tools=[_OUTIL],
-            tool_choice={"type": "tool", "name": "enregistrer_certificat_fsc"},
+            # Outil non imposé : les modèles 5.x refusent tool_choice « tool » / « any »
+            # (400, relevé le 11/12/2026). La consigne exige l'appel.
+            tool_choice={"type": "auto"},
             messages=[{"role": "user", "content": [bloc, {"type": "text", "text": f"Fichier : {filename}"}]}],
         )
     except Exception as e:

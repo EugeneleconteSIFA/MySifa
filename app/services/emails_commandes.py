@@ -233,9 +233,12 @@ def _appel_modele(email: Dict[str, Any], rappro: Dict[str, Any]) -> Dict[str, An
         raise RuntimeError("Clé Anthropic absente — classement automatique indisponible.")
     rep = client.messages.create(
         model=EMAILS_COMMANDES_MODELE,
-        max_tokens=500,
+        max_tokens=4000,
+        system="Réponds uniquement en appelant l'outil classer_email.",
         tools=[_OUTIL],
-        tool_choice={"type": "tool", "name": "classer_email"},
+        # Outil non imposé : les modèles 5.x refusent tool_choice « tool » / « any »
+        # (400, relevé le 11/12/2026). La consigne exige l'appel.
+        tool_choice={"type": "auto"},
         messages=[{"role": "user", "content": _consigne(email, rappro)}],
     )
     ia_usage.noter(rep, "emails_commandes")

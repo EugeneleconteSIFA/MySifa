@@ -335,9 +335,11 @@ def _appel_modele(blocs: list[dict]) -> tuple[Optional[dict], Optional[str], str
         reponse = client.messages.create(
             model=modele,
             max_tokens=DEVIS_IA_MAX_TOKENS,
-            system=_CONSIGNE,
+            system=_CONSIGNE + "\n\nRéponds uniquement en appelant l'outil enregistrer_devis.",
             tools=[_OUTIL],
-            tool_choice={"type": "tool", "name": "enregistrer_devis"},
+            # Outil non imposé : les modèles 5.x refusent tool_choice « tool » / « any »
+            # (400, relevé le 11/12/2026). La consigne exige l'appel.
+            tool_choice={"type": "auto"},
             messages=[{"role": "user", "content": blocs}],
         )
     except Exception as e:

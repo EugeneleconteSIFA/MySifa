@@ -1635,7 +1635,8 @@ EXPE_MEMO_MODELE = os.getenv("EXPE_MEMO_MODELE", DEVIS_IA_MODELE)
 EMAILS_COMMANDES_BOITE = os.getenv("EMAILS_COMMANDES_BOITE", "commandes@sifa.pro")
 EMAILS_COMMANDES_MODELE = os.getenv("EMAILS_COMMANDES_MODELE", DEVIS_IA_MODELE)
 
-DEVIS_IA_MAX_TOKENS = int(os.getenv("DEVIS_IA_MAX_TOKENS", "4000"))
+# 16000 et non 4000 : la réflexion des modèles 5.5, toujours active, compte dans max_tokens.
+DEVIS_IA_MAX_TOKENS = int(os.getenv("DEVIS_IA_MAX_TOKENS", "16000"))
 # Budget de caractères envoyés au modèle. Un classeur de devis embarque ses
 # référentiels (feuille « Matière » : 1 488 lignes) : sans plafond, les vingt
 # cellules qui portent le devis s'y noient et l'appel coûte pour rien.

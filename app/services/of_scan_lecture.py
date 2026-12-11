@@ -120,8 +120,13 @@ def _appeler_modele(contenu: bytes, modele: str):
                                            "data": base64.standard_b64encode(contenu).decode()}}
     try:
         reponse = client.messages.create(
-            model=modele, max_tokens=800, system=_CONSIGNE, tools=[_OUTIL],
-            tool_choice={"type": "tool", "name": _OUTIL["name"]},
+            # max_tokens large : la réflexion du modèle (toujours active en 5.5) y compte.
+            model=modele, max_tokens=8000,
+            system=_CONSIGNE + "\n\nRéponds uniquement en appelant l'outil " + _OUTIL["name"] + ".",
+            tools=[_OUTIL],
+            # Outil non imposé : les modèles 5.x refusent tool_choice « tool » / « any »
+            # (400, relevé le 11/12/2026). La consigne exige l'appel.
+            tool_choice={"type": "auto"},
             messages=[{"role": "user", "content": [bloc, {"type": "text", "text": "Scan de l'OF."}]}],
         )
     except Exception as e:
@@ -131,6 +136,11 @@ def _appeler_modele(contenu: bytes, modele: str):
         code = getattr(e, "status_code", None)
         if code == 404:
             return None, f"Modèle « {modele} » indisponible (OF_SCAN_LECTURE_MODELE à mettre à jour)."
+        if code == 400:
+            # Requête refusée : la raison dit quoi corriger (rien de secret).
+            corps = getattr(e, "body", None) or {}
+            raison = ((corps.get("error") or {}).get("message") if isinstance(corps, dict) else None) or ""
+            return None, f"Requête refusée par le modèle (400){' : ' + raison[:200] if raison else ''}."
         return None, f"Appel au modèle en échec ({type(e).__name__}{' ' + str(code) if code else ''})."
     try:
         from app.services import ia_usage
@@ -147,6 +157,16 @@ def _appeler_modele(contenu: bytes, modele: str):
                 except Exception:
                     return None, "Réponse du modèle illisible."
             return entree, None
+    # À défaut d'appel d'outil, un JSON rendu en texte est relu.
+    texte = "".join(getattr(b, "text", "") or "" for b in reponse.content)
+    m = re.search(r"\{.*\}", texte, re.S)
+    if m:
+        try:
+            entree = json.loads(m.group(0))
+            if isinstance(entree, dict) and any(c in entree for c in CASES):
+                return entree, None
+        except ValueError:
+            pass
     return None, "Le modèle n'a pas rendu de lecture."
 
 

@@ -731,7 +731,10 @@ terminée au planning.
 Une lecture en échec reste en base (`erreur`) mais `GET /api/of/{id}` ne la
 rend pas : elle se refait. Modèle par défaut `claude-sonnet-5-5` (le
 `claude-sonnet-4-5-20250929` hérité de `DEVIS_IA_MODELE` est retiré depuis le
-30/11/2026 : 404).
+30/11/2026 : 404). Les modèles 5.5 refusent aussi l'outil imposé
+(`tool_choice` « tool » / « any » : 400) : `tool_choice auto` et la consigne exige
+l'appel, comme FSC, devis et e-mails commandes ; `max_tokens` assez large pour
+la réflexion, toujours active.
 **Le métrage ne se recalcule pas** (relevé sur 5 scans Cohésio, juin-juillet
 2026) : le métrage écrit vaut +5 à +20 % du théorique et -10 à -19 % de
 l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au
