@@ -65,14 +65,26 @@ Règles, sans exception :
 Appelle l'outil `enregistrer_retour_de_prod`. Aucun texte libre en dehors de l'outil."""
 
 
+# Le scan d'un OF (alias d = produit_documents, o = of_imports) : rattaché à
+# l'OF, ou même numéro.
+# Troisième voie (11/12/2026, même règle que le lien « Voir l'OF » des Scans
+# d'OF) : scan non rattaché dont le numéro est CONTENU dans celui d'un SEUL OF —
+# scan « 9932171 », OF « 9932171 - 172 - 173 -174 ». Plusieurs candidats : rien.
+SQL_SCAN_DE_OF = (
+    "d.statut != 'ecarte' AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
+    "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))) "
+    "OR (d.of_import_id IS NULL AND length(TRIM(COALESCE(d.of_numero,''))) >= 6 "
+    "AND o.of_numero LIKE '%' || TRIM(d.of_numero) || '%' "
+    "AND (SELECT COUNT(*) FROM of_imports o3 WHERE o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%') = 1))"
+)
+
+
 def scan_de_of(conn, of_id: int) -> Optional[dict]:
-    """Le dernier scan non écarté de l'OF (même règle que la liste des OF)."""
+    """Le dernier scan non écarté de l'OF : `SQL_SCAN_DE_OF`, la règle de la
+    liste des OF (rattaché, même numéro, ou numéro contenu dans ce seul OF)."""
     r = conn.execute(
-        """SELECT d.id, d.fichier FROM produit_documents d, of_imports o
-            WHERE o.id = ? AND d.statut != 'ecarte'
-              AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> ''
-                   AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))))
-            ORDER BY d.id DESC LIMIT 1""",
+        "SELECT d.id, d.fichier FROM produit_documents d, of_imports o "
+        " WHERE o.id = ? AND (" + SQL_SCAN_DE_OF + ") ORDER BY d.id DESC LIMIT 1",
         (of_id,),
     ).fetchone()
     return dict(r) if r else None

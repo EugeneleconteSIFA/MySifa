@@ -752,6 +752,10 @@ souvent le théorique recopié. Test : `python3 tests/test_of_scan_lecture.py`.
 celui du scan. Plusieurs candidats : pas de lien. Cartes, tableau et aperçus du
 scan portent « Voir l'OF ↗ » (`lienOf`, `/prod?page=of&of=<id>`, nouvel onglet).
 Au 11/12/2026 : 259 scans sur 473 ; 104 n'ont pas de numéro lu.
+La même règle vaut dans l'autre sens (`SQL_SCAN_DE_OF`, `of_scan_lecture.py`) :
+un scan non rattaché dont le numéro est contenu dans celui d'un seul OF est le
+scan de cet OF (scan « 9932171 », OF « 9932171 - 172 - 173 -174 ») : liste, icône,
+Attendus, lecture du retour de prod. 39 OF de la prod y gagnent leur scan.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.

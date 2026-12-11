@@ -87,6 +87,16 @@ class TestLecture(unittest.TestCase):
         L.lire_scan(self.c, 7, forcer=True)
         self.assertEqual(self.appels, 2)
 
+    def test_numero_contenu_dans_un_seul_of(self):
+        # Scan « 9932171 », OF « 9932171 - 172 - 173 -174 » (11/12/2026).
+        self.c.execute("INSERT INTO of_imports VALUES (9, '9932171 - 172 - 173 -174')")
+        self.c.execute("INSERT INTO produit_documents VALUES (356, NULL, '9932171', 'scan.pdf', 'rattache')")
+        self.assertEqual(L.scan_de_of(self.c, 9)["id"], 356)
+        # Deux OF contiennent le numéro : aucun n'a le scan.
+        self.c.execute("INSERT INTO of_imports VALUES (10, '9932171 - L2')")
+        self.assertIsNone(L.scan_de_of(self.c, 9))
+        self.assertIsNone(L.scan_de_of(self.c, 10))
+
     def test_sans_scan(self):
         self.c.execute("INSERT INTO of_imports VALUES (8, 'Sans scan')")
         self.assertIn("Aucun scan", L.lire_scan(self.c, 8)["erreur"])
