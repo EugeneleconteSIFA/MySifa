@@ -5398,7 +5398,7 @@ function renderOfEditModal(){
   });
   overlay.innerHTML=`
     <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:1400px;width:100%;max-height:calc(100vh - ${_sousBandeau} - ${_sousDock});overflow-y:auto;box-sizing:border-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <div class="ofe-bandeau" style="display:flex;justify-content:space-between;align-items:center;position:sticky;top:-22px;z-index:3;margin:-22px -24px 14px;padding:9px 16px 9px 24px;background:var(--card);border-bottom:1px solid var(--border);border-radius:14px 14px 0 0">
         <div style="font-size:15px;font-weight:700;color:var(--text);display:flex;align-items:center;gap:8px">${creation?"Nouvel OF":"Modifier l'OF"}${window.MySifaGuides?MySifaGuides.bookBtn('myprod-of'):''}</div>
         <button onclick="ofeDemanderFermeture()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
       </div>
@@ -6861,7 +6861,7 @@ function renderFicheEditModal(){
   }
   overlay.innerHTML=`
 ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px 24px 18px;max-width:${surFeuille?1100:900}px;width:100%;max-height:92vh;overflow-y:auto;box-sizing:border-box">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <div class="fce-bandeau" style="display:flex;justify-content:space-between;align-items:center;position:sticky;top:-22px;z-index:3;margin:-22px -24px 14px;padding:9px 16px 9px 24px;background:var(--card);border-bottom:1px solid var(--border);border-radius:14px 14px 0 0">
         <div><div style="font-size:15px;font-weight:700;color:var(--text)">${creation?'Nouvelle fiche technique':'Modifier la fiche technique'}</div>
 </div>
         <button onclick="fceDemanderFermeture()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
