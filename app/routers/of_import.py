@@ -197,10 +197,8 @@ _SQL_DATE_CREATION_ISO = (
 # Le scan de l'OF terminé (papier atelier annoté, MyProd › Scans d'OF) : relié
 # par l'identifiant de l'OF, sinon par son numéro. Le dernier en date.
 # Un scan écarté n'est plus celui de l'OF (29/11/2026 : il restait « Scan reçu »).
-_SQL_SCAN_DE_OF = (
-    "d.statut != 'ecarte' AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
-    "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))))"
-)
+# Règle scan → OF : vit dans of_scan_lecture (importable sans FastAPI).
+from app.services.of_scan_lecture import SQL_SCAN_DE_OF as _SQL_SCAN_DE_OF  # noqa: E402
 # Les dossiers d'un OF : `of_import_id` (premier OF) OU un lien de
 # `planning_of_links` (OF en second sur un dossier). Une seule définition
 # (29/11/2026) : « terminé », « scan attendu » et l'onglet Attendus ne
@@ -709,6 +707,14 @@ def list_of_imports(request: Request):
                 scans_id.add(int(d["of_import_id"]))
             if d["num"]:
                 scans_num.add(d["num"])
+        # Troisième voie de _SQL_SCAN_DE_OF : numéro contenu dans un seul OF.
+        for d in conn.execute(
+                "SELECT (SELECT MAX(o3.id) FROM of_imports o3 WHERE o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%') AS oid "
+                "  FROM produit_documents d WHERE d.statut != 'ecarte' AND d.of_import_id IS NULL "
+                "   AND length(TRIM(COALESCE(d.of_numero,''))) >= 6 "
+                "   AND (SELECT COUNT(*) FROM of_imports o3 WHERE o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%') = 1"):
+            if d["oid"]:
+                scans_id.add(int(d["oid"]))
 
         compte = {k: 0 for k in ("tous",) + ETATS_OF}
         retenus = []
