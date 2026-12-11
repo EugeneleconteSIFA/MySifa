@@ -253,30 +253,28 @@ def _fetch_alert_acks_as_saisies(
     ).fetchall()
 
     from app.services.alertes_questionnaire import items_de_params, pour_affichage
+    from app.services.alertes_statistiques import resume_validation
     out: list = []
     for r in rows:
         d = dict(r)
-        # Format commentaire : réponses concaténées + comment libre entre « »
-        cmt_pieces: list = []
         try:
             resp = json.loads(d.get("responses") or "{}")
         except (TypeError, ValueError):
             resp = {}
-        if isinstance(resp, dict):
-            for _, v in resp.items():
-                if isinstance(v, list):
-                    if v:
-                        cmt_pieces.append(", ".join(str(x) for x in v))
-                elif v is not None and str(v).strip() != "":
-                    cmt_pieces.append(str(v))
-        base_cmt = " · ".join(cmt_pieces)
         _items_aff, _resp_aff = pour_affichage(
             resp if isinstance(resp, dict) else {}, d.get("questionnaire"),
             items_de_params(d.get("alert_params")))
+        # Résumé lisible (11/12/2026) : verdict, défauts, mesures, puis le
+        # commentaire libre. Le détail question par question reste dans la
+        # fenêtre de la ligne.
+        resume = resume_validation(_items_aff, _resp_aff)
         raw_cmt = (d.get("comment") or "").strip()
+        morceaux = ["Non conforme : " + ", ".join(resume["defauts"])
+                    if resume["defauts"] else "Conforme"]
+        morceaux += resume["mesures"]
         if raw_cmt:
-            base_cmt = (base_cmt + " ") if base_cmt else ""
-            base_cmt += f"« {raw_cmt} »"
+            morceaux.append(f"« {raw_cmt} »")
+        base_cmt = " · ".join(morceaux)
         # Label opération = "Alerte : <nom>" pour rester factuel dans la colonne Opération
         nom_alerte = (d.get("alert_nom") or "").strip() or "Alerte"
         operateur_ack = _operateur_affiche(d.get("user_operateur_lie"), d.get("user_nom"))
@@ -317,6 +315,9 @@ def _fetch_alert_acks_as_saisies(
             "_alert_params": json.dumps({"checklist": {"items": _items_aff}}, ensure_ascii=False),
             "_alert_responses": json.dumps(_resp_aff, ensure_ascii=False),
             "_alert_comment": raw_cmt,
+            "_alert_verdict": resume["verdict"],
+            "_alert_defauts": resume["defauts"],
+            "_alert_mesures": resume["mesures"],
         })
     return out
 

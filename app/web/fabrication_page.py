@@ -2202,15 +2202,18 @@ async function loadSession(opts){
     Object.assign(S, patch);
     _loadRepiquageDossiersIfNeeded();
     _fscRefreshStatut();
+    _rouvrirOutilIncomplet(d, true);
     return;
   }
   if(opts?.preserveUi){
     fabRenderPreserveUi(patch);
     _loadRepiquageDossiersIfNeeded();
     _fscRefreshStatut();
+    _rouvrirOutilIncomplet(d);
     return;
   }
   set(patch);
+  _rouvrirOutilIncomplet(d);
   _loadRepiquageDossiersIfNeeded();
   // En arrière-plan : ne bloque pas l'affichage de la session. Le bandeau
   // apparaît dès que le dossier est connu, puis s'enrichit de l'état de la
@@ -8247,6 +8250,24 @@ function ouvrirFormulaireOutil(op, ctx){
   render();
 }
 
+/* Changement d'outil laissé incomplet (page rechargée, tablette éteinte) :
+   le formulaire se rouvre, on ne passe pas à autre chose sans compteur ni
+   outils (retour du 11/12/2026). Il se quitte en enregistrant le changement
+   ou en annulant la saisie. */
+function _rouvrirOutilIncomplet(d, sansRendu){
+  const ctx = d && d.outil_a_completer;
+  if(!ctx || S.showOutilModal || isRepiquageMode()) return;
+  if(sansRendu){
+    Object.assign(S, {showOutilModal:true, outilOp:{code:ctx.code||'', label:ctx.label||''},
+      outilCtx:ctx, outilMetrage:'', outilAvant:ctx.outil_actuel||null, outilApres:null,
+      outilQAvant:ctx.outil_actuel?ctx.outil_actuel.numero:'', outilQApres:'',
+      outilResAvant:null, outilResApres:null, outilBusy:false, outilHs:false, outilHsMotif:''});
+    fabPauseAutoRefresh(180000);
+    return;
+  }
+  ouvrirFormulaireOutil({code:ctx.code||'', label:ctx.label||''}, ctx);
+}
+
 function fermerFormulaireOutil(){
   Object.assign(S, {
     showOutilModal:false, outilOp:null, outilCtx:null, outilMetrage:'',
@@ -8304,8 +8325,9 @@ async function enregistrerChangementOutil(){
     return;
   }
   set({outilBusy:true});
+  let reprise = null;
   try{
-    await apiFetch('/api/fabrication/saisie/'+ctx.saisie_id+'/changement-outil',{
+    const rep = await apiFetch('/api/fabrication/saisie/'+ctx.saisie_id+'/changement-outil',{
       method:'PUT', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         metrage_compteur: m,
@@ -8315,6 +8337,7 @@ async function enregistrerChangementOutil(){
         hs_motif: S.outilHs ? String(S.outilHsMotif||'').trim() : '',
       }),
     });
+    reprise = rep && rep.reprise;
     showToast(S.outilHs
       ? 'Changement enregistré · HS signalé sur '+S.outilAvant.numero+'.'
       : 'Changement enregistré.');
@@ -8322,6 +8345,12 @@ async function enregistrerChangementOutil(){
   }catch(e){
     showToast('Erreur : '+e.message,'danger');
     set({outilBusy:false});
+    return;
+  }
+  // La machine produisait avant le changement : elle reprend la production
+  // tout de suite, par la saisie normale (retour du 11/12/2026).
+  if(reprise && reprise.code){
+    await triggerOp(reprise.code, reprise.label || reprise.code);
     return;
   }
   await loadSession({noRender:true, silent:true});

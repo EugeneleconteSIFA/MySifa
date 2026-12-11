@@ -123,6 +123,8 @@ class TestChangementOutil(unittest.TestCase):
             patch("app.routers.fabrication.is_admin", return_value=True),
             patch("app.routers.outils.get_current_user", return_value=dict(USER)),
             patch("app.routers.outils.is_admin", return_value=True),
+            # Pas de vrai email au signalement HS pendant les tests.
+            patch("config.OUTIL_HS_EMAIL_A", []),
         ]
         for p in self.patchs:
             p.start()
@@ -505,6 +507,53 @@ class TestChangementOutil(unittest.TestCase):
             self.assertEqual(len(com), 1)
             self.assertEqual((com[0]["moment"], com[0]["machine"]), ("demontage", MACHINE_NOM))
             self.assertEqual(outils_parc.historique(conn, b["id"])["etat"]["cle"], "valide")
+
+
+    # ── 11. Reprise de la production (11/12/2026) ────────────────────────
+    def test_11_reprise_production_apres_changement(self):
+        self._reset(None)
+        a = self._outil("T-1100")
+        b = self._outil("T-1101")
+        c = self._outil("T-1102")
+        # En production avant le changement : la production reprend.
+        self.assertEqual(self._clic(operation="03 - Production").status_code, 200)
+        sid = self._clic().json()["id"]
+        r = self._completer(sid, metrage_compteur=1000, outil_avant_id=a["id"], outil_apres_id=b["id"])
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual((r.json()["reprise"] or {}).get("code"), "03")
+        # Une correction du même changement ne relance rien.
+        r = self._completer(sid, metrage_compteur=1010, outil_avant_id=a["id"], outil_apres_id=b["id"])
+        self.assertIsNone(r.json()["reprise"])
+        # En calage avant le changement : c'est au conducteur de déclarer la production.
+        self._reset(None)
+        self.assertEqual(self._clic(operation="02 - Calage").status_code, 200)
+        sid = self._clic().json()["id"]
+        r = self._completer(sid, metrage_compteur=1100, outil_avant_id=b["id"], outil_apres_id=c["id"])
+        self.assertIsNone(r.json()["reprise"])
+        # Une saisie déjà venue après le changement : rien non plus.
+        self._reset(None)
+        self.assertEqual(self._clic(operation="03 - Production").status_code, 200)
+        sid = self._clic().json()["id"]
+        self.assertEqual(self._clic(operation="03 - Production").status_code, 200)
+        r = self._completer(sid, metrage_compteur=1200, outil_avant_id=c["id"], outil_apres_id=a["id"])
+        self.assertIsNone(r.json()["reprise"])
+
+    # ── 12. Changement incomplet : le formulaire se rouvre (11/12/2026) ──
+    def test_12_session_rend_le_changement_a_completer(self):
+        self._reset(None)
+        a = self._outil("T-1200")
+        b = self._outil("T-1201")
+        sid = self._clic().json()["id"]
+        s = self.client.get(f"/api/fabrication/session?machine_id={MACHINE_ID}")
+        self.assertEqual(s.status_code, 200, s.text)
+        ctx = s.json().get("outil_a_completer")
+        self.assertIsNotNone(ctx)
+        self.assertEqual(ctx["saisie_id"], sid)
+        self.assertEqual(ctx["outil_type"], "plaque")
+        self.assertEqual(ctx["code"], "60")
+        self._completer(sid, metrage_compteur=500, outil_avant_id=a["id"], outil_apres_id=b["id"])
+        s = self.client.get(f"/api/fabrication/session?machine_id={MACHINE_ID}")
+        self.assertIsNone(s.json().get("outil_a_completer"))
 
 
 if __name__ == "__main__":

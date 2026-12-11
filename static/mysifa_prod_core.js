@@ -13975,6 +13975,26 @@ function openAddModal(templateRow) {
 // /api/fabrication/saisie-stock/{kind}/{id}, ou supprime via DELETE.
 // Les champs verrouilles (quantite, produit/matiere, emplacement, laize)
 // necessitent supprimer + recreer.
+// Colonne Commentaire d'une alerte validée (11/12/2026) : pastille du
+// verdict, puis les défauts, les mesures et le commentaire libre. Le détail
+// question par question reste dans la fenêtre de la ligne.
+function _celluleResumeAlerte(row){
+  const nc = row._alert_verdict === 'non_conforme';
+  const pastille = h('span',{style:{display:'inline-block',padding:'2px 8px',borderRadius:'999px',
+    fontSize:'11.5px',fontWeight:'700',color:'white',whiteSpace:'nowrap',marginRight:'8px',
+    background: nc ? 'var(--danger)' : 'var(--success)'}}, nc ? 'Non conforme' : 'Conforme');
+  const morceaux = [];
+  (row._alert_defauts||[]).forEach(t=>morceaux.push(h('span',{style:{color:'var(--danger)',fontWeight:'600'}},t)));
+  (row._alert_mesures||[]).forEach(t=>morceaux.push(h('span',{style:{color:'var(--text2)'}},t)));
+  if((row._alert_comment||'').trim())
+    morceaux.push(h('span',{style:{color:'var(--muted)',fontStyle:'italic'}},'« '+row._alert_comment.trim()+' »'));
+  const suite = [];
+  morceaux.forEach((m,i)=>{ if(i) suite.push(h('span',{style:{color:'var(--muted)'}},' · ')); suite.push(m); });
+  return h('td',{className:'td-commentaire',title:row.commentaire||'',
+    style:{maxWidth:'460px',minWidth:'260px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},
+    pastille, ...suite);
+}
+
 // v2.3.43 : ouvre le viewer partagé pour une ligne kind='alert_ack'
 // (module externe static/mysifa_ack_viewer.js déjà chargé par prod_page.py).
 function _openAlertAckViewer(row){
@@ -15911,6 +15931,8 @@ function renderSaisies(){
         txt ? txt+(motif?' · ':'') : '',
         motif ? h('span',{style:{color:'#f87171',fontStyle:'italic'}},'Motif : '+motif) : null
       ));
+    }else if(isAlertAck && row._alert_verdict){
+      tr.appendChild(_celluleResumeAlerte(row));
     }else if(readOnly || isAlertAck || isStockRow){
       // Stock : la note se modifie dans la fenêtre du mouvement. L'édition en
       // ligne passe par /api/saisies/{id}, qui viserait la saisie de

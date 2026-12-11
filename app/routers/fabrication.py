@@ -1210,10 +1210,13 @@ def get_session(request: Request, machine_id: int = None):
             except Exception:
                 historique_produit = None
 
+        outil_a_completer = _outil_a_completer(conn, saisies_actives)
+
         return {
             "saisies": saisies,
             "saisies_autres": saisies_autres,
             "etat": etat,
+            "outil_a_completer": outil_a_completer,
             "dossier": dossier,
             "historique_produit": historique_produit,
             "last_saisie": saisies[-1] if saisies else None,
@@ -4528,6 +4531,76 @@ def _saisie_changement_outil(conn, saisie_id, user):
     return row, outil_type, dict(machine)
 
 
+def _outil_a_completer(conn, saisies_actives: list) -> Optional[dict]:
+    """Changement d'outil laissé sans compteur ni outils (page rechargée,
+    tablette éteinte) : la session le rend pour que le formulaire se rouvre.
+    On ne passe pas à autre chose sans l'avoir complété ou annulé (retour du
+    11/12/2026). Seulement s'il est la dernière saisie du conducteur."""
+    if not saisies_actives:
+        return None
+    last = saisies_actives[-1]
+    if last.get("outil_apres_id") is not None or not last.get("id"):
+        return None
+    try:
+        from app.services import outils as ref_outils
+        code = str(last.get("operation_code") or "").strip()
+        outil_type = ref_outils.codes_par_type(conn).get(code)
+        if not outil_type:
+            return None
+        machine = conn.execute(
+            "SELECT * FROM machines WHERE trim(nom) = trim(?) OR trim(code) = trim(?) LIMIT 1",
+            (last.get("machine") or "", last.get("machine") or ""),
+        ).fetchone()
+        if not machine:
+            return None
+        ctx = _contexte_changement_outil(conn, outil_type, dict(machine))
+        ctx["saisie_id"] = last["id"]
+        ctx["plafond"] = _plafond_releve(conn, last["id"])
+        ctx["code"] = code
+        ctx["label"] = str(last.get("operation") or "").split(" - ", 1)[-1] or code
+        return ctx
+    except Exception:
+        logger.exception("[fabrication] changement d'outil à compléter illisible")
+        return None
+
+
+def _reprise_apres_changement(conn, row) -> Optional[dict]:
+    """Opération à relancer quand un changement d'outil est complété (retour
+    du 11/12/2026) : la machine produisait avant le changement, elle reprend
+    la production, sans que le conducteur ait à la pointer. Rien si une saisie
+    est déjà venue après le changement, ou si la machine n'était pas en
+    production (calage : c'est au conducteur de déclarer la production)."""
+    machine = row["machine"] or ""
+    date_op = row["date_operation"] or ""
+    apres = conn.execute(
+        """SELECT 1 FROM production_data
+            WHERE machine=? AND COALESCE(est_annule,0)=0
+              AND (date_operation > ? OR (date_operation = ? AND id > ?))
+            LIMIT 1""",
+        (machine, date_op, date_op, row["id"]),
+    ).fetchone()
+    if apres:
+        return None
+    avant = conn.execute(
+        """SELECT operation_code, operation, no_dossier FROM production_data
+            WHERE machine=? AND COALESCE(est_annule,0)=0
+              AND (date_operation < ? OR (date_operation = ? AND id < ?))
+            ORDER BY date_operation DESC, id DESC LIMIT 1""",
+        (machine, date_op, date_op, row["id"]),
+    ).fetchone()
+    if not avant:
+        return None
+    if (avant["no_dossier"] or "").strip() != (row["no_dossier"] or "").strip():
+        return None
+    from app.services.operations_config import load_operations_dict
+    code = str(avant["operation_code"] or "").strip()
+    entry = (load_operations_dict(conn) or {}).get(code) or {}
+    if str(entry.get("category") or "").strip().lower() != "production":
+        return None
+    label = entry.get("label") or str(avant["operation"] or "").split(" - ", 1)[-1] or code
+    return {"code": code, "label": label}
+
+
 @router.get("/api/fabrication/saisie/{saisie_id}/changement-outil")
 def get_changement_outil(saisie_id: int, request: Request):
     """Rouvrir le formulaire sur une saisie déjà partie (rafraîchissement de
@@ -4597,6 +4670,12 @@ async def completer_changement_outil(saisie_id: int, request: Request):
             o_avant=o_avant, o_apres=o_apres,
             dernier_metrage=dernier, commentaire=commentaire,
         )
+        reprise = None
+        if row["outil_apres_id"] is None:
+            try:
+                reprise = _reprise_apres_changement(conn, row)
+            except Exception:
+                logger.exception("[fabrication] reprise après changement d'outil illisible")
         conn.execute(
             """UPDATE production_data
                   SET metrage_compteur=?, outil_avant_id=?, outil_apres_id=?,
@@ -4652,7 +4731,7 @@ async def completer_changement_outil(saisie_id: int, request: Request):
         detail={"commentaire": commentaire, "hs_avant": hs_signale or None},
         ip=request.client.host if request.client else None,
     )
-    return {"success": True, "saisie": saisie, "hs_signale": hs_signale}
+    return {"success": True, "saisie": saisie, "hs_signale": hs_signale, "reprise": reprise}
 
 
 @router.delete("/api/fabrication/saisie/{saisie_id}/changement-outil")

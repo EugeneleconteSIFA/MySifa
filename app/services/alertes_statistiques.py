@@ -74,6 +74,55 @@ def est_non_conforme(items: list, responses: dict) -> bool:
     return any(nc_question(it, (responses or {}).get(str(i))) for i, it in enumerate(items))
 
 
+def _fr(n: float) -> str:
+    """19.4 → « 19,4 », 20.0 → « 20 »."""
+    t = ("%.2f" % n).rstrip("0").rstrip(".")
+    return t.replace(".", ",")
+
+
+def resume_validation(items: list, responses: dict) -> dict:
+    """Ce qu'une validation dit en une ligne (MyProd › Saisies, retour du
+    11/12/2026 : la suite « Conforme · Conforme · … » ne disait rien).
+
+    - `verdict` : conforme / non_conforme, même règle que partout ailleurs ;
+    - `defauts` : les questions non conformes, avec la réponse quand elle dit
+      plus que « Non conforme », et le commentaire de l'opérateur ;
+    - `mesures` : les questions chiffrées, une valeur ou leur fourchette
+      (« Pesée 19,3–20,1 g »). Les réponses conformes ne sont pas répétées.
+    """
+    responses = responses or {}
+    defauts, mesures = [], []
+    for i, it in enumerate(items or []):
+        if not isinstance(it, dict):
+            continue
+        r = responses.get(str(i))
+        label = str(it.get("label") or "").strip() or "Question %d" % (i + 1)
+        if it.get("type") == "value":
+            nums = [n for n in (_nombre(x) for x in _valeurs(r)) if n is not None]
+            if nums:
+                unite = str(it.get("unit") or "").strip()
+                lo, hi = min(nums), max(nums)
+                val = _fr(lo) if lo == hi else "%s–%s" % (_fr(lo), _fr(hi))
+                mesures.append(("%s %s %s" % (label, val, unite)).strip())
+            if nc_question(it, r):
+                defauts.append(label + " hors tolérance")
+            continue
+        if nc_question(it, r):
+            choisies = [str(x).strip() for x in _valeurs(r) if str(x or "").strip()]
+            nc = {str(x) for x in (it.get("nc_responses") or [])}
+            precis = [c for c in choisies if c in nc and c.lower() != "non conforme"]
+            texte = label + (" (" + ", ".join(precis) + ")" if precis else "")
+            com = str(responses.get(str(i) + "_comment") or "").strip()
+            if com:
+                texte += " : " + com
+            defauts.append(texte)
+    return {
+        "verdict": "non_conforme" if defauts else "conforme",
+        "defauts": defauts,
+        "mesures": mesures,
+    }
+
+
 def passe_filtres_points(items: list, responses: dict, filtres: dict) -> bool:
     """Filtres par question du bandeau « Réponses » (_matchPointFilters)."""
     for k, filt in (filtres or {}).items():
