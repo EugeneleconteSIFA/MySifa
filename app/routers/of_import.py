@@ -131,6 +131,12 @@ REFERENCES_FT = [
     ("palette_ref_id",  "palette_type"),
 ]
 
+# Un nombre tel que l'OF l'imprime : milliers séparés par une espace (simple,
+# insécable ou fine), décimales après une virgule (« 3 080,00 », « 1 368,3 »).
+# `[\d,\.]+` s'arrêtait à la première espace : « 3 080,00 » bobines devenait
+# 3 (relevé du 11/12/2026, OF 9932219 à 9932290 ; ~95 OF importés touchés).
+_NOMBRE = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[,\.]\d+)?|[\d,\.]+)"
+
 _PATTERNS = {
     # "OF n° 123456" ou "OF : 123456 + Stock" (un mot après +)
     "of_numero": r"OF\s*(?:n[°o]|n°|:)\s*(\d+(?:\s*\+\s*[\w]+)?)",
@@ -145,11 +151,11 @@ _PATTERNS = {
     "matiere": r"Mati[eè]re\s+(.+?)(?:\n|$)",
     "ref_adhesif": r"R[eé]f,?\s*Adh[eé]sif\s+(\d+)",
     "qte_adhesif_g": r"Qt[eé]\s*:\s*([\d,\.]+)\s*g",
-    "qte_adhesif_kg": r"Qt[eé] totale\s+([\d,\.]+)\s*kg",
+    "qte_adhesif_kg": r"Qt[eé] totale\s+" + _NOMBRE + r"\s*kg",
     "qte_au_mille": r"Quantit[eé] au mille\s+([\d,\.]+)",
     "nb_levees": r"Nb de lev[eé]es\s+(\d+)",
     "qte_etiquettes": r"Quantit[eé] [eé]tiq\.\s+([\d\s]+)",
-    "qte_bobines": r"Quantit[eé] bobines\s+([\d,\.]+)",
+    "qte_bobines": r"Quantit[eé] bobines\s+" + _NOMBRE,
     "metrage": r"M[eé]trage\s+([\d\s]+)",
     "conditionnement": r"Conditionnement\s+(.+?)(?:\n|$)",
     "tolerance": r"Tol[eé]rance\s+(.+?)(?:\n|$)",
@@ -230,7 +236,7 @@ def _require_of_access(request: Request) -> dict:
 def _clean_num(raw: Optional[str]) -> Optional[float]:
     if raw is None:
         return None
-    s = str(raw).strip().replace(" ", "").replace(",", ".")
+    s = re.sub(r"[ \u00a0\u202f]", "", str(raw).strip()).replace(",", ".")
     if not s:
         return None
     try:
