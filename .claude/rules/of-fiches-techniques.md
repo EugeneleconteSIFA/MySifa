@@ -747,3 +747,13 @@ Au 11/12/2026 : 259 scans sur 473 ; 104 n'ont pas de numéro lu.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.
+
+**Nombres à milliers des PDF d'OF** (11/12/2026). `[\d,\.]+` s'arrêtait à
+l'espace des milliers : « Quantité bobines 3 080,00 » donnait 3 (une centaine
+d'OF). `_NOMBRE` (`of_import.py`) lit « 3 080,00 », espaces insécables
+compris. Migration `of_nombres_milliers_pdf` (`of_reprise_nombres.py`) : relit
+le PDF des OF suspects (moins de 1 000 bobines, plus de 5 000 étiquettes par
+bobine) et ne corrige que si la valeur est encore exactement l'ancienne
+lecture, par `appliquer_maj` (validation retirée : la valeur de calcul change).
+« Qté totale … kg » à milliers ne se lisait pas du tout : corrigé pour les
+imports à venir, rien à reprendre. Test : `tests/test_of_nombres_milliers.py`.
