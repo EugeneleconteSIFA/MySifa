@@ -2819,6 +2819,34 @@ async function ofeBasculerTermine(){
   if(typeof ofeApercuPlusTard==='function') ofeApercuPlusTard(m);
 }
 window.ofeBasculerTermine=ofeBasculerTermine;
+/* Consommations proposées depuis les saisies de production (11/12/2026,
+   of_retour_propose.py) : quantité et métrage, Cohésio surtout. Ne remplit
+   que les cases vides, une étape d'historique ; l'ADV relit puis enregistre. */
+function ofeRetourProposeAReprendre(m){
+  const v=(m&&m.retour_propose&&m.retour_propose.valeurs)||{};
+  return Object.keys(v).filter(function(col){ return OFE_FEUILLE[col]&&ofeValeurFeuille(m,col)===''; });
+}
+function ofeReprendreSaisies(){
+  const m=S.ofEditModal;
+  if(!m) return;
+  const v=(m.retour_propose&&m.retour_propose.valeurs)||{};
+  const cols=ofeRetourProposeAReprendre(m);
+  if(!cols.length) return;
+  ofeMemoriser(m);
+  captureSaisie('ofe-',m);
+  m._dom=m._dom||{};
+  cols.forEach(function(col){
+    const id=String(OFE_FEUILLE[col]).split(':')[0];
+    m._dom[id]=String(v[col]);
+    m[col]=v[col];
+  });
+  m._modifie=true;
+  set({ofEditModal:m});
+  renderOfEditModal();
+  ofeApercuPlusTard(m);
+  toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' des saisies : à relire avant d\'enregistrer.','success');
+}
+window.ofeReprendreSaisies=ofeReprendreSaisies;
 let _ofeModele=null, _ofeModeleEnCours=false;
 function ofeSurFeuille(){ return window.innerWidth>=900; }
 function ofeChargerModele(){
@@ -2831,6 +2859,26 @@ function ofeChargerModele(){
   }).catch(function(e){
     toast(e.message||'Modèle d\'OF indisponible.','error');
   }).finally(function(){ _ofeModeleEnCours=false; });
+}
+/* Ligne du bandeau : ce que les saisies de production proposent. */
+function ofeRetourProposeHtml(m){
+  const p=m&&m.retour_propose;
+  if(!p) return '';
+  const v=p.valeurs||{}, cols=ofeRetourProposeAReprendre(m);
+  if(!Object.keys(v).length){
+    return p.raison?'<div style="margin-top:4px;color:var(--muted)">Saisies MySifa : '+escHtml(p.raison)+'</div>':'';
+  }
+  const fmt=function(x){ return Number(x).toLocaleString('fr-FR'); };
+  const parts=[];
+  if(v.consommation_quantite) parts.push(fmt(v.consommation_quantite)+' étiquettes');
+  if(v.consommation_metrage_necessaire) parts.push(fmt(v.consommation_metrage_necessaire)+' m');
+  const txt='Saisies MySifa : '+parts.join(' · ')+(p.detail?' ('+p.detail+')':'');
+  const ecarts=(p.ecarts&&p.ecarts.length)?'<div style="margin-top:4px;color:var(--danger);font-weight:600">À vérifier : '+escHtml(p.ecarts.join(' · '))+'</div>':'';
+  if(!cols.length) return '<div style="margin-top:4px;color:var(--muted)">'+escHtml(txt)+'</div>'+ecarts;
+  return '<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
+    '<span>'+escHtml(txt)+'</span>'+
+    '<button type="button" onclick="ofeReprendreSaisies()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer" '+
+    'title="Remplir les cases vertes vides avec ces valeurs, à relire avant d\'enregistrer">Reprendre dans les cases vertes</button></div>'+ecarts;
 }
 /* La feuille : le modèle en fond, une vraie case sur chaque valeur. */
 function ofeFeuilleHtml(m){
@@ -2891,7 +2939,7 @@ function ofeFeuilleHtml(m){
   const bandeau=m.retour_attendu?'<div id="ofe-retour-bandeau" style="'+(coche?'display:none;':'')+
     'margin:0 0 8px;padding:8px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45">'+
     '<strong>Production terminée au planning.</strong> Saisissez le retour de prod dans les cases vertes'+
-    (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».</div>':'';
+    (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».'+ofeRetourProposeHtml(m)+'</div>':'';
   const style='<style>.ofe-feuille .ofe-a-saisir:placeholder-shown{box-shadow:inset 0 0 0 2px var(--warn)}</style>';
   return style+bandeau+'<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
 }
