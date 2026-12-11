@@ -722,7 +722,12 @@ vertes, une fois par scan, gardée dans `of_scan_lectures` (migration du même
 nom) ; « Relire » force un nouvel appel. `GET /api/of/{id}` rend `scan_id` et
 `retour_scan` sans appel ; l'écran lance `POST /api/of/{id}/lire-scan` à
 l'ouverture d'un OF en retour attendu dont le scan n'a pas été lu. Le scan
-prime sur les saisies (`ofePropositions`), case par case. Coût suivi dans
+prime sur les saisies (`ofePropositions`), case par case.
+**Le scan remplit les cases vertes d'office** (décision du 11/12/2026 : « gain de
+temps immédiat et sûr », l'ADV recopie le scan de toute façon). `ofeAppliquerScan` :
+cases vides seulement, une fois par lecture (`m._scanApplique`), une étape
+d'historique, « Terminé » pas coché ; rien n'est écrit sans « Enregistrer ». Les
+saisies MySifa restent proposées en grisé (espace, « Reprendre »). Coût suivi dans
 Usage IA (fonction `of_scan`).
 Un OF hors suivi (archivé) qui a un scan et « Terminé » pas coché garde un
 bandeau « Retour de prod. » avec « Lire le scan » : lecture à la demande, jamais

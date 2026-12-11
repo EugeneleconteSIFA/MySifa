@@ -2858,6 +2858,34 @@ function ofeReprendreSaisies(){
   toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' : à relire avant d\'enregistrer.','success');
 }
 window.ofeReprendreSaisies=ofeReprendreSaisies;
+/* Le scan remplit les cases vertes d'office (décision du 11/12/2026) : c'est
+   ce que l'ADV recopie de toute façon. Cases vides seulement, une fois par
+   lecture, une étape d'historique (la flèche l'annule) ; rien n'est écrit
+   sans « Enregistrer ». Les saisies MySifa restent proposées en grisé. */
+function ofeAppliquerScan(m){
+  if(!m||S.ofEditModal!==m||ofeTermineCoche(m)) return;
+  const sc=m.retour_scan;
+  if(!sc||sc.erreur||!sc.valeurs) return;
+  const cle=String(sc.document_id||'')+'|'+String(sc.lu_le||'');
+  if(m._scanApplique===cle) return;
+  m._scanApplique=cle;
+  const p=ofePropositions(m);
+  const cols=ofeRetourProposeAReprendre(m).filter(function(c){ return p[c].src==='scan'; });
+  if(!cols.length) return;
+  ofeMemoriser(m);
+  captureSaisie('ofe-',m);
+  m._dom=m._dom||{};
+  cols.forEach(function(col){
+    const id=String(OFE_FEUILLE[col]).split(':')[0];
+    m._dom[id]=p[col].v;
+    m[col]=p[col].v;
+  });
+  m._modifie=true;
+  set({ofEditModal:m});
+  renderOfEditModal();
+  ofeApercuPlusTard(m);
+  toast(cols.length+(cols.length>1?' cases remplies':' case remplie')+' depuis le scan : à relire avant d\'enregistrer.','success');
+}
 /* Lecture du scan de l'OF (POST /lire-scan) : une fois par scan côté serveur,
    lancée à l'ouverture quand le scan n'a pas encore été lu. */
 async function ofeLireScan(m,forcer){
@@ -2872,7 +2900,7 @@ async function ofeLireScan(m,forcer){
   }finally{
     m._scanEnCours=false;
   }
-  if(S.ofEditModal===m){ captureSaisie('ofe-',m); renderOfEditModal(); }
+  if(S.ofEditModal===m){ captureSaisie('ofe-',m); renderOfEditModal(); ofeAppliquerScan(m); }
 }
 window.ofeRelireScan=function(){ ofeLireScan(S.ofEditModal,true); };
 /* Espace dans une case verte vide qui porte une proposition : la recopie. */
@@ -2922,6 +2950,7 @@ function ofeRetourProposeHtml(m){
     }else if(sc.erreur){
       html+=ligne('Scan de l\'OF : '+escHtml(sc.erreur)+' '+bouton('Relire le scan','ofeRelireScan','Relancer la lecture du scan'),'var(--danger)');
     }else{
+      if(!m._scanApplique) setTimeout(function(){ ofeAppliquerScan(m); },0);
       const v=sc.valeurs||{}, parts=[];
       const libs={consommation_quantite:'étiquettes',consommation_quantite_bobines:'bobines',consommation_metrage_necessaire:'m',
                   consommation_cartons:'cartons',consommation_autre_carton:'autres cartons',consommation_mandrins:'mandrins',consommation_tubes:'tubes'};
@@ -2951,6 +2980,8 @@ function ofeRetourProposeHtml(m){
     html+='<div style="margin-top:6px">'+bouton('Reprendre dans les cases vertes','ofeReprendreSaisies',
       'Remplir les cases vertes vides avec les valeurs proposées (scan d\'abord), à relire avant d\'enregistrer')+
       ' <span style="color:var(--muted)">ou espace dans une case pour recopier sa valeur grisée</span></div>';
+  }else if(m._scanApplique&&m.retour_scan&&m.retour_scan.valeurs){
+    html+=ligne('Cases vertes remplies depuis le scan : à relire, puis Enregistrer. La flèche Annuler les retire.');
   }
   return html;
 }
