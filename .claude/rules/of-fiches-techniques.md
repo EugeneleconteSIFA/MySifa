@@ -730,6 +730,12 @@ l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au
 compteur ; 9932018 : 76 371 / 72 549 / 84 370). Aucune saisie ne situe la
 fin du calage (pas de compteur sur le 03). La quantité écrite est le plus
 souvent le théorique recopié. Test : `python3 tests/test_of_scan_lecture.py`.
+
+**Scans d'OF → OF d'origine** (11/12/2026). `GET /api/produits/documents` rend
+`of_id` : OF relié, sinon même numéro, sinon le SEUL OF dont le numéro contient
+celui du scan. Plusieurs candidats : pas de lien. Cartes, tableau et aperçus du
+scan portent « Voir l'OF ↗ » (`lienOf`, `/prod?page=of&of=<id>`, nouvel onglet).
+Au 11/12/2026 : 259 scans sur 473 ; 104 n'ont pas de numéro lu.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.
