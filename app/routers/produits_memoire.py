@@ -188,6 +188,20 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
                        d.date_document, d.importe_le, d.importe_par,
                        o.machine AS of_machine, o.laize AS of_laize, o.format AS of_format,
                        o.qte_etiquettes AS of_qte_etiquettes,
+                       -- L'OF du scan (11/12/2026), pour le lien « Voir l'OF » :
+                       -- relié, sinon le même numéro (comme _SQL_SCAN_DE_OF de
+                       -- of_import.py), sinon le SEUL OF dont le numéro contient
+                       -- celui du scan (« 9931999 » → « Solde 9931999 + Stock »).
+                       -- Plusieurs candidats : pas de lien plutôt qu'un au hasard.
+                       COALESCE(d.of_import_id,
+                                (SELECT o2.id FROM of_imports o2
+                                  WHERE TRIM(COALESCE(d.of_numero, '')) <> ''
+                                    AND LOWER(TRIM(o2.of_numero)) = LOWER(TRIM(d.of_numero))
+                                  ORDER BY o2.id DESC LIMIT 1),
+                                (SELECT CASE WHEN COUNT(*) = 1 THEN MAX(o3.id) END
+                                   FROM of_imports o3
+                                  WHERE length(TRIM(COALESCE(d.of_numero, ''))) >= 6
+                                    AND o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%')) AS of_id,
                        s.machine AS serie_machine, s.client AS serie_client,
                        s.etiquettes AS serie_etiquettes, s.metrage_m AS serie_metrage_m
                   FROM produit_documents d

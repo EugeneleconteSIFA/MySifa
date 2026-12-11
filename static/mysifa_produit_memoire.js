@@ -550,6 +550,7 @@
         el('span', { className: 'pmem-doc-t', text: titre }),
         metas ? el('span', { className: 'pmem-doc-m', text: metas }) : null,
         el('span', { style: 'flex:1' }),
+        lienOf(doc),
         // La porte de sortie vers l'onglet reste ouverte : impression, zoom au
         // clavier, second ecran — l'apercu ne doit pas retirer ce qui existait.
         el('button', {
@@ -573,6 +574,21 @@
 
   // Bouton d'ouverture d'un scan — un seul endroit, pour que les trois listes
   // (productions, documents, file de scans) se comportent pareil.
+  // L'OF d'origine du scan (11/12/2026), dans un nouvel onglet : le scan reste
+  // sous les yeux pour comparer. Rien si aucun OF ne porte ce numéro.
+  function lienOf(doc, label) {
+    if (!doc || !doc.of_id) return null;
+    return el('a', {
+      className: 'pmem-btn pmem-btn-sm',
+      href: '/prod?page=of&of=' + encodeURIComponent(String(doc.of_id)),
+      target: '_blank', rel: 'noopener',
+      title: 'Ouvrir l\'OF ' + (doc.of_numero || '') + ' dans un nouvel onglet',
+      style: 'text-decoration:none',
+      text: label || 'Voir l\'OF \u2197',
+      onclick: function (e) { e.stopPropagation(); },
+    });
+  }
+
   function boutonScan(doc, label) {
     var b = el('button', {
       type: 'button', className: 'pmem-btn pmem-btn-sm pmem-btn-doc',
@@ -1346,6 +1362,7 @@
       el('div', { className: 'pmem-docin-hd' }, [
         el('span', { className: 'pmem-doc-m', text: metas }),
         el('span', { style: 'flex:1' }),
+        lienOf(doc),
         el('button', {
           type: 'button', className: 'pmem-btn pmem-btn-sm',
           text: 'Plein écran', onclick: function () { apercuScan(doc); },
@@ -1395,6 +1412,7 @@
       }
       enfants.push(el('div', { className: 'pmem-chips' }, [
         boutonScan(doc, 'Ouvrir le scan'),
+        lienOf(doc),
         // Le fichier d'origine porte souvent une precision que la base n'a
         // pas (« marche 748 », « L1 », « Reliquat ») : on la garde visible.
         doc.fichier_origine
@@ -1872,6 +1890,8 @@
       ]);
       var tdAct = el('td', {});
       tdAct.appendChild(boutonScan(d, 'Ouvrir'));
+      var lo = lienOf(d, 'OF \u2197');
+      if (lo) { tdAct.appendChild(document.createTextNode(' ')); tdAct.appendChild(lo); }
       tr.appendChild(tdAct);
       tr.style.cursor = 'default';
       return tr;
