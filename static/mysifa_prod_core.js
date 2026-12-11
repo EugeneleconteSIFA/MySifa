@@ -371,7 +371,7 @@
       // Onglet de la nature : Historique par défaut, Liste écrite.
       if(S.outilsOnglet==='liste'){ p.sous='liste'; nav+='/liste'; }
       else if(S.outilsMachine) p.machine=S.outilsMachine;
-      if(S.outilsFiltre&&S.outilsFiltre!=='tous') p.filtre=S.outilsFiltre;
+      if(S.outilsFiltre&&S.outilsFiltre!=='service') p.filtre=S.outilsFiltre;
       if(S.outilsTri){ p.tri=S.outilsTri; if(S.outilsSens==='desc') p.sens='desc'; }
       if(S.outilsOutil){ p.outil=S.outilsOutil; nav+='/outil'; }
       // Fenêtre du seuil d'usure de la nature (08/12/2026).
@@ -669,7 +669,7 @@
       // texte libre borné (« SH CO2 », « 897/0306 »).
       var na=u.get('nature',null), ou=u.get('outil',null);
       S.outilsNature=(na&&/^[a-z0-9_]{1,40}$/.test(na))?na:null;
-      S.outilsFiltre=u.get('filtre','tous',['tous','service','usure','commentes','a_valider','retires']);
+      S.outilsFiltre=u.get('filtre','service',['tous','service','usure','commentes','a_valider','retires']);
       S.outilsTri=tri;
       S.outilsSens=desc?'desc':'asc';
       S.outilsOutil=(ou&&ou.length<=40&&!/[\u0000-\u001f<>]/.test(ou))?ou:null;
@@ -20077,7 +20077,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             S.sidebarOpen = false;
             if(i.nature || i.vue){
               set({page: 'outils', outilsVue: i.vue || null, outilsNature: i.nature || S.outilsNature || null,
-                   outilsOnglet: 'historique', outilsFiltre: 'tous', outilsTri: null, outilsSens: 'asc', outilsOutil: null,
+                   outilsOnglet: 'historique', outilsFiltre: 'service', outilsTri: null, outilsSens: 'asc', outilsOutil: null,
                    outilsMachine: null, outilsType: null, outilsReglages: null, outilsHs: null});
               return;
             }
@@ -20185,7 +20185,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       try{ if(window.MySifaGuides) MySifaGuides.autoOpen('myprod-produits'); }catch(e){}
       window.MySifaProduitMemoire.openListe();
     }});
-    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'tous', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null, outilsReglages:null, outilsHs:null}); }});
+    if((S.outilsNatures||[]).length) tiles.push({icon:'outil', label:'Outils', desc:'Parc d\'outils de l\'atelier : plaques, magnetiques, cliches et leurs poses', go:function(){ set({page:'outils', outilsVue:'derniers', outilsNature:null, outilsOnglet:'historique', outilsFiltre:'service', outilsTri:null, outilsSens:'asc', outilsOutil:null, outilsMachine:null, outilsType:null, outilsReglages:null, outilsHs:null}); }});
     if(canAccessOfTab()) tiles.push({icon:'scanner', label:'Scans d OF', desc:'Deposer les OF termines scannes et traiter ceux a rattacher', go:function(){ set({page:'scans'}); nav(); }});
     if(canPlanningNav(u)) tiles.push({icon:'calendar', label:'Planning machine', desc:'Ordonnancement des dossiers par machine', go:function(){ window.location.href='/planning'; }});
 
