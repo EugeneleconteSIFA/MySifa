@@ -2911,8 +2911,13 @@ function ofeRetourProposeHtml(m){
   // Scan de l'OF papier : ce que l'ADV recopie dans Access.
   if(m.scan_id){
     const sc=m.retour_scan;
-    if(!sc&&!m._scanEnCours) setTimeout(function(){ ofeLireScan(m); },0);
-    if(!sc||m._scanEnCours){
+    // Lecture lancée d'office seulement quand le retour est attendu ; sur un
+    // OF archivé (avant OF_SUIVI_DEPUIS), à la demande (11/12/2026).
+    if(!sc&&!m._scanEnCours&&m.retour_attendu) setTimeout(function(){ ofeLireScan(m); },0);
+    if(!sc&&!m._scanEnCours){
+      html+=ligne('Scan de l\'OF disponible, cases vertes pas encore lues. '+
+        bouton('Lire le scan','ofeRelireScan','Lire les cases vertes manuscrites du scan (un appel au modèle)'),'var(--text)');
+    }else if(!sc||m._scanEnCours){
       html+=ligne('Scan de l\'OF : lecture des cases vertes en cours…');
     }else if(sc.erreur){
       html+=ligne('Scan de l\'OF : '+escHtml(sc.erreur)+' '+bouton('Relire le scan','ofeRelireScan','Relancer la lecture du scan'),'var(--danger)');
@@ -2985,7 +2990,7 @@ function ofeFeuilleHtml(m){
     const aSaisir=retourAttendu&&OFE_RETOUR_ATTENDU.some(function(x){ return x[0]===c.cle&&ofeValeurFeuille(m,x[1])!==''; });
     // Valeur proposée par les saisies de production (11/12/2026) : affichée
     // en clair dans la case vide, la touche espace la recopie.
-    const pr=retourAttendu?ofePropositions(m)[c.cle]:null, prop=pr?pr.v:null;
+    const pr=!ofeTermineCoche(m)?ofePropositions(m)[c.cle]:null, prop=pr?pr.v:null;
     const attrs=prop?' placeholder="'+escAttr(prop)+'" data-propose="'+escAttr(prop)+'" onkeydown="ofeAccepterPropose(event,this)"'+
       ' title="'+(pr.src==='scan'?'Lu sur le scan de l\'OF':'Proposé depuis les saisies de production')+' : espace pour le recopier"':
       (aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'');
@@ -3014,7 +3019,11 @@ function ofeFeuilleHtml(m){
   const bandeau=m.retour_attendu?'<div id="ofe-retour-bandeau" style="'+(coche?'display:none;':'')+
     'margin:0 0 8px;padding:8px 12px;border-radius:8px;border:1px solid var(--warn);background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45">'+
     '<strong>Production terminée au planning.</strong> Saisissez le retour de prod dans les cases vertes'+
-    (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».'+ofeRetourProposeHtml(m)+'</div>':'';
+    (manque.length?' ('+escHtml(manque.join(', '))+')':'')+', puis cochez « Terminé ».'+ofeRetourProposeHtml(m)+'</div>':
+    // OF hors suivi (archivé) avec un scan, « Terminé » pas coché : la lecture
+    // du scan reste proposée, sans rappel (11/12/2026).
+    (m.scan_id&&!coche?'<div id="ofe-retour-bandeau" style="margin:0 0 8px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);'+
+      'background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45"><strong>Retour de prod.</strong>'+ofeRetourProposeHtml(m)+'</div>':'');
   const style='<style>.ofe-feuille .ofe-a-saisir:placeholder-shown{box-shadow:inset 0 0 0 2px var(--warn)}'+
     '.ofe-feuille .ofe-a-saisir::placeholder{color:var(--muted);opacity:.75;font-style:italic}</style>';
   return style+bandeau+'<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
