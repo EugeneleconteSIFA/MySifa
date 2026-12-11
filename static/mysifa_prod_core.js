@@ -2822,14 +2822,25 @@ window.ofeBasculerTermine=ofeBasculerTermine;
 /* Consommations proposées depuis les saisies de production (11/12/2026,
    of_retour_propose.py) : quantité et métrage, Cohésio surtout. Ne remplit
    que les cases vides, une étape d'historique ; l'ADV relit puis enregistre. */
+/* Valeurs proposées pour les cases vertes, colonne par colonne : le scan de
+   l'OF papier d'abord (ce que l'ADV recopie, 11/12/2026), les saisies de
+   production à défaut. {col: {v, src}}. */
+function ofePropositions(m){
+  const out={};
+  const sai=(m&&m.retour_propose&&m.retour_propose.valeurs)||{};
+  Object.keys(sai).forEach(function(c){ if(sai[c]) out[c]={v:String(sai[c]),src:'saisies'}; });
+  const sc=(m&&m.retour_scan&&m.retour_scan.valeurs)||{};
+  Object.keys(sc).forEach(function(c){ if(sc[c]) out[c]={v:String(sc[c]),src:'scan'}; });
+  return out;
+}
 function ofeRetourProposeAReprendre(m){
-  const v=(m&&m.retour_propose&&m.retour_propose.valeurs)||{};
-  return Object.keys(v).filter(function(col){ return OFE_FEUILLE[col]&&ofeValeurFeuille(m,col)===''; });
+  const p=ofePropositions(m);
+  return Object.keys(p).filter(function(col){ return OFE_FEUILLE[col]&&ofeValeurFeuille(m,col)===''; });
 }
 function ofeReprendreSaisies(){
   const m=S.ofEditModal;
   if(!m) return;
-  const v=(m.retour_propose&&m.retour_propose.valeurs)||{};
+  const p=ofePropositions(m);
   const cols=ofeRetourProposeAReprendre(m);
   if(!cols.length) return;
   ofeMemoriser(m);
@@ -2837,16 +2848,33 @@ function ofeReprendreSaisies(){
   m._dom=m._dom||{};
   cols.forEach(function(col){
     const id=String(OFE_FEUILLE[col]).split(':')[0];
-    m._dom[id]=String(v[col]);
-    m[col]=v[col];
+    m._dom[id]=p[col].v;
+    m[col]=p[col].v;
   });
   m._modifie=true;
   set({ofEditModal:m});
   renderOfEditModal();
   ofeApercuPlusTard(m);
-  toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' des saisies : à relire avant d\'enregistrer.','success');
+  toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' : à relire avant d\'enregistrer.','success');
 }
 window.ofeReprendreSaisies=ofeReprendreSaisies;
+/* Lecture du scan de l'OF (POST /lire-scan) : une fois par scan côté serveur,
+   lancée à l'ouverture quand le scan n'a pas encore été lu. */
+async function ofeLireScan(m,forcer){
+  if(!m||!m.id||m._scanEnCours) return;
+  m._scanEnCours=true;
+  if(forcer) m.retour_scan=null;
+  if(S.ofEditModal===m){ captureSaisie('ofe-',m); renderOfEditModal(); }
+  try{
+    m.retour_scan=await api('/api/of/'+m.id+'/lire-scan'+(forcer?'?forcer=true':''),{method:'POST'});
+  }catch(e){
+    m.retour_scan={erreur:e.message||'Lecture du scan en échec.'};
+  }finally{
+    m._scanEnCours=false;
+  }
+  if(S.ofEditModal===m){ captureSaisie('ofe-',m); renderOfEditModal(); }
+}
+window.ofeRelireScan=function(){ ofeLireScan(S.ofEditModal,true); };
 /* Espace dans une case verte vide qui porte une proposition : la recopie. */
 function ofeAccepterPropose(ev,el){
   if(ev.key!==' '||String(el.value||'')!==''||!el.dataset.propose) return;
@@ -2873,23 +2901,53 @@ function ofeChargerModele(){
 }
 /* Ligne du bandeau : ce que les saisies de production proposent. */
 function ofeRetourProposeHtml(m){
-  const p=m&&m.retour_propose;
-  if(!p) return '';
-  const v=p.valeurs||{}, cols=ofeRetourProposeAReprendre(m);
-  if(!Object.keys(v).length){
-    return p.raison?'<div style="margin-top:4px;color:var(--muted)">Saisies MySifa : '+escHtml(p.raison)+'</div>':'';
+  if(!m) return '';
+  const fmt=function(x){ return Number(String(x).replace(',','.')).toLocaleString('fr-FR'); };
+  const bouton=function(lib,fn,titre){
+    return '<button type="button" onclick="'+fn+'()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer" title="'+escAttr(titre)+'">'+escHtml(lib)+'</button>';
+  };
+  const ligne=function(txt,couleur){ return '<div style="margin-top:4px;color:'+(couleur||'var(--muted)')+'">'+txt+'</div>'; };
+  let html='';
+  // Scan de l'OF papier : ce que l'ADV recopie dans Access.
+  if(m.scan_id){
+    const sc=m.retour_scan;
+    if(!sc&&!m._scanEnCours) setTimeout(function(){ ofeLireScan(m); },0);
+    if(!sc||m._scanEnCours){
+      html+=ligne('Scan de l\'OF : lecture des cases vertes en cours…');
+    }else if(sc.erreur){
+      html+=ligne('Scan de l\'OF : '+escHtml(sc.erreur)+' '+bouton('Relire le scan','ofeRelireScan','Relancer la lecture du scan'),'var(--danger)');
+    }else{
+      const v=sc.valeurs||{}, parts=[];
+      const libs={consommation_quantite:'étiquettes',consommation_quantite_bobines:'bobines',consommation_metrage_necessaire:'m',
+                  consommation_cartons:'cartons',consommation_autre_carton:'autres cartons',consommation_mandrins:'mandrins',consommation_tubes:'tubes'};
+      Object.keys(libs).forEach(function(c){ if(v[c]) parts.push(fmt(v[c])+' '+libs[c]); });
+      html+=ligne('Scan de l\'OF : '+(parts.length?escHtml(parts.join(' · ')):'aucune case verte lisible')+
+        (sc.remarques?' <span style="font-style:italic">('+escHtml(sc.remarques)+')</span>':'')+' '+
+        bouton('Relire','ofeRelireScan','Relancer la lecture du scan (nouvel appel au modèle)'),'var(--text)');
+    }
   }
-  const fmt=function(x){ return Number(x).toLocaleString('fr-FR'); };
-  const parts=[];
-  if(v.consommation_quantite) parts.push(fmt(v.consommation_quantite)+' étiquettes');
-  if(v.consommation_metrage_necessaire) parts.push(fmt(v.consommation_metrage_necessaire)+' m');
-  const txt='Saisies MySifa : '+parts.join(' · ')+(p.detail?' ('+p.detail+')':'');
-  const ecarts=(p.ecarts&&p.ecarts.length)?'<div style="margin-top:4px;color:var(--danger);font-weight:600">À vérifier : '+escHtml(p.ecarts.join(' · '))+'</div>':'';
-  if(!cols.length) return '<div style="margin-top:4px;color:var(--muted)">'+escHtml(txt)+'</div>'+ecarts;
-  return '<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">'+
-    '<span>'+escHtml(txt)+'</span>'+
-    '<button type="button" onclick="ofeReprendreSaisies()" style="background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer" '+
-    'title="Remplir les cases vertes vides avec ces valeurs, à relire avant d\'enregistrer">Reprendre dans les cases vertes</button></div>'+ecarts;
+  // Saisies de production MySifa : à défaut du scan.
+  const p=m.retour_propose;
+  if(p){
+    const v=p.valeurs||{};
+    if(!Object.keys(v).length){
+      if(p.raison) html+=ligne('Saisies MySifa : '+escHtml(p.raison));
+    }else{
+      const parts=[];
+      if(v.consommation_quantite) parts.push(fmt(v.consommation_quantite)+' étiquettes');
+      if(v.consommation_metrage_necessaire) parts.push(fmt(v.consommation_metrage_necessaire)+' m');
+      html+=ligne(escHtml('Saisies MySifa : '+parts.join(' · ')+(p.detail?' ('+p.detail+')':'')));
+      if(p.ecarts&&p.ecarts.length&&!(m.retour_scan&&m.retour_scan.valeurs&&Object.keys(m.retour_scan.valeurs).length)){
+        html+=ligne('<strong>À vérifier : '+escHtml(p.ecarts.join(' · '))+'</strong>','var(--danger)');
+      }
+    }
+  }
+  if(ofeRetourProposeAReprendre(m).length){
+    html+='<div style="margin-top:6px">'+bouton('Reprendre dans les cases vertes','ofeReprendreSaisies',
+      'Remplir les cases vertes vides avec les valeurs proposées (scan d\'abord), à relire avant d\'enregistrer')+
+      ' <span style="color:var(--muted)">ou espace dans une case pour recopier sa valeur grisée</span></div>';
+  }
+  return html;
 }
 /* La feuille : le modèle en fond, une vraie case sur chaque valeur. */
 function ofeFeuilleHtml(m){
@@ -2927,9 +2985,9 @@ function ofeFeuilleHtml(m){
     const aSaisir=retourAttendu&&OFE_RETOUR_ATTENDU.some(function(x){ return x[0]===c.cle&&ofeValeurFeuille(m,x[1])!==''; });
     // Valeur proposée par les saisies de production (11/12/2026) : affichée
     // en clair dans la case vide, la touche espace la recopie.
-    const prop=retourAttendu&&m.retour_propose&&m.retour_propose.valeurs?m.retour_propose.valeurs[c.cle]:null;
+    const pr=retourAttendu?ofePropositions(m)[c.cle]:null, prop=pr?pr.v:null;
     const attrs=prop?' placeholder="'+escAttr(prop)+'" data-propose="'+escAttr(prop)+'" onkeydown="ofeAccepterPropose(event,this)"'+
-      ' title="Proposé depuis les saisies de production : espace pour le recopier"':
+      ' title="'+(pr.src==='scan'?'Lu sur le scan de l\'OF':'Proposé depuis les saisies de production')+' : espace pour le recopier"':
       (aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'');
     return '<input id="'+id+'" class="ofe-case'+(aSaisir||prop?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
       attrs+

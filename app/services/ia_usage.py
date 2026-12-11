@@ -31,6 +31,7 @@ FONCTIONS = {
     "agent": "Assistant IA",
     "devis": "Lecture de devis",
     "fsc": "Lecture de certificat FSC",
+    "of_scan": "Lecture du retour de prod (scan d'OF)",
     "ndf": "Lecture de justificatif de frais",
     "tarif_transport": "Grille transporteur",
     "sql": "Requête DB Viewer",

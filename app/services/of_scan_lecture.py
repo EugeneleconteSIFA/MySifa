@@ -1,0 +1,184 @@
+"""
+Retour de prod lu sur le scan de l'OF papier (11/12/2026).
+
+À la fin du dossier, l'atelier écrit à la main dans la colonne verte
+« Consommation » de l'OF papier ; l'ADV recopie ensuite ces chiffres dans
+Access, et l'OF est scanné. Le scan porte donc EXACTEMENT ce que l'ADV
+recopie : le modèle lit ces cases, MySifa les propose dans les cases vertes.
+
+Pourquoi le scan plutôt que les saisies MySifa : relevé du 11/12/2026 sur cinq
+OF Cohésio de juin-juillet, le métrage écrit n'est ni le théorique (+5 à
++20 %) ni l'écart du compteur machine (-10 à -19 %), et aucune saisie ne
+permet de séparer le calage. Il ne se recalcule pas, il se lit.
+
+Une lecture par scan, gardée dans `of_scan_lectures` : rouvrir l'OF ne coûte
+rien. Rien n'est écrit dans `of_imports` : l'ADV reprend, relit, enregistre.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+# Consommation → libellé de la case sur l'OF papier.
+CASES = {
+    "consommation_quantite": "Quantité étiq.",
+    "consommation_quantite_bobines": "Quantité bobines",
+    "consommation_metrage_necessaire": "Métrage",
+    "consommation_cartons": "Cartons",
+    "consommation_autre_carton": "Autres cartons",
+    "consommation_mandrins": "Mandrins",
+    "consommation_tubes": "Tubes",
+}
+
+_OUTIL = {
+    "name": "enregistrer_retour_de_prod",
+    "description": "Valeurs manuscrites de la colonne « Consommation » de l'OF.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            **{col: {"type": ["string", "null"],
+                     "description": f"Case « {lib} », colonne Consommation : chiffres seulement, null si vide ou illisible."}
+               for col, lib in CASES.items()},
+            "termine_coche": {"type": "boolean", "description": "La case « Terminé » est cochée sur le papier."},
+            "remarques": {"type": "string", "description": "Ce qui est barré, douteux ou illisible, en une phrase."},
+        },
+        "required": list(CASES),
+    },
+}
+
+_CONSIGNE = """Tu lis le scan d'un ordre de fabrication (OF) d'un fabricant d'étiquettes.
+
+En haut à droite, un tableau a deux colonnes : « Théorique » (imprimé) et « Consommation » (cases vertes, écrites À LA MAIN après la production). Lignes : Quantité étiq., Quantité bobines, puis Métrage, puis plus bas Cartons, Autres cartons, Mandrins, Tubes.
+
+Relève UNIQUEMENT ce qui est écrit à la main dans les cases vertes de la colonne Consommation.
+
+Règles, sans exception :
+1. Ne recopie jamais la valeur imprimée de la colonne Théorique.
+2. Rends les chiffres seuls, sans espace ni séparateur : « 34 020 000 » → « 34020000 », « 17 010,00 » → « 17010 ». Un point ou un trait final de stylo n'est pas un chiffre.
+3. Case vide, barrée, « X », « ? » ou illisible : null, et dis-le dans `remarques`.
+4. N'invente rien. En cas de doute sur un chiffre, null plutôt qu'une valeur fausse.
+
+Appelle l'outil `enregistrer_retour_de_prod`. Aucun texte libre en dehors de l'outil."""
+
+
+def scan_de_of(conn, of_id: int) -> Optional[dict]:
+    """Le dernier scan non écarté de l'OF (même règle que la liste des OF)."""
+    r = conn.execute(
+        """SELECT d.id, d.fichier FROM produit_documents d, of_imports o
+            WHERE o.id = ? AND d.statut != 'ecarte'
+              AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> ''
+                   AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))))
+            ORDER BY d.id DESC LIMIT 1""",
+        (of_id,),
+    ).fetchone()
+    return dict(r) if r else None
+
+
+def _depuis_ligne(r) -> Dict[str, Any]:
+    try:
+        valeurs = json.loads(r["valeurs"] or "{}")
+    except Exception:
+        valeurs = {}
+    return {"document_id": r["document_id"], "lu_le": r["lu_le"], "modele": r["modele"],
+            "valeurs": valeurs, "termine": bool(r["termine"]),
+            "remarques": r["remarques"] or "", "erreur": r["erreur"] or ""}
+
+
+def lecture_gardee(conn, document_id: int) -> Optional[Dict[str, Any]]:
+    try:
+        r = conn.execute("SELECT * FROM of_scan_lectures WHERE document_id = ?",
+                         (document_id,)).fetchone()
+    except Exception:
+        return None
+    return _depuis_ligne(r) if r else None
+
+
+def _chiffres(v: Any) -> Optional[str]:
+    """« 34 020 000 » → « 34020000 » ; « 17 010,00 » → « 17010 ». None sinon."""
+    s = str(v if v is not None else "").strip()
+    if not s:
+        return None
+    s = re.sub(r"[\s  .']", "", s)
+    s = re.sub(r",0+$", "", s)
+    return s if re.fullmatch(r"\d+(,\d+)?", s) else None
+
+
+def _appeler_modele(contenu: bytes, modele: str):
+    cle = os.getenv("ANTHROPIC_API_KEY", "")
+    if not cle:
+        return None, "Clé ANTHROPIC_API_KEY absente : lecture du scan indisponible."
+    try:
+        import anthropic
+    except Exception:
+        return None, "Bibliothèque anthropic absente du serveur."
+    client = anthropic.Anthropic(api_key=cle)
+    bloc = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf",
+                                           "data": base64.standard_b64encode(contenu).decode()}}
+    try:
+        reponse = client.messages.create(
+            model=modele, max_tokens=800, system=_CONSIGNE, tools=[_OUTIL],
+            tool_choice={"type": "tool", "name": _OUTIL["name"]},
+            messages=[{"role": "user", "content": [bloc, {"type": "text", "text": "Scan de l'OF."}]}],
+        )
+    except Exception as e:
+        return None, f"Appel au modèle en échec : {e}"
+    try:
+        from app.services import ia_usage
+        ia_usage.noter(reponse, "of_scan")
+        ia_usage.preciser(modele_demande=modele, fichiers=1)
+    except Exception:
+        pass
+    for b in reponse.content:
+        if getattr(b, "type", "") == "tool_use":
+            entree = b.input
+            if isinstance(entree, str):
+                try:
+                    entree = json.loads(entree)
+                except Exception:
+                    return None, "Réponse du modèle illisible."
+            return entree, None
+    return None, "Le modèle n'a pas rendu de lecture."
+
+
+def lire_scan(conn, of_id: int, forcer: bool = False) -> Dict[str, Any]:
+    """Lecture du scan de l'OF : gardée si elle existe, sinon faite et gardée."""
+    from config import OF_SCAN_LECTURE_ACTIVE, OF_SCAN_LECTURE_MODELE
+    scan = scan_de_of(conn, of_id)
+    if not scan:
+        return {"erreur": "Aucun scan pour cet OF."}
+    if not forcer:
+        deja = lecture_gardee(conn, scan["id"])
+        if deja and not deja["erreur"]:
+            return deja
+    if not OF_SCAN_LECTURE_ACTIVE:
+        return {"erreur": "Lecture des scans désactivée (OF_SCAN_LECTURE_ACTIVE)."}
+    from app.routers.produits_memoire import SCAN_UPLOAD_DIR
+    from app.services.fichiers_secours import chemin_lecture
+    chemin = chemin_lecture(SCAN_UPLOAD_DIR, scan["fichier"])
+    if not chemin:
+        return {"erreur": "Fichier du scan absent du serveur."}
+    with open(chemin, "rb") as fh:
+        contenu = fh.read()
+    entree, erreur = _appeler_modele(contenu, OF_SCAN_LECTURE_MODELE)
+    valeurs: Dict[str, str] = {}
+    termine, remarques = False, ""
+    if entree:
+        for col in CASES:
+            v = _chiffres(entree.get(col))
+            if v:
+                valeurs[col] = v
+        termine = bool(entree.get("termine_coche"))
+        remarques = str(entree.get("remarques") or "").strip()[:500]
+    conn.execute(
+        """INSERT OR REPLACE INTO of_scan_lectures
+               (document_id, of_import_id, lu_le, modele, valeurs, termine, remarques, erreur)
+           VALUES (?,?,?,?,?,?,?,?)""",
+        (scan["id"], of_id, datetime.now().strftime("%Y-%m-%dT%H:%M:%S"), OF_SCAN_LECTURE_MODELE,
+         json.dumps(valeurs, ensure_ascii=False), 1 if termine else 0, remarques, erreur or None),
+    )
+    conn.commit()
+    return lecture_gardee(conn, scan["id"]) or {"erreur": erreur or "Lecture non enregistrée."}

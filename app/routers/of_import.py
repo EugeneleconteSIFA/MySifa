@@ -3514,4 +3514,25 @@ def get_of_import(of_id: int, request: Request):
                 of["retour_propose"] = consommations_proposees(conn, of_id)
             except Exception:
                 of["retour_propose"] = None
+            # Scan de l'OF papier (11/12/2026) : sa lecture gardée, sans appel
+            # au modèle ici. L'écran la demande par POST /lire-scan.
+            try:
+                from app.services.of_scan_lecture import scan_de_of, lecture_gardee
+                scan = scan_de_of(conn, of_id)
+                of["scan_id"] = scan["id"] if scan else None
+                of["retour_scan"] = lecture_gardee(conn, scan["id"]) if scan else None
+            except Exception:
+                of["scan_id"], of["retour_scan"] = None, None
     return of
+
+
+@router.post("/api/of/{of_id}/lire-scan")
+def lire_scan_of(of_id: int, request: Request, forcer: bool = False):
+    """Lit les cases vertes manuscrites du scan de l'OF (une fois par scan,
+    gardée ensuite). Rien n'est écrit sur l'OF : c'est une proposition."""
+    _require_of_access(request)
+    from app.services.of_scan_lecture import lire_scan
+    with get_db() as conn:
+        if not conn.execute("SELECT 1 FROM of_imports WHERE id=?", (of_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="OF introuvable.")
+        return lire_scan(conn, of_id, forcer=forcer)

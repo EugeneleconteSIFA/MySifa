@@ -713,6 +713,23 @@ de l'OF montre la proposition et « Reprendre dans les cases vertes » remplit l
 seules cases vides (une étape d'historique) ; rien n'est écrit sans « Enregistrer ».
 Chaque case verte vide montre aussi sa valeur proposée en grisé (placeholder),
 et la touche espace la recopie (`ofeAccepterPropose`), case par case.
+
+**Lecture du scan de l'OF** (11/12/2026, `app/services/of_scan_lecture.py`).
+L'atelier écrit les consommations à la main sur l'OF papier, l'ADV les recopie
+dans Access : le scan porte donc exactement le retour de prod. Le modèle
+(`OF_SCAN_LECTURE_MODELE`, coupé par `OF_SCAN_LECTURE_ACTIVE`) lit les sept cases
+vertes, une fois par scan, gardée dans `of_scan_lectures` (migration du même
+nom) ; « Relire » force un nouvel appel. `GET /api/of/{id}` rend `scan_id` et
+`retour_scan` sans appel ; l'écran lance `POST /api/of/{id}/lire-scan` à
+l'ouverture d'un OF en retour attendu dont le scan n'a pas été lu. Le scan
+prime sur les saisies (`ofePropositions`), case par case. Coût suivi dans
+Usage IA (fonction `of_scan`).
+**Le métrage ne se recalcule pas** (relevé sur 5 scans Cohésio, juin-juillet
+2026) : le métrage écrit vaut +5 à +20 % du théorique et -10 à -19 % de
+l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au
+compteur ; 9932018 : 76 371 / 72 549 / 84 370). Aucune saisie ne situe la
+fin du calage (pas de compteur sur le 03). La quantité écrite est le plus
+souvent le théorique recopié. Test : `python3 tests/test_of_scan_lecture.py`.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.
