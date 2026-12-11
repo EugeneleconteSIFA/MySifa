@@ -158,7 +158,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_rent_devis.js?v=3"></script>
 <!-- MyProd › Outils : parc d'outils par nature (plaques, magnetiques, cliches…) (avant le coeur : il charge les natures au demarrage) -->
 <script src="/static/mysifa_prod_outils.js?v=20"></script>
-<script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp91-rep2-gl1-cmd1-imp2-ft1-trcpdf1-fscl1-fce2-gof2-fca1-fch3-qsm3-tnt1-fnd4-gl4-enc7-ofmf2-ftb1-fcm1-ofi3-out9-aide1-ftc1-chat1-retour4-mat1"></script>
+<script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp91-rep2-gl1-cmd1-imp2-ft1-trcpdf1-fscl1-fce2-gof2-fca1-fch3-qsm3-tnt1-fnd4-gl4-enc7-ofmf2-ftb1-fcm1-ofi3-out9-aide1-ftc1-chat1-retour5-mat1"></script>
 <!-- Repartir une fin de production sur plusieurs dossiers de la commande -->
 <script src="/static/mysifa_repartition.js?v=2"></script>
 <script src="/static/mysifa_print_modal.js?v=__V_LABEL__-lien1"></script>
