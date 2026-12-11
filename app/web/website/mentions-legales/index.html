@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/website/site.css?v=72a17a40">
+<link rel="stylesheet" href="/static/website/site.css?v=159a408e">
 <script>try{var t=localStorage.getItem('sifa-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <script type="application/ld+json">
 {
@@ -79,6 +79,20 @@
     "addressLocality": "Roubaix",
     "addressCountry": "FR"
    },
+   "openingHoursSpecification": [
+    {
+     "@type": "OpeningHoursSpecification",
+     "dayOfWeek": [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday"
+     ],
+     "opens": "08:00",
+     "closes": "17:00"
+    }
+   ],
    "parentOrganization": {
     "@id": "https://www.sifapro.fr/#organization"
    }
@@ -121,11 +135,11 @@
 <header class="hd">
   <div class="wrap">
     <a class="logo" href="../" aria-label="SIFA, page d'accueil">
-      <img src="/static/website/logo-sifa-92.png" alt="SIFA" width="88" height="46">
+      <img src="/static/website/logo-sifa-400.png" alt="SIFA" width="113" height="60">
     </a>
     <nav class="nav" aria-label="Navigation principale">
       <a href="../#enduction">Savoir-faire</a>
-      <a href="../produits/">Produits</a>
+      <a href="../#produits">Produits</a>
       <a href="../#environnement">Engagements</a>
       <a href="../notre-histoire/">Entreprise</a>
     </nav>
@@ -198,17 +212,9 @@
   <div class="cstrip" aria-hidden="true"><b style="background:var(--cmy-c)"></b><b style="background:var(--cmy-m)"></b><b style="background:var(--cmy-y)"></b><b style="background:var(--cmy-k)"></b><b style="background:var(--frontal)"></b><b style="background:var(--adhesif)"></b><b style="background:var(--silicone)"></b><b style="background:var(--support)"></b></div>
   <div class="wrap">
     <div>
-      <a class="logo" href="../" aria-label="SIFA, page d'accueil"><img src="/static/website/logo-sifa-92.png" alt="SIFA" width="88" height="46" loading="lazy"></a>
+      <a class="logo" href="../" aria-label="SIFA, page d'accueil"><img src="/static/website/logo-sifa-400.png" alt="SIFA" width="113" height="60" loading="lazy"></a>
       <p style="margin-top:14px;max-width:320px">Fabricant et enducteur d'étiquettes adhésives à Roubaix depuis 1987.</p>
     </div>
-    <div><h2 class="ft-h">Produits</h2><ul>
-      <li><a href="../produits/etiquettes-bobines/">Étiquettes en bobines</a></li>
-      <li><a href="../produits/etiquettes-paravent/">Étiquettes en paravent</a></li>
-      <li><a href="../produits/etiquettes-linerless/">Étiquettes linerless</a></li>
-      <li><a href="../produits/etiquettes-techniques/">Étiquettes techniques</a></li>
-      <li><a href="../produits/etiquettes-imprimees-personnalisees/">Étiquettes imprimées et personnalisées</a></li>
-      <li><a href="../produits/rubans-transfert-thermique/">Rubans transfert thermique</a></li>
-    </ul></div>
     <div><h2 class="ft-h">SIFA</h2><ul>
       <li><a href="../#enduction">Notre savoir-faire d'enducteur</a></li>
       <li><a href="../#parc">Parc machines</a></li>
@@ -230,7 +236,7 @@
 </footer>
 <!-- /@footer -->
 <!-- @scripts -->
-<script src="/static/website/site.js?v=eb85a5e7" defer></script>
+<script src="/static/website/site.js?v=d01fb934" defer></script>
 <!-- /@scripts -->
 </body>
 </html>

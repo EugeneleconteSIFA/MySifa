@@ -92,9 +92,9 @@ def page_404(accueil_html):
     s = s.replace('<meta name="description"', '<meta name="robots" content="noindex">\n<meta name="description"', 1)
     corps = ('<main id="main"><section class="sec page-hero"><div class="wrap" style="display:block">'
              '<span class="eyebrow">Erreur 404</span><h1>Cette page n\'existe pas ou a été déplacée.</h1>'
-             '<p class="lead">Le site de SIFA a été refondu en 2026. Les pages produits ont changé d\'adresse.</p>'
+             '<p class="lead">Le site de SIFA a été refondu en 2026. Nos produits sont présentés sur la page d\'accueil.</p>'
              '<div class="hero-cta"><a class="btn btn-primary" href="/">Accueil</a>'
-             '<a class="btn btn-second" href="/produits/">Nos produits</a>'
+             '<a class="btn btn-second" href="/#produits">Nos produits</a>'
              '<a class="btn btn-second" href="/contact/">Contact</a></div></div></section></main>')
     s = re.sub(r'<main id="main">.*?</main>', corps, s, count=1, flags=re.S)
     # Servie à n'importe quelle profondeur : liens absolus depuis la racine.
