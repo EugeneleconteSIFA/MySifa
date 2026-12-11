@@ -3514,15 +3514,17 @@ def get_of_import(of_id: int, request: Request):
                 of["retour_propose"] = consommations_proposees(conn, of_id)
             except Exception:
                 of["retour_propose"] = None
-            # Scan de l'OF papier (11/12/2026) : sa lecture gardée, sans appel
-            # au modèle ici. L'écran la demande par POST /lire-scan.
-            try:
-                from app.services.of_scan_lecture import scan_de_of, lecture_gardee
-                scan = scan_de_of(conn, of_id)
-                of["scan_id"] = scan["id"] if scan else None
-                of["retour_scan"] = lecture_gardee(conn, scan["id"]) if scan else None
-            except Exception:
-                of["scan_id"], of["retour_scan"] = None, None
+        # Scan de l'OF papier (11/12/2026) : sa lecture gardée, sans appel au
+        # modèle ici. L'écran la demande par POST /lire-scan — d'office quand
+        # le retour est attendu, à la demande sinon (OF archivé, dossiers
+        # repris). Un scan existe : la production a eu lieu.
+        try:
+            from app.services.of_scan_lecture import scan_de_of, lecture_gardee
+            scan = scan_de_of(conn, of_id)
+            of["scan_id"] = scan["id"] if scan else None
+            of["retour_scan"] = lecture_gardee(conn, scan["id"]) if scan else None
+        except Exception:
+            of["scan_id"], of["retour_scan"] = None, None
     return of
 
 
