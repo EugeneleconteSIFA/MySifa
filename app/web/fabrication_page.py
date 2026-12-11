@@ -350,6 +350,11 @@ table.fab-table td.fab-td-comment{width:100%;max-width:0}
   background:var(--card);transition:transform .15s}
 .fab-bascule.on .fab-bascule-piste{background:var(--accent)}
 .fab-bascule.on .fab-bascule-pastille{transform:translateX(12px)}
+/* Lignes : séparées des colonnes par un filet, en pilule, avec la pastille de leur catégorie */
+.fab-bascules-lignes{border-left:1px solid var(--border);padding-left:20px}
+.fab-bascule-ligne{border-radius:999px}
+.fab-bascule-ligne:not(.on) .fab-op-dot{opacity:.4}
+@media (max-width:900px){.fab-bascules-lignes{border-left:none;padding-left:0}}
 table.fab-table td.fab-td-comment .fab-comment-cell{display:block;max-width:none}
 .fab-op-chip{
   display:inline-flex;align-items:center;gap:5px;
@@ -1952,9 +1957,10 @@ const FAB_ADMIN_COLONNES = [
   ['commentaire','Commentaire',true,'Commentaire de la saisie'],
 ];
 const FAB_ADMIN_LIGNES = [
-  ['personnel','Personnel',true,'Arrivées et départs du personnel'],
-  ['calages','Calages',true,'Calages et changements d\'outil'],
-  ['arrets','Arrêts',true,'Arrêts, pauses, nettoyages, attentes matière, interventions'],
+  // [..., catégorie dont la bascule reprend la pastille de couleur]
+  ['personnel','Personnel',true,'Arrivées et départs du personnel','personnel'],
+  ['calages','Calages',true,'Calages et changements d\'outil','calage'],
+  ['arrets','Arrêts',true,'Arrêts, pauses, nettoyages, attentes matière, interventions','arret'],
 ];
 const FAB_ADMIN_AFF_TOUTES = FAB_ADMIN_COLONNES.concat(FAB_ADMIN_LIGNES);
 function fabAdminAffDefaut(){
@@ -2008,9 +2014,9 @@ function fabDureeTexte(v){
   if(min<60) return min+' min';
   return Math.floor(min/60)+' h'+(min%60 ? ' '+(min%60)+' min' : '');
 }
-function fabAdminBascule(cle, libelle, titre){
+function fabAdminBascule(cle, libelle, titre, cat){
   const on = !!fabAdminAffichage()[cle];
-  return h('button',{type:'button',className:'fab-bascule'+(on?' on':''),
+  return h('button',{type:'button',className:'fab-bascule'+(cat?' fab-bascule-ligne':'')+(on?' on':''),
       title:titre,'aria-pressed':on?'true':'false',
       onClick:()=>{
         const a = Object.assign({}, fabAdminAffichage());
@@ -2020,6 +2026,7 @@ function fabAdminBascule(cle, libelle, titre){
         render();
       }},
     h('span',{className:'fab-bascule-piste'},h('span',{className:'fab-bascule-pastille'})),
+    cat ? h('span',{className:'fab-op-dot',style:{background:catColor(cat)}}) : null,
     libelle);
 }
 function renderFabAdminBascules(){
@@ -2027,9 +2034,9 @@ function renderFabAdminBascules(){
     h('div',{className:'fab-bascules-groupe'},
       h('span',{className:'fab-bascules-lbl'},'Colonnes'),
       ...FAB_ADMIN_COLONNES.map(([k,lib,,t])=>fabAdminBascule(k,lib,t))),
-    h('div',{className:'fab-bascules-groupe'},
+    h('div',{className:'fab-bascules-groupe fab-bascules-lignes'},
       h('span',{className:'fab-bascules-lbl'},'Lignes'),
-      ...FAB_ADMIN_LIGNES.map(([k,lib,,t])=>fabAdminBascule(k,lib,t))));
+      ...FAB_ADMIN_LIGNES.map(([k,lib,,t,cat])=>fabAdminBascule(k,lib,t,cat))));
 }
 
 const FAB_FICTIF_PREFIX = 'FICTIF:';
