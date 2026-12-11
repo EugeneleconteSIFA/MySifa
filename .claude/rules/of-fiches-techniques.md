@@ -702,3 +702,15 @@ déjà saisies).
   protégée). Access coché coche l'OF (`termine_par = 'Access'`) ; Access
   décoché ne décoche que ce qu'Access avait coché. Rien ne repart vers
   Access : un OF coché dans MySifa seulement reste à cocher dans Access.
+
+**Proposition depuis les saisies** (11/12/2026, `app/services/of_retour_propose.py`).
+`GET /api/of/{id}` rend `retour_propose` quand la production est terminée :
+quantité = somme des `quantite_traitee` des 89 des dossiers de l'OF ; métrage =
+écarts de compteur par cycle (règle de `dossier_stats._enrich_metrage`, 90
+compris, calage compris). Bobines, cartons, tubes, mandrins : saisis nulle part,
+jamais proposés. Un dossier qui porte un autre OF ne propose rien. Le bandeau
+de l'OF montre la proposition et « Reprendre dans les cases vertes » remplit les
+seules cases vides (une étape d'historique) ; rien n'est écrit sans « Enregistrer ».
+Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
+vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
+Test : `python3 tests/test_of_retour_propose.py`.

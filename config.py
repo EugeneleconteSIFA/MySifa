@@ -2567,6 +2567,9 @@ RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))
 # ou retour de prod en attente, il passe dans « Archives ». Les OF d'avant
 # MySifa ont eu leur retour de prod dans Access.
 OF_SUIVI_DEPUIS = os.getenv("OF_SUIVI_DEPUIS", "2026-12-01")
+# Retour de prod proposé depuis les saisies (11/12/2026) : au-delà de cet
+# écart relatif avec le théorique de l'OF, la valeur est signalée à vérifier.
+OF_RETOUR_ECART_ALERTE = float(os.getenv("OF_RETOUR_ECART_ALERTE", "0.2"))
 
 # ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
 # Recherche IA d'une société : Claude cherche sur le web, lit son site et

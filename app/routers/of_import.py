@@ -3506,4 +3506,12 @@ def get_of_import(of_id: int, request: Request):
         ]
         of["production_terminee"] = production_terminee(conn, of_id)
         of["retour_attendu"] = retour_attendu(conn, of_id)
+        if of["production_terminee"]:
+            # Proposition depuis les saisies de production (11/12/2026) :
+            # l'écran la montre, l'ADV la reprend d'un clic. Rien n'est écrit.
+            try:
+                from app.services.of_retour_propose import consommations_proposees
+                of["retour_propose"] = consommations_proposees(conn, of_id)
+            except Exception:
+                of["retour_propose"] = None
     return of
