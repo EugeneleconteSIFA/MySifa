@@ -42,12 +42,15 @@
   // Un outil est valide sauf signalé HS (décision du 08/12/2026). La clé de
   // filtre « usure » reste : elle est dans des adresses déjà posées.
   var RANG_ETAT = { valide: 1, hs: 2 };
+  // La liste s'ouvre sur les outils utilisés : les milliers de références
+  // RVGI jamais posées restent sous « Tous » (retour v1 du 11/12/2026).
+  var FILTRE_DEFAUT = 'service';
 
   var st = {
     contenant: null,
     surChange: null,
     nature: null,
-    filtre: 'tous',
+    filtre: FILTRE_DEFAUT,
     tri: null,
     sens: 'asc',
     outil: null,          // numéro de l'outil ouvert
@@ -196,12 +199,14 @@
       'border-radius:10px;padding:11px 14px;color:var(--text);font-size:14px;font-family:inherit;outline:none}',
       '.pout-input:focus{border-color:var(--accent)}',
       '.pout-card{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:auto}',
-      '.pout-tbl{width:100%;border-collapse:collapse;font-size:14px}',
+      '.pout-tbl{width:100%;border-collapse:collapse;font-size:13px}',
       '.pout-tbl th{text-align:left;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;',
-      'color:var(--muted);padding:11px 14px;border-bottom:1px solid var(--border);white-space:nowrap;',
+      'color:var(--muted);padding:10px 10px;border-bottom:1px solid var(--border);vertical-align:bottom;',
       'cursor:pointer;user-select:none}',
       '.pout-tbl th:hover{color:var(--text)}',
-      '.pout-tbl td{padding:11px 14px;border-bottom:1px solid var(--border);color:var(--text2);white-space:nowrap}',
+      '.pout-tbl td{padding:10px 10px;border-bottom:1px solid var(--border);color:var(--text2);white-space:nowrap}',
+      '.pout-tbl td.is-long{white-space:normal;min-width:110px}',
+      '.pout-tbl td .pout-chip.is-dessous{display:table;margin:4px 0 0}',
       '.pout-tbl tbody tr{cursor:pointer}',
       '.pout-tbl tbody tr:last-child td{border-bottom:none}',
       '.pout-tbl tbody tr:hover td{background:var(--bg);color:var(--text)}',
@@ -496,7 +501,8 @@
       zone.appendChild(el('div', { className: 'pout-card' }, [el('div', { className: 'pout-empty',
         text: q ? 'Aucun résultat pour « ' + st.q.trim() + ' »'
                 : (st.filtre === 'tous' ? 'Aucun outil recensé pour cette nature.'
-                                        : 'Aucun outil dans cette liste.') })]));
+                  : st.filtre === 'service' ? 'Aucun outil posé pour le moment. La liste complète est sous « Tous ».'
+                  : 'Aucun outil dans cette liste.') })]));
     } else {
       var avecMetrage = !!donnees.metrage;
       var entetes = [enteteTri('numero', 'N°'), enteteTri('etat', 'État'), enteteTri('commentaires', 'Comm.')]
@@ -520,7 +526,7 @@
             .concat([
               el('td', { text: u.nb_poses ? String(u.nb_poses) : '—' }),
               el('td', { text: fDate(u.derniere_pose) }),
-              el('td', { text: [u.machine, u.dossier].filter(Boolean).join(' · ') || '—' }),
+              el('td', { className: 'is-long', text: [u.machine, u.dossier].filter(Boolean).join(' · ') || '—' }),
             ]));
         return tr;
       });
@@ -584,7 +590,7 @@
     var td = el('td', { style: 'white-space:nowrap' }, [fMetres(m.total), pctUsure(m.usure)]);
     if (m.fiche) {
       td.title = fMetres(m.saisi) + ' confirmés en saisie, ' + fMetres(m.fiche) + ' d\'après la fiche technique';
-      if (!compact) td.appendChild(el('span', { className: 'pout-chip', text: m.saisi ? 'en partie fiche' : 'fiche' }));
+      if (!compact) td.appendChild(el('span', { className: 'pout-chip is-dessous', text: m.saisi ? 'en partie fiche' : 'fiche' }));
     }
     var j = jaugeUsure(m.usure);
     if (j) td.appendChild(j);
@@ -1081,7 +1087,7 @@
   function allerOutil(p) {
     if (st.vue !== 'derniers' && st.nature === p.nature.cle) { ouvrir(p.numero); return; }
     st.vue = null; st.nature = p.nature.cle; st.outil = p.numero; st.onglet = 'historique';
-    st.filtre = 'tous'; st.tri = null; st.sens = 'asc';
+    st.filtre = FILTRE_DEFAUT; st.tri = null; st.sens = 'asc';
     st.machine = null; st.type = null; st.jpage = 1;
     signaler();
   }
@@ -1349,7 +1355,7 @@
     st.contenant = contenant;
     st.surChange = surChange || null;
     st.nature = etat.nature || null;
-    st.filtre = FILTRES.some(function (f) { return f.cle === etat.filtre; }) ? etat.filtre : 'tous';
+    st.filtre = FILTRES.some(function (f) { return f.cle === etat.filtre; }) ? etat.filtre : FILTRE_DEFAUT;
     st.tri = etat.tri || null;
     st.sens = etat.sens === 'desc' ? 'desc' : 'asc';
     st.outil = etat.outil || null;
