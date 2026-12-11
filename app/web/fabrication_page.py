@@ -333,6 +333,23 @@ body.light table.fab-table tr.fab-row-last td{
 table.fab-table .fab-metrage,table.fab-table .fab-metrage-btn{white-space:nowrap}
 .fab-op-dot{flex:none;width:8px;height:8px;border-radius:50%}
 table.fab-table td.fab-td-comment{width:100%;max-width:0}
+.fab-machine-cell{white-space:nowrap;font-weight:600;color:var(--text)}
+/* Vue admin : bascules de colonnes et de lignes (même dessin que MyProd › Saisies) */
+.fab-admin-bascules{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:8px 12px;
+  border-bottom:1px solid var(--border)}
+.fab-bascules-groupe{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.fab-bascules-lbl{font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-right:2px}
+.fab-bascule{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:8px;
+  border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:12px;font-weight:600;
+  cursor:pointer;white-space:nowrap;font-family:inherit}
+.fab-bascule:hover{border-color:var(--accent);color:var(--text)}
+.fab-bascule.on{color:var(--text)}
+.fab-bascule-piste{position:relative;flex-shrink:0;width:26px;height:14px;border-radius:7px;
+  background:var(--border);transition:background .15s}
+.fab-bascule-pastille{position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;
+  background:var(--card);transition:transform .15s}
+.fab-bascule.on .fab-bascule-piste{background:var(--accent)}
+.fab-bascule.on .fab-bascule-pastille{transform:translateX(12px)}
 table.fab-table td.fab-td-comment .fab-comment-cell{display:block;max-width:none}
 .fab-op-chip{
   display:inline-flex;align-items:center;gap:5px;
@@ -1462,7 +1479,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script>if(window.MySifaProduitMemoire)window.MySifaProduitMemoire.regler({ongletParDefaut:'documents',ofUnParUn:true});</script>
 <!-- Adresse de la page : onglet, vue admin, repiquage, fenêtres de consultation (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/fabrication_url.js?v=6"></script>
+<script src="/static/fabrication_url.js?v=7"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
 <script src="/static/fabrication_outils_demarrage.js?v=1"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
@@ -1558,6 +1575,7 @@ let S = {
   user: null,
   saisies: [],
   saisiesAdmin: [],
+  adminAffichage: null,  // vue admin : colonnes et types de lignes affichés (fabAdminAffichage)
   saisieViewMode: (localStorage.getItem('mysifa.fab.viewmode')||'operator'), // operator | admin
   etat: 'loading',   // loading | sans_session | arrive | en_calage | en_cours_production | en_arret | fin_dossier
   dossier: null,     // planning_entry actif
@@ -1917,6 +1935,102 @@ function fmtDate(iso){
   return d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
 }
 function fN(v){ if(v==null||v===''||isNaN(Number(v))) return '—'; return Number(v).toLocaleString('fr-FR'); }
+
+// ── Vue admin : colonnes et types de lignes affichés ──────────────
+// Préférence du poste (localStorage), reprise dans l'adresse :
+// ?vue=admin&masquer=client,arrets&afficher=duree (fabrication_url.js).
+// Heure, Opérateur et Opération restent toujours affichées.
+const FAB_ADMIN_AFF_CLE = 'mysifa.fab.admin.affichage';
+const FAB_ADMIN_COLONNES = [
+  // [clé, libellé de la bascule, affichée par défaut, titre]
+  ['machine','Machine',true,'Machine de la saisie'],
+  ['dossier','Dossier',true,'Référence dossier'],
+  ['client','Client',true,'Client du dossier'],
+  ['duree','Durée',false,'Durée de l\'opération'],
+  ['metrages','Métrages',true,'Métrage début, fin et compteur'],
+  ['quantite','Quantité',false,'Étiquettes traitées (sinon reprises dans Métrages)'],
+  ['commentaire','Commentaire',true,'Commentaire de la saisie'],
+];
+const FAB_ADMIN_LIGNES = [
+  ['personnel','Personnel',true,'Arrivées et départs du personnel'],
+  ['calages','Calages',true,'Calages et changements d\'outil'],
+  ['arrets','Arrêts',true,'Arrêts, pauses, nettoyages, attentes matière, interventions'],
+];
+const FAB_ADMIN_AFF_TOUTES = FAB_ADMIN_COLONNES.concat(FAB_ADMIN_LIGNES);
+function fabAdminAffDefaut(){
+  const a = {};
+  FAB_ADMIN_AFF_TOUTES.forEach(([k,,def])=>{ a[k] = def; });
+  return a;
+}
+function fabAdminAffichage(){
+  if(!S.adminAffichage){
+    const a = fabAdminAffDefaut();
+    try{
+      const brut = JSON.parse(localStorage.getItem(FAB_ADMIN_AFF_CLE)||'null');
+      if(brut && typeof brut==='object')
+        Object.keys(a).forEach(k=>{ if(typeof brut[k]==='boolean') a[k] = brut[k]; });
+    }catch(e){}
+    S.adminAffichage = a;
+  }
+  return S.adminAffichage;
+}
+// Écarts au défaut, pour l'adresse : { masquer:[…], afficher:[…] }.
+function fabAdminAffEcarts(){
+  const a = fabAdminAffichage(), masquer = [], afficher = [];
+  FAB_ADMIN_AFF_TOUTES.forEach(([k,,def])=>{
+    if(def && !a[k]) masquer.push(k);
+    if(!def && a[k]) afficher.push(k);
+  });
+  return { masquer, afficher };
+}
+// Applique l'adresse. Au démarrage (complet=false), une adresse sans
+// masquer/afficher laisse la préférence du poste ; au Retour, elle remet le défaut.
+function fabAdminAffLireUrl(masquer, afficher, complet){
+  if(!complet && !masquer.length && !afficher.length) return false;
+  const a = fabAdminAffDefaut();
+  masquer.forEach(k=>{ if(k in a) a[k] = false; });
+  afficher.forEach(k=>{ if(k in a) a[k] = true; });
+  const avant = JSON.stringify(fabAdminAffichage());
+  S.adminAffichage = a;
+  return JSON.stringify(a) !== avant;
+}
+function fabAdminLigneVisible(s, a){
+  const cat = s.operation_category||'';
+  if(!a.personnel && cat==='personnel' && !String(s.no_dossier||'').trim()) return false;
+  if(!a.calages && cat==='calage') return false;
+  if(!a.arrets && ['arret','pause','technique','nettoyage','appro'].indexOf(cat)!==-1) return false;
+  return true;
+}
+function fabDureeTexte(v){
+  const hTot = parseFloat(v);
+  if(!(hTot>0)) return '';
+  const min = Math.round(hTot*60);
+  if(min<60) return min+' min';
+  return Math.floor(min/60)+' h'+(min%60 ? ' '+(min%60)+' min' : '');
+}
+function fabAdminBascule(cle, libelle, titre){
+  const on = !!fabAdminAffichage()[cle];
+  return h('button',{type:'button',className:'fab-bascule'+(on?' on':''),
+      title:titre,'aria-pressed':on?'true':'false',
+      onClick:()=>{
+        const a = Object.assign({}, fabAdminAffichage());
+        a[cle] = !a[cle];
+        S.adminAffichage = a;
+        try{ localStorage.setItem(FAB_ADMIN_AFF_CLE, JSON.stringify(a)); }catch(e){}
+        render();
+      }},
+    h('span',{className:'fab-bascule-piste'},h('span',{className:'fab-bascule-pastille'})),
+    libelle);
+}
+function renderFabAdminBascules(){
+  return h('div',{className:'fab-admin-bascules'},
+    h('div',{className:'fab-bascules-groupe'},
+      h('span',{className:'fab-bascules-lbl'},'Colonnes'),
+      ...FAB_ADMIN_COLONNES.map(([k,lib,,t])=>fabAdminBascule(k,lib,t))),
+    h('div',{className:'fab-bascules-groupe'},
+      h('span',{className:'fab-bascules-lbl'},'Lignes'),
+      ...FAB_ADMIN_LIGNES.map(([k,lib,,t])=>fabAdminBascule(k,lib,t))));
+}
 
 const FAB_FICTIF_PREFIX = 'FICTIF:';
 
@@ -5981,17 +6095,27 @@ function renderMain(){
     );
   }
 
-  const rows = isAdminView ? [...(S.saisiesAdmin||[])] : [...S.saisies]; // admin: global / opérateur: perso
+  // Vue admin : colonnes et types de lignes choisis par les bascules.
+  // Vue opérateur : colonnes fixes (Client, Métrages, Commentaire).
+  const aff = isAdminView ? fabAdminAffichage() : null;
+  const col = k => isAdminView ? !!aff[k] : (k==='client'||k==='metrages'||k==='commentaire');
+  const rowsTous = isAdminView ? [...(S.saisiesAdmin||[])] : [...S.saisies]; // admin: global / opérateur: perso
+  const rows = isAdminView ? rowsTous.filter(s=>fabAdminLigneVisible(s, aff)) : rowsTous;
 
   const tableHead = h('tr',null,
     h('th',null,'Heure'),
+    ...(col('machine') ? [h('th',null,'Machine')] : []),
     ...(isAdminView ? [h('th',null,'Opérateur')] : []),
-    h('th',null,'Client'),
+    ...(col('dossier') ? [h('th',null,'Dossier')] : []),
+    ...(col('client') ? [h('th',null,'Client')] : []),
     h('th',null,'Opération'),
-    h('th',null,'Métrages'),
-    h('th',null,'Commentaire'),
+    ...(col('duree') ? [h('th',null,'Durée')] : []),
+    ...(col('metrages') ? [h('th',null,'Métrages')] : []),
+    ...(col('quantite') ? [h('th',null,'Quantité')] : []),
+    ...(col('commentaire') ? [h('th',null,'Commentaire')] : []),
     ...(isAdminView ? [] : [h('th',null,'')])
   );
+  const nbCols = tableHead.children ? tableHead.children.length : 6;
 
   // Relais : saisies d'un autre conducteur sur le dossier en cours, même
   // machine. Repliées par défaut, lecture seule, avant les saisies du jour.
@@ -6018,7 +6142,8 @@ function renderMain(){
         // avant l'annulation, c'est l'info utile pour l'opérateur.
         if(code==='90' && mDeb!=null && mFin!=null)
           metrageText += (metrageText?' | ':'')+'⇒ '+fN(Math.max(0,mFin-mDeb))+' m consommés';
-        if(s.quantite_traitee&&Number(s.quantite_traitee)>0) metrageText += (metrageText?' | ':'')+fN(s.quantite_traitee)+' étiq.';
+        const qteText = (s.quantite_traitee&&Number(s.quantite_traitee)>0) ? fN(s.quantite_traitee)+' étiq.' : '';
+        if(qteText && !col('quantite')) metrageText += (metrageText?' | ':'')+qteText;
         // Changement d'outil : le compteur releve. Les deux numeros, eux, sont
         // dans le commentaire de la saisie — c'est la colonne que tout le monde
         // lit, ici comme en retour de prod.
@@ -6049,35 +6174,49 @@ function renderMain(){
           title: annuleRow ? ('Saisie annulee avec le dossier'+(s.annule_motif?' — '+s.annule_motif:''))
                : cycleAnnule ? ('Cycle annule — '+s.annule_motif+' · la saisie reste comptee') : undefined},
           h('td',null, heureSaisie(s.date_operation)),
+          ...(col('machine') ? [h('td',null, s.machine
+            ? h('span',{className:'fab-machine-cell'}, s.machine)
+            : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—'))] : []),
           ...(isAdminView ? [h('td',null, h('span',{style:fictifRow?undefined:{fontWeight:'800',color:'var(--text)'}}, opNom))] : []),
-          h('td',null, clientNom
+          ...(col('dossier') ? [h('td',null, String(s.no_dossier||'').trim()
+            ? h('span',{className:'fab-client-cell',title:String(s.no_dossier)}, String(s.no_dossier))
+            : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—'))] : []),
+          ...(col('client') ? [h('td',null, clientNom
             ? h('span',{className:'fab-client-cell',title:clientNom}, clientNom)
-            : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')),
+            : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—'))] : []),
           h('td',null, h('span',{className:'fab-op-cell',title:'Code '+code},
             h('span',{className:'fab-op-dot',style:{background:chipColor}}),
             h('span',{...(opLblStyle?{style:opLblStyle}:{})}, op.label||s.operation||code)),
             annuleRow ? h('span',{className:'fab-annule-tag'},'Annulé') : null,
             cycleAnnule ? h('span',{className:'fab-annule-tag',style:{opacity:'.75'}},'Cycle annulé') : null),
-          h('td',null, metrageText
+          ...(col('duree') ? [h('td',null, fabDureeTexte(s.duree_heures)
+            ? h('span',{className:'fab-metrage'}, fabDureeTexte(s.duree_heures))
+            : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—'))] : []),
+          ...(col('metrages') ? [h('td',null, metrageText
             ? (!isAdminView && relevesCorrigeables(s).length
                 ? h('button',{type:'button',className:'fab-metrage-btn',
                     title:'Corriger le métrage relevé',
                     onClick:()=>ouvrirCorrectionMetrage(s)},
                     metrageText, svgIcon('edit',11))
                 : h('span',{className:'fab-metrage'},metrageText))
-            : null),
-          h('td',{className:'fab-td-comment'}, s.commentaire
+            : null)] : []),
+          ...(col('quantite') ? [h('td',null, qteText
+            ? h('span',{className:'fab-metrage'}, qteText)
+            : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—'))] : []),
+          ...(col('commentaire') ? [h('td',{className:'fab-td-comment'}, s.commentaire
             ? h('span',{className:'fab-comment-cell',title:s.commentaire}, s.commentaire)
             : h('span',{style:{color:'var(--muted)',fontSize:'11px'}},'—')
-          ),
+          )] : []),
           ...(isAdminView ? [] : [h('td',null, commentBtn)])
         );
       })
     : [h('tr',null,
-        h('td',{colspan:'6'},
+        h('td',{colspan:String(nbCols)},
           h('div',{className:'fab-empty'},
             h('div',{className:'fab-empty-icon'},svgIcon('file',32)),
-            S.etat==='sans_session'
+            (isAdminView && rowsTous.length)
+              ? 'Toutes les saisies du jour sont masquées par les bascules Lignes'
+              : S.etat==='sans_session'
               ? 'Commencez par enregistrer votre arrivée'
               : 'Aucune saisie aujourd\'hui'
           )
@@ -6107,11 +6246,12 @@ function renderMain(){
       h('span',{className:'fab-etat-badge '+etatClass(S.etat)}, etatLabel(S.etat)),
       h('span',{className:'fab-main-sub'},
         (isAdminView
-          ? (rows.length+' saisie'+(rows.length!==1?'s':'')+' aujourd\'hui (tous opérateurs)')
+          ? ((rows.length!==rowsTous.length ? rows.length+' / ' : '')+rowsTous.length+' saisie'+(rowsTous.length!==1?'s':'')+' aujourd\'hui (tous opérateurs)')
           : (S.saisies.length+' saisie'+(S.saisies.length!==1?'s':'')+' aujourd\'hui'))
       )
     ),
     alert,
+    isAdminView ? renderFabAdminBascules() : null,
     h('div',{className:'fab-table-wrap'},
       h('table',{className:'fab-table'},
         h('thead',null, tableHead),
