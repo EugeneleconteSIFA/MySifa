@@ -2570,6 +2570,10 @@ OF_SUIVI_DEPUIS = os.getenv("OF_SUIVI_DEPUIS", "2026-12-01")
 # Retour de prod proposé depuis les saisies (11/12/2026) : au-delà de cet
 # écart relatif avec le théorique de l'OF, la valeur est signalée à vérifier.
 OF_RETOUR_ECART_ALERTE = float(os.getenv("OF_RETOUR_ECART_ALERTE", "0.2"))
+# Lecture du retour de prod sur le scan de l'OF papier (11/12/2026) : cases
+# vertes manuscrites lues par le modèle, une fois par scan (of_scan_lectures).
+OF_SCAN_LECTURE_ACTIVE = os.getenv("OF_SCAN_LECTURE_ACTIVE", "1") not in ("0", "false", "False")
+OF_SCAN_LECTURE_MODELE = os.getenv("OF_SCAN_LECTURE_MODELE", FSC_LECTURE_IA_MODELE)
 
 # ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
 # Recherche IA d'une société : Claude cherche sur le web, lit son site et
