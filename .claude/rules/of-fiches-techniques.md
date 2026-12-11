@@ -728,6 +728,10 @@ Un OF hors suivi (archivé) qui a un scan et « Terminé » pas coché garde un
 bandeau « Retour de prod. » avec « Lire le scan » : lecture à la demande, jamais
 d'office (coût), et `scan_id` / `retour_scan` sont rendus même sans production
 terminée au planning.
+Une lecture en échec reste en base (`erreur`) mais `GET /api/of/{id}` ne la
+rend pas : elle se refait. Modèle par défaut `claude-sonnet-5-5` (le
+`claude-sonnet-4-5-20250929` hérité de `DEVIS_IA_MODELE` est retiré depuis le
+30/11/2026 : 404).
 **Le métrage ne se recalcule pas** (relevé sur 5 scans Cohésio, juin-juillet
 2026) : le métrage écrit vaut +5 à +20 % du théorique et -10 à -19 % de
 l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au

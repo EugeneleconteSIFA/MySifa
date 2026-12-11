@@ -125,7 +125,13 @@ def _appeler_modele(contenu: bytes, modele: str):
             messages=[{"role": "user", "content": [bloc, {"type": "text", "text": "Scan de l'OF."}]}],
         )
     except Exception as e:
-        return None, f"Appel au modèle en échec : {e}"
+        # Message court à l'écran ; le détail (identifiant de requête…) au log.
+        import logging
+        logging.getLogger(__name__).warning("Lecture du scan d'OF : %s", e)
+        code = getattr(e, "status_code", None)
+        if code == 404:
+            return None, f"Modèle « {modele} » indisponible (OF_SCAN_LECTURE_MODELE à mettre à jour)."
+        return None, f"Appel au modèle en échec ({type(e).__name__}{' ' + str(code) if code else ''})."
     try:
         from app.services import ia_usage
         ia_usage.noter(reponse, "of_scan")
