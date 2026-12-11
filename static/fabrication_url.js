@@ -13,6 +13,8 @@
  * production / arrêt) : l'adresse ne le porte pas. Elle porte la navigation
  * et la consultation :
  *   onglet, sous-onglet OF, vue admin + machine choisie par l'admin,
+ *   bascules de la vue admin (masquer=… pour une colonne ou des lignes
+ *   affichées par défaut, afficher=… pour Durée et Quantité),
  *   repiquage (dossier ouvert, son onglet),
  *   fenêtres : fiche technique, OF, import d'OF, traçabilité d'un dossier,
  *   commentaire d'une saisie ou d'une bobine ouvert depuis la liste,
@@ -150,7 +152,15 @@ function fabParams() {
   if (onglet !== 'saisie') p.onglet = onglet;
   let nav = onglet;
   if (onglet === 'of' && S.ofSubTab && S.ofSubTab !== 'of') { p.sous = S.ofSubTab; nav += '/' + S.ofSubTab; }
-  if (S.saisieViewMode === 'admin') { p.vue = 'admin'; nav += '/admin'; }
+  if (S.saisieViewMode === 'admin') {
+    p.vue = 'admin'; nav += '/admin';
+    // Un filtre d'affichage remplace l'entrée d'historique, il n'en empile pas.
+    if (typeof fabAdminAffEcarts === 'function') {
+      const e = fabAdminAffEcarts();
+      if (e.masquer.length) p.masquer = e.masquer.join(',');
+      if (e.afficher.length) p.afficher = e.afficher.join(',');
+    }
+  }
   if (S.adminMachineId) p.machine = String(S.adminMachineId);
   if (onglet === 'qualite' && S.qualiteSous === 'maintenance') { p.sous = 'maintenance'; nav += '/maintenance'; }
   else if (onglet === 'qualite' && window.MySifaPesees && MySifaPesees.etat()) {
@@ -207,8 +217,9 @@ function fabLireNavigation(u) {
   const afiche = u.get('aide_fiche', null);
   const atheme = u.get('aide_theme', null);
   const admin = u.get('vue', null) === 'admin';
+  const liste = cle => String(u.get(cle, '') || '').split(',').map(x => x.trim()).filter(x => /^[a-z]{1,20}$/.test(x));
   const m = u.get('machine', null);
-  return { onglet, sous, qsous, admin,
+  return { onglet, sous, qsous, admin, masquer: liste('masquer'), afficher: liste('afficher'),
            aide: { vue: asous, fiche: (afiche && _FAB_ID.test(afiche)) ? Number(afiche) : null,
                    theme: (atheme && /^[a-z_]{1,30}$/.test(atheme)) ? atheme : '' }, machine: (m && _FAB_ID.test(m)) ? Number(m) : null,
            repiquage: u.get('repiquage', null),
@@ -299,6 +310,8 @@ async function fabAllerUrl(complet) {
     // Au démarrage, init() a déjà posé et chargé la vue admin demandée.
     const vue = n.admin ? 'admin' : 'operator';
     if (complet && vue !== S.saisieViewMode) setSaisieViewMode(vue);
+    if (n.admin && typeof fabAdminAffLireUrl === 'function'
+        && fabAdminAffLireUrl(n.masquer, n.afficher, complet)) render();
     if (n.machine !== S.adminMachineId && (n.machine || complet) && (!n.machine || (S.machines || []).some(m => m.id === n.machine))) {
       set({ adminMachineId: n.machine });
       await loadSession();
