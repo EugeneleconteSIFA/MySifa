@@ -158,8 +158,9 @@ var SIFA_T=SIFA_EN?{
 /* Formulaire de devis.
    Aperçu MySifa (page en noindex) : aucun envoi, message de maquette.
    Site publié : en attendant un traitement côté serveur, la demande est
-   préparée dans la messagerie du visiteur (mailto vers contact@sifa.pro). */
+   préparée dans la messagerie du visiteur (mailto vers DEVIS_A). */
 (function(){
+  var DEVIS_A='pgranger@sifa.pro,eleconte@sifa.pro';
   var form=document.getElementById('devis');
   if(!form)return;
   var sel=document.getElementById('f-prod');
@@ -177,7 +178,7 @@ var SIFA_T=SIFA_EN?{
     var prod=sel&&sel.selectedIndex>0?sel.options[sel.selectedIndex].text:'';
     var sep=SIFA_EN?': ':' : ',T=SIFA_T;
     var body=[T.company+sep+f('societe'),T.name+sep+f('nom'),T.email+sep+f('email'),T.phone+sep+f('tel'),T.product+sep+prod,T.qty+sep+f('quantite'),'',T.need+sep.replace(/ $/,''),f('message')].join('\n');
-    location.href='mailto:contact@sifa.pro?subject='+encodeURIComponent(T.subject+(prod?sep+prod:''))+'&body='+encodeURIComponent(body);
+    location.href='mailto:'+DEVIS_A+'?subject='+encodeURIComponent(T.subject+(prod?sep+prod:''))+'&body='+encodeURIComponent(body);
     msg.textContent=SIFA_T.opened;
   });
 })();

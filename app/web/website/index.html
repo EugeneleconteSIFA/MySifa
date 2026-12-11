@@ -32,7 +32,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/website/site.css?v=72a17a40">
+<link rel="stylesheet" href="/static/website/site.css?v=159a408e">
 <script>try{var t=localStorage.getItem('sifa-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <script type="application/ld+json">
 {
@@ -79,6 +79,20 @@
     "addressLocality": "Roubaix",
     "addressCountry": "FR"
    },
+   "openingHoursSpecification": [
+    {
+     "@type": "OpeningHoursSpecification",
+     "dayOfWeek": [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday"
+     ],
+     "opens": "08:00",
+     "closes": "17:00"
+    }
+   ],
    "parentOrganization": {
     "@id": "https://www.sifapro.fr/#organization"
    }
@@ -104,11 +118,11 @@
 <header class="hd">
   <div class="wrap">
     <a class="logo" href="./" aria-label="SIFA, page d'accueil">
-      <img src="/static/website/logo-sifa-92.png" alt="SIFA" width="88" height="46">
+      <img src="/static/website/logo-sifa-400.png" alt="SIFA" width="113" height="60">
     </a>
     <nav class="nav" aria-label="Navigation principale">
       <a href="./#enduction">Savoir-faire</a>
-      <a href="./produits/">Produits</a>
+      <a href="./#produits">Produits</a>
       <a href="./#environnement">Engagements</a>
       <a href="./notre-histoire/">Entreprise</a>
     </nav>
@@ -136,7 +150,6 @@
       <div class="hero-cta">
         <a class="btn btn-primary" href="./contact/">Demander un devis
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-        <a class="btn btn-second" href="#enduction">Pourquoi un enducteur</a>
       </div>
       <div class="hero-facts">
         <span>Près de 40 ans de sur-mesure</span>
@@ -152,7 +165,7 @@
       <div class="hero-card card" data-px="0.05">
         <span style="display:block;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:6px">Jusqu'à</span>
         <span class="num">570<small>mm</small></span>
-        <p>de laize d'enduction.</p>
+        <p>de laize.</p>
         <i class="hero-layers" aria-hidden="true"><b style="background:var(--frontal)"></b><b style="background:var(--adhesif)"></b><b style="background:var(--silicone)"></b><b style="background:var(--support)"></b></i>
       </div>
     </div>
@@ -163,7 +176,7 @@
         <i><b style="background:var(--cmy-c)"></b><b style="background:var(--cmy-m)"></b><b style="background:var(--cmy-y)"></b><b style="background:var(--cmy-k)"></b></i>
         <i><b style="background:var(--frontal)"></b><b style="background:var(--adhesif)"></b><b style="background:var(--silicone)"></b><b style="background:var(--support)"></b></i>
       </div>
-      <p><a href="./produits/etiquettes-bobines/">Bobines</a> · <a href="./produits/etiquettes-paravent/">Paravents</a> · <a href="./produits/etiquettes-imprimees-personnalisees/">Personnalisation</a> · <a href="./produits/rubans-transfert-thermique/">Rubans thermiques</a> · <a href="./produits/etiquettes-linerless/">Linerless</a></p>
+      <p>Bobines · Paravents · Personnalisation · Rubans thermiques · Linerless</p>
     </div>
   </div>
 </section>
@@ -173,7 +186,7 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="eyebrow">Chiffres clés</span>
-      <h2 id="h-kpi">Une PME industrielle, des volumes de grande série.</h2>
+      <h2 id="h-kpi">Une PME capable de produire de grands volumes.</h2>
     </div>
     <div class="kpi-wrap">
       <div class="kpi-giant card reveal">
@@ -188,9 +201,9 @@
       <div class="kpi-grid">
         <div class="kpi card lift reveal"><span class="num">≈<span data-count="120">120</span></span><p>clients</p></div>
         <div class="kpi card lift reveal"><span class="num" data-count="39">39</span><p>collaboratrices et collaborateurs</p></div>
-        <div class="kpi card lift reveal"><span class="num"><span data-count="3000">3 000</span><small>m²</small></span><p>de site de production</p></div>
+        <div class="kpi card lift reveal"><span class="num"><span data-count="3000">3 000</span><small>m²</small></span><p>de locaux</p></div>
         <div class="kpi card lift reveal"><span class="num"><span data-count="10">10</span><small>M m²</small></span><p>produits en 2025</p></div>
-        <div class="kpi card lift reveal"><span class="num"><span>7,2</span><small>M€</small></span><p>de chiffre d'affaires en 2025</p></div>
+        <div class="kpi card lift reveal"><span class="num"><span>7,5</span><small>M€</small></span><p>de chiffre d'affaires en 2026</p><p class="kpi-sub">+5,3 % vs 2025</p></div>
         <div class="kpi card lift reveal"><span class="num">≈<span data-count="10">10</span><small>%</small></span><p>du chiffre d'affaires à l'export</p></div>
       </div>
     </div>
@@ -205,14 +218,14 @@
       <div class="reveal">
         <span class="eyebrow">Notre différence</span>
         <h2 id="h-end">Nous sommes enducteurs.</h2>
-        <p class="lead">SIFA achète chaque composant séparément et fabrique son propre complexe adhésif : frontal papier ou polymère, adhésif hotmelt, support glassine ou kraft. Chaque couche est donc choisie pour votre usage, pas imposée par un catalogue fournisseur.</p>
+        <p class="lead">SIFA achète chaque composant séparément et fabrique son propre complexe adhésif : frontal papier ou polymère, adhésif hotmelt et acrylique, dorsal en glassine siliconée ou kraft.</p>
         <div class="callout card">
           <span class="num">60–65 %</span>
-          <p>du prix d'une étiquette, c'est la matière première. Chez SIFA, cette matière, nous la fabriquons.</p>
+          <p>du prix d'une étiquette correspond à la matière première. Chez SIFA, nous la fabriquons.</p>
         </div>
       </div>
       <div class="reveal" id="layersBox">
-        <svg class="layers" viewBox="0 0 560 420" role="img" aria-label="Vue éclatée d'une étiquette adhésive : de haut en bas, frontal, adhésif, silicone enduite sur la glassine" focusable="false">
+        <svg class="layers" viewBox="0 0 560 420" role="img" aria-label="Vue éclatée d'une étiquette adhésive : de haut en bas, frontal, adhésif hotmelt et acrylique, dorsal en glassine siliconée" focusable="false">
           <defs>
             <filter id="lyShadow" x="-15%" y="-30%" width="130%" height="190%"><feDropShadow dx="0" dy="12" stdDeviation="9" flood-color="#0F172A" flood-opacity=".22"/></filter>
           </defs>
@@ -246,7 +259,7 @@
               </g>
               <line x1="400" y1="164" x2="440" y2="164" stroke="#475569"/><circle cx="400" cy="164" r="2.5" fill="#475569"/>
               <text x="448" y="161" fill="#0F172A">Adhésif</text>
-              <text x="448" y="178" fill="#475569" font-weight="400" font-size="12">hotmelt</text>
+              <text x="448" y="178" fill="#475569" font-weight="400" font-size="12">hotmelt et acrylique</text>
             </g></g>
             <g class="ly" data-off="45"><g transform="translate(0,40)">
               <g filter="url(#lyShadow)">
@@ -266,32 +279,24 @@
             </g></g>
           </g>
         <g font-family="IBM Plex Sans,sans-serif" font-size="14" font-weight="600" class="ly" data-off="-45">
-<line x1="400" y1="330" x2="440" y2="306" stroke="#475569"/><circle cx="400" cy="330" r="2.5" fill="#475569"/>
-<text x="448" y="303" fill="#0F172A">Silicone</text><text x="448" y="320" fill="#475569" font-weight="400" font-size="12">enduite sur la glassine</text>
-<line x1="400" y1="342" x2="440" y2="364" stroke="#475569"/><circle cx="400" cy="342" r="2.5" fill="#475569"/>
-<text x="448" y="361" fill="#0F172A">Glassine</text><text x="448" y="378" fill="#475569" font-weight="400" font-size="12">ou kraft · le support</text></g></svg>
-        <div class="layer-legend">
-          <div><span class="sw" style="background:var(--frontal)"></span><span><b>Frontal</b> · PP thermal, thermique bicolore, couché 250 g…</span></div>
-          <div><span class="sw" style="background:var(--adhesif)"></span><span><b>Adhésif</b> · grammage et formule ajustés à l'usage</span></div>
-          <div><span class="sw" style="background:var(--silicone)"></span><span><b>Silicone</b> · enduite sur la glassine</span></div>
-          <div><span class="sw" style="background:var(--support)"></span><span><b>Glassine</b> · le support, ou kraft</span></div>
-        </div>
+<line x1="400" y1="336" x2="440" y2="336" stroke="#475569"/><circle cx="400" cy="336" r="2.5" fill="#475569"/>
+<text x="448" y="333" fill="#0F172A">Glassine siliconée</text><text x="448" y="350" fill="#475569" font-weight="400" font-size="12">ou kraft · le dorsal</text></g></svg>
       </div>
     </div>
 
     <div class="end-row">
       <div class="photo-stack reveal">
         <figure class="frame" data-px="-0.04">
-          <img src="/static/website/photo-ligne-enduction-720.jpg" srcset="/static/website/photo-ligne-enduction-400.jpg 400w, /static/website/photo-ligne-enduction-720.jpg 720w, /static/website/photo-ligne-enduction-1080.jpg 1080w" sizes="(max-width:600px) calc(100vw - 48px), (max-width:900px) 446px, 430px" alt="Ligne d'enduction : bâti vertical avec bande et bobines jaunes de support, la ligne file au fond" width="720" height="960" loading="lazy" decoding="async" style="aspect-ratio:3/4;object-position:45% 55%">
-          <figcaption><span>Ligne d'enduction</span><span>Bande jaune</span></figcaption>
+          <img src="/static/website/photo-ligne-enduction-720.jpg" srcset="/static/website/photo-ligne-enduction-400.jpg 400w, /static/website/photo-ligne-enduction-720.jpg 720w, /static/website/photo-ligne-enduction-1080.jpg 1080w" sizes="(max-width:600px) calc(100vw - 48px), (max-width:900px) 446px, 430px" alt="Ligne d'enduction : bâti vertical avec bande et bobines de glassine siliconée jaune, la ligne file au fond" width="720" height="960" loading="lazy" decoding="async" style="aspect-ratio:3/4;object-position:45% 55%">
+          <figcaption><span>Ligne d'enduction</span><span>Glassine siliconée</span></figcaption>
         </figure>
       </div>
       <div>
         <ol class="steps reveal" aria-label="Un seul passage machine">
-          <li class="step"><span class="num">01</span><b>Enduire</b><p>L'adhésif est déposé sur tout type de matériau.</p></li>
+          <li class="step"><span class="num">01</span><b>Enduire</b><p>L'adhésif est déposé au verso du frontal ou sur la glassine siliconée.</p></li>
           <li class="step"><span class="num">02</span><b>Imprimer</b><p>Impression flexographique.</p></li>
-          <li class="step"><span class="num">03</span><b>Découper</b><p>Au format souhaité.</p></li>
-          <li class="step"><span class="num">04</span><b>Conditionner</b><p>Bobines et paravents.</p></li>
+          <li class="step"><span class="num">03</span><b>Découper et façonner</b><p>Au format souhaité.</p></li>
+          <li class="step"><span class="num">04</span><b>Conditionner</b><p>En automatique, en bobines et en paravents.</p></li>
         </ol>
       </div>
     </div>
@@ -299,13 +304,14 @@
     <div class="sec-head adv-head reveal">
       <span class="eyebrow">Avantages industriels</span>
       <h2 id="h-adv">Une technologie distinctive.</h2>
-      <p class="lead">Notre ligne d'enduction adapte chaque produit adhésif aux contraintes du client.</p>
+      <p class="lead">Nos lignes d'enduction adaptent chaque produit adhésif aux différentes contraintes de nos clients.</p>
     </div>
-    <div class="feat feat-4">
-      <div class="card lift reveal"><h3>Grammage de colle ajustable</h3><p>Pneumatique, agroalimentaire en milieu humide, ultra-enlevable.</p></div>
-      <div class="card lift reveal"><h3>Réserves de colle</h3><p>Des zones sans adhésif en bord d'étiquette, pour éviter le fluage.</p></div>
-      <div class="card lift reveal"><h3>Frontaux adaptés</h3><p>PP thermal, thermique bicolore, couché fort grammage 250 g.</p></div>
-      <div class="card lift reveal"><h3>Mandrin de 19 mm</h3><p>Pour les imprimantes portatives. Jusqu'à 152 mm.</p></div>
+    <div class="feat feat-5">
+      <div class="card lift reveal"><h3>Grammage de colle ajustable de 17 à 55 g/m²</h3><p>Pneumatique, agroalimentaire en milieu humide, congélation et surgélation, ultra-enlevable.</p></div>
+      <div class="card lift reveal"><h3>Réserves de colle</h3><p>Des zones sans adhésif autour de l'étiquette, pour éviter le fluage.</p></div>
+      <div class="card lift reveal"><h3>Linerless</h3><p>Suppression de la glassine siliconée.</p></div>
+      <div class="card lift reveal"><h3>Frontaux spécifiques</h3><p>PP thermal, thermique bicolore, couché fort grammage 250 g.</p></div>
+      <div class="card lift reveal"><h3>Mandrins de 19 à 152 mm</h3><p>Le 19 mm pour les imprimantes portatives.</p></div>
     </div>
   </div>
 </section>
@@ -317,42 +323,15 @@
     <div class="sec-head reveal">
       <span class="eyebrow">Nos produits</span>
       <h2 id="h-prod">Quatre familles, une même exigence technique.</h2>
-      <p class="lead">De l'étude de votre projet à la livraison, nous vous accompagnons à chaque stade de la fabrication, jusque dans vos demandes les plus techniques.</p>
+      <p class="lead">De l'étude de votre projet à la livraison, nous vous accompagnons à chaque étape de sa réalisation, y compris pour vos demandes les plus techniques.</p>
     </div>
     <div class="prods">
-      <article class="prod wide card lift die reveal"><div class="ph-img"><img src="/static/website/produit-bobines-v3-800.jpg" alt="Bobines d'étiquettes imprimées sur glassine jaune : confiture, miel, vin, cosmétique, prix, logistique et pastilles promotionnelles -20 %" loading="lazy" decoding="async" width="800" height="1000"></div><div class="body"><span class="idx num">01</span><h3><a class="stretch" href="./produits/etiquettes-bobines/">Bobines</a></h3><p>Pour la dépose automatique et les imprimantes de bureau ou portatives. Mandrin, laize et sens d'enroulement selon votre matériel.</p></div></article>
-      <article class="prod card lift die reveal"><div class="ph-img"><img src="/static/website/produit-paravents-v3-800.jpg" srcset="/static/website/produit-paravents-v3-800.jpg 800w, /static/website/produit-paravents-v3-1200.jpg 1200w" sizes="(max-width:900px) calc(100vw - 48px), 640px" alt="Deux liasses d'étiquettes blanches pliées en accordéon sur glassine jaune, une étiquette par pli, le haut de la liasse déplié" loading="lazy" decoding="async" width="800" height="600"></div><div class="body"><span class="idx num">02</span><h3><a class="stretch" href="./produits/etiquettes-paravent/">Paravents</a></h3><p>Étiquettes pliées en accordéon, pour les imprimantes à alimentation continue.</p></div></article>
-      <article class="prod card lift die reveal"><div class="ph-img"><img src="/static/website/produit-codebarres-800.jpg" srcset="/static/website/produit-codebarres-800.jpg 800w, /static/website/produit-codebarres-1200.jpg 1200w" sizes="(max-width:900px) calc(100vw - 48px), 640px" alt="Bobine d'étiquettes code-barres EAN-13 sur glassine jaune, une étiquette à moitié décollée" loading="lazy" decoding="async" width="800" height="600"></div><div class="body"><span class="idx num">03</span><h3><a class="stretch" href="./produits/etiquettes-imprimees-personnalisees/">Personnalisation</a></h3><p>Datamatrix, CMC7, numérotation et incrémentation.</p></div></article>
-      <article class="prod wide card lift die reveal"><div class="ph-img"><img src="/static/website/produit-rubans-v2-800.jpg" srcset="/static/website/produit-rubans-v2-800.jpg 800w, /static/website/produit-rubans-v2-1200.jpg 1200w" sizes="(max-width:900px) calc(100vw - 48px), 640px" alt="Rubans transfert thermique noirs sur mandrin carton, empilés, avec des étiquettes code-barres imprimées" loading="lazy" decoding="async" width="800" height="1000"></div><div class="body"><span class="idx num">04</span><h3><a class="stretch" href="./produits/rubans-transfert-thermique/">Rubans thermiques</a></h3><p>Rubans transfert assortis à vos étiquettes et à vos imprimantes.</p></div></article>
+      <article class="prod wide card lift die reveal"><div class="ph-img"><img src="/static/website/produit-bobines-v3-800.jpg" alt="Bobines d'étiquettes imprimées sur glassine jaune : confiture, miel, vin, cosmétique, prix, logistique et pastilles promotionnelles -20 %" loading="lazy" decoding="async" width="800" height="1000"></div><div class="body"><span class="idx num">01</span><h3>Bobines</h3><p>Adaptées à tous vos besoins : dépose automatique ou manuelle, impression de 1 à 4 couleurs.</p></div></article>
+      <article class="prod card lift die reveal"><div class="ph-img"><img src="/static/website/produit-paravents-v3-800.jpg" srcset="/static/website/produit-paravents-v3-800.jpg 800w, /static/website/produit-paravents-v3-1200.jpg 1200w" sizes="(max-width:900px) calc(100vw - 48px), 640px" alt="Deux liasses d'étiquettes blanches pliées en accordéon sur glassine jaune, une étiquette par pli, le haut de la liasse déplié" loading="lazy" decoding="async" width="800" height="600"></div><div class="body"><span class="idx num">02</span><h3>Paravents</h3><p>Étiquettes pliées en accordéon.</p></div></article>
+      <article class="prod card lift die reveal"><div class="ph-img"><img src="/static/website/produit-codebarres-800.jpg" srcset="/static/website/produit-codebarres-800.jpg 800w, /static/website/produit-codebarres-1200.jpg 1200w" sizes="(max-width:900px) calc(100vw - 48px), 640px" alt="Bobine d'étiquettes code-barres EAN-13 sur glassine jaune, une étiquette à moitié décollée" loading="lazy" decoding="async" width="800" height="600"></div><div class="body"><span class="idx num">03</span><h3>Personnalisation</h3><p>Datamatrix, CMC7, numérotation et incrémentation.</p></div></article>
+      <article class="prod wide card lift die reveal"><div class="ph-img"><img src="/static/website/produit-rubans-v2-800.jpg" srcset="/static/website/produit-rubans-v2-800.jpg 800w, /static/website/produit-rubans-v2-1200.jpg 1200w" sizes="(max-width:900px) calc(100vw - 48px), 640px" alt="Rubans transfert thermique noirs sur mandrin carton, empilés, avec des étiquettes code-barres imprimées" loading="lazy" decoding="async" width="800" height="1000"></div><div class="body"><span class="idx num">04</span><h3>Rubans thermiques</h3><p>Rubans transfert adaptés à chaque étiquette.</p></div></article>
     </div>
 
-    <div class="catalog">
-      <div class="cat card reveal">
-        <h3>Par conditionnement</h3>
-        <ul>
-          <li><a href="./produits/etiquettes-bobines/">Étiquettes en bobines</a></li>
-          <li><a href="./produits/etiquettes-paravent/">Étiquettes en paravent</a></li>
-          <li><a href="./produits/etiquettes-linerless/">Étiquettes linerless</a></li>
-        </ul>
-      </div>
-      <div class="cat card reveal">
-        <h3>Par usage</h3>
-        <ul>
-          <li><a href="./produits/etiquettes-techniques/">Étiquettes techniques : congélation, froid positif, spécial pneu</a></li>
-          <li><a href="./produits/etiquettes-techniques/">Adhésifs enlevables et repositionnables, réserve de colle</a></li>
-          <li><a href="./produits/etiquettes-techniques/">Forts grammages et suremballage</a></li>
-        </ul>
-      </div>
-      <div class="cat card reveal">
-        <h3>Impression et consommables</h3>
-        <ul>
-          <li><a href="./produits/etiquettes-imprimees-personnalisees/">Étiquettes imprimées, de 1 couleur à la quadri</a></li>
-          <li><a href="./produits/etiquettes-imprimees-personnalisees/">Numérotation, Datamatrix, CMC 7, données variables</a></li>
-          <li><a href="./produits/rubans-transfert-thermique/">Rubans transfert thermique</a></li>
-        </ul>
-      </div>
-    </div>
-    <a class="more reveal" href="./produits/">Voir toutes nos familles d'étiquettes</a>
   </div>
 </section>
 
@@ -361,8 +340,8 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="eyebrow">Parc machines</span>
-      <h2 id="h-parc">Un parc pour la grande série.</h2>
-      <p class="lead">Doubles débobineurs non-stop sur les grandes laizes : la bobine se change sans arrêter la machine.</p>
+      <h2 id="h-parc">Un parc adapté aux moyennes et grandes séries.</h2>
+      <p class="lead">Doubles débobineurs non-stop sur chaque ligne : la bobine se change sans arrêter la machine.</p>
     </div>
     <div class="parc-grid">
       <figure class="frame reveal" data-px="-0.04">
@@ -371,12 +350,11 @@
       </figure>
       <div>
         <div class="machines">
-          <div class="mach card lift reveal"><span class="kind">Rotative · enduction et impression</span><span class="laize num">570<small>mm de laize</small></span>
+          <div class="mach card lift reveal"><span class="kind">Rotative d'enduction et d'impression</span><span class="laize num">570<small>mm de laize</small></span>
             <ul><li>L'une des plus grandes laizes de France</li><li>2 couleurs</li></ul></div>
-          <div class="mach card lift reveal"><span class="kind">Rotative · enduction et impression</span><span class="laize num">510<small>mm de laize</small></span>
+          <div class="mach card lift reveal"><span class="kind">Rotative d'enduction et d'impression</span><span class="laize num">510<small>mm de laize</small></span>
             <ul><li>3 couleurs</li><li>Quadri en 2 passages</li></ul></div>
-          <div class="mach card lift reveal"><span class="kind">Rotative · sans impression</span><span class="laize num">330<small>mm de laize</small></span>
-            <ul><li>Étiquettes sans impression</li></ul></div>
+          <div class="mach card lift reveal"><span class="kind">Rotative</span><span class="laize num">330<small>mm de laize</small></span></div>
           <div class="mach card lift reveal"><span class="kind">Personnalisation</span><span class="laize num">150<small>mm de laize</small></span>
             <ul><li>7 imprimantes Toshiba</li><li>Datamatrix, CMC7, numérotation</li></ul></div>
         </div>
@@ -391,37 +369,32 @@
     <div class="sec-head reveal">
       <span class="eyebrow">Environnement et RSE</span>
       <h2 id="h-env">Réduire vos déchets avec le linerless.</h2>
-      <p class="lead">Réduire notre empreinte fait partie de nos valeurs depuis l'origine. La technologie linerless en est l'expression la plus directe : dans certaines applications, elle supprime la glassine de vos étiquettes.</p>
+      <p class="lead">La technologie linerless supprime la glassine de vos étiquettes et réduit d'autant vos déchets.</p>
     </div>
     <div class="compare">
       <div class="cmp card reveal">
         <span class="badge">Étiquette traditionnelle</span>
-        <h3>Silicone et glassine jetées</h3>
-<svg class="stk" viewBox="0 0 420 340" role="img" aria-label="Étiquette traditionnelle en vue éclatée : frontal, adhésif, silicone enduite sur la glassine. La silicone et la glassine sont jetées après la pose." focusable="false">
+<svg class="stk" viewBox="0 0 420 340" role="img" aria-label="Étiquette traditionnelle en vue éclatée : frontal, adhésif, dorsal en glassine siliconée. La glassine siliconée est jetée après la pose." focusable="false">
 <defs><filter id="stkSh" x="-15%" y="-30%" width="130%" height="190%"><feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#0F172A" flood-opacity=".22"/></filter></defs>
-<g class="waste"><g opacity=".55"><g filter="url(#stkSh)"><polygon points="20.0,286.0 128.0,329.2 128.0,338.2 20.0,295.0" fill="#E0A615"/><polygon points="128.0,329.2 279.2,293.2 279.2,302.2 128.0,338.2" fill="#C99510"/><polygon points="20.0,286.0 171.2,250.0 279.2,293.2 128.0,329.2" fill="#FBBF24" stroke="#B45309"/></g><g transform="translate(0,39)"><g filter="url(#stkSh)"><polygon points="20.0,242.0 128.0,285.2 128.0,290.2 20.0,247.0" fill="#8B6FE8"/><polygon points="128.0,285.2 279.2,249.2 279.2,254.2 128.0,290.2" fill="#7C5FDB"/><polygon points="20.0,242.0 171.2,206.0 279.2,249.2 128.0,285.2" fill="#A78BFA" stroke="#7C3AED"/></g></g></g><line x1="279.2" y1="293.2" x2="301.2" y2="293.2" class="lk"/><circle cx="279.2" cy="293.2" r="2.3" class="lkd"/><text x="307.2" y="291.2" class="ln lw">Silicone + glassine</text><text x="307.2" y="306.2" class="ls lw">jetées après la pose</text></g>
-<g filter="url(#stkSh)"><polygon points="20.0,132.0 128.0,175.2 128.0,181.2 20.0,138.0" fill="#0E9DB5"/><polygon points="128.0,175.2 279.2,139.2 279.2,145.2 128.0,181.2" fill="#0B8AA0"/><polygon points="20.0,132.0 171.2,96.0 279.2,139.2 128.0,175.2" fill="#22D3EE" stroke="#0E7490"/></g><line x1="279.2" y1="139.2" x2="301.2" y2="139.2" class="lk"/><circle cx="279.2" cy="139.2" r="2.3" class="lkd"/><text x="307.2" y="137.2" class="ln">Adhésif</text><text x="307.2" y="152.2" class="ls">hotmelt</text>
-<g filter="url(#stkSh)"><polygon points="20.0,76.0 128.0,119.2 128.0,128.2 20.0,85.0" fill="#CBD5E1"/><polygon points="128.0,119.2 279.2,83.2 279.2,92.2 128.0,128.2" fill="#B6C2D1"/><polygon points="20.0,76.0 171.2,40.0 279.2,83.2 128.0,119.2" fill="#E2E8F0" stroke="#94A3B8"/><g transform="matrix(1.008 -0.240 1.080 0.432 20.0 76.0)" opacity=".85"><rect x="38" y="20" width="62" height="64" rx="7" fill="none" stroke="#0E7490" stroke-width="2" stroke-dasharray="5 4"/><g fill="#334155"><rect x="48.0" y="30" width="2" height="34"/><rect x="52.2" y="30" width="1" height="34"/><rect x="56.4" y="30" width="3" height="34"/><rect x="60.6" y="30" width="1" height="34"/><rect x="64.8" y="30" width="2" height="34"/><rect x="69.0" y="30" width="1" height="34"/><rect x="73.2" y="30" width="1" height="34"/><rect x="77.4" y="30" width="3" height="34"/><rect x="81.6" y="30" width="1" height="34"/><rect x="85.8" y="30" width="2" height="34"/><rect x="90.0" y="30" width="1" height="34"/><rect x="94.2" y="30" width="2" height="34"/></g><rect x="48" y="70" width="40" height="4" rx="2" fill="#94A3B8"/></g></g><line x1="279.2" y1="83.2" x2="301.2" y2="83.2" class="lk"/><circle cx="279.2" cy="83.2" r="2.3" class="lkd"/><text x="307.2" y="81.2" class="ln">Frontal</text><text x="307.2" y="96.2" class="ls">face imprimée</text>
+<g class="waste"><g opacity=".55"><g filter="url(#stkSh)"><polygon points="20.0,286.0 128.0,329.2 128.0,338.2 20.0,295.0" fill="#E0A615"/><polygon points="128.0,329.2 279.2,293.2 279.2,302.2 128.0,338.2" fill="#C99510"/><polygon points="20.0,286.0 171.2,250.0 279.2,293.2 128.0,329.2" fill="#FBBF24" stroke="#B45309"/></g><g transform="translate(0,39)"><g filter="url(#stkSh)"><polygon points="20.0,242.0 128.0,285.2 128.0,290.2 20.0,247.0" fill="#8B6FE8"/><polygon points="128.0,285.2 279.2,249.2 279.2,254.2 128.0,290.2" fill="#7C5FDB"/><polygon points="20.0,242.0 171.2,206.0 279.2,249.2 128.0,285.2" fill="#A78BFA" stroke="#7C3AED"/></g></g></g><line x1="279.2" y1="293.2" x2="301.2" y2="293.2" class="lk"/><circle cx="279.2" cy="293.2" r="2.3" class="lkd"/><text x="307.2" y="291.2" class="ln lw">Glassine siliconée</text><text x="307.2" y="306.2" class="ls lw">jetée après la pose</text></g>
+<g filter="url(#stkSh)"><polygon points="20.0,132.0 128.0,175.2 128.0,181.2 20.0,138.0" fill="#0E9DB5"/><polygon points="128.0,175.2 279.2,139.2 279.2,145.2 128.0,181.2" fill="#0B8AA0"/><polygon points="20.0,132.0 171.2,96.0 279.2,139.2 128.0,175.2" fill="#22D3EE" stroke="#0E7490"/></g><line x1="279.2" y1="139.2" x2="301.2" y2="139.2" class="lk"/><circle cx="279.2" cy="139.2" r="2.3" class="lkd"/><text x="307.2" y="137.2" class="ln">Adhésif</text><text x="307.2" y="152.2" class="ls">hotmelt et acrylique</text>
+<g filter="url(#stkSh)"><polygon points="20.0,76.0 128.0,119.2 128.0,128.2 20.0,85.0" fill="#CBD5E1"/><polygon points="128.0,119.2 279.2,83.2 279.2,92.2 128.0,128.2" fill="#B6C2D1"/><polygon points="20.0,76.0 171.2,40.0 279.2,83.2 128.0,119.2" fill="#E2E8F0" stroke="#94A3B8"/><g transform="matrix(1.008 -0.240 1.080 0.432 20.0 76.0)" opacity=".85"><rect x="38" y="20" width="62" height="64" rx="7" fill="none" stroke="#0E7490" stroke-width="2" stroke-dasharray="5 4"/><g fill="#334155"><rect x="48.0" y="30" width="2" height="34"/><rect x="52.2" y="30" width="1" height="34"/><rect x="56.4" y="30" width="3" height="34"/><rect x="60.6" y="30" width="1" height="34"/><rect x="64.8" y="30" width="2" height="34"/><rect x="69.0" y="30" width="1" height="34"/><rect x="73.2" y="30" width="1" height="34"/><rect x="77.4" y="30" width="3" height="34"/><rect x="81.6" y="30" width="1" height="34"/><rect x="85.8" y="30" width="2" height="34"/><rect x="90.0" y="30" width="1" height="34"/><rect x="94.2" y="30" width="2" height="34"/></g><rect x="48" y="70" width="40" height="4" rx="2" fill="#94A3B8"/></g></g><line x1="279.2" y1="83.2" x2="301.2" y2="83.2" class="lk"/><circle cx="279.2" cy="83.2" r="2.3" class="lkd"/><text x="307.2" y="81.2" class="ln">Frontal</text>
 <path d="M24 196 H282" class="cut"/><text x="24" y="188" class="lcut">Posé sur le produit</text><text x="24" y="213" class="lcut lw">Jeté après la pose</text>
 </svg>
-        <p>À la pose, l'étiquette est décollée de son support. Le support siliconé ne sert plus : il part en déchet.</p>
       </div>
       <div class="cmp win card reveal">
         <span class="badge">Linerless SIFA</span>
-        <h3>Plus de glassine</h3>
-<svg class="stk" viewBox="0 0 420 340" role="img" aria-label="Étiquette linerless en vue éclatée : silicone sur la face imprimée, frontal, adhésif. Aucun support, rien à jeter." focusable="false">
-<g filter="url(#stkSh)"><polygon points="20.0,226.0 128.0,269.2 128.0,275.2 20.0,232.0" fill="#0E9DB5"/><polygon points="128.0,269.2 279.2,233.2 279.2,239.2 128.0,275.2" fill="#0B8AA0"/><polygon points="20.0,226.0 171.2,190.0 279.2,233.2 128.0,269.2" fill="#22D3EE" stroke="#0E7490"/></g><line x1="279.2" y1="233.2" x2="301.2" y2="233.2" class="lk"/><circle cx="279.2" cy="233.2" r="2.3" class="lkd"/><text x="307.2" y="231.2" class="ln">Adhésif</text><text x="307.2" y="246.2" class="ls">grammage ajusté</text>
-<g filter="url(#stkSh)"><polygon points="20.0,156.0 128.0,199.2 128.0,208.2 20.0,165.0" fill="#CBD5E1"/><polygon points="128.0,199.2 279.2,163.2 279.2,172.2 128.0,208.2" fill="#B6C2D1"/><polygon points="20.0,156.0 171.2,120.0 279.2,163.2 128.0,199.2" fill="#E2E8F0" stroke="#94A3B8"/><g transform="matrix(1.008 -0.240 1.080 0.432 20.0 156.0)" opacity=".85"><rect x="38" y="20" width="62" height="64" rx="7" fill="none" stroke="#0E7490" stroke-width="2" stroke-dasharray="5 4"/><g fill="#334155"><rect x="48.0" y="30" width="2" height="34"/><rect x="52.2" y="30" width="1" height="34"/><rect x="56.4" y="30" width="3" height="34"/><rect x="60.6" y="30" width="1" height="34"/><rect x="64.8" y="30" width="2" height="34"/><rect x="69.0" y="30" width="1" height="34"/><rect x="73.2" y="30" width="1" height="34"/><rect x="77.4" y="30" width="3" height="34"/><rect x="81.6" y="30" width="1" height="34"/><rect x="85.8" y="30" width="2" height="34"/><rect x="90.0" y="30" width="1" height="34"/><rect x="94.2" y="30" width="2" height="34"/></g><rect x="48" y="70" width="40" height="4" rx="2" fill="#94A3B8"/></g></g><line x1="279.2" y1="163.2" x2="301.2" y2="163.2" class="lk"/><circle cx="279.2" cy="163.2" r="2.3" class="lkd"/><text x="307.2" y="161.2" class="ln">Frontal</text><text x="307.2" y="176.2" class="ls">face imprimée</text>
-<g filter="url(#stkSh)" class="sil"><polygon points="20.0,94.0 128.0,137.2 128.0,141.2 20.0,98.0" fill="#8B6FE8"/><polygon points="128.0,137.2 279.2,101.2 279.2,105.2 128.0,141.2" fill="#7C5FDB"/><polygon points="20.0,94.0 171.2,58.0 279.2,101.2 128.0,137.2" fill="#A78BFA" stroke="#7C3AED"/></g><line x1="279.2" y1="101.2" x2="301.2" y2="101.2" class="lk"/><circle cx="279.2" cy="101.2" r="2.3" class="lkd"/><text x="307.2" y="99.2" class="ln">Silicone</text><text x="307.2" y="114.2" class="ls">sur la face imprimée</text>
+<svg class="stk" viewBox="0 0 420 340" role="img" aria-label="Étiquette linerless en vue éclatée : silicone sur la face imprimée, frontal, adhésif. Aucun dorsal, rien à jeter." focusable="false">
+<g filter="url(#stkSh)"><polygon points="20.0,226.0 128.0,269.2 128.0,275.2 20.0,232.0" fill="#0E9DB5"/><polygon points="128.0,269.2 279.2,233.2 279.2,239.2 128.0,275.2" fill="#0B8AA0"/><polygon points="20.0,226.0 171.2,190.0 279.2,233.2 128.0,269.2" fill="#22D3EE" stroke="#0E7490"/></g><line x1="279.2" y1="233.2" x2="301.2" y2="233.2" class="lk"/><circle cx="279.2" cy="233.2" r="2.3" class="lkd"/><text x="307.2" y="231.2" class="ln">Adhésif</text>
+<g filter="url(#stkSh)"><polygon points="20.0,156.0 128.0,199.2 128.0,208.2 20.0,165.0" fill="#CBD5E1"/><polygon points="128.0,199.2 279.2,163.2 279.2,172.2 128.0,208.2" fill="#B6C2D1"/><polygon points="20.0,156.0 171.2,120.0 279.2,163.2 128.0,199.2" fill="#E2E8F0" stroke="#94A3B8"/><g transform="matrix(1.008 -0.240 1.080 0.432 20.0 156.0)" opacity=".85"><rect x="38" y="20" width="62" height="64" rx="7" fill="none" stroke="#0E7490" stroke-width="2" stroke-dasharray="5 4"/><g fill="#334155"><rect x="48.0" y="30" width="2" height="34"/><rect x="52.2" y="30" width="1" height="34"/><rect x="56.4" y="30" width="3" height="34"/><rect x="60.6" y="30" width="1" height="34"/><rect x="64.8" y="30" width="2" height="34"/><rect x="69.0" y="30" width="1" height="34"/><rect x="73.2" y="30" width="1" height="34"/><rect x="77.4" y="30" width="3" height="34"/><rect x="81.6" y="30" width="1" height="34"/><rect x="85.8" y="30" width="2" height="34"/><rect x="90.0" y="30" width="1" height="34"/><rect x="94.2" y="30" width="2" height="34"/></g><rect x="48" y="70" width="40" height="4" rx="2" fill="#94A3B8"/></g></g><line x1="279.2" y1="163.2" x2="301.2" y2="163.2" class="lk"/><circle cx="279.2" cy="163.2" r="2.3" class="lkd"/><text x="307.2" y="161.2" class="ln">Frontal</text>
+<g filter="url(#stkSh)" class="sil"><polygon points="20.0,94.0 128.0,137.2 128.0,141.2 20.0,98.0" fill="#8B6FE8"/><polygon points="128.0,137.2 279.2,101.2 279.2,105.2 128.0,141.2" fill="#7C5FDB"/><polygon points="20.0,94.0 171.2,58.0 279.2,101.2 128.0,137.2" fill="#A78BFA" stroke="#7C3AED"/></g><line x1="279.2" y1="101.2" x2="301.2" y2="101.2" class="lk"/><circle cx="279.2" cy="101.2" r="2.3" class="lkd"/><text x="307.2" y="99.2" class="ln">Silicone</text>
 <g class="nothing"><path d="M80 300 h150" class="cut"/><path d="M80 291 l7 7 l12 -14" class="ok"/><text x="106" y="298" class="lok">Rien à jeter</text></g>
 </svg>
-        <p>La couche silicone passe sur la face imprimée : enroulée en bobine, l'étiquette repose sur la précédente sans glassine. Plus de glassine à jeter ou à retraiter.</p>
-        <p>Comme nous enduisons nous-mêmes, le grammage de colle est ajusté à votre application.</p>
       </div>
     </div>
     <div class="partner card reveal">
       <div class="lg"><img src="/static/website/cert-soprema.png" alt="Logo Soprema" loading="lazy" width="329" height="128"></div>
-      <div><span class="eyebrow">Partenariat</span><b>Partenariat avec Soprema</b></div>
+      <div><span class="eyebrow">Partenariat</span><b>Soprema, notre partenaire pour la gestion de vos glassines</b></div>
     </div>
 
     <div class="env-sub reveal">
@@ -430,15 +403,15 @@
     </div>
     <div class="engage">
       <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-ecovadis.png" alt="Logo EcoVadis" loading="lazy" width="105" height="105"></div><b>EcoVadis</b><span>Évaluation RSE : <span class="num">55/100</span> (août 2025).</span></div>
-      <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-bilan-carbone.png" alt="Logo Bilan Carbone" loading="lazy" width="794" height="212"></div><b>Bilan carbone</b><span>Scopes 1, 2 et 3 réalisés en 2025.</span></div>
+      <div class="eng card lift reveal"><div class="lg"><img class="lg-sm" src="/static/website/cert-bilan-carbone.png" alt="Logo Bilan Carbone" loading="lazy" width="794" height="212"></div><b>Bilan carbone</b><span>Scopes 1, 2 et 3 réalisés en 2025.</span></div>
       <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-globalcompact.png" alt="Logo Pacte mondial des Nations unies" loading="lazy" width="154" height="143"></div><b>Pacte mondial de l'ONU</b><span>Signataire depuis 2018.</span></div>
       <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-frenchfab.png" alt="Logo La French Fab" loading="lazy" width="272" height="300"></div><b>La French Fab</b><span>Membre depuis 2021.</span></div>
       <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-imprimvert.png" alt="Logo Imprim'Vert" loading="lazy" width="107" height="54"></div><b>Imprim'Vert</b><span>Site certifié Imprim'Vert.</span></div>
       <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-fsc.png" alt="Logo FSC" loading="lazy" width="47" height="56"></div><b>FSC®</b><span>Chaîne de contrôle certifiée FSC® pour les frontaux et les glassines. Licence FSC® C231059.</span></div>
-      <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-provigis.png" alt="Logo Provigis" loading="lazy" width="93" height="93"></div><b>Provigis</b><span>Conformité fournisseur et documents à jour.</span></div>
-      <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-ramery.png" alt="Logo Ramery Environnement" loading="lazy" width="238" height="87"></div><b>Ramery</b><span>Contrat pour l'enlèvement des déchets de production.</span></div>
+      <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-provigis.png" alt="Logo Provigis" loading="lazy" width="93" height="93"></div><b>Provigis Silver</b><span>Conformité fournisseur et documents à jour.</span></div>
+      <div class="eng card lift reveal"><div class="lg"><img class="lg-sm" src="/static/website/cert-ramery.png" alt="Logo Ramery Environnement" loading="lazy" width="238" height="87"></div><b>Ramery</b><span>Contrat pour l'enlèvement de nos déchets.</span></div>
       <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-ollib.png" alt="Logo Olli-B Environnement" loading="lazy" width="117" height="34"></div><b>Olli-B</b><span>Produits chimiques, encres usagées et torchons industriels récupérés.</span></div>
-      <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-comtree.png" alt="Logo Com &amp; Tree" loading="lazy" width="136" height="90"></div><b>Com &amp; Tree</b><span>Démarche RSE selon l'ISO 26000.</span></div>
+      <div class="eng card lift reveal"><div class="lg"><img src="/static/website/cert-comtree.png" alt="Logo Com &amp; Tree" loading="lazy" width="136" height="90"></div><b>Com &amp; Tree</b><span>Démarche RSE selon l'ISO 26000, en cours.</span></div>
     </div>
   </div>
 </section>
@@ -448,41 +421,18 @@
   <div class="wrap">
     <div class="sec-head reveal">
       <span class="eyebrow">Ils nous font confiance</span>
-      <h2 id="h-cli">120 clients, de la PME au groupe international.</h2>
-      <p class="lead">Parmi eux : Roquette, DB Schenker, Carrefour, Danone, Nestlé, Lidl, IKEA.</p>
+      <h2 id="h-cli">120 clients, de la PME aux groupes internationaux.</h2>
+      <p class="lead">Parmi eux : Roquette, DSV, Carrefour, Danone, Nestlé, Lidl, IKEA.</p>
     </div>
   </div>
-  <div class="marquee reveal" role="img" aria-label="Logos de 50 clients de SIFA, dont Roquette, DB Schenker, Carrefour, Danone, Nestlé, Lidl et IKEA">
-    <div class="track"><img src="/static/website/clients-bande-1.png" alt="" width="5314" height="300" loading="lazy"><img src="/static/website/clients-bande-1.png" alt="" width="5314" height="300" loading="lazy"></div>
-  </div>
-  <div class="marquee rev reveal" aria-hidden="true">
-    <div class="track"><img src="/static/website/clients-bande-2.png" alt="" width="4903" height="300" loading="lazy"><img src="/static/website/clients-bande-2.png" alt="" width="4903" height="300" loading="lazy"></div>
-  </div>
-</section>
-
-<!-- ENTREPRISE -->
-<section class="sec alt" id="entreprise" aria-labelledby="h-ent">
-  <div class="bigword" aria-hidden="true" data-px="0.05">1987</div>
-  <div class="wrap">
-    <div class="ent-grid">
-      <div class="reveal">
-        <span class="eyebrow">L'entreprise</span>
-        <h2 id="h-ent">Près de 40 ans dans les Hauts-de-France.</h2>
-        <p class="lead">Fondée en 1987, SIFA est une entreprise française spécialisée dans la fabrication d'étiquettes adhésives. Notre site de 3 000 m², à proximité de Lille, est équipé pour proposer des solutions d'étiquetage sur mesure et personnalisées.</p>
-        <p class="lead">Installés depuis 2018 dans une usine récente à Roubaix, nous produisons en continu : une équipe de production dédiée, en 2 ou 3×8, 5 à 6 jours par semaine. Un deuxième site est prévu en 2027, dans le cadre de notre plan de continuité d'activité.</p>
-      </div>
-      <div class="collage reveal">
-        <figure class="frame main" data-px="-0.04">
-          <img src="/static/website/photo-facade-720.jpg" srcset="/static/website/photo-facade-720.jpg 720w, /static/website/photo-facade-1200.jpg 1200w" sizes="(max-width:600px) calc(100vw - 48px), (max-width:900px) 506px, 530px" alt="Façade de l'usine SIFA à Roubaix, mise en service en 2018" width="720" height="532" loading="lazy" decoding="async" style="aspect-ratio:720/532;object-position:50% 60%">
-          <figcaption><span>L'usine de Roubaix</span><span>Depuis 2018</span></figcaption>
-        </figure>
-        <figure class="frame side" data-px="0.05">
-          <img src="/static/website/photo-ligne-derouleurs-720.jpg" srcset="/static/website/photo-ligne-derouleurs-400.jpg 400w, /static/website/photo-ligne-derouleurs-720.jpg 720w" sizes="(max-width:600px) 44vw, 240px" alt="Doubles débobineurs en tête de ligne : une bobine de papier en attente, la ligne file au fond" width="720" height="960" loading="lazy" decoding="async">
-          <figcaption><span>En production</span><span>2 ou 3×8</span></figcaption>
-        </figure>
-      </div>
-    </div>
-  </div>
+  <!-- @clients -->
+<div class="marquee reveal">
+  <ul class="track"><li><img src="/static/website/client-roquette.png" alt="Roquette" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-dsv.svg" alt="DSV" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-carrefour.svg" alt="Carrefour" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-danone.png" alt="Danone" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-stellantis.svg" alt="Stellantis" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-kiabi.svg" alt="Kiabi" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-okaidi.png" alt="Okaïdi" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-tempo-one.png" alt="Tempo One" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-sato.png" alt="Sato" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-groupe-mazet.png" alt="Groupe Mazet" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-ad.svg" alt="AD" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-nanotera.png" alt="Nanotera" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-maitre-coq.png" alt="Maître CoQ" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-sonepar.svg" alt="Sonepar" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-william-saurin.png" alt="William Saurin" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-colruyt.svg" alt="Colruyt" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-zetes.png" alt="Zetes" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-grand-frais.svg" alt="Grand Frais" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-andros.png" alt="Andros" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-id-logistics.svg" alt="ID Logistics" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-roquette.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-dsv.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-carrefour.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-danone.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-stellantis.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-kiabi.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-okaidi.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-tempo-one.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-sato.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-groupe-mazet.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-ad.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-nanotera.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-maitre-coq.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-sonepar.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-william-saurin.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-colruyt.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-zetes.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-grand-frais.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-andros.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-id-logistics.svg" alt="" width="160" height="60" loading="lazy"></li></ul>
+</div>
+<div class="marquee rev reveal">
+  <ul class="track"><li><img src="/static/website/client-nestle.svg" alt="Nestlé" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-lidl.svg" alt="Lidl" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-ikea.svg" alt="IKEA" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-credit-agricole.svg" alt="Crédit Agricole" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-videojet.png" alt="Videojet" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-wepa.png" alt="Wepa" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-prolians.png" alt="Prolians" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-ldc.svg" alt="LDC" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-boulanger.svg" alt="Boulanger" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-bonduelle.svg" alt="Bonduelle" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-monoprix.svg" alt="Monoprix" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-e-leclerc.svg" alt="E.Leclerc" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-mars-food.svg" alt="Mars Food" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-lesieur.png" alt="Lesieur" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-eurofins.png" alt="Eurofins" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-altavia.png" alt="Altavia" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-sergent-major.png" alt="Sergent Major" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-lyreco.png" alt="Lyreco" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-first-stop.svg" alt="First Stop" width="160" height="60" loading="lazy"></li><li><img src="/static/website/client-itw.svg" alt="ITW" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-nestle.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-lidl.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-ikea.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-credit-agricole.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-videojet.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-wepa.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-prolians.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-ldc.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-boulanger.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-bonduelle.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-monoprix.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-e-leclerc.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-mars-food.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-lesieur.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-eurofins.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-altavia.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-sergent-major.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-lyreco.png" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-first-stop.svg" alt="" width="160" height="60" loading="lazy"></li><li aria-hidden="true"><img src="/static/website/client-itw.svg" alt="" width="160" height="60" loading="lazy"></li></ul>
+</div>
+<!-- /@clients -->
 </section>
 
 <!-- CONTACT -->
@@ -518,17 +468,9 @@
   <div class="cstrip" aria-hidden="true"><b style="background:var(--cmy-c)"></b><b style="background:var(--cmy-m)"></b><b style="background:var(--cmy-y)"></b><b style="background:var(--cmy-k)"></b><b style="background:var(--frontal)"></b><b style="background:var(--adhesif)"></b><b style="background:var(--silicone)"></b><b style="background:var(--support)"></b></div>
   <div class="wrap">
     <div>
-      <a class="logo" href="./" aria-label="SIFA, page d'accueil"><img src="/static/website/logo-sifa-92.png" alt="SIFA" width="88" height="46" loading="lazy"></a>
+      <a class="logo" href="./" aria-label="SIFA, page d'accueil"><img src="/static/website/logo-sifa-400.png" alt="SIFA" width="113" height="60" loading="lazy"></a>
       <p style="margin-top:14px;max-width:320px">Fabricant et enducteur d'étiquettes adhésives à Roubaix depuis 1987.</p>
     </div>
-    <div><h2 class="ft-h">Produits</h2><ul>
-      <li><a href="./produits/etiquettes-bobines/">Étiquettes en bobines</a></li>
-      <li><a href="./produits/etiquettes-paravent/">Étiquettes en paravent</a></li>
-      <li><a href="./produits/etiquettes-linerless/">Étiquettes linerless</a></li>
-      <li><a href="./produits/etiquettes-techniques/">Étiquettes techniques</a></li>
-      <li><a href="./produits/etiquettes-imprimees-personnalisees/">Étiquettes imprimées et personnalisées</a></li>
-      <li><a href="./produits/rubans-transfert-thermique/">Rubans transfert thermique</a></li>
-    </ul></div>
     <div><h2 class="ft-h">SIFA</h2><ul>
       <li><a href="./#enduction">Notre savoir-faire d'enducteur</a></li>
       <li><a href="./#parc">Parc machines</a></li>
@@ -551,7 +493,7 @@
 <!-- /@footer -->
 
 <!-- @scripts -->
-<script src="/static/website/site.js?v=eb85a5e7" defer></script>
+<script src="/static/website/site.js?v=d01fb934" defer></script>
 <!-- /@scripts -->
 </body>
 </html>

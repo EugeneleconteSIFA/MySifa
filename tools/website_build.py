@@ -8,8 +8,11 @@ fichiers que l'on édite. Ce script ne réécrit que les blocs balisés :
     <!-- @crumbs -->   ... <!-- /@crumbs -->   fil d'Ariane visible (sous-pages)
     <!-- @footer -->   ... <!-- /@footer -->   pied de page (_partials/footer.html)
     <!-- @scripts -->  ... <!-- /@scripts -->  site.js
+    <!-- @clients -->  ... <!-- /@clients -->  bandeau des logos clients (accueil)
 
-Les titres, descriptions et l'ordre des pages sont dans _partials/site.json.
+Les titres, descriptions et l'ordre des pages sont dans _partials/site.json,
+comme la liste des logos clients (deux rangées, fichiers client-*.svg|png
+dans static/website/).
 Chaque page existe en français et en anglais : la clé « en » du registre donne
 le chemin, le titre et la description de la version anglaise (sous en/), qui
 utilise _partials/header.en.html et footer.en.html. Les deux versions se
@@ -113,6 +116,12 @@ def json_ld(reg, page):
             "telephone": "+33 3 20 69 01 01",
             "email": "contact@sifa.pro",
             "address": adresse,
+            "openingHoursSpecification": [{
+                "@type": "OpeningHoursSpecification",
+                "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+                "opens": "08:00",
+                "closes": "17:00",
+            }],
             "parentOrganization": {"@id": org_id},
         },
         {
@@ -225,6 +234,23 @@ def bloc_crumbs(reg, page):
     return f'<nav class="crumbs" aria-label="{esc(TXT[page["lang"]]["ariane"])}"><ol>' + "".join(items) + "</ol></nav>"
 
 
+def bloc_clients(reg):
+    """Deux rangées défilantes de logos clients ; chaque rangée est doublée
+    (copie masquée aux lecteurs d'écran) pour que l'animation boucle."""
+    rangs = []
+    for i, rang in enumerate(reg.get("clients", [])):
+        for nom, fichier in rang:
+            if not (STATIC / fichier).exists():
+                raise SystemExit(f"logo client absent : static/website/{fichier}")
+        vus = "".join(f'<li><img src="/static/website/{esc(f)}" alt="{esc(n)}" width="160" height="60" loading="lazy"></li>'
+                      for n, f in rang)
+        copie = "".join(f'<li aria-hidden="true"><img src="/static/website/{esc(f)}" alt="" width="160" height="60" loading="lazy"></li>'
+                        for n, f in rang)
+        rev = " rev" if i % 2 else ""
+        rangs.append(f'<div class="marquee{rev} reveal">\n  <ul class="track">{vus}{copie}</ul>\n</div>')
+    return "\n".join(rangs)
+
+
 def remplacer(texte, nom, contenu, obligatoire=True):
     motif = re.compile(r"(<!-- @%s -->)(.*?)(<!-- /@%s -->)" % (nom, nom), re.S)
     if not motif.search(texte):
@@ -269,6 +295,7 @@ def main():
         s = remplacer(s, "header", bloc_partiel("header.html", page))
         s = remplacer(s, "footer", bloc_partiel("footer.html", page))
         s = remplacer(s, "crumbs", bloc_crumbs(reg, page), obligatoire=False)
+        s = remplacer(s, "clients", bloc_clients(reg), obligatoire=False)
         s = remplacer(s, "scripts", f'<script src="/static/website/site.js?v={v_js}" defer></script>')
         alertes += controler(page["path"] or "/", s)
         if f'<html lang="{page["lang"]}"' not in s:

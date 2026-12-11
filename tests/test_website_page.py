@@ -29,9 +29,9 @@ def test_sans_session_redirige_vers_login(monkeypatch):
     r = c.get("/website", follow_redirects=False)
     assert r.status_code == 302
     assert r.headers["location"] == "/?next=/website"
-    r = c.get("/website/produits/etiquettes-bobines/", follow_redirects=False)
+    r = c.get("/website/notre-histoire/", follow_redirects=False)
     assert r.status_code == 302
-    assert r.headers["location"] == "/?next=/website/produits/etiquettes-bobines/"
+    assert r.headers["location"] == "/?next=/website/notre-histoire/"
 
 
 def test_racine_sans_barre_redirige_vers_racine_avec_barre(monkeypatch):
@@ -53,9 +53,9 @@ def test_accueil_servi_non_indexe(monkeypatch):
 
 def test_sous_page_servie(monkeypatch):
     _connecte(monkeypatch)
-    r = _client().get("/website/produits/etiquettes-linerless/")
+    r = _client().get("/website/notre-histoire/")
     assert r.status_code == 200
-    assert "Étiquettes linerless</h1>" in r.text
+    assert "<h1" in r.text
     assert r.headers["x-robots-tag"] == "noindex, nofollow"
     assert '"BreadcrumbList"' in r.text
 
@@ -64,12 +64,12 @@ def test_version_anglaise_servie_et_reliee(monkeypatch):
     """Chaque page anglaise répond, pointe vers sa jumelle française et inversement."""
     _connecte(monkeypatch)
     c = _client()
-    fr = c.get("/website/produits/etiquettes-paravent/").text
-    en = c.get("/website/en/products/fanfold-labels/")
+    fr = c.get("/website/notre-histoire/").text
+    en = c.get("/website/en/our-story/")
     assert en.status_code == 200
     assert '<html lang="en"' in en.text
-    lien_fr = 'hreflang="fr" href="https://www.sifapro.fr/produits/etiquettes-paravent/"'
-    lien_en = 'hreflang="en" href="https://www.sifapro.fr/en/products/fanfold-labels/"'
+    lien_fr = 'hreflang="fr" href="https://www.sifapro.fr/notre-histoire/"'
+    lien_en = 'hreflang="en" href="https://www.sifapro.fr/en/our-story/"'
     for page in (fr, en.text):
         assert lien_fr in page and lien_en in page
         assert 'class="lang-sw"' in page
@@ -77,7 +77,7 @@ def test_version_anglaise_servie_et_reliee(monkeypatch):
 
 
 def test_blocs_partages_a_jour():
-    """Les blocs générés par tools/website_build.py sont à jour sur les 24 pages."""
+    """Les blocs générés par tools/website_build.py sont à jour sur toutes les pages."""
     import subprocess
     r = subprocess.run([sys.executable, "tools/website_build.py", "--check"],
                        capture_output=True, text=True)
@@ -95,7 +95,7 @@ def test_traversee_refusee(monkeypatch):
     _connecte(monkeypatch)
     c = _client()
     for chemin in ("/website/..%2fwebsite_page.py", "/website/%2e%2e/%2e%2e/main.py",
-                   "/website/produits/..%2f..%2f..%2fconfig.py", "/website/_partials/",
+                   "/website/contact/..%2f..%2f..%2fconfig.py", "/website/_partials/",
                    "/website/_partials/site.json", "/website/.git/"):
         r = c.get(chemin, follow_redirects=False)
         assert r.status_code == 404, (chemin, r.status_code)
@@ -104,6 +104,6 @@ def test_traversee_refusee(monkeypatch):
 
 def test_page_inconnue_404(monkeypatch):
     _connecte(monkeypatch)
-    r = _client().get("/website/produits/etiquettes-rfid/")
+    r = _client().get("/website/produits/etiquettes-bobines/")
     assert r.status_code == 404
     assert r.headers["x-robots-tag"] == "noindex, nofollow"
