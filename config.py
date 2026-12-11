@@ -669,7 +669,7 @@ FSC_CONTROLE_VALIDITE_JOURS = int(os.getenv("FSC_CONTROLE_VALIDITE_JOURS", "365"
 FSC_LECTURE_IA_ACTIVE = os.getenv("FSC_LECTURE_IA_ACTIVE", "1") not in ("0", "false", "False")
 FSC_LECTURE_IA_MODELE = os.getenv(
     "FSC_LECTURE_IA_MODELE",
-    os.getenv("DEVIS_IA_MODELE", "claude-sonnet-4-5-20250929"),
+    os.getenv("DEVIS_IA_MODELE", "claude-sonnet-5-5"),
 )
 
 # ─── FSC — registres de chaîne de contrôle (FSC-STD-40-004 V3-1) ───────
@@ -1616,7 +1616,10 @@ def ia_tarifs_modeles() -> dict:
 # maison ; l'IA prend le relais dès qu'un champ clé manque, ou que le fichier
 # n'est pas un classeur (PDF, scan, photo d'un tirage).
 DEVIS_IA_ACTIVE = os.getenv("DEVIS_IA_ACTIVE", "1") not in ("0", "false", "False")
-DEVIS_IA_MODELE = os.getenv("DEVIS_IA_MODELE", "claude-sonnet-4-5-20250929")
+# claude-sonnet-4-5-20250929 retiré par Anthropic le 30/11/2026 (404 relevé le
+# 11/12/2026 sur la lecture des scans d'OF) : devis, FSC, mémo expé et e-mails
+# commandes, qui en héritent, échouaient tous sans .env qui le surcharge.
+DEVIS_IA_MODELE = os.getenv("DEVIS_IA_MODELE", "claude-sonnet-5-5")
 # ─── MyExpé — mémo du matin ────────────────────────────────────────
 # Boîte qui expédie le mémo quotidien au service expédition (heure et
 # destinataires se règlent dans MyExpé › Pilotage, pas ici).
@@ -2573,7 +2576,7 @@ OF_RETOUR_ECART_ALERTE = float(os.getenv("OF_RETOUR_ECART_ALERTE", "0.2"))
 # Lecture du retour de prod sur le scan de l'OF papier (11/12/2026) : cases
 # vertes manuscrites lues par le modèle, une fois par scan (of_scan_lectures).
 OF_SCAN_LECTURE_ACTIVE = os.getenv("OF_SCAN_LECTURE_ACTIVE", "1") not in ("0", "false", "False")
-OF_SCAN_LECTURE_MODELE = os.getenv("OF_SCAN_LECTURE_MODELE", FSC_LECTURE_IA_MODELE)
+OF_SCAN_LECTURE_MODELE = os.getenv("OF_SCAN_LECTURE_MODELE", "claude-sonnet-5-5")
 
 # ─── MyAO › Prospects fournisseurs (30/11/2026) ─────────────────────
 # Recherche IA d'une société : Claude cherche sur le web, lit son site et
