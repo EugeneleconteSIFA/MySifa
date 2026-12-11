@@ -267,6 +267,20 @@ async def prod_outil_constat(request: Request):
             detail={"etat": (r["etat"] or {}).get("label") if body.get("etat") else None,
                     "commentaire": bool(str(body.get("commentaire") or "").strip())},
         )
+        if (r.get("etat") or {}).get("cle") == outils_parc.ETAT_HS:
+            # Email au labo (11/12/2026), dans un fil à part.
+            try:
+                from datetime import datetime as _dt
+                from app.services import outils_hs_email
+                o = r.get("outil") or {}
+                outils_hs_email.prevenir(
+                    type_cle=type_cle, type_label=ref.label_type(conn, type_cle),
+                    numero=o.get("numero") or "", libelle=o.get("label"),
+                    motif=str(body.get("commentaire") or "").strip() or None,
+                    qui=_qui(user), le=_dt.now().strftime("%Y-%m-%dT%H:%M:%S"),
+                    depuis="myprod")
+            except Exception:
+                pass
         return r
 
 

@@ -4648,6 +4648,21 @@ async def completer_changement_outil(saisie_id: int, request: Request):
         ).fetchone()
         saisie = dict(maj)
         _enrich_saisies_outils(conn, [saisie])
+        if hs_signale:
+            # Email au labo (11/12/2026) : après l'écriture, dans un fil à part.
+            try:
+                from app.services import outils as _ref_outils, outils_hs_email
+                o = _ref_outils.get_outil(conn, o_avant) or {}
+                outils_hs_email.prevenir(
+                    type_cle=o.get("type_cle"),
+                    type_label=_ref_outils.label_type(conn, o.get("type_cle")),
+                    numero=o.get("numero") or "", libelle=o.get("label"),
+                    motif=hs_motif,
+                    qui=(row["operateur"] or user.get("nom") or user.get("email") or ""),
+                    le=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+                    machine=row["machine"], dossier=row["no_dossier"], depuis="saisie")
+            except Exception:
+                logger.exception("email HS de l'outil %s non envoyé", o_avant)
 
     log_action(
         user=user, action="SAISIE", module="fabrication",

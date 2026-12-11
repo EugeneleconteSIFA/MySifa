@@ -816,6 +816,12 @@ OUTIL_REMISE = ("remis", "Remettre en service")
 # Un commentaire RVGI qui commence par ce motif (« HS au 11/12/2025 ») est
 # rappelé à côté de l'état, sans valoir signalement MySifa (09/12/2026).
 OUTIL_RVGI_HS_MOTIF = os.getenv("OUTIL_RVGI_HS_MOTIF", r"^\s*hs\b")
+# Outil signalé HS : un email part tout de suite (décision du 11/12/2026).
+# Natures concernées (clés de outil_types, séparées par des virgules), à qui
+# il part, et la boîte qui l'envoie : celle de la production. Vide = coupé.
+OUTIL_HS_EMAIL_NATURES = [c.strip() for c in os.getenv("OUTIL_HS_EMAIL_NATURES", "plaque").split(",") if c.strip()]
+OUTIL_HS_EMAIL_A = [a.strip() for a in os.getenv("OUTIL_HS_EMAIL_A", "fmehdi@sifa.pro,laboratoire@sifa.pro").split(",") if a.strip()]
+OUTIL_HS_EMAIL_DE = os.getenv("OUTIL_HS_EMAIL_DE", "production@sifa.pro")
 
 
 def outil_etats() -> list:
