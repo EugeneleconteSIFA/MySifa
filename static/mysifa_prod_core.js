@@ -2974,6 +2974,14 @@ function ofeRetourProposeHtml(m){
       if(p.ecarts&&p.ecarts.length&&!(m.retour_scan&&m.retour_scan.valeurs&&Object.keys(m.retour_scan.valeurs).length)){
         html+=ligne('<strong>À vérifier : '+escHtml(p.ecarts.join(' · '))+'</strong>','var(--danger)');
       }
+      // Saisies passées sous le dossier d'une autre ligne (12/12/2026).
+      (m.saisies_croisees||[]).forEach(function(c){
+        const lien=' <a href="/prod?page=of&of='+encodeURIComponent(c.of_id)+'" target="_blank" rel="noopener" style="color:inherit">Voir l\'OF ↗</a>';
+        const txt=c.sens==='ici'
+          ? 'Saisies probablement passées sous le mauvais dossier : celles de cet OF ('+fmt(c.saisies)+') correspondent au scan de '+c.of_numero+' ('+fmt(c.scan)+').'
+          : 'La production de cet OF est probablement saisie sous le dossier '+c.of_numero+' : ses saisies ('+fmt(c.saisies)+') sont proches du scan de cet OF ('+fmt(c.scan)+').';
+        html+=ligne('<strong>'+escHtml(txt)+'</strong>'+lien,'var(--danger)');
+      });
     }
   }
   if(ofeRetourProposeAReprendre(m).length){

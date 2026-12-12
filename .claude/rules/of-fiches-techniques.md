@@ -791,6 +791,13 @@ un à un sur les données réelles. Restent sans OF : plusieurs OF identiques
 (« Stock 10/06/26 » × 3), ou nom sans indice (« OF STOCK 601-0161 »).
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
+**Saisies passées sous le dossier d'une autre ligne** (12/12/2026, `saisies_croisees`).
+Constat 9932170 : L1 et L3 saisies l'une sous l'autre (saisies L1 674 000 = scan L3).
+Quand les saisies d'un OF s'écartent de plus de 10 % de son scan, on les compare aux
+scans des autres OF de la même commande (numéro 99xxxxx) : égales à 3 % près →
+« saisies probablement passées sous le mauvais dossier » ; et son scan aux saisies des
+autres OF : à 10 % près → « production probablement saisie sous le dossier X ».
+Lien vers l'autre OF. Rien n'est réattribué : les saisies se corrigent dans MyProd.
 Test : `python3 tests/test_of_retour_propose.py`.
 
 **Nombres à milliers des PDF d'OF** (11/12/2026). `[\d,\.]+` s'arrêtait à
