@@ -775,6 +775,12 @@ souvent le théorique recopié. Test : `python3 tests/test_of_scan_lecture.py`.
 celui du scan. Plusieurs candidats : pas de lien. Cartes, tableau et aperçus du
 scan portent « Voir l'OF ↗ » (`lienOf`, `/prod?page=of&of=<id>`, nouvel onglet).
 Au 11/12/2026 : 259 scans sur 473 ; 104 n'ont pas de numéro lu.
+Colonnes OF, Dossier, Production du tableau (12/12/2026, `_completer_depuis_of`) :
+elles suivent l'OF trouvé (`of_id`) et le dossier du planning relié à cet OF, plus
+seulement ce que l'import avait écrit (59 dossiers sur 473). Numéro d'OF et dossier
+déduits s'affichent en retrait (`of_deduit`, `dossier_deduit`), machine du dossier
+avant celle de l'OF. Affichage seulement. Les scans d'avant les saisies MySifa
+(30/03/2026) restent en partie vides : leur production n'existe pas ici.
 La même règle vaut dans l'autre sens (`SQL_SCAN_DE_OF`, `of_scan_lecture.py`) :
 un scan non rattaché dont le numéro est contenu dans celui d'un seul OF est le
 scan de cet OF (scan « 9932171 », OF « 9932171 - 172 - 173 -174 ») : liste, icône,

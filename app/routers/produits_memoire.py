@@ -227,15 +227,66 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
         except Exception:
             attendus = None
 
-    docs = []
-    for r in rows:
-        d = dict(r)
-        d["machine"] = d.get("serie_machine") or d.get("of_machine")
-        d["client"] = d.get("serie_client")
-        d["etiquettes"] = d.get("serie_etiquettes") or d.get("of_qte_etiquettes")
-        docs.append(d)
+        docs = []
+        for r in rows:
+            d = dict(r)
+            try:
+                _completer_depuis_of(conn, d)
+            except Exception:
+                pass
+            d["machine"] = d.get("serie_machine") or d.get("dossier_machine") or d.get("of_machine")
+            d["client"] = d.get("serie_client")
+            d["etiquettes"] = d.get("serie_etiquettes") or d.get("of_qte_etiquettes")
+            docs.append(d)
     return {"documents": docs, "total": int(total or 0),
             "a_rattacher": int(a_rattacher or 0), "attendus": attendus, "affiches": len(docs)}
+
+
+def _completer_depuis_of(conn, d: dict) -> None:
+    """Colonnes OF, Dossier et Production d'un scan (12/12/2026) : elles ne
+    lisaient que ce que l'import avait écrit (lien enregistré, dossier trouvé
+    ce jour-là). Elles suivent désormais l'OF trouvé (`of_id` : relié, même
+    numéro, numéro contenu, nom du fichier) et le dossier du planning relié à
+    cet OF. Affichage seulement : rien n'est écrit. `of_deduit` /
+    `dossier_deduit` disent ce qui ne vient pas du scan lui-même."""
+    oid = d.get("of_id")
+    if not oid:
+        return
+    if d.get("of_machine") is None or d.get("of_qte_etiquettes") is None:
+        o = conn.execute(
+            "SELECT of_numero, machine, laize, format, qte_etiquettes FROM of_imports WHERE id = ?",
+            (oid,),
+        ).fetchone()
+        if o:
+            d["of_machine"] = d.get("of_machine") or o["machine"]
+            d["of_laize"] = d.get("of_laize") or o["laize"]
+            d["of_format"] = d.get("of_format") or o["format"]
+            d["of_qte_etiquettes"] = d.get("of_qte_etiquettes") or o["qte_etiquettes"]
+            if not str(d.get("of_numero") or "").strip() and o["of_numero"]:
+                d["of_numero"] = o["of_numero"]
+                d["of_deduit"] = True
+    pe = conn.execute(
+        "SELECT pe.reference, m.nom AS machine FROM planning_entries pe "
+        "LEFT JOIN machines m ON m.id = pe.machine_id "
+        "WHERE (pe.of_import_id = ? OR pe.id IN "
+        "(SELECT planning_entry_id FROM planning_of_links WHERE of_import_id = ?)) "
+        "ORDER BY (pe.statut = 'termine') DESC, pe.id DESC LIMIT 1",
+        (oid, oid),
+    ).fetchone()
+    if not pe:
+        return
+    d["dossier_machine"] = pe["machine"]
+    if not str(d.get("no_dossier") or "").strip() and pe["reference"]:
+        d["no_dossier"] = pe["reference"]
+        d["dossier_deduit"] = True
+        if not d.get("serie_etiquettes"):
+            s = conn.execute(
+                "SELECT machine, client, etiquettes, metrage_m FROM produit_series "
+                "WHERE no_dossier = ? LIMIT 1", (pe["reference"],),
+            ).fetchone()
+            if s:
+                d["serie_machine"], d["serie_client"] = s["machine"], s["client"]
+                d["serie_etiquettes"], d["serie_metrage_m"] = s["etiquettes"], s["metrage_m"]
 
 
 # Tri des scans (28/11/2026) : `date_document` mêle « 30/06/2026 » (59 scans)

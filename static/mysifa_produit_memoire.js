@@ -1882,9 +1882,14 @@
 
       var tr = el('tr', {}, [
         el('td', { text: fDate(d.date_document || d.importe_le) }),
-        el('td', {}, [el('strong', { text: d.of_numero || '—' })]),
+        // OF et dossier déduits de l'OF trouvé (12/12/2026) : en retrait, avec
+        // leur origine au survol, pour les distinguer de ce que dit le scan.
+        el('td', d.of_deduit ? { title: 'Lu sur l\'OF retrouvé, pas dans le nom du fichier' } : {},
+          [el(d.of_deduit ? 'span' : 'strong', { text: d.of_numero || '—' })]),
         cellRef,
-        el('td', { text: d.no_dossier || '—' }),
+        el('td', d.dossier_deduit
+          ? { text: d.no_dossier, title: 'Dossier du planning relié à l\'OF', style: 'color:var(--muted)' }
+          : { text: d.no_dossier || '—' }),
         el('td', { text: infos.join(' · ') || '—' }),
         el('td', { title: d.chemin_origine || '', text: d.fichier_origine || '—' }),
       ]);
