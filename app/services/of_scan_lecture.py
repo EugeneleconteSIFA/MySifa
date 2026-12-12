@@ -259,6 +259,27 @@ def rattacher_par_nom(conn) -> Dict[str, int]:
     return bilan
 
 
+_DERNIER_RATTRAPAGE = [0.0]
+RATTRAPAGE_SECONDES = 60
+
+
+def rattraper_par_nom(conn) -> Dict[str, int]:
+    """Un scan sans numéro arrivé AVANT son OF (12/12/2026) : à l'import,
+    `of_par_nom` n'avait rien trouvé, et rien ne le relançait ensuite. Rejoué
+    à l'affichage (liste des scans, liste des OF, fenêtre d'un OF), une fois
+    par minute au plus : l'OF créé ou importé après coup retrouve son scan
+    dans la minute, partout, comme s'il avait existé à l'import. Même
+    écriture que l'import (`of_import_id`), jamais un scan déjà relié."""
+    import time
+    if time.monotonic() - _DERNIER_RATTRAPAGE[0] < RATTRAPAGE_SECONDES:
+        return {"examines": 0, "rattaches": 0}
+    _DERNIER_RATTRAPAGE[0] = time.monotonic()
+    bilan = rattacher_par_nom(conn)
+    if bilan["rattaches"]:
+        conn.commit()
+    return bilan
+
+
 def corriger_rattachements(conn) -> Dict[str, int]:
     """Scans rattachés à un OF d'un AUTRE produit (12/12/2026) : rattachés au
     seul OF du numéro qui porte leur produit (ligne du nom de fichier pour

@@ -698,6 +698,12 @@ def list_of_imports(request: Request):
     depuis = str(OF_SUIVI_DEPUIS or "")[:10]
 
     with get_db() as conn:
+        # Scan sans numéro arrivé avant son OF : relié dès qu'on regarde (12/12/2026).
+        try:
+            from app.services.of_scan_lecture import rattraper_par_nom
+            rattraper_par_nom(conn)
+        except Exception:
+            pass
         # Scans d'OF : la règle de _SQL_SCAN_DE_OF (rattaché à l'OF, ou même
         # numéro), en une lecture plutôt qu'une sous-requête par OF.
         scans_id, scans_num = set(), set()
@@ -3509,6 +3515,12 @@ def get_of_import(of_id: int, request: Request):
     """
     _require_of_access(request)
     with get_db() as conn:
+        # Scan sans numéro arrivé avant son OF : relié dès qu'on regarde (12/12/2026).
+        try:
+            from app.services.of_scan_lecture import rattraper_par_nom
+            rattraper_par_nom(conn)
+        except Exception:
+            pass
         row = conn.execute("SELECT * FROM of_imports WHERE id=?", (of_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="OF introuvable.")
