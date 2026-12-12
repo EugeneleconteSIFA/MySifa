@@ -103,6 +103,142 @@ def _ligne_citee(texte) -> Optional[int]:
     return int(m.group(1)) if m else None
 
 
+# --- Scans sans numéro de commande (12/12/2026) -------------------------------
+# « Marché 726 960-0001 », « Stock 961-0008 », « 1153-0030 01-04-26 » : l'OF
+# existe souvent, numéroté pareil (« Marché 726 », « Stock 961/0008 »,
+# « 1153/0030 - 01/04/26 »). Candidats : les OF du produit du scan. Retenu :
+# celui dont le numéro ressemble le plus au nom (nombre de marché, date,
+# cadence, ligne, reliquat n°, mots « stock », « box »…), un seul, sinon rien.
+_MOTS_GENRE = (("marche", re.compile(r"\bmarc?hh?e?\b|\bmarch|\bm[.,]?\s*\d")),
+               ("stock", re.compile(r"\bstock")), ("reliquat", re.compile(r"\breliquat")),
+               ("solde", re.compile(r"\bsolde")))
+_DATE3_RE = re.compile(r"\b(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{4}|\d{2})\b")
+_MOIS_AN_RE = re.compile(r"\b(\d{1,2})[-/. ](\d{4})\b")
+_DATE2_RE = re.compile(r"\b(\d{1,2})[-/.](\d{1,2})\b")
+_CADENCE_RES = (re.compile(r"\b(\d{1,2})\s*(?:e|er|ere|eme)?\s*(?:cadence|cdance)\b"),
+                re.compile(r"\bcadence\s*(\d{1,2})\b"), re.compile(r"\b(\d{1,2})\s*(?:e|er|ere|eme)\b"))
+_RANG_RE = re.compile(r"\breliquat\s*(\d)\b")
+_LIGNE_NOM_RE = re.compile(r"\bl\s*(\d{1,2})\b")
+_NOMBRE_RE = re.compile(r"\b\d{3,8}\b")
+_MOTS_VIDES = {"marche", "march", "marchhe", "stock", "reliquat", "solde", "cde", "cdes", "des",
+               "pdf", "cadence", "ere", "eme", "ref"}
+_MOTS_SYNONYMES = {"cartons": "carton", "cdance": "cadence", "future": "futur"}
+
+
+def _ref_motif(ref: str):
+    m = re.match(r"\s*(\d+)\s*/\s*(\d+)", str(ref or ""))
+    return re.compile(r"\b0*%s\s*[-/]\s*0*%s\b" % (int(m.group(1)), int(m.group(2)))) if m else None
+
+
+def _indices_du_nom(texte: str, ref: str) -> Dict[str, Any]:
+    t = " " + str(texte or "").lower().replace("_", " ") + " "
+    for a, b in (("é", "e"), ("è", "e"), ("ê", "e"), ("ë", "e")):
+        t = t.replace(a, b)
+    motif = _ref_motif(ref)
+    porte_ref = bool(motif and motif.search(t))
+    if motif:
+        t = motif.sub(" ", t)
+    dates, mois_an = set(), set()
+    for m in _DATE3_RE.finditer(t):
+        j, mo = int(m.group(1)), int(m.group(2))
+        if 1 <= j <= 31 and 1 <= mo <= 12:
+            dates.add((j, mo, int(m.group(3)) % 100))
+    t = _DATE3_RE.sub(" ", t)
+    for m in _MOIS_AN_RE.finditer(t):
+        if 1 <= int(m.group(1)) <= 12:
+            mois_an.add((int(m.group(1)), int(m.group(2)) % 100))
+    t = _MOIS_AN_RE.sub(" ", t)
+    for m in _DATE2_RE.finditer(t):
+        j, mo = int(m.group(1)), int(m.group(2))
+        if 1 <= j <= 31 and 1 <= mo <= 12:
+            dates.add((j, mo, None))
+    cadences = set()
+    for r in _CADENCE_RES:
+        cadences |= {int(x) for x in r.findall(t)}
+    rangs = {int(x) for x in _RANG_RE.findall(t)}
+    lignes = {int(x) for x in _LIGNE_NOM_RE.findall(t)}
+    nombres = {int(n) for n in _NOMBRE_RE.findall(_DATE2_RE.sub(" ", t)) if not 1990 <= int(n) <= 2099}
+    genres = {g for g, motif_g in _MOTS_GENRE if motif_g.search(t)}
+    mots = {_MOTS_SYNONYMES.get(w, w) for w in re.findall(r"[a-z]{3,}", t)} - _MOTS_VIDES
+    return {"ref": porte_ref, "dates": dates, "mois_an": mois_an, "nombres": nombres,
+            "genres": genres, "cadences": cadences, "rangs": rangs, "lignes": lignes, "mots": mots}
+
+
+def _score(nom: Dict[str, Any], of: Dict[str, Any]) -> float:
+    s = 2.0 * len(nom["nombres"] & of["nombres"])
+    for j, mo, a in nom["dates"]:
+        if any(j == j2 and mo == m2 and (a is None or a2 is None or a == a2) for j2, m2, a2 in of["dates"]):
+            s += 2
+    s += 2 * len(nom["mois_an"] & of["mois_an"])
+    s += len(nom["genres"] & of["genres"]) - len(of["genres"] - nom["genres"])
+    s += 1 if of["ref"] else 0
+    for cle in ("cadences", "lignes"):
+        if nom[cle] & of[cle]:
+            s += 1
+        elif nom[cle] and of[cle]:
+            s -= 2
+    if nom["rangs"] and nom["rangs"] == of["rangs"]:
+        s += 1
+    elif of["rangs"]:
+        s -= 2 if nom["rangs"] else 1
+    s += len(nom["mots"] & of["mots"]) - 0.5 * len(of["mots"] - nom["mots"])
+    return s
+
+
+def _jour_iso(v) -> str:
+    t = str(v or "").strip()
+    m = re.match(r"(\d{2})/(\d{2})/(\d{4})", t)
+    return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else t[:10]
+
+
+def of_par_nom(conn, nom_fichier: str, ref: Optional[str], date_scan: Optional[str] = None) -> Optional[int]:
+    """L'OF d'un scan dont le nom ne porte pas de numéro de commande, d'après
+    son produit et ce que le nom partage avec le numéro de l'OF (au moins 2
+    points : un nombre ou une date en commun, ou « stock » + produit dans le
+    numéro). À égalité, le dernier OF créé avant le scan s'il est seul à
+    l'être ; sinon rien."""
+    ref = str(ref or "").strip()
+    if not ref:
+        return None
+    nom = _indices_du_nom(os.path.splitext(os.path.basename(str(nom_fichier or "")))[0], ref)
+    cands = conn.execute(
+        "SELECT id, of_numero, date_creation FROM of_imports "
+        " WHERE TRIM(COALESCE(of_numero,'')) <> '' "
+        "   AND INSTR(LOWER(COALESCE(reference,'') || ' ' || COALESCE(format,'')), LOWER(?)) > 0",
+        (ref,)).fetchall()
+    notes = []
+    for o in cands:
+        sc = _score(nom, _indices_du_nom(o["of_numero"], ref))
+        if sc >= 2:
+            notes.append((sc, _jour_iso(o["date_creation"]), int(o["id"])))
+    if not notes:
+        return None
+    meilleur = max(n[0] for n in notes)
+    tete = [n for n in notes if n[0] == meilleur]
+    if len(tete) == 1:
+        return tete[0][2]
+    jour = _jour_iso(date_scan)
+    avant = sorted((n for n in tete if n[1] and (not jour or n[1] <= jour)), key=lambda n: n[1])
+    if avant and (len(avant) == 1 or avant[-1][1] != avant[-2][1]):
+        return avant[-1][2]
+    return None
+
+
+def rattacher_par_nom(conn) -> Dict[str, int]:
+    """Scans sans OF ni numéro, rattachés par `of_par_nom` (migration)."""
+    bilan = {"examines": 0, "rattaches": 0}
+    for d in conn.execute(
+            "SELECT id, fichier, fichier_origine, ref_produit_norm, date_document FROM produit_documents "
+            " WHERE statut != 'ecarte' AND of_import_id IS NULL AND TRIM(COALESCE(of_numero,'')) = '' "
+            "   AND TRIM(COALESCE(ref_produit_norm,'')) <> ''").fetchall():
+        bilan["examines"] += 1
+        oid = of_par_nom(conn, d["fichier_origine"] or d["fichier"], d["ref_produit_norm"], d["date_document"])
+        if oid:
+            conn.execute("UPDATE produit_documents SET of_import_id = ? WHERE id = ?", (oid, d["id"]))
+            bilan["rattaches"] += 1
+    return bilan
+
+
 def corriger_rattachements(conn) -> Dict[str, int]:
     """Scans rattachés à un OF d'un AUTRE produit (12/12/2026) : rattachés au
     seul OF du numéro qui porte leur produit (ligne du nom de fichier pour

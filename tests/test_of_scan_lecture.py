@@ -127,6 +127,37 @@ class TestLecture(unittest.TestCase):
         self.assertEqual(L.scan_de_of(c, 1174)["id"], 353)
         self.assertEqual(L.corriger_rattachements(c)["examines"], 0)  # rejouable
 
+    def test_scan_sans_numero(self):
+        # Noms réels de la prod (12/12/2026) : l'OF du produit dont le numéro
+        # ressemble au nom ; plusieurs OF identiques : rien.
+        c = sqlite3.connect(":memory:")
+        c.row_factory = sqlite3.Row
+        c.execute("CREATE TABLE of_imports (id INTEGER PRIMARY KEY, of_numero TEXT, reference TEXT, "
+                  "format TEXT, date_creation TEXT)")
+        for r in [(828, "Marché 726", "Marché 726", "960/0001 - COHESIO1", "2026-02-16"),
+                  (679, "Stock 961/0008", "Stock 961/0008", "961/0008", "2025-12-17"),
+                  (1513, "01/10/2026 - Cdes Ref 961/0008", "", "961/0008", "2026-10-01"),
+                  (781, "M.718/3 carton - 1ere cadence", "", "83/0005", "2026-01-28"),
+                  (782, "M.718/3 cartons - 2e cadence", "", "83/0005", "2026-01-28"),
+                  (785, "M.718/3 box - 2e cadence", "", "83/0005", "2026-01-28"),
+                  (628, "Reliquat Marché 711", "", "245/0077", "2025-12-03"),
+                  (833, "Reliquat 2 - Marché 711", "", "245/0077", "2026-02-17"),
+                  (923, "1153/0030 - 01/04/26", "", "1153/0030", "2026-04-01"),
+                  (1669, "Stock 1153/0030", "", "1153/0030", "2026-11-25"),
+                  (1081, "Stock 10/06/26", "", "487/0001", "10/06/2026"),
+                  (1082, "Stock 10/06/26", "", "487/0001", "10/06/2026")]:
+            c.execute("INSERT INTO of_imports VALUES (?,?,?,?,?)", r)
+        cas = {"marché 726 960-0001.pdf": ("960/0001", 828),
+               "Stock 961-0008.pdf": ("961/0008", 679),
+               "M.718-3 cartons - 2e cadence 83-0005.pdf": ("83/0005", 782),
+               "M.718-box - 2e cadence 83-0005.pdf": ("83/0005", 785),
+               "RELIQUAT MARCHE 711 245-0077.pdf": ("245/0077", 628),
+               "RELIQUAT 2 - MARCHE 711 245-0077.pdf": ("245/0077", 833),
+               "1153-0030  01-04-26 1153-0030.pdf": ("1153/0030", 923),
+               "STOCK 10-06-26 487-0001.pdf": ("487/0001", None)}
+        for nom, (ref, attendu) in cas.items():
+            self.assertEqual(L.of_par_nom(c, nom, ref, "2026-04-30"), attendu, nom)
+
     def test_sans_scan(self):
         self.c.execute("INSERT INTO of_imports (id, of_numero) VALUES (8, 'Sans scan')")
         self.assertIn("Aucun scan", L.lire_scan(self.c, 8)["erreur"])
