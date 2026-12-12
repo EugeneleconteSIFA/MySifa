@@ -714,6 +714,17 @@ seules cases vides (une étape d'historique) ; rien n'est écrit sans « Enregis
 Chaque case verte vide montre aussi sa valeur proposée en grisé (placeholder),
 et la touche espace la recopie (`ofeAccepterPropose`), case par case.
 
+**Un OF venu d'Access se complète depuis sa fiche à l'ouverture** (12/12/2026,
+`ofeCompleterDepuisFiche`). Le pont n'envoie qu'une vingtaine de champs ; Access
+imprime le reste (conditionnement, carton, mandrin, palette, particularités) depuis
+la fiche. À la première ouverture d'un OF dont la source n'est pas `mysifa` et qui
+n'est pas terminé, les cases VIDES reçoivent la valeur de la fiche, et les calculées
+vides (levées) le calcul de `/api/of/proposition`. Rien n'est écrit sans Enregistrer ;
+une étape d'Annuler retire tout. Restent absents de MySifa : angle, CP, nombre de tours,
+vitesse, pression, fournisseur d'outil et « Autres outils disponibles » (table d'outils
+Access non synchronisée), et « Bobinettes complètes » (règle Access inconnue).
+
+
 **Lecture du scan de l'OF** (11/12/2026, `app/services/of_scan_lecture.py`).
 L'atelier écrit les consommations à la main sur l'OF papier, l'ADV les recopie
 dans Access : le scan porte donc exactement le retour de prod. Le modèle

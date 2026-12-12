@@ -3422,6 +3422,44 @@ async function ofeActualiserEcarts(m){
   m._ficheRef=p.fiche_valeurs||{};
   m._incoherences=p.incoherences||[];
   ofePeindreEcarts(m);
+  ofeCompleterDepuisFiche(m,p);
+}
+/* OF venu d'Access ou d'un PDF (12/12/2026) : le pont n'envoie qu'une partie
+   des cases, Access imprime le reste depuis la fiche. À la première ouverture,
+   les cases VIDES reçoivent la valeur de la fiche, et les calculées vides
+   (levées) le calcul. Rien n'est écrit sans « Enregistrer », la flèche Annuler
+   retire tout. Un OF créé dans MySifa ou terminé n'est pas touché. */
+function ofeCompleterDepuisFiche(m,p){
+  if(!m||!m.id||m._ficheCompletee||S.ofEditModal!==m) return;
+  m._ficheCompletee=true;
+  if(m.source==='mysifa'||m.termine||ofeTermineCoche(m)) return;
+  const r=m._ficheRef||{}, champs=(p&&p.champs)||{}, poses=[];
+  ofeEcartsListe(m).forEach(function(x){
+    if(String(x.of||'').trim()!==''||r[x.col]===undefined||!OFE_CHAMPS[x.col]) return;
+    poses.push([x.col,OFE_CHAMPS[x.col],r[x.col]]);
+  });
+  Object.keys(OFE_CALCULES).forEach(function(col){
+    const id=OFE_CALCULES[col], el=document.getElementById(id), v=champs[col];
+    if(!el||String(el.value||'').trim()!==''||v===undefined||v===null||String(v).trim()==='') return;
+    if(poses.some(function(x){ return x[1]===id; })) return;
+    poses.push([col,id,v]);
+  });
+  if(!poses.length) return;
+  ofeMemoriser(m);
+  captureSaisie('ofe-',m);
+  m._dom=m._dom||{};
+  poses.forEach(function(x){
+    const col=x[0], id=x[1];
+    if(m._journal) delete m._journal[id];
+    m._dom[id]=String(x[2]);
+    m[col]=x[2];
+    if(OFE_REF_DE[col]) m[OFE_REF_DE[col]]=r[OFE_REF_DE[col]]||null;
+  });
+  m._modifie=true;
+  set({ofEditModal:m});
+  renderOfEditModal();
+  ofeApercuPlusTard(m);
+  toast(poses.length+(poses.length>1?' cases complétées':' case complétée')+' depuis la fiche : à relire avant d\'enregistrer.','success');
 }
 /* « Tout reprendre de la fiche » : les cases vides de l'OF reçoivent la
    valeur de la fiche, en une seule étape d'historique. */
