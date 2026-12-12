@@ -427,7 +427,7 @@
     // d'une ligne de synthèse à l'autre avec les flèches, remplace l'entrée —
     // cent devis relus ne font pas cent retours.
     var mo=_prodModaleCourante();
-    if(mo){ p[mo.cle]=mo.id; nav+='/'+mo.cle; if(mo.extra) Object.assign(p,mo.extra); if(mo.cle==='of'&&mo.extra&&mo.extra.fiche) nav+='/fiche'; }
+    if(mo){ p[mo.cle]=mo.id; nav+='/'+mo.cle; if(mo.extra) Object.assign(p,mo.extra); if(mo.cle==='of'&&mo.extra&&mo.extra.fiche) nav+='/fiche'; if(mo.cle==='of'&&mo.extra&&mo.extra.of_vue) nav+='/scan'; }
     return {params:p, nav:nav};
   }
 
@@ -472,12 +472,13 @@
     reglages:{page:'production',
       ouvrir:function(v){ if(v==='ecarts') openReglagesEcarts(); },
       fermer:function(){ fermerReglagesEcarts(true); }},
-    of:{page:'of', extra:['fiche'],
+    of:{page:'of', extra:['fiche','of_vue'],
       ouvrir:async function(id,u){
         if(/^[0-9]+$/.test(id)){
           await openOfEditModal({id:Number(id)});
           var fi=u&&u.get('fiche',null);
           if(fi&&/^[0-9]+$/.test(fi)) ofeBasculerVue('fiche');
+          if(u&&u.get('of_vue',null)==='scan') ofeBasculerVue('scan');
         }
         // « Créer l'OF » depuis un dossier du planning (22/11/2026).
         else if(/^dossier-[0-9]+$/.test(id)) openOfDepuisDossier(Number(id.slice(8)));
@@ -534,7 +535,7 @@
   function _prodModaleCourante(){
     // Fiche affichée dans l'OF (bascule) : &fiche=<id> en plus de l'OF.
     var om=S.ofEditModal;
-    if(om&&om.id) return {cle:'of',id:om.id,extra:(om._vue==='fiche'&&om._fiche)?{fiche:om._fiche.id}:null};
+    if(om&&om.id) return {cle:'of',id:om.id,extra:(om._scanVue&&om.scan_id)?{of_vue:'scan'}:(om._vue==='fiche'&&om._fiche)?{fiche:om._fiche.id}:null};
     if(S.ficheEditModal&&S.ficheEditModal.id&&!S.ficheEditModal._integre) return {cle:'fiche',id:S.ficheEditModal.id};
     var m=S.urlModale;
     if(m&&m.cle&&m.id!=null&&m.id!=='') return m;
@@ -547,8 +548,11 @@
     var cour=_prodModaleCourante();
     // Même OF : seule la bascule OF / fiche change (Retour / Suivant).
     if(cour&&voulue&&cour.cle==='of'&&voulue.cle==='of'&&String(voulue.id)===String(cour.id)){
-      var fv=(voulue.u||MySifaUrl.lire()).get('fiche',null);
-      var fo=!!(S.ofEditModal&&S.ofEditModal._vue==='fiche');
+      var uv=voulue.u||MySifaUrl.lire(), fv=uv.get('fiche',null);
+      var om2=S.ofEditModal, so=!!(om2&&om2._scanVue);
+      if(uv.get('of_vue',null)==='scan'){ if(!so) ofeBasculerVue('scan'); return; }
+      if(so){ ofeBasculerVue(fv?'fiche':'of'); return; }
+      var fo=!!(om2&&om2._vue==='fiche');
       if(!fv&&fo) ofeBasculerVue('of');
       else if(fv&&!fo) ofeBasculerVue('fiche');
       return;
@@ -3583,21 +3587,39 @@ function ofeFicheMajParam(){
   const m=S.ofEditModal, a=m&&m._ficheAttente;
   return ofeAttenteNb(m)?'&fiche_maj='+encodeURIComponent(JSON.stringify(a.valeurs)):'';
 }
+/* Vue affichée sous la bascule : l'OF, sa fiche technique, ou le scan de l'OF
+   papier (12/12/2026, pour que l'ADV recopie sans quitter la fenêtre). Le scan
+   se superpose à la vue OF / fiche (m._scanVue) sans la changer. */
+function ofeVueCourante(m){
+  return m&&m._scanVue&&m.scan_id?'scan':(m&&m._vue==='fiche'?'fiche':'of');
+}
 function ofeBasculeHtml(m,titre){
-  if(!m._fiche) return '<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent)">'+titre+'</span>';
-  const vue=m._vue==='fiche'?'fiche':'of';
+  if(!m._fiche&&!m.scan_id) return '<span style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent)">'+titre+'</span>';
+  const vue=ofeVueCourante(m);
   const b=(v,l)=>'<button type="button" data-ofe-vue="'+v+'" aria-pressed="'+(vue===v)+'" style="padding:5px 12px;border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;'+
     (vue===v?'background:var(--accent);color:#fff':'background:var(--card);color:var(--text2)')+'">'+l+'</button>';
-  return '<span role="group" aria-label="Afficher l\'OF ou sa fiche technique" style="display:inline-flex;border:1px solid var(--accent);border-radius:8px;overflow:hidden">'+
-    b('of',titre)+b('fiche','Fiche technique')+'</span>';
+  return '<span role="group" aria-label="Afficher l\'OF, sa fiche technique ou son scan" style="display:inline-flex;border:1px solid var(--accent);border-radius:8px;overflow:hidden">'+
+    b('of',titre)+(m._fiche?b('fiche','Fiche technique'):'')+(m.scan_id?b('scan','Scan OF'):'')+'</span>';
+}
+function ofeScanSlotHtml(m){
+  if(!m||!m.scan_id) return '';
+  const url='/api/produits/documents/'+encodeURIComponent(m.scan_id)+'/pdf';
+  const on=ofeVueCourante(m)==='scan';
+  return '<div id="ofe-scan-slot" style="display:'+(on?'':'none')+'">'+
+    '<iframe id="ofe-scan-cadre" title="Scan de l\'OF papier" '+(on?'src':'data-src')+'="'+escAttr(url)+'" '+
+    'style="display:block;width:100%;height:82vh;border:0;background:var(--bg)"></iframe></div>';
 }
 function ofeAfficherVue(m){
-  const f=m._vue==='fiche';
-  [['ofe-of-corps',f?'none':''],['ofe-of-outils',f?'none':'flex'],['ofe-fiche-outils',f?'flex':'none'],['ofe-fiche-slot',f?'':'none']].forEach(function(x){
+  const v=ofeVueCourante(m), f=v==='fiche';
+  [['ofe-of-corps',v==='of'?'':'none'],['ofe-of-outils',v==='of'?'flex':'none'],['ofe-fiche-outils',f?'flex':'none'],
+   ['ofe-fiche-slot',f?'':'none'],['ofe-scan-slot',v==='scan'?'':'none']].forEach(function(x){
     const el=document.getElementById(x[0]); if(el) el.style.display=x[1];
   });
+  // Le PDF ne se charge qu'à la première ouverture de l'onglet.
+  const fr=v==='scan'&&document.getElementById('ofe-scan-cadre');
+  if(fr&&!fr.getAttribute('src')&&fr.dataset.src) fr.setAttribute('src',fr.dataset.src);
   document.querySelectorAll('#of-edit-overlay [data-ofe-vue]').forEach(function(b){
-    const on=b.getAttribute('data-ofe-vue')===(f?'fiche':'of');
+    const on=b.getAttribute('data-ofe-vue')===v;
     b.setAttribute('aria-pressed',String(on));
     b.style.background=on?'var(--accent)':'var(--card)';
     b.style.color=on?'#fff':'var(--text2)';
@@ -3631,6 +3653,15 @@ async function ofeOuvrirFiche(m){
 async function ofeBasculerVue(vue){
   const m=S.ofEditModal;
   if(!m) return;
+  if(vue==='scan'){
+    if(!m.scan_id||m._scanVue) return;
+    m._scanVue=true; ofeAfficherVue(m); prodSyncUrl();
+    return;
+  }
+  if(m._scanVue){
+    m._scanVue=false;
+    if(!m._fiche||(m._vue==='fiche')===(vue==='fiche')){ ofeAfficherVue(m); prodSyncUrl(); return; }
+  }
   // Ouverture par l'adresse : la fiche d'un OF existant arrive après lui.
   // La bascule se fera à son arrivée (openOfEditModal).
   if(!m._fiche){ if(vue==='fiche') m._vueVoulue='fiche'; else delete m._vueVoulue; return; }
@@ -5461,22 +5492,23 @@ function renderOfEditModal(){
           ${(m._rvgiOf.manques||[]).map(x=>'<div style="color:var(--danger)">• '+escHtml(x)+'</div>').join('')}
         </div>`:''}`,true)}
       ${_sec('2 · Fiche et délai',_secFiche(),true)}
-      ${!surOF&&m._fiche?`<div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">
+      ${!surOF&&(m._fiche||m.scan_id)?`<div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:var(--accent-bg);border-bottom:1px solid var(--border)">
           ${ofeBasculeHtml(m,'OF')}
-          <span id="ofe-fiche-outils" style="display:${m._vue==='fiche'?'flex':'none'};font-size:12px;color:var(--muted)">Enregistré dans la fiche avec l'OF</span>
+          <span id="ofe-fiche-outils" style="display:${ofeVueCourante(m)==='fiche'?'flex':'none'};font-size:12px;color:var(--muted)">Enregistré dans la fiche avec l'OF</span>
         </div>
-        <div id="ofe-fiche-slot" style="display:${m._vue==='fiche'?'':'none'}"></div>
+        <div id="ofe-fiche-slot" style="display:${ofeVueCourante(m)==='fiche'?'':'none'}"></div>
+        ${ofeScanSlotHtml(m)}
       </div>`:''}
       <div id="ofe-ecarts" style="display:none;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:12px 16px 6px;background:var(--card)"></div>
       ${surOF?`<div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:var(--accent-bg);border-bottom:1px solid var(--border)">
           ${ofeBasculeHtml(m,'3 · OF')}
-          <span id="ofe-fiche-outils" style="display:${m._vue==='fiche'?'flex':'none'};align-items:center;gap:12px;flex-wrap:wrap">
+          <span id="ofe-fiche-outils" style="display:${ofeVueCourante(m)==='fiche'?'flex':'none'};align-items:center;gap:12px;flex-wrap:wrap">
             <span class="ofe-legende"><i style="background:color-mix(in srgb,var(--warn) 30%,transparent);border:1px solid var(--warn)"></i>Modifié, en attente</span>
             <span style="font-size:12px;color:var(--muted)">Enregistré dans la fiche avec l'OF</span>
           </span>
-          <span id="ofe-of-outils" style="display:${m._vue==='fiche'?'none':'flex'};align-items:center;gap:12px;flex-wrap:wrap">
+          <span id="ofe-of-outils" style="display:${ofeVueCourante(m)==='of'?'flex':'none'};align-items:center;gap:12px;flex-wrap:wrap">
             <span class="ofe-legende"><i style="background:rgba(8,145,178,.45)"></i>Corrigé</span>
             <span class="ofe-legende"><i style="background:rgba(22,163,74,.45)"></i>Recalculé à la suite</span>
             <label for="ofe-nb-fronts" style="font-size:12px;font-weight:600;color:var(--text2)">Fronts</label>
@@ -5486,8 +5518,9 @@ function renderOfEditModal(){
             <button type="button" onclick="ofeVoirPdf()" style="padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:12px">Voir le PDF</button>
           </span>
         </div>
-        <div id="ofe-of-corps" style="display:${m._vue==='fiche'?'none':''}">${ofeFeuilleHtml(m)}</div>
-        <div id="ofe-fiche-slot" style="display:${m._vue==='fiche'?'':'none'}"></div>
+        <div id="ofe-of-corps" style="display:${ofeVueCourante(m)==='of'?'':'none'}">${ofeFeuilleHtml(m)}</div>
+        <div id="ofe-fiche-slot" style="display:${ofeVueCourante(m)==='fiche'?'':'none'}"></div>
+        ${ofeScanSlotHtml(m)}
       </div>
       ${_sec('Outil de remplacement',[
         _f('ofe-outa-forme','Outil alt. — forme',m.outil_alt_forme),
