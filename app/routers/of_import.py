@@ -3540,6 +3540,14 @@ def get_of_import(of_id: int, request: Request):
             of["retour_scan"] = lue if lue and not lue.get("erreur") else None
         except Exception:
             of["scan_id"], of["retour_scan"] = None, None
+        # L'OF imprimé que l'atelier a eu en main contre celui de MySifa
+        # (12/12/2026) : une version réimprimée sans réimport se voit ici.
+        if of.get("retour_scan"):
+            try:
+                from app.services.of_scan_lecture import ecarts_imprime
+                of["scan_imprime"] = ecarts_imprime(of, of["retour_scan"].get("imprime"))
+            except Exception:
+                of["scan_imprime"] = None
         # Saisies passées sous le dossier d'une autre ligne de la commande
         # (12/12/2026) : le scan de chaque OF départage.
         if of.get("retour_scan"):

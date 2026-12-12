@@ -34,6 +34,19 @@ CASES = {
     "consommation_tubes": "Tubes",
 }
 
+# Valeurs IMPRIMÉES de l'OF papier (12/12/2026) : comparées à l'OF de MySifa.
+# Constat M759 + 9932338 - L3 : l'atelier a travaillé sur une version
+# réimprimée (bobine de 14 000, 96 bobines) que MySifa n'a jamais reçue
+# (PDF importé avant, bobine de 15 000, 90 bobines).
+IMPRIME = {
+    "imprime_qte_etiquettes": "Case « Quantité étiq. », colonne Théorique (imprimée) : chiffres seulement.",
+    "imprime_qte_bobines": "Case « Quantité bobines », colonne Théorique (imprimée) : chiffres seulement, sans décimales nulles.",
+    "imprime_metrage": "Case « Métrage », colonne Théorique (imprimée) : chiffres seulement.",
+    "imprime_nb_levees": "Valeur imprimée après « Nb de levées » : chiffres seulement.",
+    "imprime_conditionnement": "Texte imprimé après « Conditionnement » (ex. « Bobine de 14 000 étiquettes »), tel quel.",
+    "imprime_machine": "Machine après « Machine : », telle qu'à lire au final : si l'imprimé est corrigé à la main, la valeur corrigée.",
+}
+
 _OUTIL = {
     "name": "enregistrer_retour_de_prod",
     "description": "Valeurs manuscrites de la colonne « Consommation » de l'OF.",
@@ -43,6 +56,11 @@ _OUTIL = {
             **{col: {"type": ["string", "null"],
                      "description": f"Case « {lib} », colonne Consommation : chiffres seulement, null si vide ou illisible."}
                for col, lib in CASES.items()},
+            **{col: {"type": ["string", "null"], "description": desc}
+               for col, desc in IMPRIME.items()},
+            "corrections_manuscrites": {"type": "string", "description":
+                "Valeurs IMPRIMÉES barrées ou corrigées à la main hors colonne Consommation "
+                "(machine, carton, matière, conditionnement…), en une phrase ; vide sinon."},
             "termine_coche": {"type": "boolean", "description": "La case « Terminé » est cochée sur le papier."},
             "remarques": {"type": "string", "description": "Ce qui est barré, douteux ou illisible, en une phrase."},
         },
@@ -54,10 +72,12 @@ _CONSIGNE = """Tu lis le scan d'un ordre de fabrication (OF) d'un fabricant d'é
 
 En haut à droite, un tableau a deux colonnes : « Théorique » (imprimé) et « Consommation » (cases vertes, écrites À LA MAIN après la production). Lignes : Quantité étiq., Quantité bobines, puis Métrage, puis plus bas Cartons, Autres cartons, Mandrins, Tubes.
 
-Relève UNIQUEMENT ce qui est écrit à la main dans les cases vertes de la colonne Consommation.
+Relève ce qui est écrit à la main dans les cases vertes de la colonne Consommation (champs `consommation_…`).
+
+Relève aussi, À PART, les valeurs IMPRIMÉES demandées par les champs `imprime_…` (théoriques, levées, conditionnement, machine), et dans `corrections_manuscrites` ce qui, hors colonne Consommation, a été barré ou corrigé à la main.
 
 Règles, sans exception :
-1. Ne recopie jamais la valeur imprimée de la colonne Théorique.
+1. Dans un champ `consommation_…`, ne recopie jamais la valeur imprimée de la colonne Théorique.
 2. Rends les chiffres seuls, sans espace ni séparateur : « 34 020 000 » → « 34020000 », « 17 010,00 » → « 17010 ». Un point ou un trait final de stylo n'est pas un chiffre.
 3. Case vide, barrée, « X », « ? » ou illisible : null, et dis-le dans `remarques`.
 4. N'invente rien. En cas de doute sur un chiffre, null plutôt qu'une valeur fausse.
@@ -287,8 +307,9 @@ def _depuis_ligne(r) -> Dict[str, Any]:
         valeurs = json.loads(r["valeurs"] or "{}")
     except Exception:
         valeurs = {}
+    imprime = valeurs.pop("imprime", None) if isinstance(valeurs, dict) else None
     return {"document_id": r["document_id"], "lu_le": r["lu_le"], "modele": r["modele"],
-            "valeurs": valeurs, "termine": bool(r["termine"]),
+            "valeurs": valeurs, "imprime": imprime or {}, "termine": bool(r["termine"]),
             "remarques": r["remarques"] or "", "erreur": r["erreur"] or ""}
 
 
@@ -394,13 +415,25 @@ def lire_scan(conn, of_id: int, forcer: bool = False) -> Dict[str, Any]:
     with open(chemin, "rb") as fh:
         contenu = fh.read()
     entree, erreur = _appeler_modele(contenu, OF_SCAN_LECTURE_MODELE)
-    valeurs: Dict[str, str] = {}
+    valeurs: Dict[str, Any] = {}
     termine, remarques = False, ""
     if entree:
         for col in CASES:
             v = _chiffres(entree.get(col))
             if v:
                 valeurs[col] = v
+        imprime = {}
+        for col in IMPRIME:
+            v = entree.get(col)
+            v = (_chiffres(v) if col not in ("imprime_conditionnement", "imprime_machine")
+                 else (str(v).strip()[:120] if v else None))
+            if v:
+                imprime[col] = v
+        corr = str(entree.get("corrections_manuscrites") or "").strip()[:300]
+        if corr:
+            imprime["corrections_manuscrites"] = corr
+        if imprime:
+            valeurs["imprime"] = imprime
         termine = bool(entree.get("termine_coche"))
         remarques = str(entree.get("remarques") or "").strip()[:500]
     conn.execute(
@@ -412,3 +445,56 @@ def lire_scan(conn, of_id: int, forcer: bool = False) -> Dict[str, Any]:
     )
     conn.commit()
     return lecture_gardee(conn, scan["id"]) or {"erreur": erreur or "Lecture non enregistrée."}
+
+
+def _nombre(v: Any) -> Optional[float]:
+    s = re.sub(r"[\s\u00a0\u202f']", "", str(v if v is not None else "")).replace(",", ".")
+    try:
+        return float(s) if s else None
+    except ValueError:
+        return None
+
+
+def _par_bobine(txt: Any) -> Optional[float]:
+    """« Bobine de 14 000 étiquettes » → 14000."""
+    m = re.search(r"(\d[\d\s\u00a0\u202f.]*)\s*(?:étiq|etiq|eti)", str(txt or ""), re.I)
+    return _nombre(re.sub(r"[.]", "", m.group(1))) if m else None
+
+
+_IMPRIME_OF = (  # champ imprimé, colonne de l'OF, libellé
+    ("imprime_qte_etiquettes", "qte_etiquettes", "étiquettes"),
+    ("imprime_qte_bobines", "qte_bobines", "bobines"),
+    ("imprime_metrage", "metrage", "métrage"),
+    ("imprime_nb_levees", "nb_levees", "levées"),
+)
+
+
+def ecarts_imprime(of: Dict[str, Any], imprime: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Écarts entre l'OF imprimé (lu sur le scan) et l'OF de MySifa :
+    {'ecarts': ['bobines : 96 sur le papier, 90 dans MySifa', …], 'corrections': texte}.
+    Un champ vide d'un côté ne se compare pas ; un écart d'une unité est un arrondi
+    (1 344 000 contre 1 350 000 ne fait que 0,4 %, et c'est bien un autre OF)."""
+    imprime = imprime or {}
+    ecarts = []
+    for cle, col, lib in _IMPRIME_OF:
+        p, o = _nombre(imprime.get(cle)), _nombre(of.get(col))
+        if p is None or o is None or o <= 0:
+            continue
+        if abs(p - o) > max(1.0, o * 0.0005):
+            ecarts.append(f"{lib} : {_fmt(p)} sur le papier, {_fmt(o)} dans MySifa")
+    pb, ob = _par_bobine(imprime.get("imprime_conditionnement")), _par_bobine(of.get("conditionnement"))
+    if pb and ob and pb != ob:
+        ecarts.append(f"bobine de {_fmt(pb)} sur le papier, de {_fmt(ob)} dans MySifa")
+    try:
+        from app.services.fiche_choix import cle_machine
+        mp, mo = cle_machine(imprime.get("imprime_machine")), cle_machine(of.get("machine"))
+    except Exception:
+        mp, mo = "", ""
+    if mp and mo and mp != mo and mp != "cohesio" and mo != "cohesio":
+        ecarts.append(f"machine : {imprime.get('imprime_machine')} sur le papier, {of.get('machine')} dans MySifa")
+    return {"ecarts": ecarts, "corrections": str(imprime.get("corrections_manuscrites") or "")}
+
+
+def _fmt(v: float) -> str:
+    return f"{int(round(v)):,}".replace(",", "\u202f")
+
