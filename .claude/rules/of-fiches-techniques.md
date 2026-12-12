@@ -713,6 +713,10 @@ de l'OF montre la proposition et « Reprendre dans les cases vertes » remplit l
 seules cases vides (une étape d'historique) ; rien n'est écrit sans « Enregistrer ».
 Chaque case verte vide montre aussi sa valeur proposée en grisé (placeholder),
 et la touche espace la recopie (`ofeAccepterPropose`), case par case.
+**Retiré le 12/12/2026** (décision d'Eugène : les scans reviennent en prod, la
+lecture suffit) : plus de ligne « Saisies MySifa », ni de « À vérifier », ni de bouton
+« Reprendre », ni de valeur grisée, ni de touche espace. Seul le scan remplit les cases
+vertes. `retour_propose` reste servi par l'API : il nourrit `saisies_croisees`.
 
 **Un OF venu d'Access se complète depuis sa fiche à l'ouverture** (12/12/2026,
 `ofeCompleterDepuisFiche`). Le pont n'envoie qu'une vingtaine de champs ; Access
@@ -737,8 +741,7 @@ prime sur les saisies (`ofePropositions`), case par case.
 **Le scan remplit les cases vertes d'office** (décision du 11/12/2026 : « gain de
 temps immédiat et sûr », l'ADV recopie le scan de toute façon). `ofeAppliquerScan` :
 cases vides seulement, une fois par lecture (`m._scanApplique`), une étape
-d'historique, « Terminé » pas coché ; rien n'est écrit sans « Enregistrer ». Les
-saisies MySifa restent proposées en grisé (espace, « Reprendre »). Coût suivi dans
+d'historique, « Terminé » pas coché ; rien n'est écrit sans « Enregistrer ».  Coût suivi dans
 Usage IA (fonction `of_scan`).
 Un OF hors suivi (archivé) qui a un scan et « Terminé » pas coché garde un
 bandeau « Retour de prod. » avec « Lire le scan » : lecture à la demande, jamais

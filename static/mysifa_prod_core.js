@@ -2819,16 +2819,12 @@ async function ofeBasculerTermine(){
   if(typeof ofeApercuPlusTard==='function') ofeApercuPlusTard(m);
 }
 window.ofeBasculerTermine=ofeBasculerTermine;
-/* Consommations proposées depuis les saisies de production (11/12/2026,
-   of_retour_propose.py) : quantité et métrage, Cohésio surtout. Ne remplit
-   que les cases vides, une étape d'historique ; l'ADV relit puis enregistre. */
-/* Valeurs proposées pour les cases vertes, colonne par colonne : le scan de
-   l'OF papier d'abord (ce que l'ADV recopie, 11/12/2026), les saisies de
-   production à défaut. {col: {v, src}}. */
+/* Valeurs des cases vertes lues sur le scan de l'OF papier, colonne par
+   colonne ({col: {v, src}}). Les saisies de production ne proposent plus
+   rien (décision du 12/12/2026 : les scans reviennent, la lecture suffit) ;
+   plus de bouton « Reprendre », plus de valeur grisée. */
 function ofePropositions(m){
   const out={};
-  const sai=(m&&m.retour_propose&&m.retour_propose.valeurs)||{};
-  Object.keys(sai).forEach(function(c){ if(sai[c]) out[c]={v:String(sai[c]),src:'saisies'}; });
   const sc=(m&&m.retour_scan&&m.retour_scan.valeurs)||{};
   Object.keys(sc).forEach(function(c){ if(sc[c]) out[c]={v:String(sc[c]),src:'scan'}; });
   return out;
@@ -2837,27 +2833,6 @@ function ofeRetourProposeAReprendre(m){
   const p=ofePropositions(m);
   return Object.keys(p).filter(function(col){ return OFE_FEUILLE[col]&&ofeValeurFeuille(m,col)===''; });
 }
-function ofeReprendreSaisies(){
-  const m=S.ofEditModal;
-  if(!m) return;
-  const p=ofePropositions(m);
-  const cols=ofeRetourProposeAReprendre(m);
-  if(!cols.length) return;
-  ofeMemoriser(m);
-  captureSaisie('ofe-',m);
-  m._dom=m._dom||{};
-  cols.forEach(function(col){
-    const id=String(OFE_FEUILLE[col]).split(':')[0];
-    m._dom[id]=p[col].v;
-    m[col]=p[col].v;
-  });
-  m._modifie=true;
-  set({ofEditModal:m});
-  renderOfEditModal();
-  ofeApercuPlusTard(m);
-  toast(cols.length+(cols.length>1?' cases reprises':' case reprise')+' : à relire avant d\'enregistrer.','success');
-}
-window.ofeReprendreSaisies=ofeReprendreSaisies;
 /* Le scan remplit les cases vertes d'office (décision du 11/12/2026) : c'est
    ce que l'ADV recopie de toute façon. Cases vides seulement, une fois par
    lecture, une étape d'historique (la flèche l'annule) ; rien n'est écrit
@@ -2903,17 +2878,6 @@ async function ofeLireScan(m,forcer){
   if(S.ofEditModal===m){ captureSaisie('ofe-',m); renderOfEditModal(); ofeAppliquerScan(m); }
 }
 window.ofeRelireScan=function(){ ofeLireScan(S.ofEditModal,true); };
-/* Espace dans une case verte vide qui porte une proposition : la recopie. */
-function ofeAccepterPropose(ev,el){
-  if(ev.key!==' '||String(el.value||'')!==''||!el.dataset.propose) return;
-  ev.preventDefault();
-  const m=S.ofEditModal;
-  if(m) ofeMemoriser(m);
-  el.value=el.dataset.propose;
-  el.dispatchEvent(new Event('input',{bubbles:true}));
-  el.dispatchEvent(new Event('change',{bubbles:true}));
-}
-window.ofeAccepterPropose=ofeAccepterPropose;
 let _ofeModele=null, _ofeModeleEnCours=false;
 function ofeSurFeuille(){ return window.innerWidth>=900; }
 function ofeChargerModele(){
@@ -2969,35 +2933,17 @@ function ofeRetourProposeHtml(m){
       }
     }
   }
-  // Saisies de production MySifa : à défaut du scan.
-  const p=m.retour_propose;
-  if(p){
-    const v=p.valeurs||{};
-    if(!Object.keys(v).length){
-      if(p.raison) html+=ligne('Saisies MySifa : '+escHtml(p.raison));
-    }else{
-      const parts=[];
-      if(v.consommation_quantite) parts.push(fmt(v.consommation_quantite)+' étiquettes');
-      if(v.consommation_metrage_necessaire) parts.push(fmt(v.consommation_metrage_necessaire)+' m');
-      html+=ligne(escHtml('Saisies MySifa : '+parts.join(' · ')+(p.detail?' ('+p.detail+')':'')));
-      if(p.ecarts&&p.ecarts.length&&!(m.retour_scan&&m.retour_scan.valeurs&&Object.keys(m.retour_scan.valeurs).length)){
-        html+=ligne('<strong>À vérifier : '+escHtml(p.ecarts.join(' · '))+'</strong>','var(--danger)');
-      }
-      // Saisies passées sous le dossier d'une autre ligne (12/12/2026).
-      (m.saisies_croisees||[]).forEach(function(c){
-        const lien=' <a href="/prod?page=of&of='+encodeURIComponent(c.of_id)+'" target="_blank" rel="noopener" style="color:inherit">Voir l\'OF ↗</a>';
-        const txt=c.sens==='ici'
-          ? 'Saisies probablement passées sous le mauvais dossier : celles de cet OF ('+fmt(c.saisies)+') correspondent au scan de '+c.of_numero+' ('+fmt(c.scan)+').'
-          : 'La production de cet OF est probablement saisie sous le dossier '+c.of_numero+' : ses saisies ('+fmt(c.saisies)+') sont proches du scan de cet OF ('+fmt(c.scan)+').';
-        html+=ligne('<strong>'+escHtml(txt)+'</strong>'+lien,'var(--danger)');
-      });
-    }
-  }
-  if(ofeRetourProposeAReprendre(m).length){
-    html+='<div style="margin-top:6px">'+bouton('Reprendre dans les cases vertes','ofeReprendreSaisies',
-      'Remplir les cases vertes vides avec les valeurs proposées (scan d\'abord), à relire avant d\'enregistrer')+
-      ' <span style="color:var(--muted)">ou espace dans une case pour recopier sa valeur grisée</span></div>';
-  }else if(m._scanApplique&&m.retour_scan&&m.retour_scan.valeurs){
+  // Les saisies de production ne s'affichent plus (12/12/2026 : le scan fait
+  // foi). Reste le contrôle des saisies passées sous le dossier d'une autre
+  // ligne de la commande, qui compare saisies et scans.
+  (m.saisies_croisees||[]).forEach(function(c){
+    const lien=' <a href="/prod?page=of&of='+encodeURIComponent(c.of_id)+'" target="_blank" rel="noopener" style="color:inherit">Voir l\'OF ↗</a>';
+    const txt=c.sens==='ici'
+      ? 'Saisies probablement passées sous le mauvais dossier : celles de cet OF ('+fmt(c.saisies)+') correspondent au scan de '+c.of_numero+' ('+fmt(c.scan)+').'
+      : 'La production de cet OF est probablement saisie sous le dossier '+c.of_numero+' : ses saisies ('+fmt(c.saisies)+') sont proches du scan de cet OF ('+fmt(c.scan)+').';
+    html+=ligne('<strong>'+escHtml(txt)+'</strong>'+lien,'var(--danger)');
+  });
+  if(m._scanApplique&&m.retour_scan&&m.retour_scan.valeurs){
     html+=ligne('Cases vertes remplies depuis le scan : à relire, puis Enregistrer. La flèche Annuler les retire.');
   }
   return html;
@@ -3036,13 +2982,8 @@ function ofeFeuilleHtml(m){
     // Retour de prod attendu : la case verte vide est cerclée tant qu'elle
     // l'est (:placeholder-shown, aucun script à suivre).
     const aSaisir=retourAttendu&&OFE_RETOUR_ATTENDU.some(function(x){ return x[0]===c.cle&&ofeValeurFeuille(m,x[1])!==''; });
-    // Valeur proposée par les saisies de production (11/12/2026) : affichée
-    // en clair dans la case vide, la touche espace la recopie.
-    const pr=!ofeTermineCoche(m)?ofePropositions(m)[c.cle]:null, prop=pr?pr.v:null;
-    const attrs=prop?' placeholder="'+escAttr(prop)+'" data-propose="'+escAttr(prop)+'" onkeydown="ofeAccepterPropose(event,this)"'+
-      ' title="'+(pr.src==='scan'?'Lu sur le scan de l\'OF':'Proposé depuis les saisies de production')+' : espace pour le recopier"':
-      (aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'');
-    return '<input id="'+id+'" class="ofe-case'+(aSaisir||prop?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
+    const attrs=aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'';
+    return '<input id="'+id+'" class="ofe-case'+(aSaisir?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
       attrs+
       ' autocomplete="off" value="'+escAttr(v)+'" style="'+pos(c)+(c.align==='d'?';text-align:right':'')+'">'+cadenas;
   }).join('');
