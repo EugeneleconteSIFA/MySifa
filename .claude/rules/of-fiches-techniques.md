@@ -763,6 +763,11 @@ différent de celui de MySifa ». Constat M759 + 9932338 - L3 : PDF importé le 
 bobines de 15 000, atelier sur une réimpression en 14 000 (96 bobines, 1 344 000) ; le
 pont Access ne rattrape pas, l'import PDF marque tous les champs saisis. Les lectures
 d'avant n'ont pas l'imprimé : « Relire ».
+**Onglet « Scan OF »** (12/12/2026, demande d'Eugène). Un OF qui a un scan (`scan_id`)
+porte un troisième bouton dans la bascule OF / Fiche technique : le PDF du scan, chargé à
+la première ouverture, pour recopier sans quitter la fenêtre. Il se superpose à la vue OF
+ou fiche (`m._scanVue`, `ofeVueCourante`). Adresse : `&of_vue=scan` (pas `vue`, déjà pris
+par d'autres pages de MyProd).
 **Le métrage ne se recalcule pas** (relevé sur 5 scans Cohésio, juin-juillet
 2026) : le métrage écrit vaut +5 à +20 % du théorique et -10 à -19 % de
 l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au
