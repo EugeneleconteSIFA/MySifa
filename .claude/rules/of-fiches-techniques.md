@@ -779,6 +779,16 @@ numéro exact se départagent par la ligne ou le produit du nom
 rattachés au seul OF du numéro portant leur produit (ligne du nom pour départager),
 sinon détachés. Elle n'importe pas `produit_memoire` : une migration tourne
 pendant le chargement de `database`, qu'il réimporterait à moitié chargé.
+**Scans sans numéro de commande** (12/12/2026, `of_par_nom`). « Marché 726
+960-0001 », « Stock 961-0008 », « 1153-0030 01-04-26 » : l'OF existe, numéroté
+pareil. Candidats : les OF du produit du scan ; score de ressemblance du nom au
+numéro (nombre de marché, date, mois/année, cadence, ligne, reliquat n°, genre
+marché/stock/reliquat/solde, mots « box », « carton », « sonovente »…, pénalités
+quand l'OF porte ce que le nom n'a pas). Au moins 2 points ; à égalité, le dernier
+OF créé avant le scan s'il est seul, sinon rien. Branché à l'import et rejoué par
+la migration `scans_of_par_nom` : 77 des 88 scans concernés de la prod, contrôlés
+un à un sur les données réelles. Restent sans OF : plusieurs OF identiques
+(« Stock 10/06/26 » × 3), ou nom sans indice (« OF STOCK 601-0161 »).
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.

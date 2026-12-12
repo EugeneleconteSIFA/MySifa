@@ -806,6 +806,23 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
                 if pe:
                     dossier = pe["reference"]
 
+        # Nom sans numéro de commande (« Marché 726 960-0001 », « Stock
+        # 961-0008 ») : l'OF du produit dont le numéro ressemble au nom
+        # (12/12/2026). Un seul, sinon rien.
+        if not dossier and not numero and not of_import_id and ref_nom:
+            try:
+                from app.services.of_scan_lecture import of_par_nom
+                of_import_id = of_par_nom(conn, nom_origine, ref_nom, (date_fichier or "").strip() or None)
+            except Exception:
+                of_import_id = None
+            if of_import_id:
+                pe = conn.execute(
+                    "SELECT reference FROM planning_entries WHERE " + _SQL_PE_DE_OF + " "
+                    "ORDER BY (statut='termine') DESC, id DESC LIMIT 1", (of_import_id, of_import_id)
+                ).fetchone()
+                if pe:
+                    dossier = pe["reference"]
+
         if dossier:
             ctx = pm.contexte_dossier(conn, dossier)
             ref_norm = ctx.get("ref_produit_norm")
