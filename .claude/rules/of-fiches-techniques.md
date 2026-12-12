@@ -815,6 +815,10 @@ OF créé avant le scan s'il est seul, sinon rien. Branché à l'import et rejou
 la migration `scans_of_par_nom` : 77 des 88 scans concernés de la prod, contrôlés
 un à un sur les données réelles. Restent sans OF : plusieurs OF identiques
 (« Stock 10/06/26 » × 3), ou nom sans indice (« OF STOCK 601-0161 »).
+Un scan arrivé AVANT son OF est relié dès que l'OF existe : `rattraper_par_nom`
+(une fois par minute au plus) rejoue `rattacher_par_nom` à l'affichage de la liste des scans,
+de la liste des OF et de la fenêtre d'un OF. Les scans à numéro n'en ont pas besoin : leur OF
+est cherché à chaque lecture.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 **Saisies passées sous le dossier d'une autre ligne** (12/12/2026, `saisies_croisees`).

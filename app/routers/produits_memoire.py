@@ -183,6 +183,12 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
 
     from app.services.of_scan_lecture import sql_produit_ok as _produit_ok
     with get_db() as conn:
+        # Scan sans numéro arrivé avant son OF : relié dès qu'on regarde (12/12/2026).
+        try:
+            from app.services.of_scan_lecture import rattraper_par_nom
+            rattraper_par_nom(conn)
+        except Exception:
+            pass
         rows = conn.execute(
             f"""SELECT d.id, d.of_numero, d.no_dossier, d.ref_produit_norm, d.statut,
                        d.nb_pages, d.fichier_origine, d.chemin_origine,

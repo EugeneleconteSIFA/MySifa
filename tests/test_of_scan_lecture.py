@@ -127,6 +127,26 @@ class TestLecture(unittest.TestCase):
         self.assertEqual(L.scan_de_of(c, 1174)["id"], 353)
         self.assertEqual(L.corriger_rattachements(c)["examines"], 0)  # rejouable
 
+    def test_scan_arrive_avant_son_of(self):
+        # Le scan sans numéro est importé, son OF n'existe pas encore : rien.
+        # L'OF est créé ensuite : le rattrapage le relie (une fois par minute).
+        c = sqlite3.connect(":memory:")
+        c.row_factory = sqlite3.Row
+        c.execute("CREATE TABLE of_imports (id INTEGER PRIMARY KEY, of_numero TEXT, reference TEXT, "
+                  "format TEXT, date_creation TEXT)")
+        c.execute("CREATE TABLE produit_documents (id INTEGER PRIMARY KEY, fichier TEXT, fichier_origine TEXT, "
+                  "ref_produit_norm TEXT, date_document TEXT, of_numero TEXT, of_import_id INTEGER, statut TEXT)")
+        c.execute("INSERT INTO produit_documents VALUES (1, 'a.pdf', 'Marché 750 1004-0143.pdf', "
+                  "'1004/0143', '2026-07-28', '', NULL, 'rattache')")
+        L._DERNIER_RATTRAPAGE[0] = 0.0
+        self.assertEqual(L.rattraper_par_nom(c)["rattaches"], 0)
+        c.execute("INSERT INTO of_imports VALUES (900, 'Marché 750', '', '1004/0143', '2026-07-20')")
+        # Dans la minute : pas de nouveau passage.
+        self.assertEqual(L.rattraper_par_nom(c)["examines"], 0)
+        L._DERNIER_RATTRAPAGE[0] = 0.0
+        self.assertEqual(L.rattraper_par_nom(c)["rattaches"], 1)
+        self.assertEqual(c.execute("SELECT of_import_id FROM produit_documents").fetchone()[0], 900)
+
     def test_scan_sans_numero(self):
         # Noms réels de la prod (12/12/2026) : l'OF du produit dont le numéro
         # ressemble au nom ; plusieurs OF identiques : rien.
