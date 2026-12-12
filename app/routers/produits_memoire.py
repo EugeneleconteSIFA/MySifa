@@ -252,7 +252,11 @@ def _completer_depuis_of(conn, d: dict) -> None:
     oid = d.get("of_id")
     if not oid:
         return
-    if d.get("of_machine") is None or d.get("of_qte_etiquettes") is None:
+    # Le numéro manquant se prend aussi quand la jointure a déjà donné
+    # machine et quantité (scan relié sans numéro dans son nom) : sinon la
+    # colonne OF affichait « Voir l'OF » au lieu du numéro (12/12/2026).
+    if (d.get("of_machine") is None or d.get("of_qte_etiquettes") is None
+            or not str(d.get("of_numero") or "").strip()):
         o = conn.execute(
             "SELECT of_numero, machine, laize, format, qte_etiquettes FROM of_imports WHERE id = ?",
             (oid,),
