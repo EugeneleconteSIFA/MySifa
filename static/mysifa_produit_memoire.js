@@ -312,6 +312,8 @@
       'cursor:pointer;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;',
       'white-space:nowrap;display:inline-block;vertical-align:bottom;text-align:left}',
       '.pmem-lien:hover,.pmem-lien:focus-visible{text-decoration:underline}',
+      '.pmem-lien.pmem-lien-texte{color:var(--text);font-weight:400}',
+      '.pmem-lien.pmem-lien-texte:hover,.pmem-lien.pmem-lien-texte:focus-visible{color:var(--accent)}',
       '.pmem-lien.is-deduit{font-weight:600;color:var(--text2)}',
       '@media (max-width:900px){.pmem-tbl-scans{table-layout:auto;min-width:720px}',
       '.pmem-tbl-scans td{white-space:normal}}',
@@ -1931,10 +1933,23 @@
       lienScan.addEventListener('mouseenter', function () { prechargerScan(d.id); });
       lienScan.addEventListener('focus', function () { prechargerScan(d.id); });
       var prod = infos.join(' · ') || '—';
+      // Clic sur la production : sa synthèse (temps, quantités, vitesse,
+      // opérateurs, saisies) en fenêtre, comme l'ancienne colonne Produit
+      // ouvrait la mémoire produit (12/12/2026). MyProd seulement.
+      var cellProd = el('td', { title: prod });
+      if (d.no_dossier && typeof window.prodOuvrirProduction === 'function') {
+        cellProd.title = prod + ' · voir la production du dossier ' + d.no_dossier;
+        cellProd.appendChild(el('button', {
+          type: 'button', className: 'pmem-lien pmem-lien-texte', text: prod,
+          onclick: function (e) { e.stopPropagation(); window.prodOuvrirProduction(d.no_dossier); },
+        }));
+      } else {
+        cellProd.textContent = prod;
+      }
       var tr = el('tr', {}, [
         el('td', { text: fDate(d.date_document || d.importe_le) }),
         cellOf,
-        el('td', { text: prod, title: prod }),
+        cellProd,
         el('td', {}, [lienScan]),
       ]);
       tr.style.cursor = 'default';

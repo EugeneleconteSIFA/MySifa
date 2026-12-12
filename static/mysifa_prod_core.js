@@ -449,6 +449,10 @@
     alertes:{page:'production',
       ouvrir:function(no){ if(no&&String(no).length<=80) openAlertesDossier(String(no)); },
       fermer:function(){ fermerAlertesDossier(true); }},
+    // Production d'un dossier (12/12/2026), ouverte depuis Scans d'OF.
+    production:{page:'scans',
+      ouvrir:function(no){ if(no&&String(no).length<=120) openProductionDossier(String(no)); },
+      fermer:function(){ fermerProductionDossier(true); }},
     synthese:{page:'production',
       ouvrir:function(v){ var i=String(v).indexOf(':'); if(i>0) openProdSynthDetail(v.slice(0,i),[v.slice(i+1)],0); },
       fermer:function(){ closeProdSynthModal(true); }},
@@ -17160,6 +17164,55 @@ async function openAlertesDossier(no){
   S.urlModale = {cle:'alertes', id:no};
   prodSyncUrl();
 }
+/* Production d'un dossier, en fenêtre (12/12/2026) : ouverte depuis la
+   colonne Production de Scans d'OF. Même contenu que le panneau « Données de
+   prod » du déstockage et de la Production (mysifa_donnees_prod.js, même
+   route) : temps, quantités, vitesse, opérateurs, saisies. Adresse
+   `production=<dossier>`. */
+function fermerProductionDossier(sansAdresse){
+  const m = document.querySelector('.ps-production-modal');
+  if(!m) return;
+  if(m._clavier) document.removeEventListener('keydown', m._clavier, true);
+  m.remove();
+  if(!sansAdresse && S.urlModale && S.urlModale.cle==='production'){ S.urlModale=null; prodSyncUrl(); }
+}
+async function openProductionDossier(no){
+  no = String(no||'').trim();
+  if(!no || no.length>120) return;
+  fermerProductionDossier(true);
+  const corps = h('div',{style:{overflowY:'auto',maxHeight:'calc(90vh - 90px)',paddingRight:'4px'}},
+    h('div',{style:{padding:'18px 4px',color:'var(--muted)',fontSize:'13px'}},'Chargement des saisies…'));
+  const form = h('div',{className:'add-row-form',role:'dialog','aria-modal':'true','aria-label':'Production · dossier '+no,
+      style:{width:'min(1080px,94vw)',maxHeight:'90vh',boxSizing:'border-box'}},
+    h('button',{type:'button',className:'add-row-close',title:'Fermer',onClick:e=>{ e.stopPropagation(); fermerProductionDossier(); }},'×'),
+    h('h3',{style:{marginBottom:'4px',display:'flex',alignItems:'center',gap:'8px'}},
+      h('span',{style:{color:'var(--accent)',display:'inline-flex'}},iconEl('activity',16)),' Production'),
+    h('p',{style:{fontSize:'12px',color:'var(--muted)',margin:'0 0 12px'}},'Dossier '+no),
+    corps);
+  const modal = h('div',{className:'add-row-modal ps-production-modal',onClick:e=>{ if(e.target===modal) fermerProductionDossier(); }}, form);
+  modal._clavier = e=>{ if(e.key==='Escape'){ e.stopPropagation(); fermerProductionDossier(); } };
+  document.addEventListener('keydown', modal._clavier, true);
+  document.getElementById('root').appendChild(modal);
+  S.urlModale = {cle:'production', id:no};
+  prodSyncUrl();
+  let d;
+  try{ d = await api('/api/production/dossier-detail?no_dossier='+encodeURIComponent(no)); }
+  catch(e){ corps.innerHTML=''; corps.appendChild(h('div',{style:{padding:'18px 4px',color:'var(--danger)',fontSize:'13px'}},(e&&e.message)||'Production indisponible.')); return; }
+  if(!modal.isConnected) return;
+  corps.innerHTML='';
+  if(!d || !(d.stats && d.stats.nb_saisies)){
+    corps.appendChild(h('div',{style:{padding:'18px 4px',color:'var(--muted)',fontSize:'13px'}},
+      'Aucune saisie de production dans MySifa pour ce dossier (les saisies commencent le 30/03/2026).'));
+    return;
+  }
+  if(!window.MySifaDonneesProd){ corps.appendChild(h('div',{style:{color:'var(--muted)',fontSize:'13px'}},'Module de production indisponible.')); return; }
+  if(window.MySifaDonneesProd.css) corps.appendChild(h('style',null,window.MySifaDonneesProd.css));
+  // HTML produit par mysifa_donnees_prod.js (données échappées à la source).
+  const zone = document.createElement('div');
+  zone.innerHTML = window.MySifaDonneesProd.html(d, {fiche:true, no});
+  corps.appendChild(zone);
+}
+window.prodOuvrirProduction = openProductionDossier;
 function openSignalerIncoherence(no){
   try{ const m=document.querySelector('.add-row-modal'); if(m) m.remove(); }catch(_){}
   const txt = h('textarea',{rows:4,placeholder:'Ce qui ne colle pas : chiffre, saisie, écart avec le dossier papier…',
