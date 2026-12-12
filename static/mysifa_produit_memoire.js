@@ -1905,6 +1905,16 @@
       } else {
         cellOf.appendChild(el('span', { text: '—', style: 'color:var(--muted)' }));
       }
+      // Une seule colonne pour l'OF et le dossier (12/12/2026) : ils disaient
+      // presque toujours la même chose. Le dossier reste au survol, et
+      // s'affiche quand il n'y a ni OF ni numéro.
+      if (d.no_dossier) {
+        if (!d.of_id && !d.of_numero) {
+          cellOf.innerHTML = '';
+          cellOf.appendChild(el('span', { text: d.no_dossier, style: 'color:var(--muted)' }));
+        }
+        cellOf.title = (cellOf.title ? cellOf.title + ' · ' : '') + 'Dossier : ' + d.no_dossier;
+      }
       if (!d.ref_produit_norm) {
         cellOf.appendChild(document.createTextNode(' '));
         cellOf.appendChild(el('span', { className: 'pmem-chip is-warn', text: 'À rattacher',
@@ -1922,9 +1932,6 @@
       var tr = el('tr', {}, [
         el('td', { text: fDate(d.date_document || d.importe_le) }),
         cellOf,
-        el('td', d.dossier_deduit
-          ? { text: d.no_dossier, title: 'Dossier du planning relié à l\'OF : ' + d.no_dossier, style: 'color:var(--muted)' }
-          : { text: d.no_dossier || '—', title: d.no_dossier || '' }),
         el('td', { text: prod, title: prod }),
         el('td', {}, [lienScan]),
       ]);
@@ -1934,10 +1941,10 @@
 
     var table = el('div', { className: 'pmem-tablecard pmem-scroll' }, [
       el('table', { className: 'pmem-tbl pmem-tbl-sobre pmem-tbl-scans' }, [
-        el('colgroup', {}, ['7.5em', '18%', '20%', '', '28%']
+        el('colgroup', {}, ['7.5em', '24%', '', '32%']
           .map(function (w) { return el('col', w ? { style: 'width:' + w } : {}); })),
         el('thead', {}, [el('tr', {},
-          ['Date', 'OF', 'Dossier', 'Production', 'Scan']
+          ['Date', 'OF', 'Production', 'Scan']
             .map(function (h) { return el('th', { text: h }); }))]),
         el('tbody', {}, lignes),
       ]),
