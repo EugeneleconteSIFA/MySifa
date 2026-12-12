@@ -768,6 +768,9 @@ porte un troisième bouton dans la bascule OF / Fiche technique : le PDF du scan
 la première ouverture, pour recopier sans quitter la fenêtre. Il se superpose à la vue OF
 ou fiche (`m._scanVue`, `ofeVueCourante`). Adresse : `&of_vue=scan` (pas `vue`, déjà pris
 par d'autres pages de MyProd).
+Le scan s'affiche en images page par page (`GET /api/produits/documents/{id}/page/{n}.png`,
+pypdfium2, `scan_pages` de `GET /api/of/{id}`), à pleine largeur dans le défilement de la
+fenêtre comme la feuille de l'OF : un PDF en cadre gardait son propre ascenseur.
 **Le métrage ne se recalcule pas** (relevé sur 5 scans Cohésio, juin-juillet
 2026) : le métrage écrit vaut +5 à +20 % du théorique et -10 à -19 % de
 l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au

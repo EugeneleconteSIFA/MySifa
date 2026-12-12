@@ -3534,6 +3534,10 @@ def get_of_import(of_id: int, request: Request):
             from app.services.of_scan_lecture import scan_de_of, lecture_gardee
             scan = scan_de_of(conn, of_id)
             of["scan_id"] = scan["id"] if scan else None
+            if scan:
+                np_ = conn.execute("SELECT nb_pages FROM produit_documents WHERE id = ?",
+                                   (scan["id"],)).fetchone()
+                of["scan_pages"] = int((np_ and np_["nb_pages"]) or 1)
             lue = lecture_gardee(conn, scan["id"]) if scan else None
             # Une lecture en échec ne se montre pas : elle se refait (d'office
             # en retour attendu, sinon « Lire le scan »).

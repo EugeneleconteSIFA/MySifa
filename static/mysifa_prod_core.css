@@ -2011,3 +2011,6 @@ select.fce-case{cursor:pointer}
 /* Fiche technique modifiée depuis l'OF : les cases changées, en attente
    d'enregistrement avec l'OF (04/12/2026). */
 #ofe-fiche-slot .fce-case.fce-modifiee{background:color-mix(in srgb,var(--warn) 30%,transparent);border:1px solid var(--warn)}
+/* Étape 2 de l'OF (12/12/2026) : une zone vide (info, écart, scans) ne crée
+   plus de rangée de grille ni l'espace qui va avec. */
+.ofe-vide-masque:empty{display:none}

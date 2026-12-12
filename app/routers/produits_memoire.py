@@ -26,7 +26,7 @@ import re
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Header, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from config import UPLOAD_DIR
 from database import get_db
@@ -520,6 +520,49 @@ def document_pdf(doc_id: int, request: Request):
         path, media_type="application/pdf",
         headers={"Cache-Control": "private, max-age=86400"},
     )
+
+
+_PAGE_CACHE: dict = {}
+
+
+@router.get("/api/produits/documents/{doc_id}/page/{n}.png")
+def document_page_png(doc_id: int, n: int, request: Request):
+    """Une page du scan en image (12/12/2026) : l'onglet « Scan OF » de la
+    fenêtre de l'OF l'affiche comme la feuille de l'OF, à pleine largeur et
+    dans le défilement de la fenêtre, là où un PDF en cadre gardait son propre
+    ascenseur. Un scan ne change jamais : cache navigateur d'un jour."""
+    get_current_user(request)
+    with get_db() as conn:
+        row = conn.execute("SELECT fichier FROM produit_documents WHERE id=?", (doc_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Document introuvable.")
+    from app.services.fichiers_secours import chemin_lecture
+    path = chemin_lecture(SCAN_UPLOAD_DIR, row["fichier"])
+    if not path:
+        raise HTTPException(status_code=404, detail="Fichier absent du serveur.")
+    entetes = {"Cache-Control": "private, max-age=86400"}
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext != ".pdf":
+        if n != 1:
+            raise HTTPException(status_code=404, detail="Page introuvable.")
+        return FileResponse(path, media_type=_PIECE_MIME.get(ext, "application/octet-stream"), headers=entetes)
+    cle = (doc_id, n)
+    if cle not in _PAGE_CACHE:
+        import io
+        import pypdfium2  # dépendance de pdfplumber, déjà installée
+        doc = pypdfium2.PdfDocument(str(path))
+        try:
+            if n < 1 or n > len(doc):
+                raise HTTPException(status_code=404, detail="Page introuvable.")
+            image = doc[n - 1].render(scale=2).to_pil()
+        finally:
+            doc.close()
+        out = io.BytesIO()
+        image.convert("RGB").save(out, format="JPEG", quality=82, optimize=True)
+        if len(_PAGE_CACHE) > 40:
+            _PAGE_CACHE.clear()
+        _PAGE_CACHE[cle] = out.getvalue()
+    return Response(content=_PAGE_CACHE[cle], media_type="image/jpeg", headers=entetes)
 
 
 @router.post("/api/produits/documents/{doc_id}/rattacher")
