@@ -1901,8 +1901,14 @@
       if (lo) {
         lo.className = 'pmem-lien' + (d.of_deduit ? ' is-deduit' : '');
         cellOf.appendChild(lo);
+      } else if (d.of_numero) {
+        // Numéro lu dans le nom du fichier, mais aucun OF de MySifa ne lui
+        // correspond (ou plusieurs) : pas de lien, et on le dit.
+        cellOf.title = 'Aucun OF de MySifa trouvé pour ce numéro et ce produit';
+        cellOf.appendChild(el('span', { text: d.of_numero, style: 'color:var(--muted)' }));
+        cellOf.appendChild(el('span', { text: ' · sans OF', style: 'color:var(--muted);font-size:11px' }));
       } else {
-        cellOf.appendChild(el(d.of_deduit ? 'span' : 'strong', { text: txtOf }));
+        cellOf.appendChild(el('span', { text: '—', style: 'color:var(--muted)' }));
       }
       var lienScan = el('button', {
         type: 'button', className: 'pmem-lien',
