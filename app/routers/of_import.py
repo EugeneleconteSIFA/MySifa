@@ -3540,6 +3540,14 @@ def get_of_import(of_id: int, request: Request):
             of["retour_scan"] = lue if lue and not lue.get("erreur") else None
         except Exception:
             of["scan_id"], of["retour_scan"] = None, None
+        # Saisies passées sous le dossier d'une autre ligne de la commande
+        # (12/12/2026) : le scan de chaque OF départage.
+        if of.get("retour_scan"):
+            try:
+                from app.services.of_retour_propose import saisies_croisees
+                of["saisies_croisees"] = saisies_croisees(conn, of_id, of.get("retour_propose"))
+            except Exception:
+                of["saisies_croisees"] = []
     return of
 
 

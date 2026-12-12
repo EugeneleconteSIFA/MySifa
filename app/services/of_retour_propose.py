@@ -163,3 +163,80 @@ def _ecarts(conn, oid: int, valeurs: Dict[str, str]) -> List[str]:
         if abs(ecart) > seuil:
             out.append(f"{lib} {'+' if ecart > 0 else ''}{round(ecart * 100)} % par rapport à l'OF")
     return out
+
+
+# ── Saisies passées sous le dossier d'une autre ligne (12/12/2026) ──────────
+# Une commande à plusieurs lignes a un OF par ligne, et les dossiers se suivent
+# sur la même machine. L'opérateur démarre parfois la mauvaise ligne : les
+# saisies d'un dossier portent alors la production d'un autre. Constat 9932170 :
+# saisies L1 = 674 000, scan L1 = 952 000, scan L3 = 674 000 ; saisies L3 =
+# 864 000. Le scan reprend ce que l'atelier a écrit : c'est lui qui départage.
+
+_CROISE_EGAL = 0.03      # saisies de cet OF ≈ scan d'une autre ligne
+_CROISE_PROCHE = 0.10    # scan de cet OF ≈ saisies d'une autre ligne
+_CROISE_ECART = 0.10     # en deçà, saisies et scan de cet OF s'accordent
+
+
+def _numero_commande(numero: Any) -> str:
+    import re
+    m = re.search(r"\b(99\d{5})\b", str(numero or ""))
+    return m.group(1) if m else ""
+
+
+def _qte_scan(conn, of_id: int) -> Optional[float]:
+    try:
+        from app.services.of_scan_lecture import scan_de_of, lecture_gardee
+        scan = scan_de_of(conn, of_id)
+        lue = lecture_gardee(conn, scan["id"]) if scan else None
+    except Exception:
+        return None
+    if not lue or lue.get("erreur"):
+        return None
+    return _num((lue.get("valeurs") or {}).get("consommation_quantite"))
+
+
+def _ecart_rel(a: float, b: float) -> float:
+    return abs(a - b) / b if b else 1.0
+
+
+def saisies_croisees(conn, of_id: Any, propose: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Alertes quand les saisies de cet OF collent au scan d'une autre ligne de
+    la même commande, ou son scan aux saisies d'une autre ligne. Chacune :
+    {'sens': 'ici'|'ailleurs', 'of_id', 'of_numero', 'saisies', 'scan'}.
+    Rien sans scan lu sur cet OF, ni quand saisies et scan s'accordent."""
+    try:
+        oid = int(of_id)
+    except (TypeError, ValueError):
+        return []
+    row = conn.execute("SELECT of_numero FROM of_imports WHERE id = ?", (oid,)).fetchone()
+    cmd = _numero_commande(row["of_numero"] if row else "")
+    if not cmd:
+        return []
+    scan = _qte_scan(conn, oid)
+    if propose is None:
+        propose = consommations_proposees(conn, oid)
+    saisies = _num(((propose or {}).get("valeurs") or {}).get("consommation_quantite"))
+    if not scan or not saisies or _ecart_rel(saisies, scan) <= _CROISE_ECART:
+        return []
+    voisins = conn.execute(
+        "SELECT id, of_numero FROM of_imports WHERE id <> ? AND of_numero LIKE ?",
+        (oid, f"%{cmd}%"),
+    ).fetchall()
+    ici, ailleurs = None, None
+    for v in voisins:
+        if _numero_commande(v["of_numero"]) != cmd:
+            continue
+        s_v = _qte_scan(conn, v["id"])
+        if s_v and _ecart_rel(saisies, s_v) <= _CROISE_EGAL:
+            e = _ecart_rel(saisies, s_v)
+            if ici is None or e < ici[0]:
+                ici = (e, {"sens": "ici", "of_id": v["id"], "of_numero": v["of_numero"],
+                           "saisies": int(saisies), "scan": int(s_v)})
+        p_v = _num(((consommations_proposees(conn, v["id"]) or {}).get("valeurs") or {})
+                   .get("consommation_quantite"))
+        if p_v and _ecart_rel(p_v, scan) <= _CROISE_PROCHE and _ecart_rel(p_v, scan) < _ecart_rel(saisies, scan):
+            e = _ecart_rel(p_v, scan)
+            if ailleurs is None or e < ailleurs[0]:
+                ailleurs = (e, {"sens": "ailleurs", "of_id": v["id"], "of_numero": v["of_numero"],
+                                "saisies": int(p_v), "scan": int(scan)})
+    return [x[1] for x in (ici, ailleurs) if x]
