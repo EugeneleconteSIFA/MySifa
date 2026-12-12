@@ -1883,14 +1883,9 @@
       if (d.etiquettes) infos.push(fNum(d.etiquettes) + ' etiq.');
       if (d.of_laize) infos.push('laize ' + fNum(d.of_laize) + ' mm');
 
-      var cellRef = el('td', {});
-      if (d.ref_produit_norm) {
-        var b = boutonFiche(d.ref_produit_norm, { label: d.ref_produit_norm });
-        if (b) cellRef.appendChild(b);
-        else cellRef.textContent = d.ref_produit_norm;
-      } else {
-        cellRef.appendChild(el('span', { className: 'pmem-chip is-warn', text: 'a rattacher' }));
-      }
+      // Plus de colonne Produit (12/12/2026) : la référence est dans le nom
+      // du fichier, et sa fiche mémoire reste accessible depuis l'OF. Seul
+      // le cas utile reste visible : aucun produit lu, scan à rattacher.
 
       // Plus de colonne de boutons (12/12/2026) : le numéro d'OF est le lien
       // vers l'OF, le nom du fichier celui vers l'aperçu du scan.
@@ -1910,6 +1905,11 @@
       } else {
         cellOf.appendChild(el('span', { text: '—', style: 'color:var(--muted)' }));
       }
+      if (!d.ref_produit_norm) {
+        cellOf.appendChild(document.createTextNode(' '));
+        cellOf.appendChild(el('span', { className: 'pmem-chip is-warn', text: 'À rattacher',
+          title: 'Aucune référence produit lue dans le nom du fichier' }));
+      }
       var lienScan = el('button', {
         type: 'button', className: 'pmem-lien',
         title: 'Apercu du scan' + (d.chemin_origine ? ' · ' + d.chemin_origine : ''),
@@ -1922,7 +1922,6 @@
       var tr = el('tr', {}, [
         el('td', { text: fDate(d.date_document || d.importe_le) }),
         cellOf,
-        cellRef,
         el('td', d.dossier_deduit
           ? { text: d.no_dossier, title: 'Dossier du planning relié à l\'OF : ' + d.no_dossier, style: 'color:var(--muted)' }
           : { text: d.no_dossier || '—', title: d.no_dossier || '' }),
@@ -1935,10 +1934,10 @@
 
     var table = el('div', { className: 'pmem-tablecard pmem-scroll' }, [
       el('table', { className: 'pmem-tbl pmem-tbl-sobre pmem-tbl-scans' }, [
-        el('colgroup', {}, ['7.5em', '15%', '8.5em', '17%', '', '24%']
+        el('colgroup', {}, ['7.5em', '18%', '20%', '', '28%']
           .map(function (w) { return el('col', w ? { style: 'width:' + w } : {}); })),
         el('thead', {}, [el('tr', {},
-          ['Date', 'OF', 'Produit', 'Dossier', 'Production', 'Scan']
+          ['Date', 'OF', 'Dossier', 'Production', 'Scan']
             .map(function (h) { return el('th', { text: h }); }))]),
         el('tbody', {}, lignes),
       ]),
