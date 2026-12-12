@@ -65,18 +65,74 @@ Règles, sans exception :
 Appelle l'outil `enregistrer_retour_de_prod`. Aucun texte libre en dehors de l'outil."""
 
 
-# Le scan d'un OF (alias d = produit_documents, o = of_imports) : rattaché à
-# l'OF, ou même numéro.
-# Troisième voie (11/12/2026, même règle que le lien « Voir l'OF » des Scans
-# d'OF) : scan non rattaché dont le numéro est CONTENU dans celui d'un SEUL OF —
-# scan « 9932171 », OF « 9932171 - 172 - 173 -174 ». Plusieurs candidats : rien.
+def sql_produit_ok(o: str = "o", d: str = "d") -> str:
+    """Le scan et l'OF parlent du même produit (12/12/2026). Les cinq scans de
+    9932170 (L1 à L5, un produit par ligne) étaient tous rattachés à l'OF de la
+    L5 : le numéro ne départage pas les lignes d'une commande, le produit si.
+    Vrai quand le scan n'a pas de produit, quand l'OF n'en porte aucun
+    reconnaissable (ni dans `reference`, ni dans `format`, où le pont Access le
+    range), ou quand ce produit est celui du scan."""
+    ref = f"LOWER(TRIM(COALESCE({d}.ref_produit_norm,'')))"
+    txt = f"(COALESCE({o}.reference,'') || ' ' || COALESCE({o}.format,''))"
+    return (f"({ref} = '' OR NOT ({txt} GLOB '*[0-9]/[0-9][0-9][0-9][0-9]*') "
+            f"OR INSTR(LOWER({txt}), {ref}) > 0)")
+
+
+# Le scan d'un OF (alias d = produit_documents, o = of_imports), toujours du
+# même produit : rattaché à l'OF, ou même numéro, ou (11/12/2026, même règle
+# que « Voir l'OF » des Scans d'OF) scan non rattaché dont le numéro est
+# CONTENU dans celui d'un SEUL OF du même produit — scan « 9932171 », OF
+# « 9932171 - 172 - 173 -174 ». Plusieurs candidats : rien.
 SQL_SCAN_DE_OF = (
-    "d.statut != 'ecarte' AND (d.of_import_id = o.id OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
+    "d.statut != 'ecarte' AND " + sql_produit_ok("o") + " AND (d.of_import_id = o.id "
+    "OR (TRIM(COALESCE(o.of_numero,'')) <> '' "
     "AND LOWER(TRIM(COALESCE(d.of_numero,''))) = LOWER(TRIM(o.of_numero))) "
     "OR (d.of_import_id IS NULL AND length(TRIM(COALESCE(d.of_numero,''))) >= 6 "
     "AND o.of_numero LIKE '%' || TRIM(d.of_numero) || '%' "
-    "AND (SELECT COUNT(*) FROM of_imports o3 WHERE o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%') = 1))"
+    "AND (SELECT COUNT(*) FROM of_imports o3 WHERE o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%' "
+    "AND " + sql_produit_ok("o3") + ") = 1))"
 )
+
+
+# « 9932170 - L3 », « ligne 2 » (même motif que produit_memoire._LIGNE_SCAN_RE).
+_LIGNE_RE = re.compile(r"(?:\bL|\bligne\s*)(\d{1,2})\b", re.IGNORECASE)
+
+
+def _ligne_citee(texte) -> Optional[int]:
+    m = _LIGNE_RE.search(str(texte or ""))
+    return int(m.group(1)) if m else None
+
+
+def corriger_rattachements(conn) -> Dict[str, int]:
+    """Scans rattachés à un OF d'un AUTRE produit (12/12/2026) : rattachés au
+    seul OF du numéro qui porte leur produit (ligne du nom de fichier pour
+    départager), sinon détachés — la règle par le numéro les retrouve alors.
+    `produit_documents` n'est pas un document de vérité : écriture directe."""
+    # Pas d'import de produit_memoire : la migration tourne pendant le
+    # chargement de `database`, que ce module réimporterait à moitié chargé.
+    bilan = {"examines": 0, "rattaches": 0, "detaches": 0}
+    faux = conn.execute(
+        "SELECT d.id, d.of_numero, d.ref_produit_norm, d.fichier, d.fichier_origine "
+        "  FROM produit_documents d JOIN of_imports o ON o.id = d.of_import_id "
+        " WHERE NOT " + sql_produit_ok("o")).fetchall()
+    for d in faux:
+        bilan["examines"] += 1
+        num = str(d["of_numero"] or "").strip()
+        cands = []
+        if len(num) >= 6:
+            cands = [dict(r) for r in conn.execute(
+                "SELECT o.id, o.of_numero FROM of_imports o, produit_documents d "
+                " WHERE d.id = ? AND o.of_numero LIKE '%' || ? || '%' AND " + sql_produit_ok("o"),
+                (d["id"], num))]
+        ligne = _ligne_citee(os.path.basename(d["fichier_origine"] or d["fichier"] or "").replace("_", " "))
+        if ligne and len(cands) > 1:
+            par_ligne = [c for c in cands if _ligne_citee(c["of_numero"]) == ligne]
+            if par_ligne:
+                cands = par_ligne
+        nouvel = cands[0]["id"] if len(cands) == 1 else None
+        conn.execute("UPDATE produit_documents SET of_import_id = ? WHERE id = ?", (nouvel, d["id"]))
+        bilan["rattaches" if nouvel else "detaches"] += 1
+    return bilan
 
 
 def scan_de_of(conn, of_id: int) -> Optional[dict]:
