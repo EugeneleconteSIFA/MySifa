@@ -3611,11 +3611,10 @@ function ofeScanSlotHtml(m){
   let pages='';
   for(let i=1;i<=n;i++){
     const url='/api/produits/documents/'+encodeURIComponent(m.scan_id)+'/page/'+i+'.png';
-    pages+='<img class="ofe-scan-page" alt="Scan de l\'OF, page '+i+'" '+(on?'src':'data-src')+'="'+escAttr(url)+'" '+
-      'style="display:block;width:100%;height:auto;background:var(--card)'+(i>1?';border-top:1px solid var(--border)':'')+'">';
+    pages+='<img class="ofe-scan-page" alt="Scan de l\'OF, page '+i+'" '+(on?'src':'data-src')+'="'+escAttr(url)+'">';
   }
   return '<div id="ofe-scan-slot" style="display:'+(on?'':'none')+';background:var(--card)">'+pages+
-    '<div style="padding:8px 16px;font-size:12px;color:var(--muted)"><a href="/api/produits/documents/'+encodeURIComponent(m.scan_id)+
+    '<div style="text-align:center;padding:0 16px 12px;font-size:12px;color:var(--muted)"><a href="/api/produits/documents/'+encodeURIComponent(m.scan_id)+
     '/pdf" target="_blank" rel="noopener" style="color:var(--accent)">Ouvrir le PDF du scan ↗</a></div></div>';
 }
 function ofeAfficherVue(m){

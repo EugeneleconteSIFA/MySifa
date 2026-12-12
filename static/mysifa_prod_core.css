@@ -2014,3 +2014,7 @@ select.fce-case{cursor:pointer}
 /* Étape 2 de l'OF (12/12/2026) : une zone vide (info, écart, scans) ne crée
    plus de rangée de grille ni l'espace qui va avec. */
 .ofe-vide-masque:empty{display:none}
+/* Onglet « Scan OF » (12/12/2026) : même largeur et même cadre que la feuille
+   de l'OF et la fiche technique (.ofe-feuille, .fce-feuille), au lieu de
+   toute la largeur de la fenêtre. */
+.ofe-scan-page{display:block;box-sizing:content-box;width:calc(100% - 36px);max-width:1040px;height:auto;margin:16px auto;border:2px solid #000;background:#fff}
