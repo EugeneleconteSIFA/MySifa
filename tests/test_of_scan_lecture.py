@@ -158,6 +158,35 @@ class TestLecture(unittest.TestCase):
         for nom, (ref, attendu) in cas.items():
             self.assertEqual(L.of_par_nom(c, nom, ref, "2026-04-30"), attendu, nom)
 
+    def test_of_imprime_different(self):
+        # M759 + 9932338 - L3 (12/12/2026) : papier réimprimé en bobines de
+        # 14 000, MySifa resté sur le PDF en bobines de 15 000.
+        of = {"qte_etiquettes": 1350000, "qte_bobines": 90.0, "metrage": 42863, "nb_levees": 45,
+              "conditionnement": "Bobine de 15 000 étiquettes Cartons 2", "machine": "COHESIO 1"}
+        imp = {"imprime_qte_etiquettes": "1344000", "imprime_qte_bobines": "96", "imprime_metrage": "42672",
+               "imprime_nb_levees": "48", "imprime_conditionnement": "Bobine de 14 000 étiquettes",
+               "imprime_machine": "COHESIO 2", "corrections_manuscrites": "Machine corrigée en COHESIO 2."}
+        r = L.ecarts_imprime(of, imp)
+        self.assertEqual(len(r["ecarts"]), 6, r["ecarts"])
+        self.assertIn("bobine de 14\u202f000 sur le papier", " ".join(r["ecarts"]))
+        self.assertTrue(r["corrections"])
+        # Même OF des deux côtés, Cohésio générique, champ absent : rien.
+        imp2 = {"imprime_qte_etiquettes": "1 350 000", "imprime_qte_bobines": "90",
+                "imprime_conditionnement": "Bobine de 15 000 étiquettes", "imprime_machine": "COHESIO"}
+        self.assertEqual(L.ecarts_imprime(of, imp2)["ecarts"], [])
+        self.assertEqual(L.ecarts_imprime(of, None)["ecarts"], [])
+
+    def test_imprime_hors_des_cases_vertes(self):
+        c = sqlite3.connect(":memory:")
+        c.row_factory = sqlite3.Row
+        c.execute("CREATE TABLE of_scan_lectures (document_id INTEGER PRIMARY KEY, of_import_id INTEGER, "
+                  "lu_le TEXT, modele TEXT, valeurs TEXT, termine INTEGER, remarques TEXT, erreur TEXT)")
+        c.execute("INSERT INTO of_scan_lectures VALUES (1, 2, 'x', 'm', ?, 0, '', NULL)",
+                  ('{"consommation_quantite": "896000", "imprime": {"imprime_qte_bobines": "96"}}',))
+        lue = L.lecture_gardee(c, 1)
+        self.assertEqual(lue["valeurs"], {"consommation_quantite": "896000"})
+        self.assertEqual(lue["imprime"], {"imprime_qte_bobines": "96"})
+
     def test_sans_scan(self):
         self.c.execute("INSERT INTO of_imports (id, of_numero) VALUES (8, 'Sans scan')")
         self.assertIn("Aucun scan", L.lire_scan(self.c, 8)["erreur"])

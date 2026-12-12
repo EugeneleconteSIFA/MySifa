@@ -2958,6 +2958,15 @@ function ofeRetourProposeHtml(m){
       html+=ligne('Scan de l\'OF : '+(parts.length?escHtml(parts.join(' · ')):'aucune case verte lisible')+
         (sc.remarques?' <span style="font-style:italic">('+escHtml(sc.remarques)+')</span>':'')+' '+
         bouton('Relire','ofeRelireScan','Relancer la lecture du scan (nouvel appel au modèle)'),'var(--text)');
+      // OF imprimé ≠ OF de MySifa (12/12/2026) : version réimprimée sans réimport.
+      const im=m.scan_imprime;
+      if(im&&im.ecarts&&im.ecarts.length){
+        html+=ligne('<strong>'+escHtml('OF imprimé différent de celui de MySifa : '+im.ecarts.join(' · ')+'.')+'</strong>'+
+          ' <span>'+escHtml('Les théoriques ci-dessous ne sont pas ceux de l\'atelier : réimporter le PDF à jour ou corriger l\'OF.')+'</span>','var(--danger)');
+      }
+      if(im&&im.corrections){
+        html+=ligne('Corrigé à la main sur le papier : '+escHtml(im.corrections),'var(--text)');
+      }
     }
   }
   // Saisies de production MySifa : à défaut du scan.

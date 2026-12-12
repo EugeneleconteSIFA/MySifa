@@ -751,6 +751,15 @@ rend pas : elle se refait. Modèle par défaut `claude-sonnet-5-5` (le
 (`tool_choice` « tool » / « any » : 400) : `tool_choice auto` et la consigne exige
 l'appel, comme FSC, devis et e-mails commandes ; `max_tokens` assez large pour
 la réflexion, toujours active.
+**L'OF imprimé contre l'OF de MySifa** (12/12/2026, `ecarts_imprime`). La lecture
+relève aussi l'imprimé (théoriques étiquettes, bobines, métrage, levées,
+conditionnement, machine) et les corrections manuscrites hors cases vertes, rangés
+sous `imprime` dans le JSON de la lecture (sortis des `valeurs` à la relecture : les
+cases vertes n'en voient rien). Écart d'au moins une unité : bandeau rouge « OF imprimé
+différent de celui de MySifa ». Constat M759 + 9932338 - L3 : PDF importé le 27/07 en
+bobines de 15 000, atelier sur une réimpression en 14 000 (96 bobines, 1 344 000) ; le
+pont Access ne rattrape pas, l'import PDF marque tous les champs saisis. Les lectures
+d'avant n'ont pas l'imprimé : « Relire ».
 **Le métrage ne se recalcule pas** (relevé sur 5 scans Cohésio, juin-juillet
 2026) : le métrage écrit vaut +5 à +20 % du théorique et -10 à -19 % de
 l'écart de compteur (9931997 : 28 334 écrits, 23 514 théo., 34 871 au
