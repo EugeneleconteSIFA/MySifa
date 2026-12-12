@@ -727,6 +727,10 @@ vides (levées) le calcul de `/api/of/proposition`. Rien n'est écrit sans Enreg
 une étape d'Annuler retire tout. Restent absents de MySifa : angle, CP, nombre de tours,
 vitesse, pression, fournisseur d'outil et « Autres outils disponibles » (table d'outils
 Access non synchronisée), et « Bobinettes complètes » (règle Access inconnue).
+Décimales de la feuille (12/12/2026, `OFE_DECIMALES_FEUILLE`) : métrage entier, qté au
+mille et adhésif en kg à une décimale, comme l'imprimé (Access envoie « 46938,2758 »). Affichage
+seulement : la valeur exacte (`data-exact`, `ofeValeurCase`) part au calcul, à l'historique et à
+l'enregistrement tant que la case n'est pas retouchée.
 
 
 **Lecture du scan de l'OF** (11/12/2026, `app/services/of_scan_lecture.py`).

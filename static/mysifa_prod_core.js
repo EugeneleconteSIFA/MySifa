@@ -1886,7 +1886,8 @@ function captureSaisie(prefixe,m){
   m._dom=m._dom||{};
   document.querySelectorAll('[id^="'+prefixe+'"]').forEach(el=>{
     if(el.tagName==='INPUT'||el.tagName==='TEXTAREA'||el.tagName==='SELECT'){
-      m._dom[el.id]=el.value;
+      // Case arrondie à l'affichage : on garde la valeur exacte (12/12/2026).
+      m._dom[el.id]=(el.tagName==='INPUT'&&typeof ofeValeurCase==='function')?ofeValeurCase(el):el.value;
     }
   });
 }
@@ -2953,6 +2954,33 @@ function ofeRetourProposeHtml(m){
   return html;
 }
 /* La feuille : le modèle en fond, une vraie case sur chaque valeur. */
+/* Décimales affichées sur la feuille, comme l'OF imprimé (_fmt_qte / _fmt_1 de
+   of_pdf_generator.py) : Access envoie « 46938,2758 » m, « 21,77095 » au mille,
+   « 526,647 » kg, et la case montrait tout (12/12/2026). Affichage seulement :
+   la valeur exacte reste dans data-exact et c'est elle qui part au calcul et à
+   l'enregistrement tant que la case n'a pas été touchée (ofeValeurCase). */
+const OFE_DECIMALES_FEUILLE={metrage:0, qte_au_mille:1, qte_adhesif_kg:1};
+function ofeArrondiFeuille(col,v){
+  const d=OFE_DECIMALES_FEUILLE[col];
+  if(d==null||v===''||v==null) return null;
+  const n=parseFloat(String(v).replace(',','.'));
+  if(!isFinite(n)) return null;
+  const t=String(Math.round(n*Math.pow(10,d))/Math.pow(10,d));
+  return t===String(v)?null:t;
+}
+function ofeValeurCase(el){
+  if(!el) return '';
+  const ex=el.getAttribute('data-exact');
+  return (ex!=null&&el.value===el.getAttribute('data-affiche'))?ex:el.value;
+}
+// Pose une valeur dans une case : affichée arrondie, exacte en data-exact.
+function ofePoserCase(el,col,txt){
+  if(!el) return;
+  const arr=ofeArrondiFeuille(col,txt);
+  if(arr==null){ el.removeAttribute('data-exact'); el.removeAttribute('data-affiche'); el.value=txt; return; }
+  el.setAttribute('data-exact',txt); el.setAttribute('data-affiche',arr); el.title='Valeur exacte : '+txt;
+  el.value=arr;
+}
 function ofeFeuilleHtml(m){
   if(!_ofeModele){
     ofeChargerModele();
@@ -2980,7 +3008,10 @@ function ofeFeuilleHtml(m){
     if(c.cle==='particularites'||c.cle==='observations'){
       return '<textarea id="'+id+'" class="ofe-case" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
     }
-    const v=type==='date'?ofeIso(val(id,c.cle)):val(id,c.cle);
+    let v=type==='date'?ofeIso(val(id,c.cle)):val(id,c.cle);
+    const arr=ofeArrondiFeuille(c.cle,v);
+    const exact=arr==null?'':' data-exact="'+escAttr(v)+'" data-affiche="'+escAttr(arr)+'" title="Valeur exacte : '+escAttr(v)+'"';
+    if(arr!=null) v=arr;
     const cadenas=OFE_VERROUILLES.indexOf(id)<0?'':
       '<button type="button" class="ofe-cadenas" data-cadenas="'+id+'" tabindex="-1" style="left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%"></button>';
     // Retour de prod attendu : la case verte vide est cerclée tant qu'elle
@@ -2988,7 +3019,7 @@ function ofeFeuilleHtml(m){
     const aSaisir=retourAttendu&&OFE_RETOUR_ATTENDU.some(function(x){ return x[0]===c.cle&&ofeValeurFeuille(m,x[1])!==''; });
     const attrs=aSaisir?' placeholder=" " title="Retour de prod : consommation réelle à saisir"':'';
     return '<input id="'+id+'" class="ofe-case'+(aSaisir?' ofe-a-saisir':'')+'" type="'+type+'"'+(type==='number'?' step="any"':'')+
-      attrs+
+      attrs+exact+
       ' autocomplete="off" value="'+escAttr(v)+'" style="'+pos(c)+(c.align==='d'?';text-align:right':'')+'">'+cadenas;
   }).join('');
   const libres=(_ofeModele.libres||[]).map(function(c){
@@ -3183,7 +3214,7 @@ const OFE_HISTO_MAX=60;
 function ofeEtat(m){
   const dom={};
   document.querySelectorAll('#of-edit-overlay [id^="ofe-"]').forEach(function(el){
-    if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) dom[el.id]=el.value;
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) dom[el.id]=el.tagName==='INPUT'?ofeValeurCase(el):el.value;
   });
   const refs={};
   OFE_REFS.forEach(function(c){ refs[c]=m[c]||null; });
@@ -3222,7 +3253,10 @@ function ofeRestaurer(m,e){
   // reconstruire la fenêtre décalait la page à chaque clic (19/11/2026).
   Object.keys(e.dom).forEach(function(id){
     const el=document.getElementById(id);
-    if(el&&el.value!==e.dom[id]) el.value=e.dom[id];
+    if(el&&ofeValeurCase(el)!==e.dom[id]){
+      const col=Object.keys(OFE_DECIMALES_FEUILLE).find(function(c){ return String(OFE_FEUILLE[c]||'').split(':')[0]===id; });
+      if(col) ofePoserCase(el,col,e.dom[id]); else el.value=e.dom[id];
+    }
   });
   // Les matières MyStock s'affichent dans le bouton posé devant leur champ caché.
   overlay.querySelectorAll('.ofe-feuille input[type=hidden]').forEach(function(h){
@@ -3851,8 +3885,8 @@ function ofeValeursCalcul(){
     if(!el||String(el.value).trim()==='') return;
     // Qté au mille posée par le calcul : le serveur la refait (elle suit les
     // fronts). L'envoyer la figerait à l'ancien nombre de fronts.
-    if(c==='qte_au_mille'&&!(m._manuels||{})['ofe-qte-mille']&&m._qamCalcule!=null&&el.value===String(m._qamCalcule)) return;
-    v[c]=el.value;
+    if(c==='qte_au_mille'&&!(m._manuels||{})['ofe-qte-mille']&&m._qamCalcule!=null&&ofeValeurCase(el)===String(m._qamCalcule)) return;
+    v[c]=ofeValeurCase(el);
   });
   const a=document.getElementById('ofe-adhesif-label');
   if(a&&a.value) v.adhesif_label=a.value;
@@ -4226,8 +4260,8 @@ async function ofeRecalculer(){
     // 19/11/2026 : vider « 33 » pour taper 40 donnait 340).
     if(ofeEnFrappe(el)) return;
     if(el){
-      if(el.value!==''&&el.value!==txt) ofeMarquerSuivi(el);
-      el.value=txt;
+      if(el.value!==''&&ofeValeurCase(el)!==txt) ofeMarquerSuivi(el);
+      ofePoserCase(el,col,txt);
     }
     m._dom[id]=txt;
     m[col]=(val===undefined)?null:val;
@@ -4236,8 +4270,8 @@ async function ofeRecalculer(){
   const qamEl=document.getElementById('ofe-qte-mille'), qam=(p.champs||{}).qte_au_mille;
   if(qamEl&&!m._manuels['ofe-qte-mille']&&!ofeEnFrappe(qamEl)&&qam!=null){
     const t=String(qam);
-    if(qamEl.value!==''&&qamEl.value!==t) ofeMarquerSuivi(qamEl);
-    qamEl.value=t; m._dom['ofe-qte-mille']=t; m.qte_au_mille=qam; m._qamCalcule=t;
+    if(qamEl.value!==''&&ofeValeurCase(qamEl)!==t) ofeMarquerSuivi(qamEl);
+    ofePoserCase(qamEl,'qte_au_mille',t); m._dom['ofe-qte-mille']=t; m.qte_au_mille=qam; m._qamCalcule=t;
   }
   ofePeindreCases(m);
   m._ficheManques=p.manques||[];
@@ -4774,8 +4808,8 @@ function ofeLirePayload(m){
   // Une case absente de l'écran n'est pas envoyée : vide, elle effacerait la
   // valeur enregistrée.
   const tv=id=>{const el=document.getElementById(id);return el?el.value.trim()||null:undefined;};
-  const nv=id=>{const el=document.getElementById(id);return el?(el.value!==''?parseFloat(el.value)||null:null):undefined;};
-  const iv=id=>{const el=document.getElementById(id);return el?(el.value!==''?parseInt(el.value)||null:null):undefined;};
+  const nv=id=>{const el=document.getElementById(id);return el?(el.value!==''?parseFloat(ofeValeurCase(el))||null:null):undefined;};
+  const iv=id=>{const el=document.getElementById(id);return el?(el.value!==''?parseInt(ofeValeurCase(el))||null:null):undefined;};
   return {
     of_numero:            tv('ofe-numero'),
     reference:            tv('ofe-reference'),
