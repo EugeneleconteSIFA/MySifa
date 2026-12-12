@@ -767,6 +767,18 @@ La même règle vaut dans l'autre sens (`SQL_SCAN_DE_OF`, `of_scan_lecture.py`) 
 un scan non rattaché dont le numéro est contenu dans celui d'un seul OF est le
 scan de cet OF (scan « 9932171 », OF « 9932171 - 172 - 173 -174 ») : liste, icône,
 Attendus, lecture du retour de prod. 39 OF de la prod y gagnent leur scan.
+**Toujours du même produit** (12/12/2026, `sql_produit_ok`). Une commande à
+plusieurs lignes a un OF par ligne, souvent au même numéro (9932170 : cinq OF,
+cinq produits) ; l'import prenait le plus récent et les cinq scans pointaient
+l'OF de la L5. Les trois voies exigent désormais que le produit du scan
+(`ref_produit_norm`) se lise dans `reference` ou `format` de l'OF (le pont Access
+l'y range), sauf si l'un des deux n'en porte pas. À l'import, plusieurs OF au
+numéro exact se départagent par la ligne ou le produit du nom
+(`_of_par_ligne_ou_produit`), jamais au plus récent. Migration
+`scans_of_autre_produit` (`corriger_rattachements`) : 11 scans de la prod
+rattachés au seul OF du numéro portant leur produit (ligne du nom pour départager),
+sinon détachés. Elle n'importe pas `produit_memoire` : une migration tourne
+pendant le chargement de `database`, qu'il réimporterait à moitié chargé.
 Écart au théorique au-delà de `OF_RETOUR_ECART_ALERTE` (config, 20 %) : « À
 vérifier » en rouge (relevé du 11/12/2026 : 9932872 saisi à 302 400 pour 91 800).
 Test : `python3 tests/test_of_retour_propose.py`.

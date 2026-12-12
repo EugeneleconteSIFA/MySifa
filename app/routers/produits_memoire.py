@@ -181,6 +181,7 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
         params += [like, like, like, like, like]
     params.append(max(1, min(int(limit), 2000)))
 
+    from app.services.of_scan_lecture import sql_produit_ok as _produit_ok
     with get_db() as conn:
         rows = conn.execute(
             f"""SELECT d.id, d.of_numero, d.no_dossier, d.ref_produit_norm, d.statut,
@@ -193,15 +194,18 @@ def liste_documents_scannes(request: Request, q: str = "", limit: int = 300):
                        -- of_import.py), sinon le SEUL OF dont le numéro contient
                        -- celui du scan (« 9931999 » → « Solde 9931999 + Stock »).
                        -- Plusieurs candidats : pas de lien plutôt qu'un au hasard.
+                       -- Toujours un OF du même produit (12/12/2026).
                        COALESCE(d.of_import_id,
                                 (SELECT o2.id FROM of_imports o2
                                   WHERE TRIM(COALESCE(d.of_numero, '')) <> ''
                                     AND LOWER(TRIM(o2.of_numero)) = LOWER(TRIM(d.of_numero))
+                                    AND {_produit_ok('o2')}
                                   ORDER BY o2.id DESC LIMIT 1),
                                 (SELECT CASE WHEN COUNT(*) = 1 THEN MAX(o3.id) END
                                    FROM of_imports o3
                                   WHERE length(TRIM(COALESCE(d.of_numero, ''))) >= 6
-                                    AND o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%')) AS of_id,
+                                    AND o3.of_numero LIKE '%' || TRIM(d.of_numero) || '%'
+                                    AND {_produit_ok('o3')})) AS of_id,
                        s.machine AS serie_machine, s.client AS serie_client,
                        s.etiquettes AS serie_etiquettes, s.metrage_m AS serie_metrage_m
                   FROM produit_documents d
@@ -774,13 +778,19 @@ def _enregistrer_scan(content: bytes, nom_origine: str, importe_par: str,
         of_import_id = impose["id"] if impose else None
 
         if not dossier and numero:
-            row = conn.execute(
-                "SELECT id, reference FROM of_imports "
+            exacts = conn.execute(
+                "SELECT id, of_numero, reference FROM of_imports "
                 "WHERE trim(lower(COALESCE(of_numero,''))) = trim(lower(?)) "
-                "ORDER BY id DESC LIMIT 1",
+                "ORDER BY id DESC LIMIT 2",
                 (numero,),
-            ).fetchone()
-            if not row:
+            ).fetchall()
+            row = exacts[0] if len(exacts) == 1 else None
+            if len(exacts) > 1:
+                # Plusieurs OF au même numéro (une commande, un OF par ligne :
+                # 9932170, 12/12/2026) : la ligne ou le produit du nom
+                # départagent, jamais le plus récent au hasard.
+                row = _of_par_ligne_ou_produit(conn, numero, infos.get("ligne"), ref_nom)
+            elif not row:
                 # Pas d'OF à ce numéro exact : l'OF d'une ligne (« 9932957 -
                 # L1 ») se retrouve par la ligne ou le produit du nom
                 # (28/11/2026). Un seul candidat, ou rien.
