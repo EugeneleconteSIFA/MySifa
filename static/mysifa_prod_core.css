@@ -1018,6 +1018,27 @@ body.light .contact-modal input:focus,body.light .contact-modal select:focus{box
   justify-content:flex-start;
   overflow:visible;
 }
+/* Liste des OF (12/12/2026) : sept boutons d'action ne tenaient pas dans 260 px
+   (la corbeille sortait du cadre), et la case à cocher, coupée par l'ellipse,
+   s'affichait « … ». Boutons resserrés, colonne ajustée à ce qu'elle contient. */
+.table-std.table-actions-wide.prod-liste-of th.th-actions,
+.table-std.table-actions-wide.prod-liste-of td.td-actions{
+  width:232px !important;
+  min-width:232px !important;
+  max-width:232px !important;
+}
+.table-std.prod-liste-of td.td-actions > div{gap:3px}
+.table-std.prod-liste-of td.td-actions button{padding:4px 6px !important}
+@media (min-width:901px){
+  .table-std.prod-liste-of th:first-child,
+  .table-std.prod-liste-of td:first-child{
+    width:34px !important;
+    padding-left:10px !important;
+    padding-right:0 !important;
+    overflow:visible !important;
+    text-overflow:clip !important;
+  }
+}
 /* Retro-compat : les anciennes regles th-actions/td-actions restent utiles
    pour les tables qui n'ont pas encore la classe .table-actions-wide. */
 .table-std th.th-actions{

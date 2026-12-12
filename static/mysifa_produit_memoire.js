@@ -303,6 +303,18 @@
       '.pmem-tbl tbody tr:hover td{background:var(--accent-bg);color:var(--text)}',
       '.pmem-tbl .pmem-chip{font-size:12px}',
       '.pmem-scroll{overflow-x:auto}',
+      // Tableau des scans (12/12/2026) : largeurs fixes, texte coupé au bord
+      // de sa colonne (complet au survol), liens au lieu de boutons.
+      '.pmem-tbl-scans{table-layout:fixed}',
+      '.pmem-tbl-scans td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:10px 12px}',
+      '.pmem-tbl-scans th{padding:11px 12px}',
+      '.pmem-lien{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--accent);',
+      'cursor:pointer;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;',
+      'white-space:nowrap;display:inline-block;vertical-align:bottom;text-align:left}',
+      '.pmem-lien:hover,.pmem-lien:focus-visible{text-decoration:underline}',
+      '.pmem-lien.is-deduit{font-weight:600;color:var(--text2)}',
+      '@media (max-width:900px){.pmem-tbl-scans{table-layout:auto;min-width:720px}',
+      '.pmem-tbl-scans td{white-space:normal}}',
       // Onglets sobres (« Scans d'OF ») : la barre est une SURFACE blanche et
       // l'onglet actif se signale par un trait et du texte fonce. Deux essais
       // ecartes avant celui-ci : un aplat colore par onglet, qui ajoutait une
@@ -1880,32 +1892,47 @@
         cellRef.appendChild(el('span', { className: 'pmem-chip is-warn', text: 'a rattacher' }));
       }
 
+      // Plus de colonne de boutons (12/12/2026) : le numéro d'OF est le lien
+      // vers l'OF, le nom du fichier celui vers l'aperçu du scan.
+      // OF et dossier déduits de l'OF trouvé : en retrait, origine au survol.
+      var txtOf = d.of_numero || (d.of_id ? 'Voir l\'OF' : '—');
+      var cellOf = el('td', { title: d.of_deduit ? 'Lu sur l\'OF retrouvé, pas dans le nom du fichier' : (d.of_numero || '') });
+      var lo = d.of_id ? lienOf(d, txtOf + ' \u2197') : null;
+      if (lo) {
+        lo.className = 'pmem-lien' + (d.of_deduit ? ' is-deduit' : '');
+        cellOf.appendChild(lo);
+      } else {
+        cellOf.appendChild(el(d.of_deduit ? 'span' : 'strong', { text: txtOf }));
+      }
+      var lienScan = el('button', {
+        type: 'button', className: 'pmem-lien',
+        title: 'Apercu du scan' + (d.chemin_origine ? ' · ' + d.chemin_origine : ''),
+        text: d.fichier_origine || 'Ouvrir le scan',
+        onclick: function (e) { e.stopPropagation(); apercuScan(d); },
+      });
+      lienScan.addEventListener('mouseenter', function () { prechargerScan(d.id); });
+      lienScan.addEventListener('focus', function () { prechargerScan(d.id); });
+      var prod = infos.join(' · ') || '—';
       var tr = el('tr', {}, [
         el('td', { text: fDate(d.date_document || d.importe_le) }),
-        // OF et dossier déduits de l'OF trouvé (12/12/2026) : en retrait, avec
-        // leur origine au survol, pour les distinguer de ce que dit le scan.
-        el('td', d.of_deduit ? { title: 'Lu sur l\'OF retrouvé, pas dans le nom du fichier' } : {},
-          [el(d.of_deduit ? 'span' : 'strong', { text: d.of_numero || '—' })]),
+        cellOf,
         cellRef,
         el('td', d.dossier_deduit
-          ? { text: d.no_dossier, title: 'Dossier du planning relié à l\'OF', style: 'color:var(--muted)' }
-          : { text: d.no_dossier || '—' }),
-        el('td', { text: infos.join(' · ') || '—' }),
-        el('td', { title: d.chemin_origine || '', text: d.fichier_origine || '—' }),
+          ? { text: d.no_dossier, title: 'Dossier du planning relié à l\'OF : ' + d.no_dossier, style: 'color:var(--muted)' }
+          : { text: d.no_dossier || '—', title: d.no_dossier || '' }),
+        el('td', { text: prod, title: prod }),
+        el('td', {}, [lienScan]),
       ]);
-      var tdAct = el('td', {});
-      tdAct.appendChild(boutonScan(d, 'Ouvrir'));
-      var lo = lienOf(d, 'OF \u2197');
-      if (lo) { tdAct.appendChild(document.createTextNode(' ')); tdAct.appendChild(lo); }
-      tr.appendChild(tdAct);
       tr.style.cursor = 'default';
       return tr;
     });
 
     var table = el('div', { className: 'pmem-tablecard pmem-scroll' }, [
-      el('table', { className: 'pmem-tbl pmem-tbl-sobre' }, [
+      el('table', { className: 'pmem-tbl pmem-tbl-sobre pmem-tbl-scans' }, [
+        el('colgroup', {}, ['7.5em', '15%', '8.5em', '17%', '', '24%']
+          .map(function (w) { return el('col', w ? { style: 'width:' + w } : {}); })),
         el('thead', {}, [el('tr', {},
-          ['Date', 'OF', 'Produit', 'Dossier', 'Production', 'Fichier', '']
+          ['Date', 'OF', 'Produit', 'Dossier', 'Production', 'Scan']
             .map(function (h) { return el('th', { text: h }); }))]),
         el('tbody', {}, lignes),
       ]),

@@ -7612,8 +7612,10 @@ function renderOfTab(){
               }
             })
           ),
-          h('th',null,'OF n°'),h('th',null,'Référence'),h('th',null,'Dossier'),
-          h('th',null,'Délai client'),h('th',null,'Qté étiquettes'),h('th',null,'Date création'),
+          // Largeurs posées (12/12/2026) : en table-layout:fixed, sans elles
+          // chaque colonne recevait la même part et le tableau débordait.
+          h('th',{style:{width:'17%'}},'OF n°'),h('th',{style:{width:'13%'}},'Référence'),h('th',null,'Dossier'),
+          h('th',{style:{width:'7.5em'}},'Délai client'),h('th',{style:{width:'8em'}},'Qté étiquettes'),h('th',{style:{width:'7.5em'}},'Date création'),
           h('th',{className:'th-actions'},'Actions')
         )),
         h('tbody',null,...(rows.length?rows:[empty]))
