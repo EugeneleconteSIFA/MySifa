@@ -1891,10 +1891,12 @@
       // vers l'OF, le nom du fichier celui vers l'aperçu du scan.
       // OF et dossier déduits de l'OF trouvé : en retrait, origine au survol.
       var txtOf = d.of_numero || (d.of_id ? 'Voir l\'OF' : '—');
-      var cellOf = el('td', { title: d.of_deduit ? 'Lu sur l\'OF retrouvé, pas dans le nom du fichier' : (d.of_numero || '') });
+      var cellOf = el('td', { title: d.of_deduit ? txtOf + ' · retrouvé par le produit et le nom du fichier' : (d.of_numero || '') });
       var lo = d.of_id ? lienOf(d, txtOf + ' \u2197') : null;
       if (lo) {
-        lo.className = 'pmem-lien' + (d.of_deduit ? ' is-deduit' : '');
+        // Même couleur pour tous les liens (12/12/2026) : déduit ou lu, le
+        // lien mène au même OF ; la nuance reste au survol.
+        lo.className = 'pmem-lien';
         cellOf.appendChild(lo);
       } else if (d.of_numero) {
         // Numéro lu dans le nom du fichier, mais aucun OF de MySifa ne lui
