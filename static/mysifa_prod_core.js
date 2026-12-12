@@ -3601,13 +3601,22 @@ function ofeBasculeHtml(m,titre){
   return '<span role="group" aria-label="Afficher l\'OF, sa fiche technique ou son scan" style="display:inline-flex;border:1px solid var(--accent);border-radius:8px;overflow:hidden">'+
     b('of',titre)+(m._fiche?b('fiche','Fiche technique'):'')+(m.scan_id?b('scan','Scan OF'):'')+'</span>';
 }
+/* Le scan en images, page par page, à pleine largeur : il défile avec la
+   fenêtre comme la feuille de l'OF (un PDF en cadre gardait son propre
+   ascenseur, 12/12/2026). Chargé à la première ouverture de l'onglet. */
 function ofeScanSlotHtml(m){
   if(!m||!m.scan_id) return '';
-  const url='/api/produits/documents/'+encodeURIComponent(m.scan_id)+'/pdf';
   const on=ofeVueCourante(m)==='scan';
-  return '<div id="ofe-scan-slot" style="display:'+(on?'':'none')+'">'+
-    '<iframe id="ofe-scan-cadre" title="Scan de l\'OF papier" '+(on?'src':'data-src')+'="'+escAttr(url)+'" '+
-    'style="display:block;width:100%;height:82vh;border:0;background:var(--bg)"></iframe></div>';
+  const n=Math.max(1,Math.min(20,parseInt(m.scan_pages,10)||1));
+  let pages='';
+  for(let i=1;i<=n;i++){
+    const url='/api/produits/documents/'+encodeURIComponent(m.scan_id)+'/page/'+i+'.png';
+    pages+='<img class="ofe-scan-page" alt="Scan de l\'OF, page '+i+'" '+(on?'src':'data-src')+'="'+escAttr(url)+'" '+
+      'style="display:block;width:100%;height:auto;background:var(--card)'+(i>1?';border-top:1px solid var(--border)':'')+'">';
+  }
+  return '<div id="ofe-scan-slot" style="display:'+(on?'':'none')+';background:var(--card)">'+pages+
+    '<div style="padding:8px 16px;font-size:12px;color:var(--muted)"><a href="/api/produits/documents/'+encodeURIComponent(m.scan_id)+
+    '/pdf" target="_blank" rel="noopener" style="color:var(--accent)">Ouvrir le PDF du scan ↗</a></div></div>';
 }
 function ofeAfficherVue(m){
   const v=ofeVueCourante(m), f=v==='fiche';
@@ -3616,8 +3625,9 @@ function ofeAfficherVue(m){
     const el=document.getElementById(x[0]); if(el) el.style.display=x[1];
   });
   // Le PDF ne se charge qu'à la première ouverture de l'onglet.
-  const fr=v==='scan'&&document.getElementById('ofe-scan-cadre');
-  if(fr&&!fr.getAttribute('src')&&fr.dataset.src) fr.setAttribute('src',fr.dataset.src);
+  if(v==='scan') document.querySelectorAll('#ofe-scan-slot img[data-src]').forEach(function(im){
+    if(!im.getAttribute('src')) im.setAttribute('src',im.dataset.src);
+  });
   document.querySelectorAll('#of-edit-overlay [data-ofe-vue]').forEach(function(b){
     const on=b.getAttribute('data-ofe-vue')===v;
     b.setAttribute('aria-pressed',String(on));
@@ -5398,9 +5408,15 @@ function renderOfEditModal(){
     const bouton='padding:8px 13px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;white-space:nowrap';
     // Les autres fiches du même produit restent à portée d'un clic.
     const autres=f?((m._cmdInfo&&m._cmdInfo.fiches)||[]).filter(x=>x.id!==f.id):[];
-    const choix=f?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <div style="flex:1;font-size:13px;color:var(--text)"><strong>${escHtml(f.reference||'')}</strong>
+    // Une seule ligne sur la feuille (12/12/2026) : fiche, délai, scans du
+    // produit et « Changer de fiche » ; trois rangées prenaient la hauteur
+    // d'un écran pour quatre informations.
+    const choix=f?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap">
+        <div style="font-size:13px;color:var(--text)"><strong>${escHtml(f.reference||'')}</strong>
           <span style="color:var(--muted);margin-left:8px">${escHtml([f.machine,f.format].filter(Boolean).join(' · '))}</span></div>
+        ${surOF?ofeDelaiHtml(m):''}
+        ${surOF?`<div id="ofe-scans-produit">${ofeScansProduitHtml(m)}</div>`:''}
+        <span style="flex:1"></span>
         <button type="button" onclick="ofeChangerFiche()" style="${bouton}">Changer de fiche</button>
       </div>
       <div id="ofe-fiche-attente" style="grid-column:1/-1;display:none"></div>
@@ -5419,10 +5435,10 @@ function renderOfEditModal(){
       // Produit vendu au mètre (« Bobine de 45 ml ») : on compte des rouleaux,
       // comme dans Access (17/11/2026).
       +(surOF?'':_f('ofe-qte',m._auMetre?'Nb rouleaux':'Nb étiquettes',m.qte_etiquettes,'number'))
-      +(surOF?ofeDelaiHtml(m):_f('ofe-delai','Délai client',ofeIso(m.delai_client),'date')+ofeDatesHtml(m))
-      +`<div id="ofe-fiche-info" style="grid-column:1/-1;font-size:12px;color:var(--muted);line-height:1.6">${ofeInfoFiche(m)}</div>`
-      +`<div id="ofe-ecart" style="grid-column:1/-1">${ofeEcartHtml(m)}</div>`
-      +`<div id="ofe-scans-produit" style="grid-column:1/-1">${ofeScansProduitHtml(m)}</div>`;
+      +(surOF?(f?'':ofeDelaiHtml(m)):_f('ofe-delai','Délai client',ofeIso(m.delai_client),'date')+ofeDatesHtml(m))
+      +`<div id="ofe-fiche-info" class="ofe-vide-masque" style="grid-column:1/-1;font-size:12px;color:var(--muted);line-height:1.6">${ofeInfoFiche(m)}</div>`
+      +`<div id="ofe-ecart" class="ofe-vide-masque" style="grid-column:1/-1">${ofeEcartHtml(m)}</div>`
+      +(surOF&&f?'':`<div id="ofe-scans-produit" class="ofe-vide-masque" style="grid-column:1/-1">${ofeScansProduitHtml(m)}</div>`);
   };
   const overlay=document.createElement('div');
   overlay.id='of-edit-overlay';
