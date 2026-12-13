@@ -4588,6 +4588,8 @@ async def completer_changement_outil(saisie_id: int, request: Request):
     # « Signaler HS » coché sous l'outil démonté (décision du 08/12/2026).
     hs_avant = body.get("hs_avant") in (True, 1, "1", "true")
     hs_motif = str(body.get("hs_motif") or "").strip()[:1000] or None
+    if hs_avant and not hs_motif:
+        raise HTTPException(400, "Motif obligatoire pour signaler un outil HS.")
 
     with get_db() as conn:
         row, outil_type, machine = _saisie_changement_outil(conn, saisie_id, user)

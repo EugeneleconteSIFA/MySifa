@@ -489,6 +489,10 @@ class TestChangementOutil(unittest.TestCase):
         a = self._outil("T-1000")
         b = self._outil("T-1001")
         sid = self._clic().json()["id"]
+        # HS sans motif : refusé (12/12/2026), rien n'est signalé.
+        r = self._completer(sid, metrage_compteur=900, outil_avant_id=a["id"],
+                            outil_apres_id=b["id"], hs_avant=True, hs_motif="  ")
+        self.assertEqual(r.status_code, 400, r.text)
         r = self._completer(sid, metrage_compteur=900, outil_avant_id=a["id"],
                             outil_apres_id=b["id"], hs_avant=True, hs_motif="dent cassée")
         self.assertEqual(r.status_code, 200, r.text)
