@@ -1095,10 +1095,10 @@
 
   // Une ligne par nature : la référence en place, ou pourquoi on ne la
   // connaît pas. Le texte long passe à la ligne, jamais au-delà de la carte.
-  // Blocs capturables (registre app/services/blocs_registre.py) : la
-  // section « En place maintenant » (prod.outils.en-place) et chaque carte
+  // Bloc capturable (registre app/services/blocs_registre.py) : chaque carte
   // machine (prod.outils.machine). Des références seulement, en texte : pas
-  // d'alerte. Même lecture dans static/mysifa_blocs_sources.js (refOutil).
+  // d'alerte. Même lecture dans static/mysifa_blocs_sources.js (outilsRef,
+  // outilsLignes reprend ligneEnPlace).
   function refOutil(l) {
     if (l.etat === 'ok' && l.pose) return (l.pose.numero || '—') + (l.seconde ? ' + ' + l.seconde : '');
     if (l.etat === 'aucun') return 'Pas de ' + l.nature.label.toLowerCase();
@@ -1258,17 +1258,9 @@
       return;
     }
 
-    // En place maintenant. Titre et cartes dans un même conteneur : survoler
-    // le titre capture la section entière, une carte capture sa machine.
+    // En place maintenant
     var section = c;
-    if (general && d.en_place.length) {
-      section = el('div', {
-        'data-bloc': 'prod.outils.en-place',
-        'data-bloc-valeur-outils': d.en_place.map(function (m) { return m.machine + ' : ' + refsMachine(m); }).join(' — '),
-      });
-      c.appendChild(section);
-    }
-    section.appendChild(el('div', { className: 'pout-section', 'data-bloc-entete': general ? '' : null, text: 'En place maintenant' }));
+    section.appendChild(el('div', { className: 'pout-section', text: 'En place maintenant' }));
     if (!d.en_place.length) {
       c.appendChild(el('div', { className: 'pout-card', style: 'margin-bottom:24px' },
         [el('div', { className: 'pout-empty', text: 'Aucun outil relevé sur les machines.' })]));
