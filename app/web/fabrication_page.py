@@ -665,6 +665,7 @@ table.fab-table td.fab-td-comment .fab-comment-cell{display:block;max-width:none
   border:1px solid var(--border);border-radius:10px;background:var(--bg)}
 .fab-outil-carte .fab-outil-num{font-size:16px}
 .fab-outil-changer{margin-left:auto;flex:none;background:var(--card)}
+.fab-outil-verrou{margin-left:auto;flex:none;display:inline-flex;color:var(--muted)}
 .fab-outil-meme,.fab-outil-garder{background:var(--bg)}
 .fab-outil-recherche{display:flex;gap:8px;align-items:center}
 .fab-outil-recherche input{flex:1;min-width:0}
@@ -2165,6 +2166,7 @@ function icon(name,size=16){
     'message-square':'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     'arrow-left':'<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
     clock:'<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     tool:'<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
     'log-out':'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
     edit:'<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
@@ -8490,13 +8492,16 @@ async function enregistrerChangementOutil(){
     showToast('Choisissez la '+nature+' dans la liste, ou « Garder ».','danger');
     return;
   }
-  if(!S.outilAvant || !S.outilApres){
-    showToast('Indiquez la '+nature+' démontée et la '+nature+' montée.','danger');
+  // Rien en place (pas de cliché au démarrage) : pose seule, sans démonté.
+  const poseSeule = !!ctx.aucun_en_place;
+  if(!S.outilApres || (!S.outilAvant && !poseSeule)){
+    showToast(poseSeule ? 'Indiquez la '+nature+' montée.'
+      : 'Indiquez la '+nature+' démontée et la '+nature+' montée.','danger');
     return;
   }
   // Même référence : admise pour une nature qui le permet (un cliché porte
   // plusieurs tapis d'encrage), refusée sinon. Le serveur contrôle pareil.
-  if(S.outilAvant.id === S.outilApres.id && !ctx.meme_reference){
+  if(S.outilAvant && S.outilAvant.id === S.outilApres.id && !ctx.meme_reference){
     showToast('La '+nature+' montée est la même que la '+nature+' démontée.','danger');
     return;
   }
@@ -8511,9 +8516,9 @@ async function enregistrerChangementOutil(){
       method:'PUT', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({
         metrage_compteur: m,
-        outil_avant_id: S.outilAvant.id,
+        outil_avant_id: poseSeule ? null : S.outilAvant.id,
         outil_apres_id: S.outilApres.id,
-        hs_avant: !!S.outilHs,
+        hs_avant: !poseSeule && !!S.outilHs,
         hs_motif: S.outilHs ? String(S.outilHsMotif||'').trim() : '',
       }),
     });
@@ -8637,12 +8642,17 @@ function champOutil(role, ctx){
   const cleEdit = role==='avant' ? 'outilEditAvant' : 'outilEditApres';
   const titre = h('label',null, nature+(role==='avant'?' démontée':' montée'));
 
+  // Démonté connu par les saisies (démarrage confirmé ou changement
+  // précédent) : verrouillé, c'est forcément celui-là (13/12/2026).
+  const verrou = role==='avant' && !!ctx.avant_verrouille && !!choisi;
   // Outil connu : une carte, un bouton pour en changer. Pas de champ.
   if(choisi && !S[cleEdit]){
     return h('div',{className:'fab-field'}, titre,
       h('div',{className:'fab-outil-carte'},
         h('span',{className:'fab-outil-num'}, choisi.numero),
         choisi.label ? h('span',{className:'fab-outil-lbl'}, choisi.label) : null,
+        verrou ? h('span',{className:'fab-outil-verrou', title:'En place sur la machine'},
+          svgIcon('lock',13)) :
         h('button',{type:'button', className:'fab-btn fab-btn-muted fab-btn-sm fab-outil-changer',
           onClick:()=>{
             S[cleEdit] = true; S[cleQ] = '';
@@ -8722,9 +8732,11 @@ function renderOutilModal(){
     h('div',{className:'fab-modal'},
       titre,
       h('div',{className:'fab-modal-sub'},
-        'Heure enregistrée. Complétez le compteur et les '+nature.toLowerCase()+'s.'),
+        ctx.aucun_en_place
+          ? 'Heure enregistrée. Aucune '+nature.toLowerCase()+' en place : indiquez celle qui est posée.'
+          : 'Heure enregistrée. Complétez le compteur et les '+nature.toLowerCase()+'s.'),
       metBloc,
-      champOutil('avant', ctx),
+      ctx.aucun_en_place ? null : champOutil('avant', ctx),
       champOutil('apres', ctx),
       h('div',{className:'fab-modal-btns'},
         h('button',{className:'fab-btn fab-btn-muted', disabled:!!S.outilBusy,

@@ -820,7 +820,8 @@ def _first_01_date_iso_for_dossier_on_machine(
 
 
 def _valider_changement_outil(
-    conn, *, outil_type, m_ctr, o_avant, o_apres, dernier_metrage, commentaire
+    conn, *, outil_type, m_ctr, o_avant, o_apres, dernier_metrage, commentaire,
+    en_place=None,
 ):
     """Les trois informations d'un changement d'outil, contrôlées ensemble.
 
@@ -829,6 +830,11 @@ def _valider_changement_outil(
     lisible — parce que c'est la colonne que tout le monde lit : retour de
     prod, point de production, export. Les identifiants en colonne sont le
     dossier de référence, pas ce qu'on consulte.
+
+    `en_place` (`outils.en_place`) : quand les saisies disent ce qui est
+    monté, l'outil démonté est celui-là, et pas un autre (décision du
+    13/12/2026) — sinon les mètres depuis le démarrage partent sur le mauvais
+    outil. « Aucun » en place (pas de cliché) : pose seule, sans démonté.
     """
     from app.services import outils as ref_outils
 
@@ -838,14 +844,27 @@ def _valider_changement_outil(
             status_code=400,
             detail="Relevez le compteur machine au moment du changement.",
         )
-    if o_avant is None or o_apres is None:
+    pose_seule = bool(en_place and en_place.get("aucun"))
+    if pose_seule and o_avant is not None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Aucune {nature} en place sur la machine : rien à démonter.",
+        )
+    if en_place and en_place.get("connu") and en_place.get("outil") \
+            and o_avant != en_place["outil"]["id"]:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"La {nature} en place est {en_place['outil']['numero']} : "
+                    f"c'est elle qui est démontée."),
+        )
+    if o_apres is None or (o_avant is None and not pose_seule):
         raise HTTPException(
             status_code=400,
             detail=f"Indiquez la {nature} démontée et la {nature} montée.",
         )
     # Même référence : refusée, sauf pour une nature qui l'admet
     # (`outil_types.meme_reference` — un cliché porte plusieurs tapis).
-    meme = o_avant == o_apres
+    meme = o_avant is not None and o_avant == o_apres
     if meme and not (ref_outils.get_type(conn, outil_type) or {}).get("meme_reference"):
         raise HTTPException(
             status_code=400,
@@ -853,6 +872,8 @@ def _valider_changement_outil(
         )
     outils_saisis = {}
     for oid, role in ((o_avant, "démontée"), (o_apres, "montée")):
+        if oid is None:
+            continue
         ou = ref_outils.get_outil(conn, oid)
         if not ou or ou["type_cle"] != outil_type:
             raise HTTPException(
@@ -873,6 +894,7 @@ def _valider_changement_outil(
     trace = (
         f"{ref_outils.label_type(conn, outil_type)} "
         + (f"{outils_saisis['montée']['numero']} remonté" if meme else
+           f"{outils_saisis['montée']['numero']} posé" if pose_seule else
            f"{outils_saisis['démontée']['numero']} → {outils_saisis['montée']['numero']}")
         + f" · compteur {compteur_txt} m"
     )
@@ -880,17 +902,24 @@ def _valider_changement_outil(
     return f"{trace} — {reste}" if reste else trace
 
 
-def _contexte_changement_outil(conn, outil_type, machine_obj):
-    """Ce qu'il faut au poste pour compléter : la nature, le compteur machine
-    et l'outil actuellement en place sur CETTE machine."""
+def _en_place_machine(conn, outil_type, machine_obj, saisie_id=None):
     from app.services import outils as ref_outils
 
-    actuel = ref_outils.dernier_outil_monte(
+    return ref_outils.en_place(
         conn,
         machine_nom=machine_obj.get("nom") or "",
         machine_code=machine_obj.get("code") or "",
         type_cle=outil_type,
+        avant_saisie_id=saisie_id,
     )
+
+
+def _contexte_changement_outil(conn, outil_type, machine_obj, saisie_id=None):
+    """Ce qu'il faut au poste pour compléter : la nature, le compteur machine
+    et l'outil en place sur CETTE machine juste avant la saisie."""
+    from app.services import outils as ref_outils
+
+    ep = _en_place_machine(conn, outil_type, machine_obj, saisie_id)
     return {
         "outil_type": outil_type,
         "type_label": ref_outils.label_type(conn, outil_type),
@@ -904,7 +933,11 @@ def _contexte_changement_outil(conn, outil_type, machine_obj):
             float(machine_obj["dernier_metrage"])
             if machine_obj.get("dernier_metrage") is not None else None
         ),
-        "outil_actuel": actuel,
+        "outil_actuel": ep["outil"],
+        # Connu par les saisies : l'outil démonté est verrouillé sur celui-là
+        # (13/12/2026). « Aucun » : pose seule, pas de champ démonté.
+        "avant_verrouille": bool(ep["connu"] and ep["outil"]),
+        "aucun_en_place": bool(ep["aucun"]),
     }
 
 
@@ -1895,6 +1928,7 @@ async def create_saisie(request: Request):
                     conn, outil_type=outil_type, m_ctr=m_ctr,
                     o_avant=o_avant, o_apres=o_apres,
                     dernier_metrage=dernier_metrage, commentaire=commentaire,
+                    en_place=_en_place_machine(conn, outil_type, machine_obj),
                 )
                 outil_a_completer = False
         else:
@@ -2417,7 +2451,7 @@ async def create_saisie(request: Request):
         if outil_a_completer:
             try:
                 contexte_outil = _contexte_changement_outil(
-                    conn, outil_type, machine_obj
+                    conn, outil_type, machine_obj, new_id
                 )
                 contexte_outil["saisie_id"] = new_id
                 contexte_outil["plafond"] = _plafond_releve(conn, new_id)
@@ -4554,7 +4588,7 @@ def get_changement_outil(saisie_id: int, request: Request):
     _check_fab_access(user)
     with get_db() as conn:
         row, outil_type, machine = _saisie_changement_outil(conn, saisie_id, user)
-        ctx = _contexte_changement_outil(conn, outil_type, machine)
+        ctx = _contexte_changement_outil(conn, outil_type, machine, saisie_id)
         ctx["saisie_id"] = saisie_id
         ctx["deja_complete"] = row["outil_apres_id"] is not None
         ctx["plafond"] = _plafond_releve(conn, saisie_id)
@@ -4616,6 +4650,7 @@ async def completer_changement_outil(saisie_id: int, request: Request):
             conn, outil_type=outil_type, m_ctr=m_ctr,
             o_avant=o_avant, o_apres=o_apres,
             dernier_metrage=dernier, commentaire=commentaire,
+            en_place=_en_place_machine(conn, outil_type, machine, saisie_id),
         )
         conn.execute(
             """UPDATE production_data

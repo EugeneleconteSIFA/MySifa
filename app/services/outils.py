@@ -395,52 +395,84 @@ def codes_par_type(conn) -> Dict[str, str]:
     return {str(r["code"]).strip(): str(r["outil_type"]).strip() for r in rows}
 
 
-def dernier_outil_monte(
-    conn, *, machine_nom: str, machine_code: str = "", type_cle: str = ""
-) -> Optional[Dict[str, Any]]:
-    """Dernier outil posé sur cette machine pour cette nature, d'après les
-    saisies. C'est la seule source qui suit la machine et non le dossier :
-    un outil reste en place d'un dossier au suivant."""
+def en_place(
+    conn, *, machine_nom: str, machine_code: str = "", type_cle: str = "",
+    avant_saisie_id: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Ce qui est monté sur cette machine pour cette nature, d'après les
+    saisies : {"outil": dict | None, "aucun": bool, "connu": bool}.
+
+    `connu` : une saisie le dit — un démarrage confirmé ou un changement.
+    `aucun` : la dernière saisie dit qu'aucun outil de la nature ne tourne
+    (« Pas de cliché » au démarrage). `avant_saisie_id` : l'état juste avant
+    cette saisie (corriger un changement ne doit pas lire son propre résultat).
+
+    C'est la seule source qui suit la machine et non le dossier : un outil
+    reste en place d'un dossier au suivant."""
+    vide = {"outil": None, "aucun": False, "connu": False}
     codes = [c for c, t in codes_par_type(conn).items() if t == type_cle]
     placeholders = ",".join("?" for _ in codes)
     mn = (machine_nom or "").strip()
     mc = (machine_code or "").strip()
     machine_sql = "(trim(pd.machine) = trim(?) OR (trim(?) <> '' AND trim(pd.machine) = trim(?)))"
+    avant_sql, avant_params = "", []
+    if avant_saisie_id is not None:
+        r = conn.execute("SELECT date_operation FROM production_data WHERE id = ?",
+                         (avant_saisie_id,)).fetchone()
+        if r and r[0]:
+            avant_sql = (" AND (pd.date_operation < ? OR (pd.date_operation = ? AND pd.id < ?))"
+                         " AND pd.id <> ?")
+            avant_params = [r[0], r[0], avant_saisie_id, avant_saisie_id]
     requetes = []
     params: List[Any] = []
     if codes:
         requetes.append(
-            f"""SELECT pd.outil_apres_id AS oid, pd.date_operation AS dt, pd.id AS sid, 0 AS rang
+            f"""SELECT pd.outil_apres_id AS oid, 0 AS sans, pd.date_operation AS dt, pd.id AS sid
                 FROM production_data pd
                 WHERE pd.operation_code IN ({placeholders})
                   AND pd.outil_apres_id IS NOT NULL
                   AND COALESCE(pd.est_annule, 0) = 0
-                  AND {machine_sql}"""
+                  AND {machine_sql}{avant_sql}"""
         )
-        params.extend([*codes, mn, mc, mc])
+        params.extend([*codes, mn, mc, mc, *avant_params])
     if _table_existe(conn, "outils_demarrage"):
         # Confirmé au démarrage d'un dossier : c'est là que la plaque se monte
         # en pratique. Le rang 1 (premier outil de la fiche) représente la
-        # machine quand la fiche en prévoit deux.
+        # machine quand la fiche en prévoit deux. « Aucun » (pas de cliché)
+        # compte aussi : il dit que rien n'est en place.
+        sans = "COALESCE(od.sans_outil, 0)" if "sans_outil" in _colonnes(conn, "outils_demarrage") else "0"
         requetes.append(
-            f"""SELECT od.outil_id AS oid, pd.date_operation AS dt, pd.id AS sid, od.rang AS rang
+            f"""SELECT od.outil_id AS oid, {sans} AS sans, pd.date_operation AS dt, pd.id AS sid
                 FROM outils_demarrage od
                 JOIN production_data pd ON pd.id = od.saisie_id
                 WHERE od.type_cle = ? AND od.rang = 1
                   AND COALESCE(pd.est_annule, 0) = 0
-                  AND {machine_sql}"""
+                  AND {machine_sql}{avant_sql}"""
         )
-        params.extend([type_cle, mn, mc, mc])
+        params.extend([type_cle, mn, mc, mc, *avant_params])
     if not requetes:
-        return None
+        return vide
     row = conn.execute(
-        "SELECT oid FROM (" + " UNION ALL ".join(requetes) + ") "
+        "SELECT oid, sans FROM (" + " UNION ALL ".join(requetes) + ") "
+        "WHERE oid IS NOT NULL OR sans = 1 "
         "ORDER BY dt DESC, sid DESC LIMIT 1",
         params,
     ).fetchone()
-    if not row or row["oid"] is None:
-        return None
-    return get_outil(conn, row["oid"])
+    if not row:
+        return vide
+    if row["sans"]:
+        return {"outil": None, "aucun": True, "connu": True}
+    outil = get_outil(conn, row["oid"])
+    return {"outil": outil, "aucun": False, "connu": bool(outil)}
+
+
+def dernier_outil_monte(
+    conn, *, machine_nom: str, machine_code: str = "", type_cle: str = ""
+) -> Optional[Dict[str, Any]]:
+    """Dernier outil posé sur cette machine pour cette nature (None si aucun
+    ou inconnu). Voir `en_place`."""
+    return en_place(conn, machine_nom=machine_nom, machine_code=machine_code,
+                    type_cle=type_cle)["outil"]
 
 
 # ── Recherche multi-sources ──────────────────────────────────────────────
