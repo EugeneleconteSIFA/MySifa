@@ -511,5 +511,63 @@ class TestChangementOutil(unittest.TestCase):
             self.assertEqual(outils_parc.historique(conn, b["id"])["etat"]["cle"], "valide")
 
 
+    # ── 11. Démonté verrouillé sur l'outil en place (13/12/2026) ─────────
+    def test_11_demonte_verrouille_sur_l_outil_en_place(self):
+        self._reset(None)
+        a = self._outil("T-1100")
+        b = self._outil("T-1101")
+        c = self._outil("T-1102")
+        sid = self._clic().json()["id"]
+        # Rien de connu sur la machine : le démonté se saisit librement.
+        ctx = self.client.get(f"/api/fabrication/saisie/{sid}/changement-outil").json()
+        self.assertFalse(ctx["avant_verrouille"])
+        self.assertEqual(self._completer(sid, metrage_compteur=100, outil_avant_id=a["id"],
+                                         outil_apres_id=b["id"]).status_code, 200)
+
+        sid2 = self._clic().json()["id"]
+        ctx = self.client.get(f"/api/fabrication/saisie/{sid2}/changement-outil").json()
+        self.assertTrue(ctx["avant_verrouille"])
+        self.assertEqual(ctx["outil_actuel"]["id"], b["id"])
+        r = self._completer(sid2, metrage_compteur=200, outil_avant_id=a["id"],
+                            outil_apres_id=c["id"])
+        self.assertEqual(r.status_code, 400, r.text)
+        self.assertIn("T-1101", r.json()["detail"])
+        self.assertEqual(self._completer(sid2, metrage_compteur=200, outil_avant_id=b["id"],
+                                         outil_apres_id=c["id"]).status_code, 200)
+
+        # Corriger le premier changement lit l'état d'AVANT lui, pas son résultat.
+        self.assertEqual(self._completer(sid, metrage_compteur=110, outil_avant_id=a["id"],
+                                         outil_apres_id=b["id"]).status_code, 200)
+
+    def test_12_pas_de_cliche_au_demarrage_pose_seule(self):
+        from database import get_db
+
+        self._reset(None)
+        c = self._outil("T-1200", type_cle="cliche")
+        with get_db() as conn:
+            cur = conn.execute(
+                """INSERT INTO production_data (operateur, date_operation, machine, no_dossier,
+                       operation, operation_code, data)
+                   VALUES ('Testeur', '2000-01-01T08:00:00', ?, 'D-PC', '01 - Début de production',
+                           '01', '{}')""", (MACHINE_NOM,))
+            conn.execute(
+                """INSERT INTO outils_demarrage (saisie_id, type_cle, rang, outil_id, sans_outil,
+                       machine, no_dossier, date_operation)
+                   VALUES (?, 'cliche', 1, NULL, 1, ?, 'D-PC', '2000-01-01T08:00:00')""",
+                (cur.lastrowid, MACHINE_NOM))
+            conn.commit()
+        sid = self._clic(operation="75 - Changement Cliché").json()["id"]
+        ctx = self.client.get(f"/api/fabrication/saisie/{sid}/changement-outil").json()
+        self.assertTrue(ctx["aucun_en_place"])
+        self.assertIsNone(ctx["outil_actuel"])
+        self.assertEqual(self._completer(sid, metrage_compteur=300, outil_avant_id=c["id"],
+                                         outil_apres_id=c["id"]).status_code, 400)
+        r = self._completer(sid, metrage_compteur=300, outil_apres_id=c["id"])
+        self.assertEqual(r.status_code, 200, r.text)
+        row, _ = self._derniere()
+        self.assertIsNone(row["outil_avant_id"])
+        self.assertEqual(row["commentaire"], "Cliché T-1200 posé · compteur 300 m")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
