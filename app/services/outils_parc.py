@@ -928,6 +928,32 @@ def _completer_journal(conn, page_passages, pose) -> List[Dict[str, Any]]:
     return lignes
 
 
+def _usures_en_place(conn, places) -> Dict[int, Dict[str, Any]]:
+    """Usure (mètres depuis la remise en service, seuil de la nature) de
+    chaque outil en place, par id. Même calcul que la liste et la fiche."""
+    oids = {int(p["pose"]["oid"]): p["pose"]["type_cle"]
+            for p in places.values() if p.get("pose") is not None}
+    if not oids:
+        return {}
+    numeros = {int(r["id"]): r["numero"] for r in conn.execute(
+        f"SELECT id, numero FROM {ref.TABLE} WHERE id IN ({','.join('?' for _ in oids)})",
+        list(oids)).fetchall()}
+    constats = _constats(conn, list(oids))
+    calculs: Dict[str, Any] = {}
+    out: Dict[int, Dict[str, Any]] = {}
+    for oid, cle in oids.items():
+        if cle not in calculs:
+            t = ref.get_type(conn, cle)
+            calculs[cle] = (_metrage(conn, t), seuil_effectif(t))
+        calcul, seuil = calculs[cle]
+        numero = numeros.get(oid)
+        if not calcul or not numero:
+            continue
+        out[oid] = usure(calcul["intervalles"].get(str(numero).strip().lower()),
+                         constats.get(oid, []), seuil)
+    return out
+
+
 def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = None,
              machine: Optional[str] = None, page: int = 1,
              par_page: int = JOURNAL_PAR_PAGE) -> Dict[str, Any]:
@@ -987,6 +1013,7 @@ def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = No
     au_demarrage = {t["cle"] for t in ref.list_types(conn) if t.get("au_demarrage")}
     saisissables = set(codes.values()) | au_demarrage
     places = _en_place(rows)
+    usures = _usures_en_place(conn, places)
     machines = sorted({m for (m, _t) in places} | {(r["machine"] or "").strip() for r in rows
                                                      if (r["machine"] or "").strip()})
     en_place = []
@@ -1013,6 +1040,9 @@ def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = No
             elif place:
                 lignes.append({
                     "nature": nature_info(cle), "etat": "ok", "pose": pose(place["pose"]),
+                    # Mètres depuis la remise en service et seuil de la nature :
+                    # ce qu'affiche le bloc « Outil en place » de l'accueil.
+                    "usure": usures.get(int(place["pose"]["oid"])),
                     "seconde": (outils.get(int(place["seconde"]["oid"]), {}).get("numero")
                                 if place["seconde"] is not None else None),
                 })

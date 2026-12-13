@@ -429,6 +429,18 @@ BLOCS: dict[str, Bloc] = {
                  ("brouillons", "Brouillons")),
         liste=True,
     ),
+    # ── MyProd › Outils (static/mysifa_prod_outils.js) ──
+    # Une ligne « En place maintenant » : une machine et une nature d'outil
+    # (objet « <machine>~<nature> »). Mètres depuis la remise en service,
+    # rapportés au seuil d'usure de la nature quand il y en a un.
+    "prod.outils.en-place": Bloc(
+        appli="prod", libelle="Outil en place", url="/prod?page=outils&vue=derniers",
+        type="objet",
+        valeurs=(("reference", "Référence"), ("metres", "Mètres (m)"),
+                 ("seuil", "Seuil d'usure (%)")),
+        textes=("reference",),
+        acces="prod", objet="machine-outil",
+    ),
     "prod.of.a-traiter": Bloc(
         appli="prod", libelle="OF à traiter", url="/prod?page=of",
         type="chiffre",

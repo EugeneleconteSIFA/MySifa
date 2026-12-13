@@ -824,6 +824,27 @@
         });
       });
     },
+    // MyProd › Outils (mysifa_prod_outils.js, attrsBloc) : objet « machine~nature ».
+    "prod.outils.en-place": function (ctx) {
+      var o = String(ctx.objet || ""), i = o.lastIndexOf("~");
+      if (i < 1) return Promise.resolve({ introuvable: true });
+      var machine = o.slice(0, i), cle = o.slice(i + 1);
+      return ctx.json("/api/prod/outils/derniers").then(function (d) {
+        var m = ((d && d.en_place) || []).filter(function (x) { return x.machine === machine; })[0];
+        var l = m && (m.lignes || []).filter(function (x) { return x.nature && x.nature.cle === cle; })[0];
+        if (!l || l.etat === "sans_saisie") return { introuvable: true };
+        var u = l.usure || null;
+        var metres = l.etat === "ok" && u ? Math.round(Number(u.metres || 0)) : 0;
+        var ref = l.etat === "ok" && l.pose ? (l.pose.numero || "—")
+          : (l.etat === "aucun" ? "Pas de " + String(l.nature.label || "").toLowerCase() : "—");
+        var t = { reference: ref, metres: metres.toLocaleString("fr-FR") }, n = { metres: metres };
+        if (u && u.seuil) {
+          n.seuil = Math.round(metres / Number(u.seuil) * 100);
+          t.seuil = String(n.seuil);
+        }
+        return r(t, n);
+      });
+    },
     "prod.of.a-traiter": function (ctx) {
       return ctx.json("/api/admin/of-link-pending/count").then(function (d) {
         var v = { total: Number(d && d.count || 0), mappings: Number(d && d.ambigus || 0), "sans-of": Number(d && d.sans_of || 0) };

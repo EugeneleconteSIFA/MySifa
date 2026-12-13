@@ -1095,9 +1095,34 @@
 
   // Une ligne par nature : la référence en place, ou pourquoi on ne la
   // connaît pas. Le texte long passe à la ligne, jamais au-delà de la carte.
-  function ligneEnPlace(l, seule) {
+  // Bloc capturable « Outil en place » (prod.outils.en-place, registre
+  // app/services/blocs_registre.py) : une ligne = une machine et une nature.
+  // Même lecture dans static/mysifa_blocs_sources.js.
+  function attrsBloc(l, machine) {
+    if (!machine || l.etat === 'sans_saisie') return {};
+    var u = l.usure || null;
+    var metres = l.etat === 'ok' && u ? Number(u.metres || 0) : 0;
+    var ref = l.etat === 'ok' && l.pose ? (l.pose.numero || '—')
+      : (l.etat === 'aucun' ? 'Pas de ' + l.nature.label.toLowerCase() : '—');
+    var a = {
+      'data-bloc': 'prod.outils.en-place',
+      'data-bloc-objet': machine + '~' + l.nature.cle,
+      'data-bloc-objet-libelle': machine + ' · ' + l.nature.label,
+      'data-bloc-valeur-reference': ref,
+      'data-bloc-valeur-metres': Math.round(metres).toLocaleString('fr-FR'),
+      'data-bloc-nombre-metres': String(Math.round(metres)),
+    };
+    if (u && u.seuil) {
+      var pct = Math.round(metres / Number(u.seuil) * 100);
+      a['data-bloc-valeur-seuil'] = String(pct);
+    }
+    return a;
+  }
+
+  function ligneEnPlace(l, seule, machine) {
     var nom = seule ? null : el('div', { className: 'pout-place-n', text: l.nature.label });
     var classe = 'pout-place' + (seule ? ' is-seule' : '');
+    var bloc = attrsBloc(l, machine);
     var p = l.pose;
     if (l.etat === 'ok' && p) {
       var detail = 'Depuis le ' + fDateHeure(p.date) + (p.dossier ? ' · ' + p.dossier : '');
@@ -1109,7 +1134,7 @@
         contenu.push(el('div', { className: 'pout-place-d',
           text: '2e ' + l.nature.label.toLowerCase() + ' de la fiche : ' + l.seconde }));
       }
-      return el('div', { className: classe + ' is-ok', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } },
+      return el('div', Object.assign({ className: classe + ' is-ok', title: 'Ouvrir la fiche', onclick: function () { allerOutil(p); } }, bloc),
         [nom, el('div', { className: 'pout-place-c' }, contenu)]);
     }
     var vide;
@@ -1121,7 +1146,7 @@
         el('div', { className: 'pout-place-d',
           text: 'Depuis le ' + fDateHeure(l.depuis) + (l.dossier ? ' · ' + l.dossier : '') }),
       ];
-      return el('div', { className: classe + ' is-aucun' }, [nom, el('div', { className: 'pout-place-c' }, vide)]);
+      return el('div', Object.assign({ className: classe + ' is-aucun' }, bloc), [nom, el('div', { className: 'pout-place-c' }, vide)]);
     }
     if (l.etat === 'sans_saisie') {
       vide = [
@@ -1135,7 +1160,7 @@
     } else {
       vide = [el('div', { className: 'pout-place-vide', text: 'Aucune référence saisie sur cette machine.' })];
     }
-    return el('div', { className: classe }, [nom, el('div', { className: 'pout-place-c' }, vide)]);
+    return el('div', Object.assign({ className: classe }, bloc), [nom, el('div', { className: 'pout-place-c' }, vide)]);
   }
 
   function rendreDerniers() {
@@ -1253,7 +1278,7 @@
       c.appendChild(el('div', { className: 'pout-machines' + (general ? '' : ' is-compact') }, d.en_place.map(function (m) {
         return el('div', { className: 'pout-machine' }, [
           el('div', { className: 'pout-machine-t', text: m.machine }),
-        ].concat(m.lignes.map(function (l) { return ligneEnPlace(l, !general); })));
+        ].concat(m.lignes.map(function (l) { return ligneEnPlace(l, !general, m.machine); })));
       })));
     }
 
