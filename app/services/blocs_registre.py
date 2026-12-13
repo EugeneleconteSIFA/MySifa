@@ -139,6 +139,10 @@ class Bloc:
     series: tuple = ()
     # Le bloc sait lister ses lignes (source LISTES) : grand format en liste.
     liste: bool = False
+    # Ses lignes SONT le bloc (carte de la page : libellé, valeur, détail) :
+    # l'indicateur les affiche dès la taille standard, à la place des
+    # valeurs. Exige liste=True. Le compact garde la première valeur.
+    tableau: bool = False
     # Valeurs relevées chaque jour (app/services/accueil_releves.py) :
     # ((cle, sens), …). Ce sont des NIVEAUX (un état du jour), pas des flux :
     # grand format en courbe, avec la fourchette min–max de la journée.
@@ -430,19 +434,13 @@ BLOCS: dict[str, Bloc] = {
         liste=True,
     ),
     # ── MyProd › Outils (static/mysifa_prod_outils.js) ──
-    # « En place maintenant » (Vue générale) : les références des outils en
-    # place, toutes machines, ou celles d'une machine. Du texte seulement
-    # (pas d'alerte, demande du 13/12/2026) ; le grand format liste un outil
-    # par ligne.
-    "prod.outils.en-place": Bloc(
-        appli="prod", libelle="Outils en place", url="/prod?page=outils&vue=derniers",
-        type="liste", valeurs=(("outils", "Références"),), textes=("outils",),
-        acces="prod", liste=True,
-    ),
+    # Carte machine de « En place maintenant » (Vue générale) : l'indicateur
+    # reprend la carte, un outil par ligne (demande du 13/12/2026). Du texte
+    # seulement, pas d'alerte.
     "prod.outils.machine": Bloc(
-        appli="prod", libelle="Outils en place sur la machine", url="/prod?page=outils&vue=derniers",
+        appli="prod", libelle="Outils en place", url="/prod?page=outils&vue=derniers",
         type="objet", valeurs=(("outils", "Références"),), textes=("outils",),
-        acces="prod", objet="machine", liste=True,
+        acces="prod", objet="machine", liste=True, tableau=True,
     ),
     "prod.of.a-traiter": Bloc(
         appli="prod", libelle="OF à traiter", url="/prod?page=of",

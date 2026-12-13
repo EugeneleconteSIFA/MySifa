@@ -48,13 +48,28 @@
   function outilsRefsMachine(m) {
     return (m.lignes || []).map(outilsRef).filter(function (x) { return x != null; }).join(" · ") || "—";
   }
+  // Comme ligneEnPlace (fDateHeure) : nature, référence, « Depuis le … · dossier ».
+  function outilsDate(s) {
+    var t = String(s || "");
+    if (!/^\d{4}-\d{2}-\d{2}/.test(t)) return "—";
+    return t.slice(8, 10) + "/" + t.slice(5, 7) + "/" + t.slice(0, 4) + (t.slice(11, 16) ? " " + t.slice(11, 16) : "");
+  }
   function outilsLignes(ms) {
     var l = [];
     ms.forEach(function (m) {
       (m.lignes || []).forEach(function (x) {
-        var ref = outilsRef(x);
-        if (ref == null) return;
-        l.push({ libelle: (ms.length > 1 ? m.machine + " · " : "") + ((x.nature && x.nature.label) || ""), detail: ref, ratio: null });
+        var nature = (x.nature && x.nature.label) || "";
+        var ligne = { libelle: nature, valeur: outilsRef(x), detail: "", ratio: null };
+        if (x.etat === "ok" && x.pose) {
+          ligne.detail = "Depuis le " + outilsDate(x.pose.date) + (x.pose.dossier ? " · " + x.pose.dossier : "");
+        } else if (x.etat === "aucun") {
+          ligne.detail = "Depuis le " + outilsDate(x.depuis) + (x.dossier ? " · " + x.dossier : "");
+        } else if (x.etat === "sans_saisie") {
+          ligne.valeur = "Indisponible"; ligne.attenue = true;
+        } else {
+          ligne.valeur = "Aucune référence saisie"; ligne.attenue = true;
+        }
+        l.push(ligne);
       });
     });
     return { lignes: l, total: l.length };
@@ -849,11 +864,6 @@
       });
     },
     // MyProd › Outils › Vue générale (mysifa_prod_outils.js, refsMachine).
-    "prod.outils.en-place": function (ctx) {
-      return outilsEnPlace(ctx).then(function (ms) {
-        return r({ outils: ms.map(function (m) { return m.machine + " : " + outilsRefsMachine(m); }).join(" — ") || "—" });
-      });
-    },
     "prod.outils.machine": function (ctx) {
       return outilsEnPlace(ctx).then(function (ms) {
         var m = ms.filter(function (x) { return x.machine === String(ctx.objet || ""); })[0];
@@ -986,10 +996,7 @@
   }
 
   var LISTES = {
-    // MyProd › Outils › Vue générale : un outil par ligne, référence en détail.
-    "prod.outils.en-place": function (ctx) {
-      return outilsEnPlace(ctx).then(outilsLignes);
-    },
+    // MyProd › Outils › Vue générale : la carte machine, un outil par ligne.
     "prod.outils.machine": function (ctx) {
       return outilsEnPlace(ctx).then(function (ms) {
         return outilsLignes(ms.filter(function (x) { return x.machine === String(ctx.objet || ""); }));

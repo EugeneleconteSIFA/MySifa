@@ -301,6 +301,14 @@
       ".mac-li .bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--bg,#0a0e17);overflow:hidden}",
       ".mac-li .bar i{display:block;height:100%;background:var(--danger,#f87171)}",
       ".mac-li-plus{font-size:11px;color:var(--muted,#94a3b8);padding-top:4px}",
+      // Bloc « tableau » : la carte de la page (libellé, valeur, détail).
+      ".mac-tab{display:flex;flex-direction:column;padding-bottom:4px}",
+      ".mac-tab-l{display:grid;grid-template-columns:minmax(64px,auto) minmax(0,1fr);gap:0 12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--border,#1e293b)}",
+      ".mac-tab-l:first-child{border-top:0;padding-top:2px}",
+      ".mac-tab-l .n{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted,#94a3b8)}",
+      ".mac-tab-l .v{font-size:15px;font-weight:800;color:var(--text,#f1f5f9);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".mac-tab-l.attenue .v{font-size:12px;font-weight:600;color:var(--text2,#cbd5e1)}",
+      ".mac-tab-l .d{grid-column:2;font-size:11px;color:var(--muted,#94a3b8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
       ".mac-li-vide{font-size:12px;color:var(--muted,#94a3b8);font-style:italic}",
       // Compact : une ligne — nom, valeur, tendance. Le reste se cache.
       ".mac-court{display:none;align-items:center;gap:6px;flex-shrink:0;min-width:0;max-width:60%}",
@@ -912,6 +920,29 @@
     return e.firstChild;
   }
 
+  // Bloc « tableau » (registre : tableau=True) : ses lignes sont la carte.
+  function tableau(c) {
+    var z = document.createElement("div");
+    z.className = "mac-tab";
+    var L = c.liste;
+    if (!L) { z.appendChild(span("mac-li-vide", "Chargement…")); return z; }
+    if (!L.lignes || !L.lignes.length) { z.appendChild(span("mac-li-vide", "Aucune ligne.")); return z; }
+    L.lignes.forEach(function (l) {
+      var r = document.createElement("div");
+      r.className = "mac-tab-l" + (l.attenue ? " attenue" : "");
+      r.appendChild(span("n", l.libelle || ""));
+      var v = span("v", l.valeur || "—");
+      v.title = l.valeur || "";
+      r.appendChild(v);
+      if (l.detail) r.appendChild(span("d", l.detail));
+      z.appendChild(r);
+    });
+    return z;
+  }
+  function enTableau(c) {
+    return !!(c.w.bloc_info && c.w.bloc_info.tableau) && taille(c) !== "s";
+  }
+
   function liste(c) {
     var z = document.createElement("div");
     var L = c.liste;
@@ -1080,6 +1111,14 @@
     var zone = c.el.querySelector(".mac-vals");
     zone.innerHTML = "";
     var enAlerte = items.filter(function (it) { return it.alerte; });
+    if (enTableau(c)) {
+      zone.appendChild(tableau(c));
+      c.el.querySelector(".mac-extra").innerHTML = "";
+      c.el.classList.remove("alerte");
+      majRail();
+      horodatage(c);
+      return;
+    }
 
     var prin = items[0], grand = null;
     if (prin) {
@@ -1328,7 +1367,7 @@
         }
         var pr = chargerReleves(c);
         if (pr) pr.then(function () { afficherValeurs(c); });
-        if (taille(c) === "l" && modeGrand(c) === "liste" && typeof L_[c.w.bloc] === "function" && c.listeCapture !== c.w.url_capture) {
+        if ((enTableau(c) || (taille(c) === "l" && modeGrand(c) === "liste")) && typeof L_[c.w.bloc] === "function" && c.listeCapture !== c.w.url_capture) {
           c.listeCapture = c.w.url_capture;
           Promise.resolve().then(function () { return L_[c.w.bloc](ctx); })
             .then(function (r) { c.liste = r || null; afficherValeurs(c); }).catch(function () {});
@@ -1883,7 +1922,7 @@
         c.serie = r || null; c.serieLe = Date.now(); c.serieCapture = c.w.url_capture;
       }).catch(function () { /* série facultative : la carte reste sans tendance */ }));
     }
-    if (taille(c) === "l" && modeGrand(c) === "liste" && typeof L_[c.w.bloc] === "function") {
+    if ((enTableau(c) || (taille(c) === "l" && modeGrand(c) === "liste")) && typeof L_[c.w.bloc] === "function") {
       attente.push(Promise.resolve().then(function () { return L_[c.w.bloc](ctx); }).then(function (r) {
         c.liste = r || null;
       }).catch(function () { /* liste facultative */ }));

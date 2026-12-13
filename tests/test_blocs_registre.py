@@ -135,6 +135,7 @@ for nom, b in reg.BLOCS.items():
         verifier(nom in SERIES_JS, f"{nom} : series= déclaré mais aucune entrée dans SERIES (mysifa_blocs_sources.js)")
     if b.liste:
         verifier(nom in LISTES_JS, f"{nom} : liste=True mais aucune entrée dans LISTES (mysifa_blocs_sources.js)")
+    verifier(not b.tableau or b.liste, f"{nom} : tableau=True exige liste=True (ses lignes viennent de LISTES)")
 for nom in SERIES_JS | LISTES_JS:
     verifier(nom in reg.BLOCS and reg.BLOCS[nom].grand, f"{nom} : série ou liste sans déclaration au registre")
 try:
