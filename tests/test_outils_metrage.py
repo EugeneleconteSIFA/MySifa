@@ -23,6 +23,8 @@ Ce que chaque cas protège (07/12/2026) :
    redémarrages d'une plaque restée en place.
 9. **Les clichés ont la page des plaques** : seuil, jauge, journal, HS depuis
    la fiche et depuis le changement saisi.
+10. **« Pas de cliché » au démarrage** arrête le cliché en place (passage
+   fermé, plus en place, plus de mètres) sans compter le dossier en inconnu.
 
 Lancer : python3 tests/test_outils_metrage.py
 """
@@ -255,6 +257,44 @@ class TestMetrageAutresNatures(unittest.TestCase):
         # K1 dès 50 200, K2 dès 50 300, jusqu'à 53 000 : un nouveau dossier ne les démonte pas.
         self.assertEqual(tot, {"k1": 2800, "k2": 2700})
         self.assertEqual(len(self.k["intervalles"]["k2"]), 3)
+
+
+class TestPasDeCliche(unittest.TestCase):
+    """« Pas de cliché » confirmé au démarrage (13/12/2026) : le cliché d'avant
+    ne tourne plus — son passage se ferme, il n'est plus en place, ses mètres
+    s'arrêtent — et les mètres du dossier ne sont pas « sans outil connu »."""
+
+    def test_pas_de_cliche_arrete_le_cliche_en_place(self):
+        from app.services import outils_parc as op
+        m = "Test Pas de cliche"
+        with get_db() as conn:
+          try:
+            k = ref.creer_outil(conn, type_cle="cliche", numero="KP1")["id"]
+            _saisie(conn, "14:00", m, "P1", "01", debut=80000)
+            _saisie(conn, "14:10", m, "P1", "75", compteur=80100, avant=None, apres=k)
+            _saisie(conn, "15:00", m, "P1", "89", fin=80300)
+            s = _saisie(conn, "16:00", m, "P2", "01", debut=80300)
+            conn.execute(
+                """INSERT INTO outils_demarrage (saisie_id, type_cle, rang, outil_id, sans_outil,
+                   machine, no_dossier, date_operation, created_at)
+                   VALUES (?, 'cliche', 1, NULL, 1, ?, 'P2', '2026-11-02T16:00:00',
+                           '2026-11-02T16:00:00')""", (s, m))
+            _saisie(conn, "17:00", m, "P2", "89", fin=81300)
+            conn.commit()
+
+            calc = om._calculer(conn, "cliche")
+            der = op.derniers(conn, nature="cliche", machine=m)
+            place = [p for p in der["en_place"] if p["machine"] == m][0]["lignes"][0]
+            journal = der["journal"]["lignes"]
+          finally:
+            conn.execute("DELETE FROM production_data WHERE machine = ?", (m,))
+            conn.commit()
+
+        self.assertEqual(calc["par_outil"]["kp1"]["total"], 200)
+        self.assertEqual(calc["sans_outil"]["metres"], 1000)
+        self.assertEqual((place["etat"], place["dossier"]), ("aucun", "P2"))
+        self.assertEqual([(l["numero"], l["fin"]) for l in journal],
+                         [("KP1", "2026-11-02T16:00:00")])
 
 
 class TestClichesCommeLesPlaques(unittest.TestCase):
