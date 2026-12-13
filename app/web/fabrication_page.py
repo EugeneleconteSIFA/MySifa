@@ -661,6 +661,13 @@ table.fab-table td.fab-td-comment .fab-comment-cell{display:block;max-width:none
   border-radius:20px;padding:2px 7px;white-space:nowrap}
 .fab-outil-vide{font-size:12px;color:var(--muted);padding:6px 2px}
 .fab-outil-meme{margin-bottom:8px}
+.fab-outil-carte{display:flex;align-items:center;gap:10px;padding:10px 12px;
+  border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+.fab-outil-carte .fab-outil-num{font-size:16px}
+.fab-outil-changer{margin-left:auto;flex:none;background:var(--card)}
+.fab-outil-meme,.fab-outil-garder{background:var(--bg)}
+.fab-outil-recherche{display:flex;gap:8px;align-items:center}
+.fab-outil-recherche input{flex:1;min-width:0}
 .fab-outil-choisi{display:flex;align-items:center;gap:5px;margin-top:6px;
   font-size:12px;font-weight:700;color:var(--success)}
 /* Plaque confirmée au démarrage : la proposition de la fiche en gros, deux
@@ -8423,6 +8430,8 @@ function ouvrirFormulaireOutil(op, ctx){
     outilBusy:false,
     outilHs:false,
     outilHsMotif:'',
+    outilEditAvant:false,
+    outilEditApres:false,
   });
   fabPauseAutoRefresh(180000);
   render();
@@ -8433,7 +8442,7 @@ function fermerFormulaireOutil(){
     showOutilModal:false, outilOp:null, outilCtx:null, outilMetrage:'',
     outilAvant:null, outilApres:null, outilQAvant:'', outilQApres:'',
     outilResAvant:null, outilResApres:null, outilBusy:false,
-    outilHs:false, outilHsMotif:'',
+    outilHs:false, outilHsMotif:'', outilEditAvant:false, outilEditApres:false,
   });
 }
 
@@ -8474,6 +8483,13 @@ async function enregistrerChangementOutil(){
       +' m depuis le relevé précédent. Vérifiez le nombre de chiffres.','danger');
     return;
   }
+  // Recherche ouverte avec un numéro tapé mais rien choisi dans la liste :
+  // enregistrer garderait l'ancien outil sans que le conducteur le voie.
+  if((S.outilEditAvant && String(S.outilQAvant||'').trim())
+     || (S.outilEditApres && String(S.outilQApres||'').trim())){
+    showToast('Choisissez la '+nature+' dans la liste, ou « Garder ».','danger');
+    return;
+  }
   if(!S.outilAvant || !S.outilApres){
     showToast('Indiquez la '+nature+' démontée et la '+nature+' montée.','danger');
     return;
@@ -8482,6 +8498,11 @@ async function enregistrerChangementOutil(){
   // plusieurs tapis d'encrage), refusée sinon. Le serveur contrôle pareil.
   if(S.outilAvant.id === S.outilApres.id && !ctx.meme_reference){
     showToast('La '+nature+' montée est la même que la '+nature+' démontée.','danger');
+    return;
+  }
+  if(S.outilHs && !String(S.outilHsMotif||'').trim()){
+    showToast('Motif obligatoire pour signaler la '+nature+' HS.','danger');
+    const mo = document.getElementById('outil-hs-motif'); if(mo) mo.focus();
     return;
   }
   set({outilBusy:true});
@@ -8537,8 +8558,8 @@ async function choisirOutil(role, entree){
         label: entree.label, origine: entree.origine,
       }),
     });
-    if(role==='avant'){ S.outilAvant = outil; S.outilQAvant = outil.numero; S.outilResAvant = null; }
-    else              { S.outilApres = outil; S.outilQApres = outil.numero; S.outilResApres = null; }
+    if(role==='avant'){ S.outilAvant = outil; S.outilQAvant = outil.numero; S.outilResAvant = null; S.outilEditAvant = false; }
+    else              { S.outilApres = outil; S.outilQApres = outil.numero; S.outilResApres = null; S.outilEditApres = false; }
     render();
   }catch(e){
     showToast('Erreur : '+e.message,'danger');
@@ -8591,8 +8612,8 @@ function peuplerResultatsOutil(role){
 function champSignalerHs(){
   const coche = !!S.outilHs;
   const motif = coche ? h('input',{type:'text', id:'outil-hs-motif', maxlength:'1000',
-      placeholder:'Motif (dent cassée, coupe irrégulière…)', value:S.outilHsMotif||'',
-      style:{marginTop:'8px'},
+      placeholder:'Motif obligatoire (dent cassée, coupe irrégulière…)', value:S.outilHsMotif||'',
+      required:true, style:{marginTop:'8px'},
       onInput:e=>{ S.outilHsMotif = e.target.value; }}) : null;
   return h('div',{style:{marginTop:'10px'}},
     h('label',{style:{display:'flex',alignItems:'center',gap:'10px',cursor:'pointer',
@@ -8605,7 +8626,7 @@ function champSignalerHs(){
           render();
           if(S.outilHs) requestAnimationFrame(()=>{ const m = document.getElementById('outil-hs-motif'); if(m) m.focus(); });
         }}),
-      'Signaler HS'+(S.outilAvant ? ' ('+S.outilAvant.numero+')' : '')),
+      'Signaler HS'),
     motif);
 }
 
@@ -8613,15 +8634,32 @@ function champOutil(role, ctx){
   const nature = String(ctx.type_label||'Outil');
   const choisi = role==='avant' ? S.outilAvant : S.outilApres;
   const cleQ = role==='avant' ? 'outilQAvant' : 'outilQApres';
+  const cleEdit = role==='avant' ? 'outilEditAvant' : 'outilEditApres';
+  const titre = h('label',null, nature+(role==='avant'?' démontée':' montée'));
+
+  // Outil connu : une carte, un bouton pour en changer. Pas de champ.
+  if(choisi && !S[cleEdit]){
+    return h('div',{className:'fab-field'}, titre,
+      h('div',{className:'fab-outil-carte'},
+        h('span',{className:'fab-outil-num'}, choisi.numero),
+        choisi.label ? h('span',{className:'fab-outil-lbl'}, choisi.label) : null,
+        h('button',{type:'button', className:'fab-btn fab-btn-muted fab-btn-sm fab-outil-changer',
+          onClick:()=>{
+            S[cleEdit] = true; S[cleQ] = '';
+            render();
+            requestAnimationFrame(()=>{ const el = document.getElementById('outil-q-'+role); if(el) el.focus(); });
+          }}, svgIcon('search',13),' Changer')),
+      role==='avant' && !ctx.reference_modele ? champSignalerHs() : null
+    );
+  }
 
   const inp = h('input',{
     type:'search', autocomplete:'off', id:'outil-q-'+role,
-    placeholder:'Numéro, référence, libellé…',
+    placeholder:'Numéro ou libellé, ou scannez l\'étiquette',
   });
   inp.value = S[cleQ] || '';
   inp.addEventListener('input', e=>{
     S[cleQ] = e.target.value;
-    if(role==='avant') S.outilAvant = null; else S.outilApres = null;
     if(_outilTimers[role]) clearTimeout(_outilTimers[role]);
     _outilTimers[role] = setTimeout(()=>chercherOutil(role, S[cleQ]), 250);
   });
@@ -8629,35 +8667,28 @@ function champOutil(role, ctx){
     const d = role==='avant' ? S.outilResAvant : S.outilResApres;
     if(!d) chercherOutil(role, S[cleQ]);
   });
+  inp.addEventListener('keydown', e=>{
+    if(e.key === 'Escape' && choisi){ e.preventDefault(); S[cleEdit] = false; render(); }
+  });
 
-  const hint = role==='avant'
-    ? (ctx.outil_actuel
-        ? 'Pré-remplie avec la dernière '+nature.toLowerCase()
-          +' posée sur cette machine. Corrigez si ce n\'est pas celle-là.'
-        : 'Aucun changement de '+nature.toLowerCase()
-          +' n\'a encore été saisi sur cette machine — cherchez le numéro.')
-    : (ctx.meme_reference
-        ? 'Même référence, autre tapis : « Même '+nature.toLowerCase()+' ». Sinon, cherchez le numéro.'
-        : 'La recherche interroge le référentiel, RVGI et les fiches techniques.');
-  // Côté montée, pour une nature qui l'admet : remonter la référence démontée.
-  const memeBtn = (role==='apres' && ctx.meme_reference && S.outilAvant
-      && !(S.outilApres && S.outilApres.id === S.outilAvant.id))
-    ? h('button',{type:'button', className:'fab-btn fab-btn-ghost fab-btn-sm fab-outil-meme',
-        onClick:()=>{ S.outilApres = S.outilAvant; S.outilQApres = S.outilAvant.numero; S.outilResApres = null; render(); }},
-        svgIcon('refresh-ccw',13),' Même '+nature.toLowerCase()+' ('+S.outilAvant.numero+')')
+  // Côté montée, pour une nature qui l'admet (cliché : plusieurs tapis) :
+  // remonter la référence démontée en un appui.
+  const memeBtn = (role==='apres' && ctx.meme_reference && S.outilAvant)
+    ? h('button',{type:'button', className:'fab-btn fab-btn-muted fab-btn-sm fab-outil-meme',
+        onClick:()=>{
+          S.outilApres = S.outilAvant; S.outilQApres = S.outilAvant.numero;
+          S.outilResApres = null; S.outilEditApres = false; render();
+        }},
+        svgIcon('refresh-ccw',13),' Même référence')
     : null;
 
   return h('div',{className:'fab-field'},
-    h('label',null, nature+(role==='avant'?' démontée':' montée')),
-    h('div',{className:'fab-field-hint'}, hint),
+    titre,
     memeBtn,
-    inp,
-    choisi ? h('div',{className:'fab-outil-choisi'},
-      svgIcon('check',13),' ', choisi.numero,
-      choisi.label ? h('span',{className:'fab-outil-lbl'},' — '+choisi.label) : null
-    ) : null,
-    h('div',{className:'fab-outil-res', id:'outil-res-'+role}),
-    role==='avant' && choisi && !ctx.reference_modele ? champSignalerHs() : null
+    h('div',{className:'fab-outil-recherche'}, inp,
+      choisi ? h('button',{type:'button', className:'fab-btn fab-btn-muted fab-btn-sm fab-outil-garder',
+        onClick:()=>{ S[cleEdit] = false; S[cleQ] = choisi.numero; render(); }}, 'Garder '+choisi.numero) : null),
+    h('div',{className:'fab-outil-res', id:'outil-res-'+role})
   );
 }
 
@@ -8681,12 +8712,9 @@ function renderOutilModal(){
     reference:dernier, plafond:ctx.plafond, onInput:v=>{ S.outilMetrage = v; }});
 
   const metBloc = h('div',{className:'fab-field'},
-    h('label',{for:'outil-metrage'},'Compteur machine au changement'),
-    h('div',{className:'fab-field-hint'},
-      dernier!=null
-        ? 'Dernier relevé sur '+(ctx.machine||'cette machine')+' : '
-          +Math.round(dernier).toLocaleString('fr-FR')+' m.'
-        : 'Aucun relevé antérieur sur cette machine.'),
+    h('label',{for:'outil-metrage'},'Compteur machine'),
+    dernier!=null ? h('div',{className:'fab-field-hint'},
+      'Dernier relevé : '+Math.round(dernier).toLocaleString('fr-FR')+' m') : null,
     metChamp
   );
 
@@ -8694,9 +8722,7 @@ function renderOutilModal(){
     h('div',{className:'fab-modal'},
       titre,
       h('div',{className:'fab-modal-sub'},
-        'La saisie est déjà enregistrée à l\'heure du clic. Complétez-la : sans '
-        +'le compteur et les deux numéros, elle ne dit que l\'heure. « Annuler » '
-        +'la retire.'),
+        'Heure enregistrée. Complétez le compteur et les '+nature.toLowerCase()+'s.'),
       metBloc,
       champOutil('avant', ctx),
       champOutil('apres', ctx),
