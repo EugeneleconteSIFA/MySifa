@@ -18,6 +18,9 @@ Ce que chaque bloc protège, posé le 22/10/2026 :
    changement d'outil la pré-remplit comme plaque démontée.
 6. **Jamais bloquant** : un choix invalide ou une nature inconnue n'empêche pas
    le dossier de démarrer, et rien n'est écrit pour une autre saisie que la 01.
+7. **Le cliché se confirme aussi, et admet « pas de cliché »** (12/12/2026) :
+   la réponse est gardée, elle démonte le cliché en place, elle se lit dans
+   le commentaire ; la plaque, elle, ne l'admet pas.
 
 Lancer : python3 tests/test_outils_demarrage.py
 """
@@ -119,6 +122,10 @@ class TestOutilsDemarrage(unittest.TestCase):
             conn.commit()
 
     # ── helpers ──────────────────────────────────────────────────────────
+    @staticmethod
+    def _nature(d, cle):
+        return next(n for n in d["natures"] if n["type_cle"] == cle)
+
     def _contexte(self, dossier):
         r = self.client.get(
             f"/api/fabrication/outils/demarrage?no_dossier={dossier}&machine_id={MACHINE_ID}"
@@ -161,7 +168,7 @@ class TestOutilsDemarrage(unittest.TestCase):
             marques = [r[0] for r in conn.execute(
                 "SELECT cle FROM outil_types WHERE au_demarrage = 1"
             )]
-            self.assertEqual(marques, ["plaque"])
+            self.assertEqual(sorted(marques), ["cliche", "plaque"])
             cols = {r[1] for r in conn.execute("PRAGMA table_info(outils_demarrage)")}
             self.assertLessEqual(
                 {"saisie_id", "type_cle", "rang", "outil_id", "numero_prevu", "conforme"}, cols
@@ -171,18 +178,18 @@ class TestOutilsDemarrage(unittest.TestCase):
     def test_2_proposition_depuis_la_fiche(self):
         d = self._contexte("DOS-A")
         self.assertEqual(d["fiche"]["reference"], "901/0001")
-        (nature,) = d["natures"]
+        nature = self._nature(d, "plaque")
         self.assertEqual(nature["type_cle"], "plaque")
         (ligne,) = nature["lignes"]
         self.assertEqual(ligne["prevu"]["numero"], "D-1001")
         self.assertEqual(ligne["prevu"]["origine"], "fiche")
 
         d = self._contexte("DOS-B")
-        numeros = [l["prevu"]["numero"] for l in d["natures"][0]["lignes"]]
+        numeros = [l["prevu"]["numero"] for l in self._nature(d, "plaque")["lignes"]]
         self.assertEqual(numeros, ["D-2001", "D-2002"])  # le Sheeter n'est pas une plaque
 
         d = self._contexte("DOS-C")
-        self.assertEqual(d["natures"][0]["lignes"], [{"rang": 1, "prevu": None}])
+        self.assertEqual(self._nature(d, "plaque")["lignes"], [{"rang": 1, "prevu": None}])
 
     # ── 3. Confirmer / changer ───────────────────────────────────────────
     def test_3_confirmer_puis_changer(self):
@@ -215,7 +222,7 @@ class TestOutilsDemarrage(unittest.TestCase):
     def test_5_devient_la_plaque_en_place(self):
         self._demarrer("DOS-A", [{"type": "plaque", "rang": 1, "numero": "D-1001", "origine": "fiche"}])
         d = self._contexte("DOS-C")
-        self.assertEqual(d["natures"][0]["en_place"]["numero"], "D-1001")
+        self.assertEqual(self._nature(d, "plaque")["en_place"]["numero"], "D-1001")
 
         clic = self.client.post("/api/fabrication/saisie", json={
             "operation": "60 - Changement Plaque", "machine_id": MACHINE_ID})
@@ -235,6 +242,29 @@ class TestOutilsDemarrage(unittest.TestCase):
             "outils_demarrage": [{"type": "plaque", "numero": "D-1001", "origine": "fiche"}]})
         self.assertEqual(clic.status_code, 200, clic.text)
         self.assertEqual(self._lignes(clic.json()["id"]), [])
+
+    # ── 7. Cliché et « pas de cliché » ───────────────────────────────────
+    def test_7_cliche_et_pas_de_cliche(self):
+        d = self._contexte("DOS-A")
+        cliche = self._nature(d, "cliche")
+        self.assertTrue(cliche["sans_outil_admis"])
+        self.assertFalse(self._nature(d, "plaque")["sans_outil_admis"])
+
+        r = self._demarrer("DOS-A", [{"type": "cliche", "rang": 1,
+                                      "numero": "601/0162", "origine": "poste"}])
+        self.assertEqual(self._commentaire(r["id"]), "Cliché 601/0162")
+        d = self._contexte("DOS-A")
+        self.assertEqual(self._nature(d, "cliche")["en_place"]["numero"], "601/0162")
+
+        r = self._demarrer("DOS-A", [{"type": "cliche", "rang": 1, "aucun": True},
+                                     {"type": "plaque", "rang": 1, "aucun": True}],
+                           compteur=2000)
+        (l,) = self._lignes(r["id"])
+        self.assertEqual((l["type_cle"], l["outil_id"], l["sans_outil"]), ("cliche", None, 1))
+        self.assertEqual(self._commentaire(r["id"]), "Pas de cliché")
+        self.assertTrue(r["outils_demarrage"][0]["aucun"])
+        d = self._contexte("DOS-A")
+        self.assertIsNone(self._nature(d, "cliche")["en_place"])
 
 
 if __name__ == "__main__":

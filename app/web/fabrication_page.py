@@ -1486,7 +1486,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/fabrication_url.js?v=7"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
-<script src="/static/fabrication_outils_demarrage.js?v=1"></script>
+<script src="/static/fabrication_outils_demarrage.js?v=2"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
@@ -7573,7 +7573,9 @@ function renderDebutModal(){
         const bh = r.bobines_heritees;
         const nRep = bh && bh.rattachees ? bh.rattachees.length : 0;
         const od = r.outils_demarrage || [];
-        const txtOutils = od.map(o => String(o.label||'').toLowerCase()+' '+o.numero).join(', ');
+        const txtOutils = od.map(o => o.aucun
+          ? 'pas de '+String(o.label||'').toLowerCase()
+          : String(o.label||'').toLowerCase()+' '+o.numero).join(', ');
         showToast('Dossier démarré'
           + (txtOutils ? ' · '+txtOutils : '')
           + (nRep ? ' · '+nRep+' bobine'+(nRep>1?'s':'')+' reprise'+(nRep>1?'s':'') : '') + '.');

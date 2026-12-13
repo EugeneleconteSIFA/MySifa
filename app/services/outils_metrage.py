@@ -153,8 +153,10 @@ def _saisies(conn) -> List[sqlite3.Row]:
     ).fetchall()
 
 
-def _confirmations(conn, type_cle: str) -> Dict[int, List[Tuple[int, int]]]:
-    """Plaques confirmées au démarrage, par saisie : [(rang, outil_id)]."""
+def _confirmations(conn, type_cle: str) -> Dict[int, List[Tuple[int, Optional[int]]]]:
+    """Plaques confirmées au démarrage, par saisie : [(rang, outil_id)].
+    `outil_id` vaut None pour une réponse « aucun » (pas de cliché) : la
+    confirmation existe, elle démonte ce qui était en place."""
     if not ref._table_existe(conn, "outils_demarrage"):
         return {}
     out: Dict[int, List[Tuple[int, int]]] = {}
@@ -162,7 +164,8 @@ def _confirmations(conn, type_cle: str) -> Dict[int, List[Tuple[int, int]]]:
         "SELECT saisie_id, rang, outil_id FROM outils_demarrage WHERE type_cle = ? ORDER BY rang",
         (type_cle,),
     ).fetchall():
-        out.setdefault(int(r["saisie_id"]), []).append((int(r["rang"] or 1), int(r["outil_id"])))
+        oid = int(r["outil_id"]) if r["outil_id"] is not None else None
+        out.setdefault(int(r["saisie_id"]), []).append((int(r["rang"] or 1), oid))
     return out
 
 
