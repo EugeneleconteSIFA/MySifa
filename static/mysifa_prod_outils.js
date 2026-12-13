@@ -263,6 +263,7 @@
       'padding-top:3px;line-height:1.3}',
       '.pout-place-c{min-width:0}',
       '.pout-place-ref{font-size:16px}',
+      '.pout-place-aucun{font-weight:800;color:var(--text2)}',
       '.pout-place-d{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35;overflow-wrap:anywhere}',
       '.pout-place-vide{font-size:13px;color:var(--muted);padding-top:2px}',
       '.pout-filtres{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center}',
@@ -1112,6 +1113,16 @@
         [nom, el('div', { className: 'pout-place-c' }, contenu)]);
     }
     var vide;
+    if (l.etat === 'aucun') {
+      // « Pas de cliché » confirmé au démarrage : rien ne tourne, aucun mètre compté.
+      vide = [
+        el('div', {}, [el('span', { className: 'pout-place-ref pout-place-aucun',
+          text: 'Pas de ' + l.nature.label.toLowerCase() })]),
+        el('div', { className: 'pout-place-d',
+          text: 'Depuis le ' + fDateHeure(l.depuis) + (l.dossier ? ' · ' + l.dossier : '') }),
+      ];
+      return el('div', { className: classe + ' is-aucun' }, [nom, el('div', { className: 'pout-place-c' }, vide)]);
+    }
     if (l.etat === 'sans_saisie') {
       vide = [
         el('div', {}, [el('span', { className: 'pout-chip is-warn', style: 'margin-left:0', text: 'Indisponible' })]),

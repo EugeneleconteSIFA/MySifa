@@ -57,6 +57,14 @@ from config import PROD_VITESSE_MAX_M_MIN
 from app.services import outils as ref
 
 CODE_DEBUT = "01"
+
+
+class _AucunConfirme(list):
+    """Aucun outil de la nature en place, et le conducteur l'a dit au
+    démarrage (« Pas de cliché », 13/12/2026). Une liste vide comme une
+    autre pour le calcul, mais ses mètres ne sont pas « sans outil connu » :
+    on sait qu'il n'y en avait pas. Toute réaffectation de la liste (un
+    changement d'outil, un autre démarrage) perd la marque d'elle-même."""
 CODES_FIN = ("89", "90")  # fin de production, annulation
 
 _CACHE: Dict[str, Tuple[tuple, float, Dict[str, Any]]] = {}
@@ -263,6 +271,7 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
     intervalles: Dict[str, List[Tuple[str, str, str, float]]] = {}
     ecartes: List[Dict[str, Any]] = []
     sans = {"metres": 0.0, "dossiers": set()}
+    aucun = {"metres": 0.0, "dossiers": set()}
     debut_donnees: Optional[str] = None
 
     def verser(plaques, metres, machine, dossier, ouvert, d0, d1):
@@ -272,8 +281,9 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
         if metres <= 0:
             return
         if not plaques:
-            sans["metres"] += metres
-            sans["dossiers"].add((machine, dossier))
+            cible = aucun if isinstance(plaques, _AucunConfirme) else sans
+            cible["metres"] += metres
+            cible["dossiers"].add((machine, dossier))
             return
         # Début des données : premier écart attribué à un outil. Pour une
         # nature sans fiche, c'est le premier changement saisi, pas avril.
@@ -344,6 +354,8 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
                 if conf:
                     plaques = [{"numero": numeros[oid], "rang": rang, "origine": "saisie"}
                                for rang, oid in conf if oid in numeros]
+                    if not plaques and all(oid is None for _r, oid in conf):
+                        plaques = _AucunConfirme()
                 elif par_fiche and not (dos == dossier and plaques):
                     plaques = plaques_fiche(dos, machine)
                 # Nature sans fiche : un nouveau dossier ne démonte rien, les
@@ -405,6 +417,8 @@ def _calculer(conn, type_cle: str) -> Dict[str, Any]:
         "par_fiche": par_fiche,
         "ecartes": ecartes,
         "sans_plaque": {"metres": round(sans["metres"]), "dossiers": len(sans["dossiers"])},
+        # Mètres passés sans outil de la nature, confirmé (pas de cliché).
+        "sans_outil": {"metres": round(aucun["metres"]), "dossiers": len(aucun["dossiers"])},
         "total": round(sum(a["total"] for a in par_outil.values())),
         "vitesse_max": PROD_VITESSE_MAX_M_MIN,
     }

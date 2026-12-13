@@ -277,6 +277,41 @@ def _lire_evenements(conn, type_cle: Optional[str] = None, *, ordre: str = "DESC
         return []
 
 
+def _avec_aucun(conn, rows, type_cle: Optional[str] = None) -> List[Any]:
+    """Ajoute aux événements les démarrages confirmés « aucun » (pas de
+    cliché, 13/12/2026), dans l'ordre chronologique. Un tel événement
+    (`sens = 'aucun'`, `oid` vide) vide la place de la nature sur la machine
+    et ferme le passage de l'outil qui y était."""
+    if not ref._table_existe(conn, "outils_demarrage") \
+            or "sans_outil" not in ref._colonnes(conn, "outils_demarrage"):
+        return list(rows)
+    sql = """SELECT NULL AS oid, od.type_cle AS type_cle, 'aucun' AS sens,
+                    'demarrage' AS origine,
+                    COALESCE(pd.date_operation, od.date_operation) AS dt,
+                    COALESCE(pd.machine, od.machine) AS machine,
+                    COALESCE(pd.no_dossier, od.no_dossier) AS dossier,
+                    COALESCE(pd.operateur, od.cree_par) AS operateur,
+                    pd.operation AS operation, NULL AS compteur,
+                    od.saisie_id AS sid, NULL AS conforme, NULL AS autre_oid,
+                    od.rang AS rang
+             FROM outils_demarrage od
+             JOIN production_data pd ON pd.id = od.saisie_id
+             WHERE od.sans_outil = 1 AND od.rang = 1
+               AND COALESCE(pd.est_annule, 0) = 0"""
+    params: List[Any] = []
+    if type_cle is not None:
+        sql += " AND od.type_cle = ?"
+        params.append(type_cle)
+    try:
+        aucuns = [dict(r) for r in conn.execute(sql, params).fetchall()]
+    except sqlite3.Error:
+        return list(rows)
+    if not aucuns:
+        return list(rows)
+    # Tri stable : à date et saisie égales, l'ordre d'origine est gardé.
+    return sorted(list(rows) + aucuns, key=lambda r: (str(r["dt"] or ""), int(r["sid"] or 0)))
+
+
 def _en_place(evenements_asc) -> Dict[tuple, Dict[str, Any]]:
     """L'outil en place sur chaque machine, nature par nature : la DERNIÈRE
     pose saisie. Une machine porte une référence par nature d'outil.
@@ -286,6 +321,9 @@ def _en_place(evenements_asc) -> Dict[tuple, Dict[str, Any]]:
       à part, en `seconde`, et ne remplace pas le premier.
     - Changement d'outil : l'outil monté. Un démontage sans outil monté vide
       la place.
+
+    - « Aucun » au démarrage (pas de cliché) : la place est vide, et on le
+      sait : {"pose": None, "seconde": None, "aucun": événement}.
 
     Rend {(machine, type_cle): {"pose": événement, "seconde": événement|None}}.
     Deux règles précédentes ont été abandonnées le 07/12/2026 : « en place
@@ -298,7 +336,12 @@ def _en_place(evenements_asc) -> Dict[tuple, Dict[str, Any]]:
         if not machine:
             continue
         cle = (machine, r["type_cle"])
+        if r["sens"] == "aucun":
+            etat[cle] = {"pose": None, "seconde": None, "aucun": r}
+            continue
         cur = etat.get(cle)
+        if cur is not None and cur["pose"] is None:
+            cur = None
         if r["origine"] == "demarrage":
             rang = r["rang"] or 1
             meme_saisie = cur is not None and cur["pose"]["sid"] == r["sid"]
@@ -321,7 +364,9 @@ def _en_place(evenements_asc) -> Dict[tuple, Dict[str, Any]]:
 def _usage_par_outil(conn, type_cle: str) -> Dict[int, Dict[str, Any]]:
     rows = _lire_evenements(conn, type_cle, ordre="ASC")
     en_place = set()
-    for place in _en_place(rows).values():
+    for place in _en_place(_avec_aucun(conn, rows, type_cle)).values():
+        if place["pose"] is None:
+            continue
         en_place.add(int(place["pose"]["oid"]))
         if place["seconde"] is not None:
             en_place.add(int(place["seconde"]["oid"]))
@@ -784,6 +829,11 @@ def _passages(rows, plusieurs: set) -> List[Dict[str, Any]]:
             continue
         cle = (machine, r["type_cle"])
         cur = ouverts.setdefault(cle, {})
+        if r["sens"] == "aucun":
+            # Pas de cliché au démarrage : ce qui était monté ne tourne plus.
+            for o in list(cur):
+                fermer(cur.pop(o), r)
+            continue
         oid = int(r["oid"])
         if r["sens"] != "monte":
             if oid in cur and not r["autre_oid"]:
@@ -896,9 +946,11 @@ def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = No
     types = {t["cle"]: t for t in natures(conn)}
     if nature is not None and nature not in types:
         raise ValueError("Nature d'outil inconnue.")
-    rows = [r for r in _lire_evenements(conn, ordre="ASC") if r["type_cle"] in types]
+    rows = [r for r in _avec_aucun(conn, _lire_evenements(conn, ordre="ASC"))
+            if r["type_cle"] in types]
 
-    ids = {int(r["oid"]) for r in rows} | {int(r["autre_oid"]) for r in rows if r["autre_oid"]}
+    ids = {int(r["oid"]) for r in rows if r["oid"] is not None} \
+        | {int(r["autre_oid"]) for r in rows if r["autre_oid"]}
     outils: Dict[int, Dict[str, Any]] = {}
     if ids:
         ph = ",".join("?" for _ in ids)
@@ -949,6 +1001,14 @@ def derniers(conn, *, nature: Optional[str] = None, type_cle: Optional[str] = No
                 lignes.append({
                     "nature": nature_info(cle), "etat": "sans_saisie", "pose": None, "seconde": None,
                     "derniere_connue": pose(place["pose"]) if place else None,
+                })
+            elif place and place["pose"] is None:
+                # « Pas de cliché » confirmé au démarrage : rien ne tourne,
+                # aucun mètre n'est compté pour la nature (13/12/2026).
+                a = place["aucun"]
+                lignes.append({
+                    "nature": nature_info(cle), "etat": "aucun", "pose": None, "seconde": None,
+                    "depuis": a["dt"], "dossier": a["dossier"],
                 })
             elif place:
                 lignes.append({
