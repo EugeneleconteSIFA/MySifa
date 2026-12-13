@@ -1494,7 +1494,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/fabrication_url.js?v=7"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
-<script src="/static/fabrication_outils_demarrage.js?v=3"></script>
+<script src="/static/fabrication_outils_demarrage.js?v=4"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
