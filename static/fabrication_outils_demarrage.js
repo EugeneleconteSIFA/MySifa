@@ -24,8 +24,20 @@ const _debutOutilTimers = {};
 
 function debutOutilCle(nature, ligne){ return nature.type_cle+':'+ligne.rang; }
 
+/* Ce que le poste propose quand l'OF et la fiche ne prescrivent rien : l'outil
+   du dernier passage du produit, sinon celui en place sur la machine. */
+function debutOutilPropose(n, l){
+  if(l.prevu) return l.prevu;
+  if(l.rang !== 1) return null;
+  const dp = n.derniere_production && n.derniere_production.outil;
+  if(dp) return {id:dp.id, numero:dp.numero, label:dp.label, origine:'referentiel'};
+  if(n.en_place) return {id:n.en_place.id, numero:n.en_place.numero, label:n.en_place.label, origine:'referentiel'};
+  return null;
+}
+
 /* Charge les natures à confirmer pour le dossier choisi, et pose le choix par
-   défaut : l'outil de la fiche, sinon celui en place sur la machine. */
+   défaut : l'outil de l'OF ou de la fiche, sinon celui du dernier passage du
+   produit, sinon celui en place sur la machine. */
 async function loadDebutOutils(ref){
   S.debutOutils = null;
   S.debutOutilsChoix = {};
@@ -44,9 +56,7 @@ async function loadDebutOutils(ref){
   if(S.debutMonteesPour !== ref) return;   // un autre dossier a été choisi entre-temps
   const choix = {};
   (d.natures||[]).forEach(n => (n.lignes||[]).forEach(l => {
-    const prop = l.prevu || (l.rang === 1 && n.en_place
-      ? {id:n.en_place.id, numero:n.en_place.numero, label:n.en_place.label, origine:'referentiel'}
-      : null);
+    const prop = debutOutilPropose(n, l);
     choix[debutOutilCle(n, l)] = {mode: prop ? 'confirme' : 'change', outil: prop, q: ''};
   }));
   S.debutOutils = d;
@@ -148,11 +158,18 @@ function debutOutilLigne(n, l){
   const prevu = l.prevu;
   const aucun = c.mode === 'aucun' && n.sans_outil_admis;
   const ecart = prevu && (aucun || (c.outil && String(c.outil.numero).toLowerCase() !== String(prevu.numero).toLowerCase()));
+  // L'écart se mesure contre ce qui prescrit : l'OF, sinon la fiche.
+  const ecartTxt = prevu ? (n.source === 'of' ? 'OF : ' : 'fiche : ') + prevu.numero : '';
 
   // Ce qui est proposé, et d'où ça vient.
-  const source = prevu
-    ? 'Prévue par la fiche technique'
-    : (l.rang === 1 && n.en_place ? 'En place sur la machine (rien sur la fiche)' : 'Rien sur la fiche, aucune en place connue');
+  const dp = l.rang === 1 && !prevu ? n.derniere_production : null;
+  let source;
+  if(prevu) source = n.source === 'of' ? 'Prévue sur l\'OF' : 'Prévue par la fiche technique';
+  else if(dp && dp.outil){
+    source = 'Dernier passage du produit · '+fmtDate(dp.date)+' · '+dp.dossier
+      + (dp.machine && S.machine && dp.machine !== S.machine.nom ? ' · '+dp.machine : '');
+  }
+  else source = l.rang === 1 && n.en_place ? 'En place sur la machine (rien sur la fiche)' : 'Rien sur la fiche, aucune en place connue';
 
   const entete = h('div',{className:'fab-demarrage-tete'},
     h('span',{className:'fab-demarrage-nature'}, nature),
@@ -162,13 +179,13 @@ function debutOutilLigne(n, l){
     ? h('div',{className:'fab-demarrage-choisi'+(ecart?' is-ecart':'')},
         svgIcon(ecart ? 'alert' : 'check', 16),
         h('span',{className:'fab-demarrage-num'}, 'Pas de '+n.label.toLowerCase()),
-        ecart ? h('span',{className:'fab-demarrage-ecart'}, 'fiche : '+prevu.numero) : null)
+        ecart ? h('span',{className:'fab-demarrage-ecart'}, ecartTxt) : null)
     : c.outil
     ? h('div',{className:'fab-demarrage-choisi'+(ecart?' is-ecart':'')},
         svgIcon(ecart ? 'alert' : 'check', 16),
         h('span',{className:'fab-demarrage-num'}, c.outil.numero),
         c.outil.label ? h('span',{className:'fab-outil-lbl'}, c.outil.label) : null,
-        ecart ? h('span',{className:'fab-demarrage-ecart'}, 'fiche : '+prevu.numero) : null)
+        ecart ? h('span',{className:'fab-demarrage-ecart'}, ecartTxt) : null)
     : h('div',{className:'fab-demarrage-vide'}, 'Aucune '+n.label.toLowerCase()+' choisie.');
 
   const boutons = h('div',{className:'fab-demarrage-choix'},

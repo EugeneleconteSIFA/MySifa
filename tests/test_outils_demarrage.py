@@ -21,6 +21,10 @@ Ce que chaque bloc protège, posé le 22/10/2026 :
 7. **Le cliché se confirme aussi, et admet « pas de cliché »** (12/12/2026) :
    la réponse est gardée, elle démonte le cliché en place, elle se lit dans
    le commentaire ; la plaque, elle, ne l'admet pas.
+8. **L'OF relié au dossier prescrit avant la fiche** (13/12/2026) : sa plaque
+   est proposée, et l'écart se mesure et se lit contre lui (« OF : … »).
+9. **Sans OF ni fiche, le dernier passage du produit** est proposé, sans
+   écart mesuré : ce n'est pas une prescription.
 
 Lancer : python3 tests/test_outils_demarrage.py
 """
@@ -100,6 +104,15 @@ class TestOutilsDemarrage(unittest.TestCase):
             _creneau(conn, "DOS-A", "901/0001")
             _creneau(conn, "DOS-B", "901/0002")
             _creneau(conn, "DOS-C", "901/0003")
+            # 8. OF relié qui porte une autre plaque que la fiche 901/0001.
+            of_id = conn.execute(
+                "INSERT INTO of_imports (of_numero, reference, outil_1_forme, outil_1_numero) "
+                "VALUES ('OF-D', '901/0001', 'Plaque', 'D-OF1')").lastrowid
+            _creneau(conn, "DOS-D", "901/0001")
+            conn.execute("UPDATE planning_entries SET of_import_id=? WHERE reference='DOS-D'", (of_id,))
+            # 9. Produit sans fiche, passé une première fois.
+            _creneau(conn, "DOS-E", "901/0009")
+            _creneau(conn, "DOS-F", "901/0009")
             conn.commit()
         cls.client = _client()
 
@@ -265,6 +278,39 @@ class TestOutilsDemarrage(unittest.TestCase):
         self.assertTrue(r["outils_demarrage"][0]["aucun"])
         d = self._contexte("DOS-A")
         self.assertIsNone(self._nature(d, "cliche")["en_place"])
+
+
+    # ── 8. L'OF prescrit avant la fiche ──────────────────────────────────
+    def test_8_plaque_de_l_of(self):
+        plaque = self._nature(self._contexte("DOS-D"), "plaque")
+        self.assertEqual(plaque["source"], "of")
+        self.assertEqual([l["prevu"]["numero"] for l in plaque["lignes"]], ["D-OF1"])
+        self.assertEqual(self._nature(self._contexte("DOS-A"), "plaque")["source"], "fiche")
+
+        r = self._demarrer("DOS-D", [{"type": "plaque", "rang": 1, "numero": "D-1001", "origine": "fiche"}])
+        (l,) = self._lignes(r["id"])
+        self.assertEqual((l["numero_prevu"], l["conforme"]), ("D-OF1", 0))
+        self.assertEqual(self._commentaire(r["id"]), "Plaque D-1001 (OF : D-OF1)")
+
+    # ── 9. Dernier passage du produit ────────────────────────────────────
+    def test_9_dernier_passage_du_produit(self):
+        plaque = self._nature(self._contexte("DOS-F"), "plaque")
+        self.assertIsNone(plaque["source"])
+        self.assertIsNone(plaque["derniere_production"])
+
+        self._demarrer("DOS-E", [{"type": "plaque", "rang": 1, "numero": "D-HIST", "origine": "poste"}])
+        self._demarrer("DOS-A", [{"type": "plaque", "rang": 1, "numero": "D-1001", "origine": "fiche"}],
+                       compteur=2000)
+        plaque = self._nature(self._contexte("DOS-F"), "plaque")
+        self.assertEqual(plaque["derniere_production"]["outil"]["numero"], "D-HIST")
+        self.assertEqual(plaque["derniere_production"]["dossier"], "DOS-E")
+        self.assertEqual(plaque["en_place"]["numero"], "D-1001")
+        self.assertEqual(plaque["lignes"], [{"rang": 1, "prevu": None}])
+
+        r = self._demarrer("DOS-F", [{"type": "plaque", "rang": 1, "numero": "D-1001", "origine": "fiche"}],
+                           compteur=3000)
+        (l,) = self._lignes(r["id"])
+        self.assertIsNone(l["conforme"])
 
 
 if __name__ == "__main__":

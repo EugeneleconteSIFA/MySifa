@@ -14,6 +14,17 @@ table des matières (`mat_mat`, le cliché) se lit sur la fiche de fabrication
 RVGI de l'article (`gpr_ff.cliche`). Les autres natures se confirment sans
 proposition de la fiche : l'outil en place sur la machine est proposé.
 
+D'où vient l'outil proposé (demande du 13/12/2026), dans l'ordre :
+1. l'OF relié au dossier, quand sa case outil est remplie (OF créé ou corrigé
+   dans MySifa : la correction de l'ADV passe avant la fiche) ;
+2. la fiche technique ;
+3. la dernière production du même produit (outil confirmé ou posé), de
+   préférence sur la même machine — une indication, pas une prescription :
+   aucun écart n'est mesuré contre elle ;
+4. l'outil en place sur la machine (côté poste).
+Les deux premières PRESCRIVENT : `numero_prevu` et `conforme` en mesurent
+l'écart.
+
 Une nature `sans_outil_admis` (le cliché) accepte la réponse « aucun » :
 gardée dans `outils_demarrage.sans_outil`, elle dit qu'aucun outil de la
 nature ne tourne sur ce dossier — ce n'est pas un oubli.
@@ -68,7 +79,7 @@ def _entree_planning(conn, no_dossier: str, machine_id: Optional[int]):
         tri_machine = "CASE WHEN machine_id = ? THEN 0 ELSE 1 END, "
         params.append(machine_id)
     return conn.execute(
-        f"""SELECT id, reference, ref_produit, laize
+        f"""SELECT id, reference, ref_produit, laize, of_import_id
             FROM planning_entries
             WHERE trim(reference) = trim(?) OR trim(COALESCE(numero_of,'')) = trim(?)
             ORDER BY {tri_machine}CASE WHEN statut = 'termine' THEN 1 ELSE 0 END, id DESC
@@ -151,6 +162,99 @@ def outils_prevus(fiche: Optional[Dict[str, Any]], type_info: Dict[str, Any]) ->
     return prevus
 
 
+SOURCE_OF, SOURCE_FICHE, SOURCE_HISTORIQUE = "of", "fiche", "historique"
+
+
+def _of_du_dossier(conn, no_dossier: str, machine_id: Optional[int]) -> Optional[Dict[str, Any]]:
+    """L'OF relié au créneau du dossier (`planning_entries.of_import_id`)."""
+    try:
+        pe = _entree_planning(conn, no_dossier, machine_id)
+        if not pe or not pe["of_import_id"]:
+            return None
+        r = conn.execute("SELECT * FROM of_imports WHERE id = ?", (pe["of_import_id"],)).fetchone()
+        return dict(r) if r else None
+    except sqlite3.Error:
+        return None
+
+
+def outils_de_l_of(of: Optional[Dict[str, Any]], type_info: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Les outils de découpe que l'OF porte (cases outil 1 et 2). Seule la
+    nature lue sur la table des outils de découpe a ses cases sur l'OF."""
+    if not of or (type_info.get("source_table") or "") != "out_dec":
+        return []
+    prevus = []
+    for i in (1, 2):
+        numero = str(of.get(f"outil_{i}_numero") or "").strip()
+        if not numero or numero == "0":
+            continue
+        forme = (of.get(f"outil_{i}_forme") or "").strip() or None
+        if forme and not est_forme_decoupe(forme):
+            continue
+        prevus.append({"rang": len(prevus) + 1, "numero": numero, "forme": forme})
+    return prevus
+
+
+def prescrits(conn, *, no_dossier: str, machine_nom: str, machine_id: Optional[int],
+              fiche: Optional[Dict[str, Any]], type_info: Dict[str, Any]
+              ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """Ce que le dossier PRESCRIT pour la nature : l'OF s'il en porte, sinon
+    la fiche. Rend (outils, source)."""
+    de_l_of = outils_de_l_of(_of_du_dossier(conn, no_dossier, machine_id), type_info) if no_dossier else []
+    if de_l_of:
+        return de_l_of, SOURCE_OF
+    de_la_fiche = outils_prevus(fiche, type_info)
+    return de_la_fiche, (SOURCE_FICHE if de_la_fiche else None)
+
+
+def derniere_production(conn, *, no_dossier: str, machine_nom: str, machine_id: Optional[int],
+                        type_cle: str) -> Optional[Dict[str, Any]]:
+    """L'outil de la nature au dernier passage du même produit : confirmé au
+    démarrage (rang 1) ou posé par un changement, sur un dossier de même clé
+    produit. La même machine d'abord (sa fiche peut prévoir un autre outil),
+    puis la plus récente. None si le produit n'est jamais passé ici."""
+    try:
+        pe = _entree_planning(conn, no_dossier, machine_id)
+        produit = (pe["ref_produit"] or "").strip() if pe else ""
+        if not produit:
+            return None
+        dossiers = "(SELECT trim(reference) FROM planning_entries WHERE trim(ref_produit) = trim(?))"
+        codes = [c for c, t in ref.codes_par_type(conn).items() if t == type_cle]
+        requetes, params = [], []
+        if codes:
+            requetes.append(
+                f"""SELECT pd.outil_apres_id AS oid, pd.date_operation AS dt, pd.id AS sid,
+                           pd.no_dossier AS dossier, pd.machine AS machine
+                    FROM production_data pd
+                    WHERE pd.operation_code IN ({",".join("?" for _ in codes)})
+                      AND pd.outil_apres_id IS NOT NULL AND COALESCE(pd.est_annule, 0) = 0
+                      AND trim(pd.no_dossier) IN {dossiers}""")
+            params.extend([*codes, produit])
+        if table_existe(conn):
+            requetes.append(
+                f"""SELECT od.outil_id AS oid, pd.date_operation AS dt, pd.id AS sid,
+                           pd.no_dossier AS dossier, pd.machine AS machine
+                    FROM {TABLE} od JOIN production_data pd ON pd.id = od.saisie_id
+                    WHERE od.type_cle = ? AND od.rang = 1 AND od.outil_id IS NOT NULL
+                      AND COALESCE(pd.est_annule, 0) = 0
+                      AND trim(pd.no_dossier) IN {dossiers}""")
+            params.extend([type_cle, produit])
+        if not requetes:
+            return None
+        row = conn.execute(
+            "SELECT * FROM (" + " UNION ALL ".join(requetes) + ") "
+            "ORDER BY CASE WHEN trim(machine) = trim(?) THEN 0 ELSE 1 END, dt DESC, sid DESC LIMIT 1",
+            [*params, machine_nom or ""],
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if not row:
+        return None
+    outil = ref.get_outil(conn, row["oid"])
+    if not outil or outil.get("type_cle") != type_cle:
+        return None
+    return {"outil": outil, "date": row["dt"], "dossier": row["dossier"], "machine": row["machine"]}
+
+
 def contexte(conn, *, no_dossier: str, machine: Dict[str, Any]) -> Dict[str, Any]:
     """Ce que l'écran « Démarrer un dossier » propose, nature par nature."""
     natures = types_au_demarrage(conn)
@@ -164,7 +268,9 @@ def contexte(conn, *, no_dossier: str, machine: Dict[str, Any]) -> Dict[str, Any
             machine_code=machine.get("code") or "", type_cle=t["cle"],
         )
         lignes = []
-        for p in outils_prevus(fiche, t):
+        prevus, source = prescrits(conn, no_dossier=no_dossier, machine_nom=machine.get("nom") or "",
+                                   machine_id=machine.get("id"), fiche=fiche, type_info=t)
+        for p in prevus:
             local = ref.trouver_par_numero(conn, t["cle"], p["numero"])
             lignes.append({
                 "rang": p["rang"],
@@ -172,17 +278,28 @@ def contexte(conn, *, no_dossier: str, machine: Dict[str, Any]) -> Dict[str, Any
                     "id": local["id"] if local else None,
                     "numero": local["numero"] if local else p["numero"],
                     "label": (local["label"] if local else None) or p["forme"],
+                    # Numéro venu d'un document (OF, fiche) : pas « à valider ».
                     "origine": ref.ORIGINE_REFERENTIEL if local else ref.ORIGINE_FICHE,
                 },
             })
+        derniere = None
         if not lignes:
-            # Rien sur la fiche : une ligne quand même, l'outil en place proposé.
+            derniere = derniere_production(conn, no_dossier=no_dossier,
+                                           machine_nom=machine.get("nom") or "",
+                                           machine_id=machine.get("id"), type_cle=t["cle"])
+            # Rien de prescrit : une ligne quand même. Le poste propose l'outil
+            # du dernier passage du produit, sinon celui en place.
             lignes.append({"rang": 1, "prevu": None})
         sortie.append({
             "type_cle": t["cle"],
             "label": t["label"],
             "sans_outil_admis": bool(t.get("sans_outil_admis")),
             "en_place": en_place,
+            "source": source,
+            "derniere_production": ({
+                "outil": derniere["outil"], "date": derniere["date"],
+                "dossier": derniere["dossier"], "machine": derniere["machine"],
+            } if derniere else None),
             "lignes": lignes,
         })
     return {
@@ -244,7 +361,10 @@ def enregistrer(conn, *, saisie_id: int, choix: Any, machine: str, no_dossier: O
             outil = None
         if not outil and not aucun:
             continue
-        prevu = next((p for p in outils_prevus(fiche, natures[type_cle]) if p["rang"] == rang), None)
+        prevus, source_prevu = prescrits(conn, no_dossier=no_dossier or "", machine_nom=machine,
+                                         machine_id=machine_id, fiche=fiche,
+                                         type_info=natures[type_cle])
+        prevu = next((p for p in prevus if p["rang"] == rang), None)
         prevu_local = ref.trouver_par_numero(conn, type_cle, prevu["numero"]) if prevu else None
         conforme = None
         if prevu:
@@ -264,6 +384,7 @@ def enregistrer(conn, *, saisie_id: int, choix: Any, machine: str, no_dossier: O
                         "rang": rang, "numero": outil["numero"] if outil else None,
                         "aucun": aucun,
                         "numero_prevu": prevu["numero"] if prevu else None,
+                        "source_prevu": source_prevu if prevu else None,
                         "conforme": conforme})
     return ecrites
 
@@ -276,6 +397,6 @@ def trace(conn, ecrites: List[Dict[str, Any]]) -> str:
         txt = (f"Pas de {e['label'].lower()}" if e.get("aucun")
                else f"{e['label']} {e['numero']}")
         if e["conforme"] == 0:
-            txt += f" (fiche : {e['numero_prevu']})"
+            txt += f" ({'OF' if e.get('source_prevu') == SOURCE_OF else 'fiche'} : {e['numero_prevu']})"
         morceaux.append(txt)
     return " · ".join(morceaux)
