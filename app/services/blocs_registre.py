@@ -430,16 +430,19 @@ BLOCS: dict[str, Bloc] = {
         liste=True,
     ),
     # ── MyProd › Outils (static/mysifa_prod_outils.js) ──
-    # Une ligne « En place maintenant » : une machine et une nature d'outil
-    # (objet « <machine>~<nature> »). Mètres depuis la remise en service,
-    # rapportés au seuil d'usure de la nature quand il y en a un.
+    # « En place maintenant » (Vue générale) : les références des outils en
+    # place, toutes machines, ou celles d'une machine. Du texte seulement
+    # (pas d'alerte, demande du 13/12/2026) ; le grand format liste un outil
+    # par ligne.
     "prod.outils.en-place": Bloc(
-        appli="prod", libelle="Outil en place", url="/prod?page=outils&vue=derniers",
-        type="objet",
-        valeurs=(("reference", "Référence"), ("metres", "Mètres (m)"),
-                 ("seuil", "Seuil d'usure (%)")),
-        textes=("reference",),
-        acces="prod", objet="machine-outil",
+        appli="prod", libelle="Outils en place", url="/prod?page=outils&vue=derniers",
+        type="liste", valeurs=(("outils", "Références"),), textes=("outils",),
+        acces="prod", liste=True,
+    ),
+    "prod.outils.machine": Bloc(
+        appli="prod", libelle="Outils en place sur la machine", url="/prod?page=outils&vue=derniers",
+        type="objet", valeurs=(("outils", "Références"),), textes=("outils",),
+        acces="prod", objet="machine", liste=True,
     ),
     "prod.of.a-traiter": Bloc(
         appli="prod", libelle="OF à traiter", url="/prod?page=of",

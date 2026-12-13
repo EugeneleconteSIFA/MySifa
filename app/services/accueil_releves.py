@@ -580,7 +580,8 @@ RECONSTITUABLES = {
     # chaque changement d'état est une saisie horodatée (matière d'une frise).
     "prod.ensemble.machines": "historique minute par minute dans les saisies de production (frise)",
     "prod.ensemble.machine": "historique minute par minute dans les saisies de production (frise)",
-    "prod.outils.en-place": "recalculable : poses et compteur machine sont des saisies datées (outils_metrage)",
+    "prod.outils.en-place": "recalculable : chaque pose est une saisie datée (journal des poses)",
+    "prod.outils.machine": "recalculable : chaque pose est une saisie datée (journal des poses)",
     "maintenance.alertes.synthese": "recalculable sur les validations datées (/api/maintenance/alertes/stats)",
     "portail.atelier.machine": "en production : saisies horodatées (frise) ; « planifié sans saisie » vient du planning, qui ne garde pas son passé",
 }
