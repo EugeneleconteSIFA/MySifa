@@ -188,11 +188,20 @@ function debutOutilLigne(n, l){
         ecart ? h('span',{className:'fab-demarrage-ecart'}, ecartTxt) : null)
     : h('div',{className:'fab-demarrage-vide'}, 'Aucune '+n.label.toLowerCase()+' choisie.');
 
+  // Le premier bouton porte toujours la proposition (OF, fiche, dernier
+  // passage ou machine) : « Confirmer » tant qu'elle est le choix, « Garder »
+  // pendant une recherche, « Reprendre » après en avoir choisi une autre.
+  // Sans proposition, rien à confirmer : le choix passe par la recherche.
+  const prop = debutOutilPropose(n, l);
+  const memeQueProp = !!(prop && c.outil && !aucun
+    && String(c.outil.numero).toLowerCase() === String(prop.numero).toLowerCase());
+  const libProp = !prop ? null
+    : (memeQueProp && c.mode === 'confirme') ? ' Confirmer'
+    : (memeQueProp ? ' Garder ' : ' Reprendre ') + prop.numero;
   const boutons = h('div',{className:'fab-demarrage-choix'},
-    h('button',{type:'button', className:'fab-demarrage-btn'+(c.mode==='confirme'&&c.outil?' is-actif':''),
-      disabled:!c.outil,
-      onClick:()=>{ S.debutOutilsChoix[cle] = Object.assign({}, c, {mode:'confirme'}); fabRenderPreserveUi({}); }},
-      svgIcon('check',14),' Confirmer'),
+    prop ? h('button',{type:'button', className:'fab-demarrage-btn'+(memeQueProp && c.mode==='confirme'?' is-actif':''),
+      onClick:()=>{ S.debutOutilsChoix[cle] = Object.assign({}, c, {mode:'confirme', outil:prop, q:''}); S.debutOutilsRes[cle] = null; fabRenderPreserveUi({}); }},
+      svgIcon('check',14), libProp) : null,
     h('button',{type:'button', className:'fab-demarrage-btn'+(c.mode==='change'?' is-actif':''),
       onClick:()=>{
         S.debutOutilsChoix[cle] = Object.assign({}, c, {mode:'change'});
