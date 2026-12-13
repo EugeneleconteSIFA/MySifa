@@ -107,6 +107,9 @@ def _row_to_type(r) -> Dict[str, Any]:
         # Même référence démontée puis remontée admise (cliché : plusieurs
         # tapis d'encrage) : migration `outils_meme_reference`.
         "meme_reference": bool(champ("meme_reference")),
+        # Réponse « aucun » admise au démarrage d'un dossier (pas de cliché) :
+        # migration `outils_demarrage_sans_outil`.
+        "sans_outil_admis": bool(champ("sans_outil_admis")),
         # Mètres au-delà desquels un outil de la nature a dépassé son seuil
         # d'usure : migration `outils_seuil_usure`. None = pas de seuil.
         "seuil_usure_m": champ("seuil_usure_m"),
@@ -125,6 +128,8 @@ def list_types(conn, *, inclure_inactifs: bool = False) -> List[Dict[str, Any]]:
         src += ", au_demarrage"
     if "meme_reference" in cols:
         src += ", meme_reference"
+    if "sans_outil_admis" in cols:
+        src += ", sans_outil_admis"
     if "seuil_usure_m" in cols:
         src += ", seuil_usure_m"
     if "reference_modele" in cols:
@@ -143,6 +148,8 @@ def get_type(conn, type_cle: str) -> Optional[Dict[str, Any]]:
         src += ", au_demarrage"
     if "meme_reference" in cols:
         src += ", meme_reference"
+    if "sans_outil_admis" in cols:
+        src += ", sans_outil_admis"
     if "seuil_usure_m" in cols:
         src += ", seuil_usure_m"
     if "reference_modele" in cols:

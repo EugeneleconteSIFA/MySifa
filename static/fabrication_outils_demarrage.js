@@ -12,6 +12,10 @@
    Le choix part avec la saisie 01 (`outils_demarrage`). Il ne bloque jamais
    le démarrage : une ligne sans outil connu n'est simplement pas envoyée.
 
+   Une nature `sans_outil_admis` (le cliché) a un troisième bouton,
+   « Pas de cliché » (mode 'aucun') : la réponse part avec la saisie et se
+   garde — un dossier sans cliché n'est pas un oubli.
+
    Script classique chargé AVANT le script principal : il ne lit S, h(),
    apiFetch()… qu'à l'appel. Aucun nom de premier niveau ne doit exister
    ailleurs dans la page. */
@@ -57,6 +61,10 @@ function debutOutilsPayload(){
   const out = [];
   d.natures.forEach(n => (n.lignes||[]).forEach(l => {
     const c = (S.debutOutilsChoix||{})[debutOutilCle(n, l)];
+    if(c && c.mode === 'aucun' && n.sans_outil_admis){
+      out.push({type:n.type_cle, rang:l.rang, aucun:true});
+      return;
+    }
     if(!c || !c.outil) return;
     const o = c.outil;
     out.push(o.id
@@ -74,6 +82,7 @@ function debutOutilsManquants(){
   const manque = [];
   (d.natures||[]).forEach(n => (n.lignes||[]).forEach(l => {
     const c = (S.debutOutilsChoix||{})[debutOutilCle(n, l)];
+    if(c && c.mode === 'aucun') return;
     if(!c || !c.outil) manque.push(n.label + (n.lignes.length > 1 ? ' '+l.rang : ''));
   }));
   return manque;
@@ -137,7 +146,8 @@ function debutOutilLigne(n, l){
   const c = S.debutOutilsChoix[cle] || {mode:'change', outil:null, q:''};
   const nature = n.label + (n.lignes.length > 1 ? ' '+l.rang : '');
   const prevu = l.prevu;
-  const ecart = prevu && c.outil && String(c.outil.numero).toLowerCase() !== String(prevu.numero).toLowerCase();
+  const aucun = c.mode === 'aucun' && n.sans_outil_admis;
+  const ecart = prevu && (aucun || (c.outil && String(c.outil.numero).toLowerCase() !== String(prevu.numero).toLowerCase()));
 
   // Ce qui est proposé, et d'où ça vient.
   const source = prevu
@@ -148,7 +158,12 @@ function debutOutilLigne(n, l){
     h('span',{className:'fab-demarrage-nature'}, nature),
     h('span',{className:'fab-demarrage-source'}, source));
 
-  const choisi = c.outil
+  const choisi = aucun
+    ? h('div',{className:'fab-demarrage-choisi'+(ecart?' is-ecart':'')},
+        svgIcon(ecart ? 'alert' : 'check', 16),
+        h('span',{className:'fab-demarrage-num'}, 'Pas de '+n.label.toLowerCase()),
+        ecart ? h('span',{className:'fab-demarrage-ecart'}, 'fiche : '+prevu.numero) : null)
+    : c.outil
     ? h('div',{className:'fab-demarrage-choisi'+(ecart?' is-ecart':'')},
         svgIcon(ecart ? 'alert' : 'check', 16),
         h('span',{className:'fab-demarrage-num'}, c.outil.numero),
@@ -167,7 +182,12 @@ function debutOutilLigne(n, l){
         S._debutOutilFocus = cle;
         fabRenderPreserveUi({});
       }},
-      svgIcon('search',14),' Changer'));
+      svgIcon('search',14),' Changer'),
+    n.sans_outil_admis
+      ? h('button',{type:'button', className:'fab-demarrage-btn'+(aucun?' is-actif':''),
+          onClick:()=>{ S.debutOutilsChoix[cle] = Object.assign({}, c, {mode:'aucun'}); fabRenderPreserveUi({}); }},
+          svgIcon('x',14),' Pas de '+n.label.toLowerCase())
+      : null);
 
   let recherche = null;
   if(c.mode === 'change'){
