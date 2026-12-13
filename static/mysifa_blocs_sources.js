@@ -35,6 +35,30 @@
   }
   // tons : couleur d'un état en badge (ok, warn, danger, neutre), fournie par
   // l'API — jamais déduite du libellé.
+  // MyProd › Outils (mysifa_prod_outils.js) : refOutil, refsMachine.
+  function outilsEnPlace(ctx) {
+    return ctx.json("/api/prod/outils/derniers").then(function (d) { return (d && d.en_place) || []; });
+  }
+  function outilsRef(l) {
+    if (l.etat === "ok" && l.pose) return (l.pose.numero || "—") + (l.seconde ? " + " + l.seconde : "");
+    if (l.etat === "aucun") return "Pas de " + String((l.nature && l.nature.label) || "").toLowerCase();
+    if (l.etat === "sans_saisie") return null;
+    return "—";
+  }
+  function outilsRefsMachine(m) {
+    return (m.lignes || []).map(outilsRef).filter(function (x) { return x != null; }).join(" · ") || "—";
+  }
+  function outilsLignes(ms) {
+    var l = [];
+    ms.forEach(function (m) {
+      (m.lignes || []).forEach(function (x) {
+        var ref = outilsRef(x);
+        if (ref == null) return;
+        l.push({ libelle: (ms.length > 1 ? m.machine + " · " : "") + ((x.nature && x.nature.label) || ""), detail: ref, ratio: null });
+      });
+    });
+    return { lignes: l, total: l.length };
+  }
   function r(valeurs, nombres, tons) { return { valeurs: valeurs, nombres: nombres || {}, tons: tons || {} }; }
   // Des nombres seuls : affichés tels quels, comparés tels quels.
   function rN(v, fmt) {
@@ -824,25 +848,16 @@
         });
       });
     },
-    // MyProd › Outils (mysifa_prod_outils.js, attrsBloc) : objet « machine~nature ».
+    // MyProd › Outils › Vue générale (mysifa_prod_outils.js, refsMachine).
     "prod.outils.en-place": function (ctx) {
-      var o = String(ctx.objet || ""), i = o.lastIndexOf("~");
-      if (i < 1) return Promise.resolve({ introuvable: true });
-      var machine = o.slice(0, i), cle = o.slice(i + 1);
-      return ctx.json("/api/prod/outils/derniers").then(function (d) {
-        var m = ((d && d.en_place) || []).filter(function (x) { return x.machine === machine; })[0];
-        var l = m && (m.lignes || []).filter(function (x) { return x.nature && x.nature.cle === cle; })[0];
-        if (!l || l.etat === "sans_saisie") return { introuvable: true };
-        var u = l.usure || null;
-        var metres = l.etat === "ok" && u ? Math.round(Number(u.metres || 0)) : 0;
-        var ref = l.etat === "ok" && l.pose ? (l.pose.numero || "—")
-          : (l.etat === "aucun" ? "Pas de " + String(l.nature.label || "").toLowerCase() : "—");
-        var t = { reference: ref, metres: metres.toLocaleString("fr-FR") }, n = { metres: metres };
-        if (u && u.seuil) {
-          n.seuil = Math.round(metres / Number(u.seuil) * 100);
-          t.seuil = String(n.seuil);
-        }
-        return r(t, n);
+      return outilsEnPlace(ctx).then(function (ms) {
+        return r({ outils: ms.map(function (m) { return m.machine + " : " + outilsRefsMachine(m); }).join(" — ") || "—" });
+      });
+    },
+    "prod.outils.machine": function (ctx) {
+      return outilsEnPlace(ctx).then(function (ms) {
+        var m = ms.filter(function (x) { return x.machine === String(ctx.objet || ""); })[0];
+        return m ? r({ outils: outilsRefsMachine(m) }) : { introuvable: true };
       });
     },
     "prod.of.a-traiter": function (ctx) {
@@ -971,6 +986,15 @@
   }
 
   var LISTES = {
+    // MyProd › Outils › Vue générale : un outil par ligne, référence en détail.
+    "prod.outils.en-place": function (ctx) {
+      return outilsEnPlace(ctx).then(outilsLignes);
+    },
+    "prod.outils.machine": function (ctx) {
+      return outilsEnPlace(ctx).then(function (ms) {
+        return outilsLignes(ms.filter(function (x) { return x.machine === String(ctx.objet || ""); }));
+      });
+    },
     // Comme buildDashboardAlertes : « stock / min. seuil », la plus basse d'abord.
     "stock.dashboard.reappro": function (ctx) {
       return ctx.json("/api/stock/dashboard").then(function (d) {
