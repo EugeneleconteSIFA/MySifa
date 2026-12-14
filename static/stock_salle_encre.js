@@ -410,6 +410,34 @@
     }
   }
 
+  // Supprimer une ligne comptée : deux temps (Supprimer → Confirmer), comme
+  // les autres gestes destructifs de l'écran. apres() est appelé une fois la
+  // ligne retirée et l'inventaire rechargé.
+  function boutonSupprimer(l, cls, apres) {
+    const lib = 'Supprimer';
+    const b = h('button', { type: 'button', className: cls, text: lib, title: 'Supprimer cette ligne' });
+    let arme = false, minuterie = null;
+    const desarmer = () => { arme = false; b.textContent = lib; b.classList.remove('se-suppr-arme'); };
+    b.addEventListener('click', async ev => {
+      ev.stopPropagation();
+      if (!arme) {
+        arme = true; b.textContent = 'Confirmer'; b.classList.add('se-suppr-arme');
+        minuterie = setTimeout(desarmer, 4000);
+        return;
+      }
+      clearTimeout(minuterie);
+      b.disabled = true;
+      try {
+        await api('/api/stock/encres-inventaires/' + inv().id + '/lignes/' + l.id, { method: 'DELETE' });
+        toast('Ligne supprimée.');
+      } catch (e) { toast(e.message, 'danger'); b.disabled = false; desarmer(); return; }
+      await charger(inv().id);
+      rendre();
+      if (apres) apres();
+    });
+    return b;
+  }
+
   function rendreLigne(l) {
     const en = encre(l.matiere_id);
     const pot = h('i', { className: 'se-pot-sw', style: en && en.hex ? 'background:' + en.hex : null });
@@ -422,12 +450,7 @@
     if (ecrit()) {
       ligne.appendChild(h('div', { className: 'se-ligne-act' },
         h('button', { type: 'button', className: 'se-mini', text: 'Modifier', onClick: () => ouvrirSaisie(l) }),
-        h('button', { type: 'button', className: 'se-mini', text: '×', title: 'Retirer cette ligne', 'aria-label': 'Retirer cette ligne',
-          onClick: async () => {
-            try { await api('/api/stock/encres-inventaires/' + inv().id + '/lignes/' + l.id, { method: 'DELETE' }); toast('Ligne retirée.'); }
-            catch (e) { toast(e.message, 'danger'); }
-            await recharger();
-          } })));
+        boutonSupprimer(l, 'se-mini se-suppr', null)));
     }
     return ligne;
   }
@@ -530,10 +553,29 @@
     const pas = d => { inpPots.value = fN(Math.max(0, num(inpPots.value) + d)); majVisuel(); };
     inpPots.addEventListener('input', majVisuel);
 
+    // Ce qui est déjà compté ici : on peut le modifier ou le supprimer sans
+    // quitter la fenêtre (geste naturel après une erreur de saisie).
+    const deja = ligne ? [] : lignesDe(sel.etagere, sel.niveau);
+    const blocDeja = deja.length ? h('div', { className: 'se-m-section se-m-deja' },
+      h('div', { className: 'se-m-lbl', text: 'Déjà compté ici' }),
+      ...deja.map(l => {
+        const en = encre(l.matiere_id);
+        return h('div', { className: 'se-m-deja-ligne' },
+          h('i', { className: 'se-pot-sw', style: en && en.hex ? 'background:' + en.hex : null }),
+          h('div', { className: 'se-m-deja-txt' },
+            h('div', { className: 'se-m-deja-nom', text: en ? en.designation : 'Encre #' + l.matiere_id }),
+            h('div', { className: 'se-m-deja-det', text: fN(l.nb_pots) + ' pot' + (l.nb_pots > 1 ? 's' : '') + ' · ' + fKg(l.kg)
+              + (l.commentaire ? ' · ' + l.commentaire : '') })),
+          h('button', { type: 'button', className: 'se-mini', text: 'Modifier', onClick: () => ouvrirSaisie(l) }),
+          boutonSupprimer(l, 'se-mini se-suppr', () => { E.sel = sel; ouvrirSaisie(null); }));
+      })) : null;
+
+    const btnSuppr = ligne ? boutonSupprimer(ligne, 'se-btn se-suppr se-m-suppr', () => { E.sel = sel; fermerSaisie(); }) : null;
     const btnAutre = ligne ? null : h('button', { type: 'button', className: 'se-btn', text: 'Ajouter et continuer', title: 'Enregistre et rouvre la saisie pour une autre encre au même endroit' });
     const btnOk = h('button', { type: 'submit', className: 'se-btn se-btn-inv', text: ligne ? 'Enregistrer' : 'Ajouter' });
     const form = h('form', { className: 'se-m-corps' },
-      h('div', { className: 'se-m-section' }, h('div', { className: 'se-m-lbl', text: 'Encre' }), inpEncre, res, carteEncre),
+      blocDeja,
+      h('div', { className: 'se-m-section' }, h('div', { className: 'se-m-lbl', text: deja.length ? 'Ajouter une encre' : 'Encre' }), inpEncre, res, carteEncre),
       h('div', { className: 'se-m-section se-m-qte' },
         h('div', null, h('div', { className: 'se-m-lbl', text: 'Pots' }),
           h('div', { className: 'se-m-stepper' },
@@ -543,6 +585,7 @@
         h('div', { className: 'se-m-visuel' }, pots, total)),
       inpCom,
       h('div', { className: 'se-m-boutons' },
+        btnSuppr,
         h('button', { type: 'button', className: 'se-btn', text: 'Annuler', onClick: fermerSaisie }),
         btnAutre, btnOk));
 
