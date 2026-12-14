@@ -427,9 +427,9 @@
     const carteEncre = h('div', { className: 'se-m-encre' });
     const inpPots = h('input', { type: 'text', inputmode: 'decimal', className: 'se-m-pots-val',
       value: ligne ? fN(ligne.nb_pots) : '1', 'aria-label': 'Nombre de pots' });
-    const inpKg = h('input', { type: 'text', inputmode: 'decimal', className: 'se-champ se-m-kg',
-      value: ligne ? fN(ligne.kg_par_pot) : '', placeholder: 'kg', 'aria-label': 'Kilos par pot' });
-    const chips = h('div', { className: 'se-m-chips' });
+    // Tous les pots ont le même poids (ENCRE_KG_PAR_POT de config.py, envoyé par le
+    // serveur) : on ne saisit que des pots. Une ligne ancienne garde le sien.
+    const kgPot = ligne ? Number(ligne.kg_par_pot) : Number(E.data.kg_par_pot) || 0;
     const inpCom = h('input', { type: 'text', className: 'se-champ', maxlength: 200, value: (ligne && ligne.commentaire) || '',
       placeholder: 'Commentaire (pot entamé, lot…)', 'aria-label': 'Commentaire' });
     const pots = h('div', { className: 'se-m-rangee-pots', 'aria-hidden': 'true' });
@@ -437,7 +437,7 @@
 
     const teinte = () => (choix && choix.hex) || null;
     const majVisuel = () => {
-      const p = num(inpPots.value), k = num(inpKg.value);
+      const p = num(inpPots.value), k = kgPot;
       pots.innerHTML = '';
       const n = Math.min(Math.ceil(p), 12);
       for (let i = 0; i < n; i++) {
@@ -445,20 +445,8 @@
       }
       if (p > 12) pots.appendChild(h('span', { className: 'se-m-pot-plus', text: '+' + fN(p - 12) }));
       total.innerHTML = '';
-      total.appendChild(h('span', { text: p && k ? fN(p) + ' × ' + fKg(k) : 'Pots × kg par pot' }));
+      total.appendChild(h('span', { text: fN(p) + ' pot' + (p > 1 ? 's' : '') + ' de ' + fKg(k) }));
       total.appendChild(h('b', { text: p && k ? fKg(p * k) : '—' }));
-    };
-    // Poids de pot proposés : ceux déjà saisis dans cet inventaire et le poids
-    // retenu pour l'encre choisie. Rien d'écrit en dur.
-    const majChips = () => {
-      chips.innerHTML = '';
-      const vus = new Set();
-      if (choix && choix.contenance_kg) vus.add(Number(choix.contenance_kg));
-      ((inv() && inv().lignes) || []).forEach(l => vus.add(Number(l.kg_par_pot)));
-      [...vus].filter(v => v > 0).sort((a, b) => a - b).slice(0, 6).forEach(v => {
-        chips.appendChild(h('button', { type: 'button', className: 'se-m-chip' + (num(inpKg.value) === v ? ' se-m-chip-actif' : ''),
-          text: fKg(v), onClick: () => { inpKg.value = fN(v); majChips(); majVisuel(); inpPots.focus(); inpPots.select(); } }));
-      });
     };
     const majEncre = () => {
       carteEncre.innerHTML = '';
@@ -489,10 +477,8 @@
     };
     const prendre = e => {
       choix = e;
-      if (e.contenance_kg && !inpKg.value) inpKg.value = fN(e.contenance_kg);
-      majEncre(); majChips(); majVisuel();
-      (inpKg.value ? inpPots : inpKg).focus();
-      if (inpKg.value) inpPots.select();
+      majEncre(); majVisuel();
+      inpPots.focus(); inpPots.select();
     };
     inpEncre.addEventListener('input', () => { actif = 0; resultats(); });
     inpEncre.addEventListener('keydown', ev => {
@@ -504,7 +490,6 @@
     });
     const pas = d => { inpPots.value = fN(Math.max(0, num(inpPots.value) + d)); majVisuel(); };
     inpPots.addEventListener('input', majVisuel);
-    inpKg.addEventListener('input', () => { majChips(); majVisuel(); });
 
     const btnAutre = ligne ? null : h('button', { type: 'button', className: 'se-btn', text: 'Ajouter et continuer', title: 'Enregistre et rouvre la saisie pour une autre encre au même endroit' });
     const btnOk = h('button', { type: 'submit', className: 'se-btn se-btn-inv', text: ligne ? 'Enregistrer' : 'Ajouter' });
@@ -516,9 +501,7 @@
             h('button', { type: 'button', className: 'se-m-pas', text: '−', 'aria-label': 'Un pot de moins', onClick: () => pas(-1) }),
             inpPots,
             h('button', { type: 'button', className: 'se-m-pas', text: '+', 'aria-label': 'Un pot de plus', onClick: () => pas(1) }))),
-        h('div', { className: 'se-m-fois', text: '×' }),
-        h('div', null, h('div', { className: 'se-m-lbl', text: 'kg par pot' }), inpKg, chips)),
-      h('div', { className: 'se-m-visuel' }, pots, total),
+        h('div', { className: 'se-m-visuel' }, pots, total)),
       inpCom,
       h('div', { className: 'se-m-boutons' },
         h('button', { type: 'button', className: 'se-btn', text: 'Annuler', onClick: fermerSaisie }),
@@ -546,13 +529,12 @@
       if (!choix) { toast('Choisissez une encre dans la liste.', 'danger'); inpEncre.focus(); return; }
       const corps = {
         matiere_id: choix.id, etagere_id: sel.etagere, niveau: sel.niveau,
-        nb_pots: inpPots.value, kg_par_pot: inpKg.value, commentaire: inpCom.value,
+        nb_pots: inpPots.value, kg_par_pot: ligne ? kgPot : null, commentaire: inpCom.value,
       };
       btnOk.disabled = true;
       try {
         if (ligne) await api('/api/stock/encres-inventaires/' + inv().id + '/lignes/' + ligne.id, { method: 'PUT', body: JSON.stringify(corps) });
         else await api('/api/stock/encres-inventaires/' + inv().id + '/lignes', { method: 'POST', body: JSON.stringify(corps) });
-        choix.contenance_kg = num(inpKg.value) || choix.contenance_kg;
         toast(ligne ? 'Ligne enregistrée.' : fN(corps.nb_pots) + ' pot(s) ajouté(s).');
         await charger(inv().id);
         E.sel = sel;
@@ -561,7 +543,7 @@
       } catch (e) { toast(e.message, 'danger'); btnOk.disabled = false; }
     });
 
-    majEncre(); majChips(); majVisuel();
+    majEncre(); majVisuel();
     requestAnimationFrame(() => { (choix ? inpPots : inpEncre).focus(); if (choix) inpPots.select(); });
   }
 
@@ -619,16 +601,14 @@
   // l'avant vers le fond, niveau du bas vers le haut.
   function listeEmplacements() {
     const ls = (inv() && inv().lignes) || [];
-    const vides = (inv() && inv().vides) || [];
     const ets = (E.data.etageres || []).slice().sort((a, b) =>
       String(a.rangee).localeCompare(String(b.rangee), 'fr') || a.position - b.position || String(a.code).localeCompare(String(b.code)));
     const out = [];
     ets.forEach(et => {
       for (let n = 1; n <= et.niveaux; n++) {
         const ici = ls.filter(l => l.etagere_id === et.id && Number(l.niveau) === n);
-        const vide = vides.some(v => v.etagere_id === et.id && Number(v.niveau) === n);
-        // Coché = inventaire fait ici : pots comptés, ou vérifié sans pot.
-        out.push({ et, niveau: n, lignes: ici, vide, fait: ici.length > 0 || vide,
+        // Repère coché = des pots sont comptés ici.
+        out.push({ et, niveau: n, lignes: ici, fait: ici.length > 0,
           pots: ici.reduce((a, l) => a + Number(l.nb_pots), 0),
           kg: ici.reduce((a, l) => a + Number(l.kg), 0) });
       }
@@ -636,18 +616,9 @@
     return out;
   }
 
-  // ── Liste des emplacements à cocher (ouverte par le QR code de la salle) ──
-  // Une case se coche quand l'inventaire de l'emplacement est fait : des pots
-  // y sont comptés, ou on a vérifié qu'il est vide (case cochée à la main).
-  async function basculerVide(e) {
-    if (e.lignes.length) { toast('Des pots sont comptés ici : l’emplacement est fait.', 'info'); return; }
-    try {
-      await api('/api/stock/encres-inventaires/' + inv().id + '/vides', { method: 'PUT',
-        body: JSON.stringify({ etagere_id: e.et.id, niveau: e.niveau, vide: !e.vide }) });
-      await recharger();
-    } catch (err) { toast(err.message, 'danger'); }
-  }
-
+  // ── Liste des emplacements (ouverte par le QR code de la salle) ──
+  // Le repère devant chaque emplacement est coché dès que des pots y sont
+  // comptés. Ce n'est pas une case à cocher : il ne se clique pas.
   function rendreEmplacements() {
     const bloc = h('div', { className: 'se-empls' });
     const tous = listeEmplacements();
@@ -660,12 +631,12 @@
       bloc.appendChild(h('div', { className: 'se-progres' },
         h('div', { className: 'se-progres-txt' },
           h('b', { text: faits.length + ' / ' + tous.length }),
-          h('span', { text: faits.length === tous.length ? 'Tous les emplacements sont faits.' : 'emplacements faits' })),
+          h('span', { text: 'emplacements comptés' })),
         h('div', { className: 'se-progres-barre' }, h('i', { style: 'width:' + pct + '%' }))));
     }
     const filtre = E.filtreEmpl || 'tous';
     const tete = h('div', { className: 'se-filtres' });
-    [['tous', 'Tous · ' + tous.length], ['vides', 'À faire · ' + (tous.length - faits.length)], ['comptes', 'Faits · ' + faits.length]]
+    [['tous', 'Tous · ' + tous.length], ['vides', 'Rien compté · ' + (tous.length - faits.length)], ['comptes', 'Comptés · ' + faits.length]]
       .forEach(([v, lib]) => tete.appendChild(h('button', { type: 'button', className: 'se-pill' + (filtre === v ? ' se-pill-actif' : ''), text: lib,
         onClick: () => { E.filtreEmpl = v; rendre(); } })));
     bloc.appendChild(tete);
@@ -694,19 +665,15 @@
         E.vue = 'plan'; rendre();
         if (E._panneau && window.innerWidth < 900) E._panneau.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
-      const caseFait = h('button', { type: 'button', role: 'checkbox', 'aria-checked': e.fait ? 'true' : 'false',
-        className: 'se-case' + (e.fait ? ' se-case-ok' : '') + (e.lignes.length ? ' se-case-auto' : ''),
-        disabled: !saisie, 'aria-label': (e.fait ? 'Fait : ' : 'À faire : ') + libEmpl(e.et, e.niveau),
-        title: e.lignes.length ? 'Coché : des pots sont comptés ici' : (e.fait ? 'Vérifié vide — décocher' : 'Cocher : rien sur cet emplacement'),
-        onClick: ev => { ev.stopPropagation(); basculerVide(e); } },
-        h('span', { text: e.fait ? '✓' : '' }));
+      const repere = h('span', { className: 'se-repere-fait' + (e.fait ? ' se-repere-ok' : ''), 'aria-hidden': 'true' },
+        e.fait ? '✓' : '');
       const ligne = h('div', { className: 'se-empl-row' + (e.fait ? ' se-empl-fait' : '') + (e.lignes.length ? ' se-empl-plein' : ''),
         role: 'button', tabindex: '0', onClick: ouvrir,
         onKeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); ouvrir(); } } },
-        caseFait,
+        repere,
         h('div', { className: 'se-empl-main' },
           h('div', { className: 'se-empl-code', text: libEmpl(e.et, e.niveau) }),
-          e.lignes.length ? detail : h('div', { className: 'se-empl-meta', text: e.vide ? 'Vide · vérifié' : (saisie ? 'À faire · touchez pour saisir les pots' : 'Rien compté') })),
+          e.lignes.length ? detail : h('div', { className: 'se-empl-meta', text: saisie ? 'Rien compté · touchez pour saisir les pots' : 'Rien compté' })),
         h('div', { className: 'se-empl-droite' },
           h('div', { className: 'se-empl-pots', text: e.lignes.length ? fN(e.pots) + ' pot' + (e.pots > 1 ? 's' : '') : '—' }),
           h('div', { className: 'se-empl-meta', text: e.lignes.length ? nbEnc + ' encre' + (nbEnc > 1 ? 's' : '') + ' · ' + fKg(e.kg) : '' })));
