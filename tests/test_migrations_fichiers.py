@@ -44,6 +44,11 @@ with dbmod.get_db() as conn:
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(imprimantes)").fetchall()}
     check("colonne type_connexion enfin ajoutee", "type_connexion" in cols, True)
     check("colonne nom_queue_windows ajoutee", "nom_queue_windows" in cols, True)
+    # Les reprises EN_FOND ne passent pas au demarrage : main.py les lance
+    # ensuite dans un thread. On les joue ici pour verifier le total.
+    from app.core.migrations import appliquer_migrations_en_fond
+    with contextlib.redirect_stdout(io.StringIO()):
+        appliquer_migrations_en_fond(conn)
     check("toutes les migrations du dossier sont enregistrees",
           conn.execute("SELECT COUNT(*) FROM schema_migrations_fichiers").fetchone()[0],
           len(FICHIERS))
@@ -89,9 +94,10 @@ db2, conn2 = base_complete()
 # La base pretend avoir joue mp_declinaisons_appairage sous son ancien numero.
 conn2.execute("INSERT OR REPLACE INTO schema_migrations VALUES (228,'mp_declinaisons_appairage','2026-01-01')")
 conn2.commit()
-from app.core.migrations import appliquer_migrations
+from app.core.migrations import appliquer_migrations, appliquer_migrations_en_fond
+# Demarrage puis reprises EN_FOND : a eux deux, toutes les migrations.
 with contextlib.redirect_stdout(io.StringIO()):
-    faites = appliquer_migrations(conn2)
+    faites = appliquer_migrations(conn2) + appliquer_migrations_en_fond(conn2)
 check("migration deja passee sous son ancien numero -> ignoree",
       "mp_declinaisons_appairage" in faites, False)
 check("les autres restent a appliquer", len(faites), len(FICHIERS) - 1)
@@ -113,7 +119,7 @@ check("ordre d'execution = ordre des noms de fichiers", mods, sorted(mods))
 # pour que l'ordre teste soit celui d'un vrai demarrage et pas celui d'un fixture.
 db3, c3 = base_complete()
 with contextlib.redirect_stdout(io.StringIO()):
-    ordre = appliquer_migrations(c3)
+    ordre = appliquer_migrations(c3) + appliquer_migrations_en_fond(c3)
 check("prix_par_fournisseur passe avant declinaisons",
       ordre.index("mp_matiere_prix_par_fournisseur") < ordre.index("mp_declinaisons_appairage"), True)
 check("toutes les migrations rejouables sur un schema reel", len(ordre), len(FICHIERS))

@@ -79,8 +79,20 @@ def _deja_appliquees(conn: sqlite3.Connection) -> set[str]:
     return noms
 
 
-def appliquer_migrations(conn: sqlite3.Connection) -> list[str]:
-    """Applique les migrations non encore passées, dans l'ordre des noms de fichiers."""
+def appliquer_migrations(conn: sqlite3.Connection, en_fond_seulement: bool = False) -> list[str]:
+    """Applique les migrations non encore passées, dans l'ordre des noms de fichiers.
+
+    Une migration qui déclare `EN_FOND = True` ne passe pas au démarrage : c'est
+    une reprise de données longue (relire des fichiers, recalculer), sans
+    changement de schéma dont le code aurait besoin. Elle tourne juste après le
+    démarrage, dans un thread (appliquer_migrations_en_fond, lancé par main.py).
+
+    Pourquoi : la prod ne répond pas tant que le démarrage n'est pas fini. Le
+    14/12/2026, une reprise qui relisait 141 PDF d'OF a porté le démarrage à
+    53 s ; le healthcheck de la promotion a conclu à une panne et annulé deux
+    fois de suite.
+    """
+    en_fond: set[str] = set()
     _table_suivi(conn)
     faites = _deja_appliquees(conn)
     vus: dict[str, str] = {}
@@ -105,10 +117,19 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[str]:
         if not callable(appliquer):
             raise RuntimeError(f"Migration {nom_module} : fonction appliquer(conn) manquante.")
         charges.append((nom, nom_module, list(getattr(module, "DEPEND", []) or []), appliquer))
+        if getattr(module, "EN_FOND", False):
+            en_fond.add(nom)
 
     inconnues = {d for _, _, deps, _ in charges for d in deps} - set(vus)
     if inconnues:
         raise RuntimeError(f"DEPEND vers des migrations inexistantes : {sorted(inconnues)}.")
+    bloquees = sorted(n for n, _, deps, _ in charges if n not in en_fond and set(deps) & en_fond)
+    if bloquees:
+        raise RuntimeError(f"Migrations qui dépendent d'une migration EN_FOND : {bloquees}. "
+                           "Une migration de démarrage ne peut pas attendre une reprise en fond.")
+    # Démarrage : les EN_FOND sont laissées à appliquer_migrations_en_fond().
+    # En fond : seules elles, les autres sont déjà passées au démarrage.
+    charges = [c for c in charges if (c[0] in en_fond) == en_fond_seulement]
 
     # Ordre : les noms de fichiers d'abord, mais une migration attend celles
     # qu'elle déclare dans DEPEND.
@@ -134,3 +155,13 @@ def appliquer_migrations(conn: sqlite3.Connection) -> list[str]:
         satisfaites.add(nom)
         appliquees.append(nom)
     return appliquees
+
+
+def appliquer_migrations_en_fond(conn: sqlite3.Connection) -> list[str]:
+    """Les migrations `EN_FOND = True` restantes. Appelée hors du démarrage.
+
+    Elles écrivent pendant que l'application sert : chacune doit valider
+    (commit) au fil de l'eau, jamais garder un verrou d'écriture pendant un
+    travail long, sinon les saisies tombent sur « database is locked ».
+    """
+    return appliquer_migrations(conn, en_fond_seulement=True)

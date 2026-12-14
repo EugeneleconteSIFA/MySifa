@@ -119,3 +119,19 @@ prête à copier. Test associé : `python3 tests/test_deploiement_sante.py`.
 - ❌ Renuméroter une migration déjà partie en production (le `NOM` la remplace)
 
 ---
+
+## Reprise de données longue : `EN_FOND = True`
+
+Une migration qui relit des fichiers, appelle un service ou recalcule beaucoup
+de lignes ne doit pas tourner au démarrage : la prod ne répond pas tant que le
+démarrage n'est pas fini, et le healthcheck de la promotion conclut à une panne
+(14/12/2026 : 141 PDF relus, 53 s de démarrage, deux promotions annulées).
+
+- Déclarer `EN_FOND = True` dans le fichier : elle tourne juste après le
+  démarrage, dans un thread (`appliquer_migrations_en_fond`, lancé par `main.py`).
+- Réservé aux reprises de DONNÉES. Une table ou une colonne dont le code a
+  besoin reste une migration de démarrage.
+- Commit au fil de l'eau (par ligne ou par paquet) : l'application écrit en
+  même temps, un verrou gardé pendant un travail long fait tomber les saisies.
+- Une migration de démarrage ne peut pas `DEPEND` d'une migration en fond
+  (refusé au chargement).

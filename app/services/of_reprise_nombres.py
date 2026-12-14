@@ -81,6 +81,10 @@ def reprendre(conn) -> dict:
             if maj:
                 appliquer_maj(conn, "of_imports", r["id"], maj, origine="import_pdf",
                               auteur="relecture du PDF", proteger_manuels=False)
+                # Commit par OF : la reprise tourne en fond pendant que
+                # l'application sert, elle ne garde pas le verrou d'écriture
+                # pendant la lecture du PDF suivant.
+                conn.commit()
                 bilan["corriges"].append((r["id"], maj))
         except Exception:
             bilan["erreurs"] += 1
