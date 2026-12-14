@@ -18,7 +18,8 @@
   'use strict';
 
   const NS = 'http://www.w3.org/2000/svg';
-  const VUES = ['plan', 'recap', 'historique'];
+  const VUES = ['plan', 'emplacements', 'recap', 'historique'];
+  const FILTRES_EMPL = ['tous', 'comptes', 'vides'];
   let E = null;   // état du module monté
 
   // ── Outils ─────────────────────────────────────────────────────────
@@ -97,7 +98,8 @@
     }
     c.appendChild(rendreEntete());
     c.appendChild(rendreOnglets());
-    if (E.vue === 'recap') c.appendChild(rendreRecap());
+    if (E.vue === 'emplacements') c.appendChild(rendreEmplacements());
+    else if (E.vue === 'recap') c.appendChild(rendreRecap());
     else if (E.vue === 'historique') c.appendChild(rendreHistorique());
     else c.appendChild(rendrePlan());
     if (scroll) scroll.scrollTop = haut;
@@ -136,6 +138,7 @@
       statut.appendChild(h('span', { className: 'se-statut-txt', text: 'Aucun inventaire enregistré.' }));
     }
     const actions = h('div', { className: 'se-actions' });
+    if (i && i.statut === 'clos') actions.appendChild(lienPdf(i.id));
     if (E.peutEcrire) {
       if (!d.en_cours_id) {
         const date = h('input', { type: 'date', className: 'se-champ', value: aujourdhui(), max: aujourdhui(),
@@ -194,7 +197,9 @@
   function rendreOnglets() {
     const o = h('div', { className: 'se-onglets', role: 'tablist' });
     const nRecap = inv() ? inv().recap.filter(r => Math.abs(r.ecart_kg) > 0.001).length : 0;
-    [['plan', 'Plan de la salle'], ['recap', 'Écarts avec RVGI' + (inv() ? ' · ' + nRecap : '')],
+    const empl = listeEmplacements();
+    const nOcc = empl.filter(e => e.lignes.length).length;
+    [['plan', 'Plan de la salle'], ['emplacements', 'Emplacements' + (inv() ? ' · ' + nOcc + '/' + empl.length : '')], ['recap', 'Écarts avec RVGI' + (inv() ? ' · ' + nRecap : '')],
      ['historique', 'Inventaires · ' + E.data.historique.length]].forEach(([v, lib]) => {
       o.appendChild(h('button', { type: 'button', role: 'tab', className: 'se-onglet' + (E.vue === v ? ' se-onglet-actif' : ''),
         'aria-selected': E.vue === v ? 'true' : 'false', text: lib,
@@ -518,6 +523,76 @@
     return bloc;
   }
 
+  // PDF d'un inventaire : emplacements et pots comptés, puis écarts RVGI.
+  function lienPdf(id) {
+    return h('a', { className: 'se-btn se-btn-pdf', href: '/api/stock/encres-inventaires/' + id + '/pdf',
+      download: '', text: 'Exporter en PDF' });
+  }
+
+  // Tous les emplacements de la salle et ce qu'on y a compté. Même ordre que
+  // le PDF (salle_encre_pdf.emplacements) : rangée A, B, C, étagère de
+  // l'avant vers le fond, niveau du bas vers le haut.
+  function listeEmplacements() {
+    const ls = (inv() && inv().lignes) || [];
+    const ets = (E.data.etageres || []).slice().sort((a, b) =>
+      String(a.rangee).localeCompare(String(b.rangee), 'fr') || a.position - b.position || String(a.code).localeCompare(String(b.code)));
+    const out = [];
+    ets.forEach(et => {
+      for (let n = 1; n <= et.niveaux; n++) {
+        const ici = ls.filter(l => l.etagere_id === et.id && Number(l.niveau) === n);
+        out.push({ et, niveau: n, lignes: ici,
+          pots: ici.reduce((a, l) => a + Number(l.nb_pots), 0),
+          kg: ici.reduce((a, l) => a + Number(l.kg), 0) });
+      }
+    });
+    return out;
+  }
+
+  // ── Liste des emplacements (comme l'inventaire des produits finis) ──
+  function rendreEmplacements() {
+    const bloc = h('div', { className: 'se-empls' });
+    const tous = listeEmplacements();
+    const occ = tous.filter(e => e.lignes.length);
+    const i = inv();
+    if (!i) bloc.appendChild(h('div', { className: 'se-vide', text: 'Aucun inventaire : démarrez-en un pour compter les pots.' }));
+    const filtre = E.filtreEmpl || 'tous';
+    const tete = h('div', { className: 'se-filtres' });
+    [['tous', 'Tous · ' + tous.length], ['comptes', 'Comptés · ' + occ.length], ['vides', 'Rien compté · ' + (tous.length - occ.length)]]
+      .forEach(([v, lib]) => tete.appendChild(h('button', { type: 'button', className: 'se-pill' + (filtre === v ? ' se-pill-actif' : ''), text: lib,
+        onClick: () => { E.filtreEmpl = v; rendre(); } })));
+    bloc.appendChild(tete);
+    const rows = tous.filter(e => filtre === 'tous' ? true : filtre === 'comptes' ? e.lignes.length : !e.lignes.length);
+    if (!rows.length) bloc.appendChild(h('div', { className: 'se-vide', text: 'Aucun emplacement dans ce filtre.' }));
+    let rangee = null, liste = null;
+    rows.forEach(e => {
+      if (e.et.rangee !== rangee) {
+        rangee = e.et.rangee;
+        bloc.appendChild(h('div', { className: 'se-empl-rangee', text: 'Rangée ' + rangee }));
+        liste = h('div', { className: 'se-empl-liste' });
+        bloc.appendChild(liste);
+      }
+      const nbEnc = new Set(e.lignes.map(l => l.matiere_id)).size;
+      const detail = h('div', { className: 'se-empl-encres' });
+      e.lignes.forEach(l => {
+        const en = encre(l.matiere_id);
+        detail.appendChild(h('div', { className: 'se-empl-encre' },
+          h('i', { className: 'se-pot-sw', style: en && en.hex ? 'background:' + en.hex : null }),
+          h('span', { className: 'se-empl-des', text: en ? en.designation : 'Encre ' + l.matiere_id }),
+          h('span', { className: 'se-empl-qte', text: fN(l.nb_pots) + ' × ' + fKg(l.kg_par_pot) })));
+      });
+      liste.appendChild(h('button', { type: 'button', className: 'se-empl-row' + (e.lignes.length ? ' se-empl-plein' : ''),
+        onClick: () => { E.vue = 'plan'; E.sel = { etagere: e.et.id, niveau: e.niveau }; rendre();
+          if (E._panneau && window.innerWidth < 900) E._panneau.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+        h('div', { className: 'se-empl-main' },
+          h('div', { className: 'se-empl-code', text: libEmpl(e.et, e.niveau) }),
+          e.lignes.length ? detail : h('div', { className: 'se-empl-meta', text: 'Rien compté' })),
+        h('div', { className: 'se-empl-droite' },
+          h('div', { className: 'se-empl-pots', text: e.lignes.length ? fN(e.pots) + ' pot' + (e.pots > 1 ? 's' : '') : '—' }),
+          h('div', { className: 'se-empl-meta', text: e.lignes.length ? nbEnc + ' encre' + (nbEnc > 1 ? 's' : '') + ' · ' + fKg(e.kg) : '' }))));
+    });
+    return bloc;
+  }
+
   // ── Récapitulatif : compté vs RVGI ─────────────────────────────────
   function rendreRecap() {
     const i = inv();
@@ -566,12 +641,15 @@
     if (!hs.length) { bloc.appendChild(h('div', { className: 'se-vide', text: 'Aucun inventaire enregistré.' })); return bloc; }
     hs.forEach(x => {
       const courant = inv() && inv().id === x.id;
-      bloc.appendChild(h('button', { type: 'button', className: 'ps-bat-carte' + (courant ? ' ps-bat-carte-sel' : ''),
+      const ligne = h('div', { className: 'se-histo-ligne' });
+      bloc.appendChild(ligne);
+      ligne.appendChild(h('button', { type: 'button', className: 'ps-bat-carte' + (courant ? ' ps-bat-carte-sel' : ''),
         onClick: async () => { try { await charger(x.id); E.vue = 'recap'; E.sel = null; } catch (e) { toast(e.message, 'danger'); } rendre(); } },
         h('div', { className: 'ps-bat-carte-nom' }, h('span', { text: 'Comptage du ' + fDate(x.date_comptage) }),
           h('span', { className: 'se-badge' + (x.statut === 'en_cours' ? ' se-badge-cours' : ''), text: x.statut === 'en_cours' ? 'En cours' : 'Clos' })),
         h('div', { className: 'ps-bat-carte-sub', text: x.nb_encres + ' encre' + (x.nb_encres > 1 ? 's' : '') + ' · ' + fKg(x.compte_kg)
           + (x.ouvert_par ? ' · ' + x.ouvert_par : '') + (x.clos_le ? ' · clos le ' + fDate(x.clos_le) : '') })));
+      if (x.statut === 'clos') ligne.appendChild(lienPdf(x.id));
     });
     return bloc;
   }
@@ -585,6 +663,8 @@
       vue: VUES.includes(init.vue) ? init.vue : 'plan',
       sel: null, edLigne: null, edEtageres: init.etageres === 'edition' && !!opts.peutEcrire,
       recherche: '', filtreRecap: ['ecarts', 'absentes', 'toutes'].includes(init.filtre) ? init.filtre : 'ecarts',
+      // Même clé d'adresse (filtre_encre) que le filtre des écarts : chaque vue lit les siennes.
+      filtreEmpl: FILTRES_EMPL.includes(init.filtre) ? init.filtre : 'tous',
     };
     const moi = E;
     rendre();
@@ -604,7 +684,7 @@
       const a0 = {}, i0 = E.init || {};
       if (E.vue !== 'plan') a0.vue_salle = E.vue;
       ['inventaire', 'etagere', 'niveau'].forEach(k => { if (i0[k]) a0[k === 'inventaire' ? 'inventaire_encre' : k] = String(i0[k]); });
-      if (i0.filtre && i0.filtre !== 'ecarts') a0.filtre_encre = i0.filtre;
+      if (i0.filtre && i0.filtre !== 'ecarts' && i0.filtre !== 'tous') a0.filtre_encre = i0.filtre;
       if (E.edEtageres) a0.etageres = 'edition';
       return a0;
     }
@@ -614,6 +694,7 @@
     if (i && E.data && i.id !== (E.data.en_cours_id || (E.data.historique[0] || {}).id)) a.inventaire_encre = String(i.id);
     if (E.vue === 'plan' && E.sel) { a.etagere = String(E.sel.etagere); a.niveau = String(E.sel.niveau); }
     if (E.vue === 'recap' && E.filtreRecap !== 'ecarts') a.filtre_encre = E.filtreRecap;
+    if (E.vue === 'emplacements' && E.filtreEmpl !== 'tous') a.filtre_encre = E.filtreEmpl;
     if (E.vue === 'plan' && E.edEtageres) a.etageres = 'edition';
     return a;
   }

@@ -2794,8 +2794,8 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <link rel="stylesheet" href="/static/mysifa_stock_modals.css?v=fiche2-mp2">
 <link rel="stylesheet" href="/static/plan_site.css?v=3">
 <script src="/static/plan_site.js?v=3"></script>
-<link rel="stylesheet" href="/static/stock_salle_encre.css?v=4">
-<script src="/static/stock_salle_encre.js?v=4"></script>
+<link rel="stylesheet" href="/static/stock_salle_encre.css?v=5">
+<script src="/static/stock_salle_encre.js?v=5"></script>
 <script src="/static/mysifa_stock_modals.js?v=unite4"></script>
 <script src="/static/mysifa_scanner.js?v=1"></script>
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
@@ -2811,7 +2811,7 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <!-- Adresse de la page : onglet, filtres, tri, objet ouvert (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/mysifa_haut_de_page.js?v=1" defer></script>
-<script src="/static/stock_url.js?v=11"></script>
+<script src="/static/stock_url.js?v=12"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
 <script src="/static/chat_widget.js?v=24"></script>

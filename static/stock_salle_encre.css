@@ -119,3 +119,26 @@
 .se-svg-etroit .se-niveau-nb{font-size:17px}
 .se-svg-etroit .se-rangee{font-size:17px}
 .se-svg-etroit .se-repere{font-size:15px}
+/* Liste des emplacements (comme l'inventaire des produits finis). */
+.se-empls{display:flex;flex-direction:column;gap:6px;max-width:900px}
+.se-empl-rangee{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 2px}
+.se-empl-liste{display:flex;flex-direction:column;gap:8px}
+.se-empl-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;width:100%;text-align:left;font-family:inherit;
+  background:var(--card);border:1px solid var(--border);border-left:4px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;color:var(--text)}
+.se-empl-row:hover{border-color:var(--accent)}
+.se-empl-plein{border-left-color:var(--accent)}
+.se-empl-main{min-width:0;flex:1}
+.se-empl-code{font-weight:700;font-size:14px}
+.se-empl-meta{font-size:12px;color:var(--muted);margin-top:2px}
+.se-empl-encres{display:flex;flex-direction:column;gap:3px;margin-top:6px}
+.se-empl-encre{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2)}
+.se-empl-des{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-empl-qte{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+.se-empl-droite{text-align:right;flex-shrink:0}
+.se-empl-pots{font-weight:700;font-size:15px}
+.se-empl-plein .se-empl-pots{color:var(--accent)}
+.se-btn-pdf{text-decoration:none;display:inline-flex;align-items:center}
+.se-filtres .se-btn-pdf{margin-left:auto}
+.se-histo-ligne{display:flex;gap:8px;align-items:stretch}
+.se-histo-ligne .ps-bat-carte{flex:1}
+@media (hover:none){.se-empl-row:hover{border-color:var(--border)}.se-empl-plein:hover{border-left-color:var(--accent)}}

@@ -130,6 +130,16 @@ def test_inventaire_complet():
     etat = svc.etat_salle(conn, "ENC")
     assert etat["salle"]["libelle"] == "Salle d'encre"
     assert etat["inventaire"]["id"] == iid and etat["en_cours_id"] is None
+    # Liste des emplacements et PDF : tous les niveaux, A puis B puis C.
+    from app.services import salle_encre_pdf
+    empl = salle_encre_pdf.emplacements(etat["etageres"], etat["inventaire"]["lignes"])
+    assert len(empl) == sum(e["niveaux"] for e in etat["etageres"])
+    assert [e["code"] for e in empl][0] == "A1" and empl[0]["niveau"] == 1
+    assert [e["rangee"] for e in empl][-1] == "C"
+    occ = [e for e in empl if e["lignes"]]
+    assert round(sum(e["kg"] for e in occ), 3) == 41.5
+    pdf = salle_encre_pdf.generer(etat)
+    assert pdf[:5] == b"%PDF-" and len(pdf) > 2000
 
 
 def test_renommage_base_deja_migree():
