@@ -211,12 +211,9 @@
 .se-m-encre[hidden],.se-m-recherche[hidden]{display:none}
 @media (max-width:600px){.se-m-boutons .se-btn-inv{flex-basis:100%;order:-1;padding:14px}}
 /* Liste à cocher : case cochée = inventaire de l'emplacement fait (violet inventaire). */
-.se-case{width:30px;height:30px;flex-shrink:0;border-radius:8px;border:2px solid var(--border);background:var(--bg);color:white;
-  font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;font-family:inherit}
-.se-case:not(:disabled):hover{border-color:var(--inv-v)}
-.se-case-ok{background:var(--inv-v);border-color:var(--inv-v)}
-.se-case-auto{cursor:default}
-.se-case:disabled{cursor:default}
+.se-repere-fait{width:26px;height:26px;flex-shrink:0;border-radius:50%;border:2px dashed var(--border);color:white;
+  font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.se-repere-ok{background:var(--inv-v);border:2px solid var(--inv-v)}
 .se-empl-fait{border-left-color:var(--inv-v)}
 .se-empl-fait .se-empl-code{color:var(--text2)}
 .se-empl-plein .se-empl-pots{color:var(--inv-v)}
@@ -226,5 +223,7 @@
 .se-progres-barre{height:8px;border-radius:999px;background:var(--bg);overflow:hidden}
 .se-progres-barre i{display:block;height:100%;background:var(--inv-v);border-radius:999px;transition:width .3s}
 @media (hover:none){.se-empl-fait:hover{border-left-color:var(--inv-v)}}
-@media (max-width:600px){.se-empl-row{padding:12px}.se-case{width:34px;height:34px}}
+@media (max-width:600px){.se-empl-row{padding:12px}}
 @media (max-width:600px){.se-empl-des{white-space:normal;overflow-wrap:anywhere}}
+.se-m-qte{align-items:flex-end}
+.se-m-qte .se-m-visuel{flex:1;min-width:200px;min-height:52px;box-sizing:border-box}

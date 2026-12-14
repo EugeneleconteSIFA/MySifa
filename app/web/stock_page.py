@@ -2794,8 +2794,8 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <link rel="stylesheet" href="/static/mysifa_stock_modals.css?v=fiche2-mp2">
 <link rel="stylesheet" href="/static/plan_site.css?v=3">
 <script src="/static/plan_site.js?v=3"></script>
-<link rel="stylesheet" href="/static/stock_salle_encre.css?v=8">
-<script src="/static/stock_salle_encre.js?v=8"></script>
+<link rel="stylesheet" href="/static/stock_salle_encre.css?v=9">
+<script src="/static/stock_salle_encre.js?v=9"></script>
 <script src="/static/mysifa_stock_modals.js?v=unite4"></script>
 <script src="/static/mysifa_scanner.js?v=1"></script>
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>

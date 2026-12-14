@@ -17,6 +17,8 @@ import sqlite3
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from config import ENCRE_KG_PAR_POT
+
 CATEGORIE_ENCRE = "encre"
 NIVEAUX_MAX = 12
 # Un pot d'encre pèse quelques kilos, un fût 200 : au-delà, c'est une faute de frappe.
@@ -232,7 +234,9 @@ def _valider_ligne(conn, salle: str, d: dict) -> dict:
     if not 1 <= niv <= int(et["niveaux"]):
         raise Refus(f"Niveau invalide — entre 1 et {et['niveaux']}.")
     pots = _nombre(d.get("nb_pots"), "Nombre de pots", POTS_MAX)
-    kg = _nombre(d.get("kg_par_pot"), "Poids d'un pot (kg)", KG_PAR_POT_MAX)
+    # Tous les pots pèsent le même poids (config) : l'écran ne saisit que des pots.
+    brut = d.get("kg_par_pot")
+    kg = _nombre(ENCRE_KG_PAR_POT if brut in (None, "") else brut, "Poids d'un pot (kg)", KG_PAR_POT_MAX)
     if pots <= 0:
         raise Refus("Nombre de pots : au moins 0,25. Un pot absent ne se saisit pas.")
     if kg <= 0:
@@ -298,41 +302,6 @@ def supprimer_ligne(conn, inventaire_id: int, ligne_id: int) -> None:
     )
     if not cur.rowcount:
         raise Refus("Ligne introuvable.")
-
-
-def marquer_vide(conn, inventaire_id: int, etagere_id: int, niveau: int, vide: bool, auteur: str) -> None:
-    """Coche (ou décoche) un emplacement vérifié sans aucun pot."""
-    inv = _en_cours(conn, inventaire_id)
-    et = conn.execute(
-        "SELECT niveaux FROM salle_etageres WHERE id=? AND salle=?", (etagere_id, inv["salle"])
-    ).fetchone()
-    if not et:
-        raise Refus("Étagère introuvable dans cette salle.")
-    try:
-        niveau = int(niveau)
-    except (TypeError, ValueError):
-        raise Refus("Niveau invalide.") from None
-    if not 1 <= niveau <= int(et["niveaux"]):
-        raise Refus("Niveau hors de l'étagère.")
-    if vide:
-        conn.execute(
-            """INSERT OR REPLACE INTO encre_inventaire_vides
-               (inventaire_id, etagere_id, niveau, vu_le, vu_par) VALUES (?,?,?,?,?)""",
-            (inventaire_id, etagere_id, niveau, _maintenant(), auteur),
-        )
-    else:
-        conn.execute(
-            "DELETE FROM encre_inventaire_vides WHERE inventaire_id=? AND etagere_id=? AND niveau=?",
-            (inventaire_id, etagere_id, niveau),
-        )
-
-
-def vides(conn, inventaire_id: int) -> List[Dict[str, Any]]:
-    rows = conn.execute(
-        "SELECT etagere_id, niveau, vu_le, vu_par FROM encre_inventaire_vides WHERE inventaire_id=?",
-        (inventaire_id,),
-    ).fetchall()
-    return [dict(r) for r in rows]
 
 
 def lignes(conn, inventaire_id: int) -> List[Dict[str, Any]]:
@@ -419,7 +388,6 @@ def cloturer(conn, inventaire_id: int, auteur: str) -> Dict[str, Any]:
 def abandonner(conn, inventaire_id: int) -> None:
     _en_cours(conn, inventaire_id)
     conn.execute("DELETE FROM encre_inventaire_lignes WHERE inventaire_id=?", (inventaire_id,))
-    conn.execute("DELETE FROM encre_inventaire_vides WHERE inventaire_id=?", (inventaire_id,))
     conn.execute("DELETE FROM encre_inventaires WHERE id=?", (inventaire_id,))
 
 
@@ -470,6 +438,7 @@ def etat_salle(conn, salle: str, inventaire_id: Optional[int] = None) -> Dict[st
         "etageres": etageres(conn, salle),
         "encres": liste,
         "en_cours_id": int(en_cours["id"]) if en_cours else None,
+        "kg_par_pot": ENCRE_KG_PAR_POT,
         "historique": historique(conn, salle),
         "inventaire": None,
     }
@@ -478,7 +447,6 @@ def etat_salle(conn, salle: str, inventaire_id: Optional[int] = None) -> Dict[st
             "id": inv["id"], "date_comptage": inv["date_comptage"], "statut": inv["statut"],
             "ouvert_par": inv["ouvert_par"], "clos_le": inv["clos_le"], "clos_par": inv["clos_par"],
             "lignes": lignes(conn, inv["id"]),
-            "vides": vides(conn, inv["id"]),
             "recap": recapitulatif(conn, inv["id"], liste),
         }
     return out

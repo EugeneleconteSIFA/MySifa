@@ -139,8 +139,8 @@ h1{font-size:54px;line-height:1.05;margin:0;font-weight:800}
   <div class="qr" id="qr"><span class="erreur" id="qr-msg">Chargement du code…</span></div>
   <div class="etapes">
     <div class="etape"><b>1</b>Démarre l'inventaire, ou reprends celui en cours.</div>
-    <div class="etape"><b>2</b>Touche un emplacement et saisis ses pots, ou coche-le s'il est vide.</div>
-    <div class="etape"><b>3</b>Une case cochée = emplacement fait. Clos quand tout est coché.</div>
+    <div class="etape"><b>2</b>Touche un emplacement, choisis l'encre et le nombre de pots.</div>
+    <div class="etape"><b>3</b>L'emplacement se coche dès que ses pots sont comptés.</div>
   </div>
   <div class="lien">__LIEN__</div>
 </div>

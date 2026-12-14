@@ -2183,6 +2183,10 @@ _POSTES_DEROULEMENT_DEFAUT = (
 # Catégories qu'une bobine peut porter au scan, dans l'ordre des boutons.
 CATEGORIES_BOBINE = ("frontal", "complexe", "glassine")
 
+# Salle d'encre : poids d'un pot d'encre plein (kg). Tous les pots de la salle
+# ont le même : l'inventaire ne compte que des pots, le poids s'en déduit.
+ENCRE_KG_PAR_POT = float(os.getenv("ENCRE_KG_PAR_POT", "5"))
+
 
 def postes_deroulement() -> list[dict]:
     return [dict(p, categories=list(p["categories"])) for p in _POSTES_DEROULEMENT_DEFAUT]
