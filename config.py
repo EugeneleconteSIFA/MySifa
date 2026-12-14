@@ -2193,7 +2193,7 @@ ENCRE_INVENTAIRE_FREQUENCE_JOURS = int(os.getenv("ENCRE_INVENTAIRE_FREQUENCE_JOU
 ENCRE_INVENTAIRE_DESTINATAIRES = [
     a.strip() for a in os.getenv(
         "ENCRE_INVENTAIRE_DESTINATAIRES",
-        "laboratoire@sifa.pro,eleconte@sifa.pro,fmedhi@sifa.pro",
+        "laboratoire@sifa.pro,eleconte@sifa.pro,fmehdi@sifa.pro",
     ).split(",") if a.strip()
 ]
 
