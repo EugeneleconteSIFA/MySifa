@@ -232,3 +232,14 @@
 .se-m-qte{align-items:flex-end}
 .se-m-qte .se-m-visuel{flex:1;min-width:200px;min-height:52px;box-sizing:border-box}
 .se-btn-clore-pret{padding:12px 24px;font-size:14px;box-shadow:0 6px 18px -6px var(--inv-v-shadow)}
+
+/* Supprimer une ligne comptée : deux temps, rouge au second */
+.se-suppr:hover{border-color:var(--danger);color:var(--danger)}
+.se-suppr.se-suppr-arme{background:var(--danger);border-color:var(--danger);color:white}
+.se-m-suppr{margin-right:auto}
+.se-m-deja{display:flex;flex-direction:column;gap:6px}
+.se-m-deja-ligne{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:10px}
+.se-m-deja-txt{flex:1;min-width:0}
+.se-m-deja-nom{font-weight:700;font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se-m-deja-det{font-size:12px;color:var(--muted)}
+@media (max-width:600px){.se-m-suppr{flex-basis:100%;order:1}}
