@@ -117,26 +117,58 @@
     return a;
   }
 
+  // Fréquence d'inventaire : « tous les 30 j », réglable sur place.
+  function rendreEcheance() {
+    const ech = E.data.echeance || {};
+    const zone = h('span', { className: 'se-echeance' });
+    const lib = 'Inventaire tous les ' + (ech.frequence_jours || '?') + ' j';
+    if (E.peutEcrire && E.edFreq) {
+      const inp = h('input', { type: 'number', min: 1, max: 366, className: 'se-champ se-freq', value: ech.frequence_jours || '',
+        'aria-label': 'Fréquence d’inventaire en jours' });
+      const valider = async () => {
+        try {
+          const r = await api('/api/stock/salles/' + E.salle + '/frequence', { method: 'PUT',
+            body: JSON.stringify({ frequence_jours: inp.value }) });
+          E.data.echeance = r.echeance; E.edFreq = false;
+          toast('Fréquence enregistrée.');
+          if (window.stockEncresRafraichir) window.stockEncresRafraichir();
+          rendre();
+        } catch (e) { toast(e.message, 'danger'); }
+      };
+      inp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') { ev.preventDefault(); valider(); }
+        else if (ev.key === 'Escape') { E.edFreq = false; rendre(); }
+      });
+      zone.append('Inventaire tous les ', inp, ' j',
+        h('button', { type: 'button', className: 'se-mini', text: 'OK', onClick: valider }),
+        h('button', { type: 'button', className: 'se-mini', text: 'Annuler', onClick: () => { E.edFreq = false; rendre(); } }));
+      requestAnimationFrame(() => { inp.focus(); inp.select(); });
+      return zone;
+    }
+    zone.appendChild(E.peutEcrire
+      ? h('button', { type: 'button', className: 'se-freq-btn', text: lib, title: 'Modifier la fréquence', onClick: () => { E.edFreq = true; rendre(); } })
+      : h('span', { text: lib }));
+    if (ech.dernier_clos) zone.appendChild(h('span', { text: ' · dernier le ' + fDate(ech.dernier_clos) }));
+    if (ech.a_faire) zone.appendChild(h('span', { className: 'se-a-faire', text: 'À faire' }));
+    else if (ech.prochain) zone.appendChild(h('span', { text: ' · prochain le ' + fDate(ech.prochain) }));
+    return zone;
+  }
+
   function rendreEntete() {
     const d = E.data, i = inv();
-    const titre = h('div', null,
-      h('div', { className: 'se-titre', text: d.salle.libelle }),
-      h('div', { className: 'se-sous' },
-        d.etageres.length + ' étagère' + (d.etageres.length > 1 ? 's' : '') + ' · stock RVGI : '
-        + fKg(d.encres.reduce((a, e) => a + Math.max(0, e.stock_rvgi), 0))));
-    const statut = h('div', { className: 'se-statut' });
+    const ligne1 = h('div', { className: 'se-titre-ligne' }, h('div', { className: 'se-titre', text: d.salle.libelle }));
+    if (i) ligne1.appendChild(i.statut === 'en_cours'
+      ? h('span', { className: 'se-badge se-badge-cours', text: 'Inventaire en cours' })
+      : h('span', { className: 'se-badge', text: 'Inventaire clos' }));
+    const infos = [d.etageres.length + ' étagère' + (d.etageres.length > 1 ? 's' : ''),
+      'stock RVGI ' + fKg(d.encres.reduce((a, e) => a + Math.max(0, e.stock_rvgi), 0))];
     if (i) {
-      const badge = i.statut === 'en_cours'
-        ? h('span', { className: 'se-badge se-badge-cours', text: 'Inventaire en cours' })
-        : h('span', { className: 'se-badge', text: 'Inventaire clos' });
       const nb = new Set(i.lignes.map(l => l.matiere_id)).size;
-      const kg = i.lignes.reduce((a, l) => a + l.kg, 0);
-      statut.appendChild(badge);
-      statut.appendChild(h('span', { className: 'se-statut-txt',
-        text: 'Comptage du ' + fDate(i.date_comptage) + ' · ' + nb + ' encre' + (nb > 1 ? 's' : '') + ' · ' + fKg(kg) }));
-    } else {
-      statut.appendChild(h('span', { className: 'se-statut-txt', text: 'Aucun inventaire enregistré.' }));
+      infos.push('comptage du ' + fDate(i.date_comptage) + ' : ' + nb + ' encre' + (nb > 1 ? 's' : '') + ', ' + fKg(i.lignes.reduce((a, l) => a + l.kg, 0)));
     }
+    const titre = h('div', { className: 'se-entete-gauche' }, ligne1,
+      h('div', { className: 'se-sous', text: infos.join(' · ') }), rendreEcheance());
+
     const actions = h('div', { className: 'se-actions' });
     if (i && i.statut === 'clos') actions.appendChild(lienPdf(i.id));
     if (E.peutEcrire) {
@@ -144,7 +176,7 @@
         const date = h('input', { type: 'date', className: 'se-champ', value: aujourdhui(), max: aujourdhui(),
           'aria-label': 'Date du comptage' });
         actions.appendChild(date);
-        actions.appendChild(h('button', { type: 'button', className: 'se-btn se-btn-accent', text: 'Démarrer un inventaire',
+        actions.appendChild(h('button', { type: 'button', className: 'se-btn se-btn-inv', text: 'Démarrer un inventaire',
           onClick: async () => {
             try {
               const r = await api('/api/stock/salles/' + E.salle + '/inventaires',
@@ -160,24 +192,31 @@
         actions.appendChild(h('button', { type: 'button', className: 'se-btn', text: "Reprendre l'inventaire en cours",
           onClick: async () => { await charger(d.en_cours_id); rendre(); } }));
       } else {
+        // Clore devient voyant quand tous les emplacements sont comptés.
+        const empl = listeEmplacements();
+        const reste = empl.filter(e => !e.fait).length;
         actions.appendChild(boutonConfirme('Abandonner', 'Confirmer l’abandon', 'se-btn', async () => {
           await api('/api/stock/encres-inventaires/' + i.id, { method: 'DELETE' });
           E.sel = null;
           await charger(null);
           toast('Inventaire abandonné.');
         }));
-        actions.appendChild(boutonConfirme("Clore l'inventaire", 'Confirmer la clôture', 'se-btn se-btn-accent', async () => {
+        const clore = boutonConfirme(reste ? "Clore l'inventaire" : "Tout est compté · Clore l'inventaire", 'Confirmer la clôture',
+          reste ? 'se-btn' : 'se-btn se-btn-inv se-btn-clore-pret', async () => {
           const r = await api('/api/stock/encres-inventaires/' + i.id + '/cloturer', { method: 'POST' });
           await charger(i.id);
           E.vue = 'recap';
-          toast('Inventaire clos — ' + r.encres + ' encres, écart total ' + fKg(r.compte_kg - r.stock_rvgi_kg) + '.');
-        }));
+          const envoi = (r.envoye_a || []).length ? ' PDF envoyé à ' + r.envoye_a.join(', ') + '.' : '';
+          toast('Inventaire clos — écart total ' + fKg(r.compte_kg - r.stock_rvgi_kg) + '.' + envoi);
+          if (window.stockEncresRafraichir) window.stockEncresRafraichir();
+        });
+        if (reste) clore.title = reste + ' emplacement' + (reste > 1 ? 's' : '') + ' sans pot compté';
+        actions.appendChild(clore);
       }
     }
-    return h('div', { className: 'se-entete' }, titre, h('div', { className: 'se-entete-droite' }, statut, actions));
+    return h('div', { className: 'se-entete' }, titre, actions);
   }
 
-  // Bouton à deux temps : le premier clic arme, le second exécute.
   function boutonConfirme(lib, libConfirme, cls, action) {
     const b = h('button', { type: 'button', className: cls, text: lib });
     let arme = false, minuterie = null;

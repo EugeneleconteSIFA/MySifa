@@ -17,13 +17,16 @@ import sqlite3
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from config import ENCRE_KG_PAR_POT
+from datetime import date, timedelta
+
+from config import ENCRE_INVENTAIRE_FREQUENCE_JOURS, ENCRE_KG_PAR_POT
 
 CATEGORIE_ENCRE = "encre"
 NIVEAUX_MAX = 12
 # Un pot d'encre pèse quelques kilos, un fût 200 : au-delà, c'est une faute de frappe.
 KG_PAR_POT_MAX = 1000.0
 POTS_MAX = 10000.0
+FREQUENCE_MAX = 366
 
 
 class Refus(ValueError):
@@ -403,6 +406,72 @@ def historique(conn, salle: str) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
+# ── Fréquence d'inventaire ──────────────────────────────────────────
+
+def frequence(conn, salle: str) -> int:
+    r = conn.execute(
+        "SELECT frequence_jours FROM salle_inventaire_reglages WHERE salle=?", (salle,)
+    ).fetchone()
+    return int(r["frequence_jours"]) if r else int(ENCRE_INVENTAIRE_FREQUENCE_JOURS)
+
+
+def regler_frequence(conn, salle: str, jours, auteur: str) -> int:
+    try:
+        j = int(str(jours).strip())
+    except (TypeError, ValueError):
+        raise Refus("Fréquence invalide — un nombre de jours.") from None
+    if not 1 <= j <= FREQUENCE_MAX:
+        raise Refus(f"Fréquence : entre 1 et {FREQUENCE_MAX} jours.")
+    conn.execute(
+        """INSERT INTO salle_inventaire_reglages (salle, frequence_jours, maj_le, maj_par)
+           VALUES (?,?,?,?)
+           ON CONFLICT(salle) DO UPDATE SET frequence_jours=excluded.frequence_jours,
+                                            maj_le=excluded.maj_le, maj_par=excluded.maj_par""",
+        (salle, j, _maintenant(), auteur),
+    )
+    return j
+
+
+def echeance(conn, salle: str, aujourdhui: Optional[date] = None) -> Dict[str, Any]:
+    """Où en est la salle : dernier inventaire clos, prochaine date, à faire ou non."""
+    freq = frequence(conn, salle)
+    r = conn.execute(
+        """SELECT MAX(substr(date_comptage,1,10)) AS d FROM encre_inventaires
+            WHERE salle=? AND statut='clos'""",
+        (salle,),
+    ).fetchone()
+    dernier = r["d"] if r and r["d"] else None
+    prochain = None
+    if dernier:
+        try:
+            prochain = (date.fromisoformat(dernier) + timedelta(days=freq)).isoformat()
+        except ValueError:
+            prochain = None
+    jour = (aujourdhui or date.today()).isoformat()
+    return {
+        "frequence_jours": freq,
+        "dernier_clos": dernier,
+        "prochain": prochain,
+        "a_faire": prochain is None or jour > prochain,
+    }
+
+
+def salles_inventoriees(conn) -> List[Dict[str, Any]]:
+    """Les salles à étagères, avec leur échéance (menu de MyStock)."""
+    rows = conn.execute(
+        "SELECT DISTINCT salle FROM salle_etageres WHERE actif=1 ORDER BY salle"
+    ).fetchall()
+    out = []
+    for r in rows:
+        plan = conn.execute(
+            "SELECT libelle FROM plan_site_elements WHERE type='salle' AND UPPER(prefixe)=? ORDER BY id LIMIT 1",
+            (r["salle"],),
+        ).fetchone()
+        out.append({"salle": r["salle"], "libelle": plan["libelle"] if plan else r["salle"],
+                    **echeance(conn, r["salle"])})
+    return out
+
+
 def etat_salle(conn, salle: str, inventaire_id: Optional[int] = None) -> Dict[str, Any]:
     """Tout ce que l'écran de la salle affiche, en un appel.
 
@@ -439,6 +508,7 @@ def etat_salle(conn, salle: str, inventaire_id: Optional[int] = None) -> Dict[st
         "encres": liste,
         "en_cours_id": int(en_cours["id"]) if en_cours else None,
         "kg_par_pot": ENCRE_KG_PAR_POT,
+        "echeance": echeance(conn, salle),
         "historique": historique(conn, salle),
         "inventaire": None,
     }

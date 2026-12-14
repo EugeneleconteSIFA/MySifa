@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
+import html
+import logging
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import Response
 
 from database import get_db
@@ -19,6 +22,7 @@ from app.services import salle_encre_pdf
 from app.services.audit_service import log_action
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 def _ip(request: Request) -> Optional[str]:
@@ -49,6 +53,33 @@ def lire_salle(salle: str, request: Request, inventaire: Optional[int] = None):
     s = _salle(salle)
     with get_db() as conn:
         return svc.etat_salle(conn, s, inventaire)
+
+
+@router.get("/api/stock/salles-encre")
+def lister_salles(request: Request):
+    """Salles à étagères et leur échéance d'inventaire (menu de MyStock)."""
+    require_stock(request)
+    with get_db() as conn:
+        return {"salles": svc.salles_inventoriees(conn)}
+
+
+@router.put("/api/stock/salles/{salle}/frequence")
+async def regler_frequence(salle: str, request: Request):
+    user = require_stock_write(request)
+    s = _salle(salle)
+    body = await request.json() or {}
+    with get_db() as conn:
+        avant = svc.frequence(conn, s)
+        try:
+            j = svc.regler_frequence(conn, s, body.get("frequence_jours"), _auteur(user))
+        except svc.Refus as e:
+            raise HTTPException(400, str(e)) from None
+        conn.commit()
+        ech = svc.echeance(conn, s)
+    log_action(user=user, action="UPDATE", module="stock",
+               objet=f"Fréquence d'inventaire de la salle {s}",
+               detail={"avant": avant, "apres": j}, ip=_ip(request))
+    return {"ok": True, "echeance": ech}
 
 
 # ── Étagères ─────────────────────────────────────────────────────────
@@ -159,8 +190,56 @@ def supprimer_ligne(inventaire_id: int, ligne_id: int, request: Request):
     return {"ok": True}
 
 
+def _fkg(v) -> str:
+    return f"{float(v or 0):,.1f}".replace(",", " ").replace(".", ",") + " kg"
+
+
+def _envoyer_cloture(salle: str, inventaire_id: int, auteur: str) -> None:
+    """PDF de l'inventaire clos, envoyé aux destinataires de config.py.
+
+    Tâche de fond : un envoi lent ou en échec ne bloque ni ne défait la clôture.
+    """
+    from config import ENCRE_INVENTAIRE_DESTINATAIRES
+    from app.services.email_service import send_email
+    if not ENCRE_INVENTAIRE_DESTINATAIRES:
+        return
+    try:
+        with get_db() as conn:
+            etat = svc.etat_salle(conn, salle, inventaire_id)
+        inv = etat["inventaire"]
+        contenu = salle_encre_pdf.generer(etat)
+        jour = (inv["date_comptage"] or "")[:10]
+        jj = "/".join(reversed(jour.split("-"))) if jour else ""
+        compte = sum(r["compte_kg"] for r in inv["recap"])
+        rvgi = sum(r["stock_rvgi_kg"] for r in inv["recap"])
+        nb_ecarts = sum(1 for r in inv["recap"] if abs(r["ecart_kg"]) > 0.001)
+        nom_salle = html.escape(etat["salle"]["libelle"])
+        corps = (
+            f"<p>Inventaire des encres de la salle <b>{nom_salle}</b> du {jj}, clos par "
+            f"{html.escape(auteur)}.</p>"
+            f"<table cellpadding='6' style='border-collapse:collapse'>"
+            f"<tr><td>Compté</td><td><b>{_fkg(compte)}</b></td></tr>"
+            f"<tr><td>Stock RVGI à la clôture</td><td><b>{_fkg(rvgi)}</b></td></tr>"
+            f"<tr><td>Écart</td><td><b>{_fkg(compte - rvgi)}</b></td></tr>"
+            f"<tr><td>Encres en écart</td><td><b>{nb_ecarts}</b></td></tr></table>"
+            "<p>Le détail par emplacement et les écarts sont dans le PDF joint. "
+            "RVGI fait foi : les écarts confirmés se corrigent dans RVGI.</p>"
+        )
+        ok = send_email(
+            ENCRE_INVENTAIRE_DESTINATAIRES,
+            f"Inventaire des encres du {jj} — {etat['salle']['libelle']}",
+            corps,
+            attachments=[{"filename": f"inventaire-encres-{salle.lower()}-{jour}.pdf",
+                          "content": contenu, "mime": "application/pdf"}],
+        )
+        if not ok:
+            logger.error("Inventaire encres #%s : envoi du PDF en échec", inventaire_id)
+    except Exception:
+        logger.exception("Inventaire encres #%s : envoi du PDF impossible", inventaire_id)
+
+
 @router.post("/api/stock/encres-inventaires/{inventaire_id}/cloturer")
-def cloturer(inventaire_id: int, request: Request):
+def cloturer(inventaire_id: int, request: Request, taches: BackgroundTasks):
     user = require_stock_write(request)
     with get_db() as conn:
         s = _inv_salle(conn, inventaire_id)
@@ -171,7 +250,9 @@ def cloturer(inventaire_id: int, request: Request):
         conn.commit()
     log_action(user=user, action="INVENTAIRE", module="stock",
                objet=f"Inventaire encres #{inventaire_id} ({s})", detail=bilan, ip=_ip(request))
-    return {"ok": True, **bilan}
+    from config import ENCRE_INVENTAIRE_DESTINATAIRES
+    taches.add_task(_envoyer_cloture, s, inventaire_id, _auteur(user))
+    return {"ok": True, **bilan, "envoye_a": ENCRE_INVENTAIRE_DESTINATAIRES}
 
 
 @router.delete("/api/stock/encres-inventaires/{inventaire_id}")

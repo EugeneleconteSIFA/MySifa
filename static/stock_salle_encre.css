@@ -1,12 +1,17 @@
 /* Salle d'encre (static/stock_salle_encre.js) — s'appuie sur plan_site.css
  * pour le fil d'Ariane, le panneau et les cartes. */
-.se-wrap{padding:22px 32px 28px 24px;max-width:1500px;box-sizing:border-box}
+.se-wrap{padding:14px 32px 28px 24px;max-width:1500px;box-sizing:border-box}
 .se-vide{color:var(--muted);font-size:13px;padding:16px 0}
-.se-entete{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;flex-wrap:wrap;margin:6px 0 26px}
-.se-titre{font-size:22px;font-weight:800;color:var(--text);margin-bottom:6px}
+.se-entete{display:flex;justify-content:space-between;align-items:center;gap:16px 24px;flex-wrap:wrap;margin:4px 0 16px}
+.se-entete-gauche{display:flex;flex-direction:column;gap:4px;min-width:0}
+.se-titre-ligne{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.se-titre{font-size:22px;font-weight:800;color:var(--text)}
 .se-sous{font-size:13px;color:var(--muted)}
-.se-entete-droite{display:flex;flex-direction:column;align-items:flex-end;gap:16px}
-.se-statut{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--text2)}
+.se-echeance{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--text2)}
+.se-freq-btn{background:none;border:none;padding:0;font:inherit;font-weight:700;color:var(--text2);cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.se-freq-btn:hover{color:var(--inv-v)}
+.se-freq{width:72px;padding:4px 8px;text-align:right}
+.se-a-faire{margin-left:6px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--inv-v);color:white}
 .se-badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--border);color:var(--muted)}
 .se-badge-cours{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 .se-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
@@ -27,7 +32,7 @@
 .se-lien-affiche{display:inline-block;text-decoration:none;margin-right:8px}
 .se-lien:hover{border-color:var(--accent);color:var(--accent)}
 
-.se-onglets{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:24px;border-bottom:1px solid var(--border);padding-bottom:16px}
+.se-onglets{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--border);padding-bottom:14px}
 .se-onglet{background:var(--card);border:1px solid var(--border);border-radius:999px;padding:8px 18px;font-size:13px;font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit}
 .se-onglet:hover{border-color:var(--accent)}
 .se-onglet-actif{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
@@ -111,7 +116,6 @@
 
 @media (max-width:900px){
   .se-layout{grid-template-columns:1fr}
-  .se-entete-droite{align-items:flex-start}
   .se-actions{justify-content:flex-start}
 }
 /* Téléphone : textes du plan lisibles une fois le SVG réduit à la largeur de l'écran. */
@@ -227,3 +231,4 @@
 @media (max-width:600px){.se-empl-des{white-space:normal;overflow-wrap:anywhere}}
 .se-m-qte{align-items:flex-end}
 .se-m-qte .se-m-visuel{flex:1;min-width:200px;min-height:52px;box-sizing:border-box}
+.se-btn-clore-pret{padding:12px 24px;font-size:14px;box-shadow:0 6px 18px -6px var(--inv-v-shadow)}

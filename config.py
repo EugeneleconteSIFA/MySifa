@@ -2186,6 +2186,16 @@ CATEGORIES_BOBINE = ("frontal", "complexe", "glassine")
 # Salle d'encre : poids d'un pot d'encre plein (kg). Tous les pots de la salle
 # ont le même : l'inventaire ne compte que des pots, le poids s'en déduit.
 ENCRE_KG_PAR_POT = float(os.getenv("ENCRE_KG_PAR_POT", "5"))
+# Fréquence d'inventaire d'une salle d'encre tant qu'aucune n'a été réglée
+# depuis l'écran de la salle (jours).
+ENCRE_INVENTAIRE_FREQUENCE_JOURS = int(os.getenv("ENCRE_INVENTAIRE_FREQUENCE_JOURS", "30"))
+# Destinataires du PDF envoyé à la clôture d'un inventaire d'encres (virgules).
+ENCRE_INVENTAIRE_DESTINATAIRES = [
+    a.strip() for a in os.getenv(
+        "ENCRE_INVENTAIRE_DESTINATAIRES",
+        "laboratoire@sifa.pro,eleconte@sifa.pro,fmedhi@sifa.pro",
+    ).split(",") if a.strip()
+]
 
 
 def postes_deroulement() -> list[dict]:
