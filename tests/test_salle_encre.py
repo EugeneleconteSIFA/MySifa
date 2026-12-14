@@ -38,6 +38,7 @@ def _base():
     _mig("2026_09_29_plan_site_batiments.py").appliquer(conn)
     _mig("2026_12_14_salle_encre.py").appliquer(conn)
     _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)
+    _mig("2026_12_14_salle_encre_vides.py").appliquer(conn)
     return conn
 
 
@@ -161,6 +162,26 @@ def test_renommage_base_deja_migree():
     assert len(apres) == 8
     _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)   # rejouable
     assert {r["code"] for r in conn.execute("SELECT code FROM salle_etageres")} == set(apres)
+
+
+def test_emplacements_vides():
+    conn = _base()
+    ets = {e["code"]: e["id"] for e in svc.etageres(conn, "ENC")}
+    iid = svc.ouvrir(conn, "ENC", "2026-12-14", "Test")
+    svc.marquer_vide(conn, iid, ets["B1"], 2, True, "T")
+    svc.marquer_vide(conn, iid, ets["B1"], 2, True, "T")
+    svc.marquer_vide(conn, iid, ets["A1"], "1", True, "T")
+    assert len(svc.etat_salle(conn, "ENC")["inventaire"]["vides"]) == 2
+    svc.marquer_vide(conn, iid, ets["A1"], 1, False, "T")
+    assert [(v["etagere_id"], v["niveau"]) for v in svc.vides(conn, iid)] == [(ets["B1"], 2)]
+    for et, niv in ((ets["B1"], 9), (9999, 1), (ets["B1"], "x")):
+        try:
+            svc.marquer_vide(conn, iid, et, niv, True, "T")
+            raise AssertionError((et, niv))
+        except svc.Refus:
+            pass
+    svc.abandonner(conn, iid)
+    assert conn.execute("SELECT COUNT(*) FROM encre_inventaire_vides").fetchone()[0] == 0
 
 
 def test_salle_valide():

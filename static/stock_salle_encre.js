@@ -150,7 +150,8 @@
               const r = await api('/api/stock/salles/' + E.salle + '/inventaires',
                 { method: 'POST', body: JSON.stringify({ date_comptage: date.value }) });
               await charger(r.id);
-              E.vue = 'plan';
+              // La liste à cocher (QR code) reste où elle est ; le reste revient au plan.
+              if (E.vue !== 'emplacements') E.vue = 'plan';
               toast('Inventaire ouvert.');
             } catch (e) { toast(e.message, 'danger'); }
             rendre();
@@ -198,7 +199,7 @@
     const o = h('div', { className: 'se-onglets', role: 'tablist' });
     const nRecap = inv() ? inv().recap.filter(r => Math.abs(r.ecart_kg) > 0.001).length : 0;
     const empl = listeEmplacements();
-    const nOcc = empl.filter(e => e.lignes.length).length;
+    const nOcc = empl.filter(e => e.fait).length;
     [['plan', 'Plan de la salle'], ['emplacements', 'Emplacements' + (inv() ? ' · ' + nOcc + '/' + empl.length : '')], ['recap', 'Écarts avec RVGI' + (inv() ? ' · ' + nRecap : '')],
      ['historique', 'Inventaires · ' + E.data.historique.length]].forEach(([v, lib]) => {
       o.appendChild(h('button', { type: 'button', role: 'tab', className: 'se-onglet' + (E.vue === v ? ' se-onglet-actif' : ''),
@@ -618,13 +619,16 @@
   // l'avant vers le fond, niveau du bas vers le haut.
   function listeEmplacements() {
     const ls = (inv() && inv().lignes) || [];
+    const vides = (inv() && inv().vides) || [];
     const ets = (E.data.etageres || []).slice().sort((a, b) =>
       String(a.rangee).localeCompare(String(b.rangee), 'fr') || a.position - b.position || String(a.code).localeCompare(String(b.code)));
     const out = [];
     ets.forEach(et => {
       for (let n = 1; n <= et.niveaux; n++) {
         const ici = ls.filter(l => l.etagere_id === et.id && Number(l.niveau) === n);
-        out.push({ et, niveau: n, lignes: ici,
+        const vide = vides.some(v => v.etagere_id === et.id && Number(v.niveau) === n);
+        // Coché = inventaire fait ici : pots comptés, ou vérifié sans pot.
+        out.push({ et, niveau: n, lignes: ici, vide, fait: ici.length > 0 || vide,
           pots: ici.reduce((a, l) => a + Number(l.nb_pots), 0),
           kg: ici.reduce((a, l) => a + Number(l.kg), 0) });
       }
@@ -632,20 +636,40 @@
     return out;
   }
 
-  // ── Liste des emplacements (comme l'inventaire des produits finis) ──
+  // ── Liste des emplacements à cocher (ouverte par le QR code de la salle) ──
+  // Une case se coche quand l'inventaire de l'emplacement est fait : des pots
+  // y sont comptés, ou on a vérifié qu'il est vide (case cochée à la main).
+  async function basculerVide(e) {
+    if (e.lignes.length) { toast('Des pots sont comptés ici : l’emplacement est fait.', 'info'); return; }
+    try {
+      await api('/api/stock/encres-inventaires/' + inv().id + '/vides', { method: 'PUT',
+        body: JSON.stringify({ etagere_id: e.et.id, niveau: e.niveau, vide: !e.vide }) });
+      await recharger();
+    } catch (err) { toast(err.message, 'danger'); }
+  }
+
   function rendreEmplacements() {
     const bloc = h('div', { className: 'se-empls' });
     const tous = listeEmplacements();
-    const occ = tous.filter(e => e.lignes.length);
+    const faits = tous.filter(e => e.fait);
     const i = inv();
+    const saisie = ecrit();
     if (!i) bloc.appendChild(h('div', { className: 'se-vide', text: 'Aucun inventaire : démarrez-en un pour compter les pots.' }));
+    else {
+      const pct = tous.length ? Math.round(faits.length * 100 / tous.length) : 0;
+      bloc.appendChild(h('div', { className: 'se-progres' },
+        h('div', { className: 'se-progres-txt' },
+          h('b', { text: faits.length + ' / ' + tous.length }),
+          h('span', { text: faits.length === tous.length ? 'Tous les emplacements sont faits.' : 'emplacements faits' })),
+        h('div', { className: 'se-progres-barre' }, h('i', { style: 'width:' + pct + '%' }))));
+    }
     const filtre = E.filtreEmpl || 'tous';
     const tete = h('div', { className: 'se-filtres' });
-    [['tous', 'Tous · ' + tous.length], ['comptes', 'Comptés · ' + occ.length], ['vides', 'Rien compté · ' + (tous.length - occ.length)]]
+    [['tous', 'Tous · ' + tous.length], ['vides', 'À faire · ' + (tous.length - faits.length)], ['comptes', 'Faits · ' + faits.length]]
       .forEach(([v, lib]) => tete.appendChild(h('button', { type: 'button', className: 'se-pill' + (filtre === v ? ' se-pill-actif' : ''), text: lib,
         onClick: () => { E.filtreEmpl = v; rendre(); } })));
     bloc.appendChild(tete);
-    const rows = tous.filter(e => filtre === 'tous' ? true : filtre === 'comptes' ? e.lignes.length : !e.lignes.length);
+    const rows = tous.filter(e => filtre === 'tous' ? true : filtre === 'comptes' ? e.fait : !e.fait);
     if (!rows.length) bloc.appendChild(h('div', { className: 'se-vide', text: 'Aucun emplacement dans ce filtre.' }));
     let rangee = null, liste = null;
     rows.forEach(e => {
@@ -664,15 +688,29 @@
           h('span', { className: 'se-empl-des', text: en ? en.designation : 'Encre ' + l.matiere_id }),
           h('span', { className: 'se-empl-qte', text: fN(l.nb_pots) + ' × ' + fKg(l.kg_par_pot) })));
       });
-      liste.appendChild(h('button', { type: 'button', className: 'se-empl-row' + (e.lignes.length ? ' se-empl-plein' : ''),
-        onClick: () => { E.vue = 'plan'; E.sel = { etagere: e.et.id, niveau: e.niveau }; rendre();
-          if (E._panneau && window.innerWidth < 900) E._panneau.scrollIntoView({ behavior: 'smooth', block: 'start' }); } },
+      const ouvrir = () => {
+        E.sel = { etagere: e.et.id, niveau: e.niveau };
+        if (saisie) { rendre(); ouvrirSaisie(null); return; }
+        E.vue = 'plan'; rendre();
+        if (E._panneau && window.innerWidth < 900) E._panneau.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      const caseFait = h('button', { type: 'button', role: 'checkbox', 'aria-checked': e.fait ? 'true' : 'false',
+        className: 'se-case' + (e.fait ? ' se-case-ok' : '') + (e.lignes.length ? ' se-case-auto' : ''),
+        disabled: !saisie, 'aria-label': (e.fait ? 'Fait : ' : 'À faire : ') + libEmpl(e.et, e.niveau),
+        title: e.lignes.length ? 'Coché : des pots sont comptés ici' : (e.fait ? 'Vérifié vide — décocher' : 'Cocher : rien sur cet emplacement'),
+        onClick: ev => { ev.stopPropagation(); basculerVide(e); } },
+        h('span', { text: e.fait ? '✓' : '' }));
+      const ligne = h('div', { className: 'se-empl-row' + (e.fait ? ' se-empl-fait' : '') + (e.lignes.length ? ' se-empl-plein' : ''),
+        role: 'button', tabindex: '0', onClick: ouvrir,
+        onKeydown: ev => { if (ev.key === 'Enter') { ev.preventDefault(); ouvrir(); } } },
+        caseFait,
         h('div', { className: 'se-empl-main' },
           h('div', { className: 'se-empl-code', text: libEmpl(e.et, e.niveau) }),
-          e.lignes.length ? detail : h('div', { className: 'se-empl-meta', text: 'Rien compté' })),
+          e.lignes.length ? detail : h('div', { className: 'se-empl-meta', text: e.vide ? 'Vide · vérifié' : (saisie ? 'À faire · touchez pour saisir les pots' : 'Rien compté') })),
         h('div', { className: 'se-empl-droite' },
           h('div', { className: 'se-empl-pots', text: e.lignes.length ? fN(e.pots) + ' pot' + (e.pots > 1 ? 's' : '') : '—' }),
-          h('div', { className: 'se-empl-meta', text: e.lignes.length ? nbEnc + ' encre' + (nbEnc > 1 ? 's' : '') + ' · ' + fKg(e.kg) : '' }))));
+          h('div', { className: 'se-empl-meta', text: e.lignes.length ? nbEnc + ' encre' + (nbEnc > 1 ? 's' : '') + ' · ' + fKg(e.kg) : '' })));
+      liste.appendChild(ligne);
     });
     return bloc;
   }

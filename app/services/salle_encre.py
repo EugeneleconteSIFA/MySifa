@@ -300,6 +300,41 @@ def supprimer_ligne(conn, inventaire_id: int, ligne_id: int) -> None:
         raise Refus("Ligne introuvable.")
 
 
+def marquer_vide(conn, inventaire_id: int, etagere_id: int, niveau: int, vide: bool, auteur: str) -> None:
+    """Coche (ou décoche) un emplacement vérifié sans aucun pot."""
+    inv = _en_cours(conn, inventaire_id)
+    et = conn.execute(
+        "SELECT niveaux FROM salle_etageres WHERE id=? AND salle=?", (etagere_id, inv["salle"])
+    ).fetchone()
+    if not et:
+        raise Refus("Étagère introuvable dans cette salle.")
+    try:
+        niveau = int(niveau)
+    except (TypeError, ValueError):
+        raise Refus("Niveau invalide.") from None
+    if not 1 <= niveau <= int(et["niveaux"]):
+        raise Refus("Niveau hors de l'étagère.")
+    if vide:
+        conn.execute(
+            """INSERT OR REPLACE INTO encre_inventaire_vides
+               (inventaire_id, etagere_id, niveau, vu_le, vu_par) VALUES (?,?,?,?,?)""",
+            (inventaire_id, etagere_id, niveau, _maintenant(), auteur),
+        )
+    else:
+        conn.execute(
+            "DELETE FROM encre_inventaire_vides WHERE inventaire_id=? AND etagere_id=? AND niveau=?",
+            (inventaire_id, etagere_id, niveau),
+        )
+
+
+def vides(conn, inventaire_id: int) -> List[Dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT etagere_id, niveau, vu_le, vu_par FROM encre_inventaire_vides WHERE inventaire_id=?",
+        (inventaire_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def lignes(conn, inventaire_id: int) -> List[Dict[str, Any]]:
     rows = conn.execute(
         """SELECT l.id, l.matiere_id, l.etagere_id, l.niveau, l.nb_pots, l.kg_par_pot,
@@ -384,6 +419,7 @@ def cloturer(conn, inventaire_id: int, auteur: str) -> Dict[str, Any]:
 def abandonner(conn, inventaire_id: int) -> None:
     _en_cours(conn, inventaire_id)
     conn.execute("DELETE FROM encre_inventaire_lignes WHERE inventaire_id=?", (inventaire_id,))
+    conn.execute("DELETE FROM encre_inventaire_vides WHERE inventaire_id=?", (inventaire_id,))
     conn.execute("DELETE FROM encre_inventaires WHERE id=?", (inventaire_id,))
 
 
@@ -442,6 +478,7 @@ def etat_salle(conn, salle: str, inventaire_id: Optional[int] = None) -> Dict[st
             "id": inv["id"], "date_comptage": inv["date_comptage"], "statut": inv["statut"],
             "ouvert_par": inv["ouvert_par"], "clos_le": inv["clos_le"], "clos_par": inv["clos_par"],
             "lignes": lignes(conn, inv["id"]),
+            "vides": vides(conn, inv["id"]),
             "recap": recapitulatif(conn, inv["id"], liste),
         }
     return out
