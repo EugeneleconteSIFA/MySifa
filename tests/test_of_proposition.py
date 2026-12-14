@@ -430,17 +430,21 @@ liste = liste[:liste.index("return h('tr',null,")]
 verifier("liste : plus aucun bouton réservé aux OF déposés en PDF", "pdf_filename" in liste, False)
 
 print("Scans d'OF dans la liste et la fenêtre")
-ns_sc = {}
-for nom in ("_SQL_SCAN_DE_OF", "_SQL_DERNIER_SCAN", "_SQL_DATE_SCAN"):
+# La règle scan → OF vit dans of_scan_lecture depuis le 11/12/2026 : le
+# router l'importe sous le nom _SQL_SCAN_DE_OF, les deux autres requêtes
+# restent écrites dans le router et se rejouent telles quelles.
+from app.services.of_scan_lecture import SQL_SCAN_DE_OF  # noqa: E402
+ns_sc = {"_SQL_SCAN_DE_OF": SQL_SCAN_DE_OF}
+for nom in ("_SQL_DERNIER_SCAN", "_SQL_DATE_SCAN"):
     exec(re.search(nom + r' = \(.*?\n\)', src_a, re.S).group(0), ns_sc)
 sc = sqlite3.connect(":memory:")
 sc.row_factory = sqlite3.Row
 sc.executescript("""
-CREATE TABLE of_imports (id INTEGER PRIMARY KEY, of_numero TEXT);
+CREATE TABLE of_imports (id INTEGER PRIMARY KEY, of_numero TEXT, reference TEXT, format TEXT);
 CREATE TABLE produit_documents (id INTEGER PRIMARY KEY, of_import_id INTEGER, of_numero TEXT,
   ref_produit_norm TEXT, nb_pages INTEGER, date_document TEXT, importe_le TEXT,
   statut TEXT NOT NULL DEFAULT 'a_rattacher');
-INSERT INTO of_imports VALUES (1121, '9932140'), (2, '9932178'), (3, 'sans scan');
+INSERT INTO of_imports (id, of_numero) VALUES (1121, '9932140'), (2, '9932178'), (3, 'sans scan');
 INSERT INTO produit_documents (id, of_import_id, of_numero, ref_produit_norm, nb_pages,
   date_document, importe_le) VALUES
   (1, 1121, '9932140', '420/0018', 1, '24/06/2026', '2026-08-26'),
