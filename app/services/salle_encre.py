@@ -335,7 +335,7 @@ def recapitulatif(conn, inventaire_id: int, liste_encres: List[Dict[str, Any]]) 
         p = par_encre.setdefault(li["matiere_id"], {"kg": 0.0, "pots": 0.0, "emplacements": []})
         p["kg"] += li["kg"]
         p["pots"] += float(li["nb_pots"])
-        emp = f"{li['etagere'] or '?'}·N{li['niveau']}"
+        emp = f"{li['etagere'] or '?'} niv. {li['niveau']}"
         if emp not in p["emplacements"]:
             p["emplacements"].append(emp)
     out = []

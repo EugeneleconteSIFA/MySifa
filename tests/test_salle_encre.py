@@ -37,6 +37,7 @@ def _base():
     _mig("2026_09_29_plan_site_elements.py").appliquer(conn)
     _mig("2026_09_29_plan_site_batiments.py").appliquer(conn)
     _mig("2026_12_14_salle_encre.py").appliquer(conn)
+    _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)
     return conn
 
 
@@ -54,7 +55,8 @@ def test_plan_et_etageres():
     for e in ets:
         par_rangee.setdefault(e["rangee"], []).append(e)
         assert e["niveaux"] == 4
-    assert {k: len(v) for k, v in par_rangee.items()} == {"Gauche": 2, "Centre": 3, "Droite": 3}
+    assert {k: len(v) for k, v in par_rangee.items()} == {"C": 2, "B": 3, "A": 3}
+    assert [e["code"] for e in ets] == ["C1", "C2", "B1", "B2", "B3", "A1", "A2", "A3"]
     # Rejouable
     _mig("2026_12_14_salle_encre.py").appliquer(conn)
     assert len(svc.etageres(conn, "ENC")) == 8
@@ -82,10 +84,10 @@ def test_inventaire_complet():
     except svc.Refus:
         pass
     # Saisies : virgule décimale, cumul sur même encre / emplacement / pot
-    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["C2"], "niveau": 3, "nb_pots": "2", "kg_par_pot": "5"}, "T")
-    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["C2"], "niveau": 3, "nb_pots": "1,5", "kg_par_pot": "5"}, "T")
-    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["G1"], "niveau": 1, "nb_pots": 1, "kg_par_pot": 20}, "T")
-    svc.ajouter_ligne(conn, iid, {"matiere_id": 2, "etagere_id": ets["D3"], "niveau": 4, "nb_pots": 4, "kg_par_pot": 1}, "T")
+    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["B2"], "niveau": 3, "nb_pots": "2", "kg_par_pot": "5"}, "T")
+    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["B2"], "niveau": 3, "nb_pots": "1,5", "kg_par_pot": "5"}, "T")
+    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["C1"], "niveau": 1, "nb_pots": 1, "kg_par_pot": 20}, "T")
+    svc.ajouter_ligne(conn, iid, {"matiere_id": 2, "etagere_id": ets["A3"], "niveau": 4, "nb_pots": 4, "kg_par_pot": 1}, "T")
     ls = svc.lignes(conn, iid)
     assert len(ls) == 3
     assert conn.execute("SELECT contenance_kg FROM matieres_premieres WHERE id=1").fetchone()[0] == 20
@@ -105,12 +107,12 @@ def test_inventaire_complet():
     assert rec[1]["compte_kg"] == 37.5 and rec[1]["stock_rvgi_kg"] == 50 and rec[1]["ecart_kg"] == -12.5
     assert rec[2]["compte_kg"] == 4 and rec[2]["ecart_kg"] == 4
     assert rec[3]["compte_kg"] == 0 and rec[3]["ecart_kg"] == -12       # dans RVGI, non trouvée
-    assert sorted(rec[1]["emplacements"]) == ["C2·N3", "G1·N1"]
+    assert sorted(rec[1]["emplacements"]) == ["B2 niv. 3", "C1 niv. 1"]
     # Le stock n'est jamais touché
     assert conn.execute("SELECT quantite FROM mp_stock WHERE matiere_id=1").fetchone()[0] == 50
     # Une étagère occupée ne perd pas ses niveaux
     try:
-        svc.enregistrer_etagere(conn, "ENC", {"code": "C2", "rangee": "Centre", "rangee_ordre": 2, "position": 2, "niveaux": 2}, "T", ets["C2"])
+        svc.enregistrer_etagere(conn, "ENC", {"code": "B2", "rangee": "B", "rangee_ordre": 2, "position": 2, "niveaux": 2}, "T", ets["B2"])
         raise AssertionError("niveaux occupés retirés")
     except svc.Refus:
         pass
@@ -128,6 +130,27 @@ def test_inventaire_complet():
     etat = svc.etat_salle(conn, "ENC")
     assert etat["salle"]["libelle"] == "Salle d'encre"
     assert etat["inventaire"]["id"] == iid and etat["en_cours_id"] is None
+
+
+def test_renommage_base_deja_migree():
+    """Base migrée avec les anciens codes G / C / D, une ligne déjà saisie."""
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE matieres_premieres (id INTEGER PRIMARY KEY, categorie TEXT, reference TEXT, designation TEXT, actif INTEGER)")
+    m = _mig("2026_12_14_salle_encre.py")
+    ancien = [("ENC", c, r, o, p, 4) for c, r, o, p in (
+        ("G1", "Gauche", 1, 1), ("G2", "Gauche", 1, 2), ("C1", "Centre", 2, 1), ("C2", "Centre", 2, 2),
+        ("C3", "Centre", 2, 3), ("D1", "Droite", 3, 1), ("D2", "Droite", 3, 2), ("D3", "Droite", 3, 3))]
+    m._ETAGERES, sauve = ancien, m._ETAGERES
+    m.appliquer(conn)
+    m._ETAGERES = sauve
+    avant = {r["code"]: r["id"] for r in conn.execute("SELECT id, code FROM salle_etageres")}
+    _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)
+    apres = {r["code"]: (r["id"], r["rangee"]) for r in conn.execute("SELECT id, code, rangee FROM salle_etageres")}
+    assert apres["C1"] == (avant["G1"], "C") and apres["B1"] == (avant["C1"], "B") and apres["A3"] == (avant["D3"], "A")
+    assert len(apres) == 8
+    _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)   # rejouable
+    assert {r["code"] for r in conn.execute("SELECT code FROM salle_etageres")} == set(apres)
 
 
 def test_salle_valide():
