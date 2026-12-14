@@ -1268,6 +1268,19 @@
     alertEl.style.setProperty('margin', '0', 'important');
   }
 
+  // Carte rangée dans la colonne de la saisie prod (14/12/2026) : la position
+  // gardée d'une carte déplacée quand elle flottait (onglet Traça) est écrite
+  // en style « !important » sur l'élément, qu'aucune feuille ne peut battre.
+  // Elle sortait la carte de la colonne, transparente par-dessus les saisies.
+  // On l'efface en entrant dans la colonne ; elle revient quand la carte
+  // flotte de nouveau.
+  function _effacerPos(alertEl) {
+    if (!alertEl) return;
+    if (alertEl.classList.contains('ta-minimized')) _restoreAlert(alertEl);
+    alertEl._expandedPos = null;
+    ['position', 'left', 'top', 'right', 'bottom', 'transform', 'margin'].forEach(p => alertEl.style.removeProperty(p));
+  }
+
   let _dragState = null;
 
   // v2.3.25 : récupère l'ID d'alerte depuis le wrapper parent (data-attr posé
@@ -1484,10 +1497,12 @@
       if (hote) {
         if (wrap.parentNode !== hote) hote.appendChild(wrap);
         wrap.classList.add('ta-dans-panneau');
-        if (el && el.classList.contains('ta-minimized')) _restoreAlert(el);
+        _effacerPos(el);
       } else if (wrap.classList.contains('ta-dans-panneau') || wrap.parentNode !== document.body) {
         wrap.classList.remove('ta-dans-panneau');
         document.body.appendChild(wrap);
+        const a = wrap._alert;
+        if (el && a && !a.block_production) _applyAlertPos(el, a.id, wrap.getAttribute('data-placement'));
       }
     });
   }
@@ -1524,7 +1539,7 @@
     // v2.3.25 : position sauvegardée par ID d'alerte (pas de position
     // globale partagée entre toutes les alertes).
     const _isBlocking = !!alert.block_production;
-    if (alertEl && !_isBlocking) _applyAlertPos(alertEl, alert.id, _p);
+    if (alertEl && !_isBlocking && !_hote) _applyAlertPos(alertEl, alert.id, _p);
 
     const titleEl = wrap.querySelector('.ta-sim-title');
     if (titleEl && alertEl && !_isBlocking) {
