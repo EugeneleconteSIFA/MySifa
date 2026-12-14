@@ -2794,8 +2794,8 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <link rel="stylesheet" href="/static/mysifa_stock_modals.css?v=fiche2-mp2">
 <link rel="stylesheet" href="/static/plan_site.css?v=3">
 <script src="/static/plan_site.js?v=3"></script>
-<link rel="stylesheet" href="/static/stock_salle_encre.css?v=9">
-<script src="/static/stock_salle_encre.js?v=9"></script>
+<link rel="stylesheet" href="/static/stock_salle_encre.css?v=10">
+<script src="/static/stock_salle_encre.js?v=10"></script>
 <script src="/static/mysifa_stock_modals.js?v=unite4"></script>
 <script src="/static/mysifa_scanner.js?v=1"></script>
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
@@ -3395,6 +3395,7 @@ function icon(name, size=16){
     'search': '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
     'plus': '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
     'map-pin': '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+    'droplet': '<path d="M12 2.7l5.7 5.6a8 8 0 1 1-11.3 0z"/>',
     'plus-circle': '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',
     'zap': '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
     'mail': '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
@@ -4857,10 +4858,47 @@ function goToTab(tab) {
 }
 
 function updateNavActive() {
+  // « Encres » est la salle d'encre du plan : actif quand une salle est ouverte,
+  // et « Plan entrepôt » ne l'est plus à ce moment-là.
+  const onglet = (S.tab === 'plan-entrepot' && S.planSalle) ? 'encres' : S.tab;
   document.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.tab === S.tab && !S.selProduit && !S.selEmpl && !S.selMatiere);
+    btn.classList.toggle('active', btn.dataset.tab === onglet && !S.selProduit && !S.selEmpl && !S.selMatiere);
   });
 }
+
+// ── Encres : salles à étagères et échéance d'inventaire (menu) ──
+// La bulle « À faire » s'allume quand le dernier inventaire clos d'une salle
+// date de plus longtemps que sa fréquence (réglée dans l'écran de la salle).
+async function loadEncresBackground() {
+  try {
+    const r = await fetch('/api/stock/salles-encre', { credentials: 'include' });
+    if (!r.ok) return;
+    S.encresSalles = (await r.json()).salles || [];
+  } catch (e) { return; }
+  const nav = document.querySelector('.sidebar-nav');
+  if (nav && !nav.querySelector('.nav-btn[data-tab="encres"]') && S.encresSalles.length) {
+    // Le menu a été dessiné avant la réponse : on redessine ses entrées seules.
+    nav.replaceChildren(...renderSidebarItems(buildSidebarNavStructure()));
+  }
+  encresMajBadgeNav();
+}
+function encresAFaire() {
+  return (S.encresSalles || []).some(x => x.a_faire);
+}
+function encresMajBadgeNav() {
+  const btn = document.querySelector('.nav-btn[data-tab="encres"]');
+  if (!btn) return;
+  let b = btn.querySelector('.nav-badge');
+  if (!encresAFaire()) { if (b) b.remove(); btn.classList.remove('nav-btn-has-overlay'); return; }
+  if (!b) {
+    b = document.createElement('span');
+    b.className = 'nav-badge nav-badge-overlay';
+    btn.appendChild(b);
+    btn.classList.add('nav-btn-has-overlay');
+  }
+  b.textContent = 'À faire';
+}
+window.stockEncresRafraichir = loadEncresBackground;
 
 // Adresse de la page (onglet, filtres, tri, objet et fenêtre ouverts) :
 // static/stock_url.js, chargé avant ce script.
@@ -15834,6 +15872,7 @@ function renderPlanPanneau(panneau, el) {
 function ouvrirPlanSalle(prefixe, init) {
   S.planSalle = prefixe ? String(prefixe).toUpperCase() : null;
   S.planSalleInit = init || null;
+  updateNavActive();
   const area = document.getElementById('scroll-area');
   if (area) area.scrollTop = 0;
   buildPlanEntrepot();
@@ -29137,6 +29176,7 @@ function buildSidebarNavStructure() {
     { kind: 'btn', tab: 'matieres', icon: 'layers', label: 'Matières premières' },
     { kind: 'btn', tab: 'reception', icon: 'inbox', label: 'Réception matière' },
   );
+  if ((S.encresSalles || []).length) items.push({ kind: 'btn', tab: 'encres', icon: 'droplet', label: 'Encres' });
   if (isMatieresAdmin() && !S.stockReadOnly) {
     items.push({ kind: 'btn', tab: 'matieres-inventaire', icon: 'clipboard', label: 'Inventaire matière' });
     items.push({ kind: 'btn', tab: 'besoins-matieres', icon: 'list-checks', label: 'Besoins matières' });
@@ -29175,12 +29215,29 @@ function renderSidebarNavBtn(n) {
     badge.className = 'nav-badge nav-badge-overlay';
     badge.textContent = nRecep;
   }
+  if (n.tab === 'encres' && encresAFaire()) {
+    badge = document.createElement('span');
+    badge.className = 'nav-badge nav-badge-overlay';
+    badge.textContent = 'À faire';
+  }
   if (badge) children.push(badge);
+  const actif = n.tab === 'encres' ? (S.tab === 'plan-entrepot' && !!S.planSalle)
+    : (S.tab === n.tab && !(n.tab === 'plan-entrepot' && S.planSalle));
   const btn = el('button', {
-    cls: 'nav-btn' + (badge ? ' nav-btn-has-overlay' : '') + (S.tab === n.tab ? ' active' : ''),
+    cls: 'nav-btn' + (badge ? ' nav-btn-has-overlay' : '') + (actif ? ' active' : ''),
     'data-tab': n.tab,
     on: { click: () => {
       if (n.tab === 'matieres') { S.matieresAccueil = true; S.matieresQ = ''; mpFlyoutFermer(); }
+      if (n.tab === 'encres') {
+        // Une salle : on l'ouvre. La première à faire, sinon la première.
+        const ss = S.encresSalles || [];
+        const cible = ss.find(x => x.a_faire) || ss[0];
+        if (!cible) return;
+        S.planSalle = String(cible.salle).toUpperCase(); S.planSalleInit = null;
+        goToTab('plan-entrepot');
+        return;
+      }
+      if (n.tab === 'plan-entrepot') S.planSalle = null;
       goToTab(n.tab);
     } },
   }, ...children);
@@ -30033,6 +30090,7 @@ async function init() {
   // Charger le compteur d'alertes inventaire en arrière-plan (badge sidebar)
   if (!S.tracaOnly && !S.fabStockMode) loadInvAlertCountBackground();
   if (!S.tracaOnly && !S.fabStockMode) loadRvgiCountBackground();
+  if (!S.tracaOnly && !S.fabStockMode) loadEncresBackground();
   try{ initStockGuides(); }catch(e){}
 
   // Réception en cours retrouvée dans le navigateur. Restaurée APRÈS le

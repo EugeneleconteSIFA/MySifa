@@ -38,6 +38,7 @@ def _base():
     _mig("2026_09_29_plan_site_batiments.py").appliquer(conn)
     _mig("2026_12_14_salle_encre.py").appliquer(conn)
     _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)
+    _mig("2026_12_14_salle_encre_frequence.py").appliquer(conn)
     return conn
 
 
@@ -171,6 +172,30 @@ def test_poids_de_pot_par_defaut():
     svc.ajouter_ligne(conn, iid, {"matiere_id": 3, "etagere_id": ets["B1"], "niveau": 2, "nb_pots": 3}, "T")
     l = svc.lignes(conn, iid)[0]
     assert l["kg_par_pot"] == ENCRE_KG_PAR_POT and l["kg"] == round(3 * ENCRE_KG_PAR_POT, 3)
+
+
+def test_frequence_et_echeance():
+    from datetime import date
+    from config import ENCRE_INVENTAIRE_FREQUENCE_JOURS
+    conn = _base()
+    ets = {e["code"]: e["id"] for e in svc.etageres(conn, "ENC")}
+    e = svc.echeance(conn, "ENC")
+    assert e["frequence_jours"] == ENCRE_INVENTAIRE_FREQUENCE_JOURS and e["a_faire"] and e["dernier_clos"] is None
+    assert svc.regler_frequence(conn, "ENC", " 15 ", "T") == 15
+    for mauvais in ("0", "abc", 400, None):
+        try:
+            svc.regler_frequence(conn, "ENC", mauvais, "T")
+            raise AssertionError(mauvais)
+        except svc.Refus:
+            pass
+    iid = svc.ouvrir(conn, "ENC", "2026-12-01", "T")
+    svc.ajouter_ligne(conn, iid, {"matiere_id": 1, "etagere_id": ets["B2"], "niveau": 1, "nb_pots": 1}, "T")
+    assert svc.echeance(conn, "ENC")["a_faire"]          # en cours : pas encore fait
+    svc.cloturer(conn, iid, "T")
+    e = svc.echeance(conn, "ENC", date(2026, 12, 16))
+    assert e["dernier_clos"] == "2026-12-01" and e["prochain"] == "2026-12-16" and not e["a_faire"]
+    assert svc.echeance(conn, "ENC", date(2026, 12, 17))["a_faire"]
+    assert [x["salle"] for x in svc.salles_inventoriees(conn)] == ["ENC"]
 
 
 def test_salle_valide():
