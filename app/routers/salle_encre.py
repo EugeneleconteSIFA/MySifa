@@ -10,10 +10,12 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
 
 from database import get_db
 from app.routers.stock import require_stock, require_stock_write
 from app.services import salle_encre as svc
+from app.services import salle_encre_pdf
 from app.services.audit_service import log_action
 
 router = APIRouter()
@@ -185,3 +187,19 @@ def abandonner(inventaire_id: int, request: Request):
     log_action(user=user, action="DELETE", module="stock",
                objet=f"Inventaire encres #{inventaire_id} ({s})", ip=_ip(request))
     return {"ok": True}
+
+
+@router.get("/api/stock/encres-inventaires/{inventaire_id}/pdf")
+def exporter_pdf(inventaire_id: int, request: Request):
+    """PDF de l'inventaire : emplacements et pots comptés, puis écarts RVGI."""
+    require_stock(request)
+    with get_db() as conn:
+        s = _inv_salle(conn, inventaire_id)
+        etat = svc.etat_salle(conn, s, inventaire_id)
+    inv = etat["inventaire"]
+    if not inv or inv["id"] != inventaire_id:
+        raise HTTPException(404, "Inventaire introuvable.")
+    contenu = salle_encre_pdf.generer(etat)
+    nom = f"inventaire-encres-{s.lower()}-{(inv['date_comptage'] or '')[:10]}.pdf"
+    return Response(contenu, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{nom}"'})

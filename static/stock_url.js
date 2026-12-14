@@ -581,8 +581,8 @@ async function stockOuvrirObjetsUrl(u, complet) {
       const ent = v => (v && /^[0-9]{1,9}$/.test(v) ? v : null);
       const init = {
         inventaire_encre: ent(u.get('inventaire_encre', null)), etagere: ent(u.get('etagere', null)), niveau: ent(u.get('niveau', null)),
-        vue_salle: u.get('vue_salle', null, ['recap', 'historique']),
-        filtre_encre: u.get('filtre_encre', null, ['absentes', 'toutes']),
+        vue_salle: u.get('vue_salle', null, ['emplacements', 'recap', 'historique']),
+        filtre_encre: u.get('filtre_encre', null, ['absentes', 'toutes', 'comptes', 'vides']),
         etageres: u.get('etageres', null, ['edition']),
       };
       const cur = window.MysSalleEncre && MysSalleEncre.etatAdresse();
