@@ -362,12 +362,16 @@
     if (!ls.length) liste.appendChild(h('div', { className: 'ps-panneau-vide', text: 'Aucune encre comptée ici.' }));
     ls.forEach(l => liste.appendChild(rendreLigne(l)));
     p.appendChild(liste);
-    if (ecrit()) p.appendChild(rendreFormulaire(null, focus));
+    if (ecrit()) {
+      const b = h('button', { type: 'button', className: 'se-btn se-btn-inv se-btn-ajout', onClick: () => ouvrirSaisie(null) },
+        h('span', { className: 'se-plus', text: '+' }), 'Ajouter des pots');
+      p.appendChild(b);
+      if (focus) requestAnimationFrame(() => b.focus());
+    }
   }
 
   function rendreLigne(l) {
     const en = encre(l.matiere_id);
-    if (E.edLigne === l.id && ecrit()) return rendreFormulaire(l, true);
     const pot = h('i', { className: 'se-pot-sw', style: en && en.hex ? 'background:' + en.hex : null });
     const ligne = h('div', { className: 'se-ligne' },
       pot,
@@ -377,7 +381,7 @@
           + ' kg = ' + fKg(l.kg) + (l.commentaire ? ' · ' + l.commentaire : '') })));
     if (ecrit()) {
       ligne.appendChild(h('div', { className: 'se-ligne-act' },
-        h('button', { type: 'button', className: 'se-mini', text: 'Modifier', onClick: () => { E.edLigne = l.id; rendrePanneau(); } }),
+        h('button', { type: 'button', className: 'se-mini', text: 'Modifier', onClick: () => ouvrirSaisie(l) }),
         h('button', { type: 'button', className: 'se-mini', text: '×', title: 'Retirer cette ligne', 'aria-label': 'Retirer cette ligne',
           onClick: async () => {
             try { await api('/api/stock/encres-inventaires/' + inv().id + '/lignes/' + l.id, { method: 'DELETE' }); toast('Ligne retirée.'); }
@@ -388,94 +392,176 @@
     return ligne;
   }
 
-  // Formulaire d'ajout (ligne = null) ou de modification d'une ligne.
-  function rendreFormulaire(ligne, focus) {
-    const f = h('form', { className: 'se-form' + (ligne ? ' se-form-modif' : '') });
+  // ── Saisie des pots : fenêtre violette (couleur de l'inventaire) ────
+  // Ajout (ligne = null) ou modification d'une ligne. La fenêtre vit hors du
+  // conteneur : un rendu de l'écran derrière ne la détruit pas. Formulaire de
+  // saisie : il n'entre pas dans l'adresse (url-etat.md).
+  function fermerSaisie() {
+    const m = document.getElementById('se-saisie');
+    if (m) m.remove();
+    document.removeEventListener('keydown', E && E._saisieEchap);
+  }
+
+  function ouvrirSaisie(ligne) {
+    if (!ecrit()) return;
+    fermerSaisie();
+    const sel = ligne ? { etagere: ligne.etagere_id, niveau: Number(ligne.niveau) } : E.sel;
+    if (!sel) return;
+    const et = etagere(sel.etagere);
     let choix = ligne ? encre(ligne.matiere_id) : null;
     let actif = 0;
-    const inpEncre = h('input', { type: 'text', className: 'se-champ', placeholder: 'Encre (désignation, référence…)',
-      autocomplete: 'off', value: choix ? choix.designation : '', 'aria-label': 'Encre' });
-    const res = h('div', { className: 'se-resultats', role: 'listbox' });
-    const inpPots = h('input', { type: 'text', inputmode: 'decimal', className: 'se-champ se-champ-court',
+    const num = v => parseFloat(String(v == null ? '' : v).replace(',', '.')) || 0;
+
+    // Mini étagère : les niveaux, celui de la saisie en violet.
+    const mini = h('div', { className: 'se-m-etagere', 'aria-hidden': 'true' });
+    for (let n = (et ? et.niveaux : 1); n >= 1; n--) {
+      const nb = lignesDe(sel.etagere, n).reduce((a, l) => a + Number(l.nb_pots), 0);
+      mini.appendChild(h('div', { className: 'se-m-niv' + (n === sel.niveau ? ' se-m-niv-ici' : '') + (nb ? ' se-m-niv-plein' : '') },
+        h('span', { text: 'niv. ' + n }), h('b', { text: nb ? fN(nb) + ' p.' : '' })));
+    }
+
+    const inpEncre = h('input', { type: 'text', className: 'se-champ se-m-recherche', placeholder: 'Encre (désignation, référence…)',
+      autocomplete: 'off', 'aria-label': 'Encre' });
+    const res = h('div', { className: 'se-m-resultats', role: 'listbox' });
+    const carteEncre = h('div', { className: 'se-m-encre' });
+    const inpPots = h('input', { type: 'text', inputmode: 'decimal', className: 'se-m-pots-val',
       value: ligne ? fN(ligne.nb_pots) : '1', 'aria-label': 'Nombre de pots' });
-    const inpKg = h('input', { type: 'text', inputmode: 'decimal', className: 'se-champ se-champ-court',
+    const inpKg = h('input', { type: 'text', inputmode: 'decimal', className: 'se-champ se-m-kg',
       value: ligne ? fN(ligne.kg_par_pot) : '', placeholder: 'kg', 'aria-label': 'Kilos par pot' });
+    const chips = h('div', { className: 'se-m-chips' });
     const inpCom = h('input', { type: 'text', className: 'se-champ', maxlength: 200, value: (ligne && ligne.commentaire) || '',
       placeholder: 'Commentaire (pot entamé, lot…)', 'aria-label': 'Commentaire' });
-    const total = h('div', { className: 'se-total' });
-    const majTotal = () => {
-      const p = parseFloat(String(inpPots.value).replace(',', '.')) || 0;
-      const k = parseFloat(String(inpKg.value).replace(',', '.')) || 0;
-      total.textContent = p && k ? '= ' + fKg(p * k) : '';
+    const pots = h('div', { className: 'se-m-rangee-pots', 'aria-hidden': 'true' });
+    const total = h('div', { className: 'se-m-total' });
+
+    const teinte = () => (choix && choix.hex) || null;
+    const majVisuel = () => {
+      const p = num(inpPots.value), k = num(inpKg.value);
+      pots.innerHTML = '';
+      const n = Math.min(Math.ceil(p), 12);
+      for (let i = 0; i < n; i++) {
+        pots.appendChild(h('i', { className: 'se-m-pot', style: teinte() ? '--pot:' + teinte() : null }));
+      }
+      if (p > 12) pots.appendChild(h('span', { className: 'se-m-pot-plus', text: '+' + fN(p - 12) }));
+      total.innerHTML = '';
+      total.appendChild(h('span', { text: p && k ? fN(p) + ' × ' + fKg(k) : 'Pots × kg par pot' }));
+      total.appendChild(h('b', { text: p && k ? fKg(p * k) : '—' }));
+    };
+    // Poids de pot proposés : ceux déjà saisis dans cet inventaire et le poids
+    // retenu pour l'encre choisie. Rien d'écrit en dur.
+    const majChips = () => {
+      chips.innerHTML = '';
+      const vus = new Set();
+      if (choix && choix.contenance_kg) vus.add(Number(choix.contenance_kg));
+      ((inv() && inv().lignes) || []).forEach(l => vus.add(Number(l.kg_par_pot)));
+      [...vus].filter(v => v > 0).sort((a, b) => a - b).slice(0, 6).forEach(v => {
+        chips.appendChild(h('button', { type: 'button', className: 'se-m-chip' + (num(inpKg.value) === v ? ' se-m-chip-actif' : ''),
+          text: fKg(v), onClick: () => { inpKg.value = fN(v); majChips(); majVisuel(); inpPots.focus(); inpPots.select(); } }));
+      });
+    };
+    const majEncre = () => {
+      carteEncre.innerHTML = '';
+      if (!choix) { carteEncre.hidden = true; inpEncre.hidden = false; return; }
+      carteEncre.hidden = false; inpEncre.hidden = true; res.innerHTML = '';
+      carteEncre.appendChild(h('i', { className: 'se-m-encre-sw', style: teinte() ? 'background:' + teinte() : null }));
+      carteEncre.appendChild(h('div', { className: 'se-m-encre-txt' },
+        h('div', { className: 'se-m-encre-nom', text: choix.designation }),
+        h('div', { className: 'se-m-encre-det', text: choix.reference + ' · stock RVGI ' + fKg(choix.stock_rvgi || 0) })));
+      carteEncre.appendChild(h('button', { type: 'button', className: 'se-mini', text: 'Changer',
+        onClick: () => { choix = null; inpEncre.value = ''; majEncre(); majVisuel(); inpEncre.focus(); } }));
     };
     const resultats = () => {
       const q = norm(inpEncre.value).trim();
       res.innerHTML = '';
-      if (choix && inpEncre.value === choix.designation) return [];
       if (!q) return [];
       const mots = q.split(/\s+/);
       const t = (E.data.encres || []).filter(e => { const n = norm(e.designation + ' ' + e.reference); return mots.every(m => n.includes(m)); }).slice(0, 8);
       if (!t.length) res.appendChild(h('div', { className: 'se-res-vide', text: 'Aucun résultat pour « ' + inpEncre.value + ' »' }));
       t.forEach((e, k) => {
-        res.appendChild(h('div', { className: 'se-res' + (k === actif ? ' se-res-actif' : ''), role: 'option',
+        res.appendChild(h('div', { className: 'se-m-res' + (k === actif ? ' se-m-res-actif' : ''), role: 'option',
           onMousedown: ev => { ev.preventDefault(); prendre(e); } },
-          h('i', { className: 'se-pot-sw', style: e.hex ? 'background:' + e.hex : null }),
-          h('span', { className: 'se-res-nom', text: e.designation }),
-          h('span', { className: 'se-res-det', text: e.reference + (e.stock_rvgi ? ' · RVGI ' + fKg(e.stock_rvgi) : '') })));
+          h('i', { className: 'se-m-res-sw', style: e.hex ? 'background:' + e.hex : null }),
+          h('div', { className: 'se-m-res-txt' }, h('div', { className: 'se-m-res-nom', text: e.designation }),
+            h('div', { className: 'se-m-res-det', text: e.reference + (e.stock_rvgi ? ' · RVGI ' + fKg(e.stock_rvgi) : '') }))));
       });
       return t;
     };
     const prendre = e => {
-      choix = e; inpEncre.value = e.designation; res.innerHTML = '';
+      choix = e;
       if (e.contenance_kg && !inpKg.value) inpKg.value = fN(e.contenance_kg);
-      majTotal();
+      majEncre(); majChips(); majVisuel();
       (inpKg.value ? inpPots : inpKg).focus();
       if (inpKg.value) inpPots.select();
     };
-    inpEncre.addEventListener('input', () => { choix = null; actif = 0; resultats(); });
+    inpEncre.addEventListener('input', () => { actif = 0; resultats(); });
     inpEncre.addEventListener('keydown', ev => {
       const t = resultats();
       if (ev.key === 'ArrowDown') { ev.preventDefault(); actif = Math.min(t.length - 1, actif + 1); resultats(); }
       else if (ev.key === 'ArrowUp') { ev.preventDefault(); actif = Math.max(0, actif - 1); resultats(); }
       else if (ev.key === 'Enter' && t.length) { ev.preventDefault(); prendre(t[actif] || t[0]); }
-      else if (ev.key === 'Escape') { inpEncre.value = ''; choix = null; res.innerHTML = ''; }
+      else if (ev.key === 'Escape' && inpEncre.value) { ev.stopPropagation(); inpEncre.value = ''; res.innerHTML = ''; }
     });
-    inpPots.addEventListener('input', majTotal);
-    inpKg.addEventListener('input', majTotal);
-    f.appendChild(h('div', { className: 'se-form-titre', text: ligne ? 'Modifier la ligne' : 'Ajouter des pots ici' }));
-    f.appendChild(h('div', { className: 'se-encre-wrap' }, inpEncre, res));
-    f.appendChild(h('div', { className: 'se-form-ligne' },
-      h('label', { className: 'se-lbl' }, 'Pots', inpPots),
-      h('span', { className: 'se-fois', text: '×' }),
-      h('label', { className: 'se-lbl' }, 'kg / pot', inpKg),
-      total));
-    f.appendChild(inpCom);
-    const boutons = h('div', { className: 'se-form-ligne' });
-    if (ligne) boutons.appendChild(h('button', { type: 'button', className: 'se-btn', text: 'Annuler',
-      onClick: () => { E.edLigne = null; rendrePanneau(); } }));
-    boutons.appendChild(h('button', { type: 'submit', className: 'se-btn se-btn-accent', text: ligne ? 'Enregistrer' : 'Ajouter' }));
-    f.appendChild(boutons);
-    majTotal();
-    f.addEventListener('submit', async ev => {
+    const pas = d => { inpPots.value = fN(Math.max(0, num(inpPots.value) + d)); majVisuel(); };
+    inpPots.addEventListener('input', majVisuel);
+    inpKg.addEventListener('input', () => { majChips(); majVisuel(); });
+
+    const btnAutre = ligne ? null : h('button', { type: 'button', className: 'se-btn', text: 'Ajouter et continuer', title: 'Enregistre et rouvre la saisie pour une autre encre au même endroit' });
+    const btnOk = h('button', { type: 'submit', className: 'se-btn se-btn-inv', text: ligne ? 'Enregistrer' : 'Ajouter' });
+    const form = h('form', { className: 'se-m-corps' },
+      h('div', { className: 'se-m-section' }, h('div', { className: 'se-m-lbl', text: 'Encre' }), inpEncre, res, carteEncre),
+      h('div', { className: 'se-m-section se-m-qte' },
+        h('div', null, h('div', { className: 'se-m-lbl', text: 'Pots' }),
+          h('div', { className: 'se-m-stepper' },
+            h('button', { type: 'button', className: 'se-m-pas', text: '−', 'aria-label': 'Un pot de moins', onClick: () => pas(-1) }),
+            inpPots,
+            h('button', { type: 'button', className: 'se-m-pas', text: '+', 'aria-label': 'Un pot de plus', onClick: () => pas(1) }))),
+        h('div', { className: 'se-m-fois', text: '×' }),
+        h('div', null, h('div', { className: 'se-m-lbl', text: 'kg par pot' }), inpKg, chips)),
+      h('div', { className: 'se-m-visuel' }, pots, total),
+      inpCom,
+      h('div', { className: 'se-m-boutons' },
+        h('button', { type: 'button', className: 'se-btn', text: 'Annuler', onClick: fermerSaisie }),
+        btnAutre, btnOk));
+
+    const fenetre = h('div', { className: 'se-m', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Saisie des pots' },
+      h('div', { className: 'se-m-tete' },
+        h('div', null,
+          h('div', { className: 'se-m-sur', text: 'Inventaire des encres · ' + fDate(inv().date_comptage) }),
+          h('div', { className: 'se-m-titre', text: libEmpl(et, sel.niveau) }),
+          h('div', { className: 'se-m-sous', text: et ? 'Rangée ' + et.rangee + ' · étagère ' + et.position + (et.position === 1 ? ' (devant)' : '') : '' })),
+        mini,
+        h('button', { type: 'button', className: 'se-m-fermer', text: '×', title: 'Fermer', 'aria-label': 'Fermer', onClick: fermerSaisie })),
+      form);
+    const voile = h('div', { id: 'se-saisie', className: 'se-m-voile', onMousedown: ev => { if (ev.target === voile) fermerSaisie(); } }, fenetre);
+    document.body.appendChild(voile);
+    E._saisieEchap = ev => { if (ev.key === 'Escape') fermerSaisie(); };
+    document.addEventListener('keydown', E._saisieEchap);
+
+    let encore = false;
+    if (btnAutre) btnAutre.addEventListener('click', () => { encore = true; form.requestSubmit(); });
+    form.addEventListener('submit', async ev => {
       ev.preventDefault();
+      const suite = encore; encore = false;
       if (!choix) { toast('Choisissez une encre dans la liste.', 'danger'); inpEncre.focus(); return; }
       const corps = {
-        matiere_id: choix.id, etagere_id: ligne ? ligne.etagere_id : E.sel.etagere, niveau: ligne ? ligne.niveau : E.sel.niveau,
+        matiere_id: choix.id, etagere_id: sel.etagere, niveau: sel.niveau,
         nb_pots: inpPots.value, kg_par_pot: inpKg.value, commentaire: inpCom.value,
       };
+      btnOk.disabled = true;
       try {
         if (ligne) await api('/api/stock/encres-inventaires/' + inv().id + '/lignes/' + ligne.id, { method: 'PUT', body: JSON.stringify(corps) });
         else await api('/api/stock/encres-inventaires/' + inv().id + '/lignes', { method: 'POST', body: JSON.stringify(corps) });
-        choix.contenance_kg = parseFloat(String(inpKg.value).replace(',', '.')) || choix.contenance_kg;
+        choix.contenance_kg = num(inpKg.value) || choix.contenance_kg;
         toast(ligne ? 'Ligne enregistrée.' : fN(corps.nb_pots) + ' pot(s) ajouté(s).');
-        E.edLigne = null;
         await charger(inv().id);
-        E.focusForm = true;
+        E.sel = sel;
         rendre();
-      } catch (e) { toast(e.message, 'danger'); }
+        if (suite) ouvrirSaisie(null); else fermerSaisie();
+      } catch (e) { toast(e.message, 'danger'); btnOk.disabled = false; }
     });
-    if (focus) requestAnimationFrame(() => { (ligne ? inpPots : inpEncre).focus(); });
-    return f;
+
+    majEncre(); majChips(); majVisuel();
+    requestAnimationFrame(() => { (choix ? inpPots : inpEncre).focus(); if (choix) inpPots.select(); });
   }
 
   // ── Édition des étagères (référentiel de la salle) ─────────────────
@@ -697,7 +783,7 @@
     return a;
   }
 
-  function demonter() { E = null; }
+  function demonter() { if (E) fermerSaisie(); E = null; }
 
   window.MysSalleEncre = { monter, etatAdresse, demonter, CLES: ['salle', 'vue_salle', 'inventaire_encre', 'etagere', 'niveau', 'filtre_encre', 'etageres'] };
 })();

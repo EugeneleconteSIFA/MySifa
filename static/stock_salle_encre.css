@@ -144,3 +144,69 @@
 @media (hover:none){.se-empl-row:hover{border-color:var(--border)}.se-empl-plein:hover{border-left-color:var(--accent)}}
 /* Téléphone : l'en-tête se resserre un peu, sans redevenir collé. */
 @media (max-width:600px){.se-wrap{padding:14px 14px 22px}.se-entete{gap:16px;margin-bottom:18px}.se-onglets{gap:8px;margin-bottom:18px}.se-onglet{padding:8px 14px}}
+/* ── Saisie des pots : fenêtre violette (couleur de l'inventaire) ──
+   --inv-v* : violet de l'inventaire MyStock, indépendant de la palette
+   (déclaré dans stock_page.py, comme pour l'inventaire des produits finis). */
+.se-btn-inv{background:var(--inv-v);border-color:var(--inv-v);color:white}
+.se-btn-inv:hover{background:var(--inv-v-strong);border-color:var(--inv-v-strong)}
+.se-btn-ajout{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:12px 16px;font-size:14px}
+.se-plus{font-size:18px;line-height:1}
+.se-m-voile{position:fixed;inset:0;z-index:1000;background:rgba(10,14,23,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.se-m{background:var(--card);border:1px solid var(--inv-v);border-radius:16px;width:min(620px,100%);max-height:calc(100vh - 40px);overflow:auto;
+  box-shadow:0 24px 60px -12px var(--inv-v-shadow)}
+.se-m-tete{display:flex;align-items:flex-start;gap:16px;background:var(--inv-v);color:white;padding:18px 20px;border-radius:15px 15px 0 0}
+.se-m-tete>div:first-child{flex:1;min-width:0}
+.se-m-sur{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;opacity:.85}
+.se-m-titre{font-size:24px;font-weight:800;margin-top:2px}
+.se-m-sous{font-size:13px;opacity:.9;margin-top:2px}
+.se-m-fermer{background:rgba(255,255,255,.18);border:none;color:white;width:32px;height:32px;border-radius:10px;font-size:20px;cursor:pointer;flex-shrink:0}
+.se-m-fermer:hover{background:rgba(255,255,255,.3)}
+.se-m-etagere{display:flex;flex-direction:column;gap:3px;border:1.5px solid rgba(255,255,255,.7);border-radius:6px;padding:4px;width:104px;flex-shrink:0}
+.se-m-niv{display:flex;justify-content:space-between;align-items:center;font-size:10px;padding:3px 6px;border-radius:3px;background:rgba(255,255,255,.14)}
+.se-m-niv b{font-weight:700}
+.se-m-niv-plein{background:rgba(255,255,255,.28)}
+.se-m-niv-ici{background:white;color:var(--inv-v-strong);font-weight:800}
+.se-m-corps{display:flex;flex-direction:column;gap:16px;padding:20px}
+.se-m-lbl{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.se-m-recherche{width:100%;font-size:15px;padding:12px 14px}
+.se-m-recherche:focus,.se-m .se-champ:focus{border-color:var(--inv-v);box-shadow:0 0 0 3px var(--inv-v-bg-soft)}
+.se-m-resultats{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.se-m-res{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+.se-m-res:hover,.se-m-res-actif{background:var(--inv-v-bg-soft);border-color:var(--inv-v)}
+.se-m-res-sw,.se-m-encre-sw{width:28px;height:28px;border-radius:50%;flex-shrink:0;background:var(--muted);border:2px solid var(--card);box-shadow:0 0 0 1px var(--border)}
+.se-m-res-txt,.se-m-encre-txt{flex:1;min-width:0}
+.se-m-res-nom{font-size:14px;font-weight:600;color:var(--text)}
+.se-m-res-det{font-size:12px;color:var(--muted)}
+.se-m-encre{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--inv-v);background:var(--inv-v-bg-soft)}
+.se-m-encre-sw{width:44px;height:44px}
+.se-m-encre-nom{font-size:15px;font-weight:700;color:var(--text)}
+.se-m-encre-det{font-size:12px;color:var(--muted);margin-top:2px}
+.se-m-qte{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.se-m-fois{font-size:22px;color:var(--muted);padding-top:30px}
+.se-m-stepper{display:flex;align-items:center;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--card)}
+.se-m-pas{width:46px;height:52px;border:none;background:var(--bg);color:var(--inv-v);font-size:24px;font-weight:700;cursor:pointer;font-family:inherit}
+.se-m-pas:hover{background:var(--inv-v-bg-soft)}
+.se-m-pots-val{width:70px;height:52px;border:none;background:var(--card);color:var(--text);font-size:24px;font-weight:800;text-align:center;font-family:inherit;outline:none}
+.se-m-kg{width:120px;height:52px;font-size:20px;font-weight:700;text-align:right}
+.se-m-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;max-width:260px}
+.se-m-chip{background:var(--bg);border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit}
+.se-m-chip:hover{border-color:var(--inv-v)}
+.se-m-chip-actif{background:var(--inv-v-bg-soft);border-color:var(--inv-v);color:var(--inv-v)}
+.se-m-visuel{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border-radius:12px;background:var(--bg);border:1px solid var(--border)}
+.se-m-rangee-pots{display:flex;align-items:flex-end;gap:5px;flex-wrap:wrap;min-height:30px}
+.se-m-pot{display:block;width:20px;height:26px;border-radius:3px 3px 6px 6px;background:var(--pot,var(--muted));border:1.5px solid var(--border);position:relative}
+.se-m-pot::before{content:'';position:absolute;left:-2px;right:-2px;top:-5px;height:5px;border-radius:2px;background:var(--text2)}
+.se-m-pot-plus{font-size:13px;font-weight:700;color:var(--muted);margin-left:4px}
+.se-m-total{text-align:right;display:flex;flex-direction:column;gap:2px}
+.se-m-total span{font-size:12px;color:var(--muted)}
+.se-m-total b{font-size:26px;font-weight:800;color:var(--inv-v)}
+.se-m-boutons{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:600px){
+  .se-m-voile{padding:0;align-items:flex-end}
+  .se-m{border-radius:16px 16px 0 0;max-height:94vh}
+  .se-m-etagere{display:none}
+  .se-m-fois{display:none}
+  .se-m-boutons .se-btn{flex:1}
+}
+.se-m-encre[hidden],.se-m-recherche[hidden]{display:none}
+@media (max-width:600px){.se-m-boutons .se-btn-inv{flex-basis:100%;order:-1;padding:14px}}
