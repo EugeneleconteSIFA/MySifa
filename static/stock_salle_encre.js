@@ -173,6 +173,9 @@
       h('div', { className: 'se-sous', text: infos.join(' · ') }), rendreEcheance());
 
     const actions = h('div', { className: 'se-actions' });
+    // Feuille vierge à imprimer : inventaire à la main, emplacement par emplacement.
+    actions.appendChild(h('a', { className: 'se-btn se-btn-pdf', href: '/api/stock/salles/' + encodeURIComponent(E.salle) + '/feuille-comptage',
+      target: '_blank', rel: 'noopener', text: 'Feuille de comptage', title: 'PDF à imprimer pour compter à la main' }));
     if (i && i.statut === 'clos') actions.appendChild(lienPdf(i.id));
     if (E.peutEcrire) {
       if (!d.en_cours_id) {
