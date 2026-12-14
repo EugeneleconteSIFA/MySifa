@@ -39,6 +39,7 @@ def _base():
     _mig("2026_12_14_salle_encre.py").appliquer(conn)
     _mig("2026_12_14_salle_encre_rangees_abc.py").appliquer(conn)
     _mig("2026_12_14_salle_encre_frequence.py").appliquer(conn)
+    _mig("2026_12_14_salle_encre_vides.py").appliquer(conn)
     return conn
 
 
@@ -196,6 +197,37 @@ def test_frequence_et_echeance():
     assert e["dernier_clos"] == "2026-12-01" and e["prochain"] == "2026-12-16" and not e["a_faire"]
     assert svc.echeance(conn, "ENC", date(2026, 12, 17))["a_faire"]
     assert [x["salle"] for x in svc.salles_inventoriees(conn)] == ["ENC"]
+
+
+def test_aucun_pot():
+    conn = _base()
+    ets = {e["code"]: e["id"] for e in svc.etageres(conn, "ENC")}
+    mid = 3
+    inv = svc.ouvrir(conn, "ENC", "2026-12-14", "T")
+    svc.marquer_vide(conn, inv, ets["A1"], 2, True, "T")
+    svc.marquer_vide(conn, inv, ets["A1"], 2, True, "T")          # rejouable
+    assert [(v["etagere_id"], v["niveau"]) for v in svc.vides(conn, inv)] == [(ets["A1"], 2)]
+    for mauvais in (0, 99, "x"):
+        try:
+            svc.marquer_vide(conn, inv, ets["A1"], mauvais, True, "T")
+            raise AssertionError(mauvais)
+        except svc.Refus:
+            pass
+    # Des pots comptés ensuite : la marque tombe d'elle-même.
+    svc.ajouter_ligne(conn, inv, {"matiere_id": mid, "etagere_id": ets["A1"], "niveau": 2, "nb_pots": 1}, "T")
+    assert svc.vides(conn, inv) == []
+    # Pots présents : « aucun pot » refusé.
+    try:
+        svc.marquer_vide(conn, inv, ets["A1"], 2, True, "T")
+        raise AssertionError("refus attendu")
+    except svc.Refus:
+        pass
+    svc.marquer_vide(conn, inv, ets["A1"], 3, True, "T")
+    svc.marquer_vide(conn, inv, ets["A1"], 3, False, "T")
+    assert svc.vides(conn, inv) == []
+    svc.marquer_vide(conn, inv, ets["A1"], 3, True, "T")
+    svc.abandonner(conn, inv)
+    assert conn.execute("SELECT COUNT(*) FROM encre_inventaire_vides").fetchone()[0] == 0
 
 
 def test_salle_valide():

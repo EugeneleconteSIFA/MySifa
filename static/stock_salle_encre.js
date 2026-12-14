@@ -210,7 +210,7 @@
           toast('Inventaire clos — écart total ' + fKg(r.compte_kg - r.stock_rvgi_kg) + '.' + envoi);
           if (window.stockEncresRafraichir) window.stockEncresRafraichir();
         });
-        if (reste) clore.title = reste + ' emplacement' + (reste > 1 ? 's' : '') + ' sans pot compté';
+        if (reste) clore.title = reste + ' emplacement' + (reste > 1 ? 's' : '') + ' ni compté ni indiqué « aucun pot »';
         actions.appendChild(clore);
       }
     }
@@ -249,6 +249,23 @@
   }
 
   // ── Plan de la salle ───────────────────────────────────────────────
+  function estVide(etId, niv) {
+    return !!(inv() && (inv().vides || []).some(v => v.etagere_id === etId && Number(v.niveau) === Number(niv)));
+  }
+
+  // « Aucun pot » : l'emplacement est vérifié, rien dessus. Il compte comme fait.
+  async function marquerVide(sel, vide) {
+    try {
+      await api('/api/stock/encres-inventaires/' + inv().id + '/vides', { method: 'PUT',
+        body: JSON.stringify({ etagere_id: sel.etagere, niveau: sel.niveau, vide }) });
+      toast(vide ? 'Aucun pot à ' + libEmpl(etagere(sel.etagere), sel.niveau) + '.' : 'Marque « aucun pot » retirée.');
+    } catch (e) { toast(e.message, 'danger'); return false; }
+    await charger(inv().id);
+    E.sel = sel;
+    rendre();
+    return true;
+  }
+
   function lignesDe(etId, niv) {
     return inv() ? inv().lignes.filter(l => l.etagere_id === etId && l.niveau === niv) : [];
   }
@@ -399,7 +416,8 @@
     p.appendChild(h('div', { className: 'ps-panneau-sub', text: et ? 'Rangée ' + et.rangee + (et.position === 1 ? ' · devant' : '')
       + (ls.length ? ' · ' + fKg(ls.reduce((a, l) => a + l.kg, 0)) : '') : '' }));
     const liste = h('div', { className: 'se-lignes' });
-    if (!ls.length) liste.appendChild(h('div', { className: 'ps-panneau-vide', text: 'Aucune encre comptée ici.' }));
+    if (!ls.length) liste.appendChild(h('div', { className: 'ps-panneau-vide',
+      text: estVide(E.sel.etagere, E.sel.niveau) ? 'Aucun pot à cet emplacement (vérifié).' : 'Aucune encre comptée ici.' }));
     ls.forEach(l => liste.appendChild(rendreLigne(l)));
     p.appendChild(liste);
     if (ecrit()) {
@@ -570,11 +588,29 @@
           boutonSupprimer(l, 'se-mini se-suppr', () => { E.sel = sel; ouvrirSaisie(null); }));
       })) : null;
 
+    let blocAucun = null;
+    if (!ligne && !deja.length) {
+      if (estVide(sel.etagere, sel.niveau)) {
+        blocAucun = h('div', { className: 'se-m-aucun se-m-aucun-pose' },
+          h('span', { className: 'se-repere-fait se-repere-ok', 'aria-hidden': 'true' }, '✓'),
+          h('div', { className: 'se-m-aucun-txt' }, h('b', { text: 'Aucun pot ici' }),
+            h('span', { text: 'Emplacement vérifié. Ajouter une encre retire cette marque.' })),
+          h('button', { type: 'button', className: 'se-mini', text: 'Retirer',
+            onClick: async () => { if (await marquerVide(sel, false)) ouvrirSaisie(null); } }));
+      } else {
+        blocAucun = h('button', { type: 'button', className: 'se-m-aucun', onClick: async () => { if (await marquerVide(sel, true)) fermerSaisie(); } },
+          h('span', { className: 'se-repere-fait', 'aria-hidden': 'true' }),
+          h('div', { className: 'se-m-aucun-txt' }, h('b', { text: 'Aucun pot ici' }),
+            h('span', { text: 'Rien sur cet emplacement : il est coché sans rien compter.' })));
+      }
+    }
+
     const btnSuppr = ligne ? boutonSupprimer(ligne, 'se-btn se-suppr se-m-suppr', () => { E.sel = sel; fermerSaisie(); }) : null;
     const btnAutre = ligne ? null : h('button', { type: 'button', className: 'se-btn', text: 'Ajouter et continuer', title: 'Enregistre et rouvre la saisie pour une autre encre au même endroit' });
     const btnOk = h('button', { type: 'submit', className: 'se-btn se-btn-inv', text: ligne ? 'Enregistrer' : 'Ajouter' });
     const form = h('form', { className: 'se-m-corps' },
       blocDeja,
+      blocAucun,
       h('div', { className: 'se-m-section' }, h('div', { className: 'se-m-lbl', text: deja.length ? 'Ajouter une encre' : 'Encre' }), inpEncre, res, carteEncre),
       h('div', { className: 'se-m-section se-m-qte' },
         h('div', null, h('div', { className: 'se-m-lbl', text: 'Pots' }),
@@ -689,8 +725,9 @@
     ets.forEach(et => {
       for (let n = 1; n <= et.niveaux; n++) {
         const ici = ls.filter(l => l.etagere_id === et.id && Number(l.niveau) === n);
-        // Repère coché = des pots sont comptés ici.
-        out.push({ et, niveau: n, lignes: ici, fait: ici.length > 0,
+        // Repère coché = des pots sont comptés ici, ou « aucun pot » indiqué.
+        const vide = !ici.length && estVide(et.id, n);
+        out.push({ et, niveau: n, lignes: ici, vide, fait: ici.length > 0 || vide,
           pots: ici.reduce((a, l) => a + Number(l.nb_pots), 0),
           kg: ici.reduce((a, l) => a + Number(l.kg), 0) });
       }
@@ -713,12 +750,12 @@
       bloc.appendChild(h('div', { className: 'se-progres' },
         h('div', { className: 'se-progres-txt' },
           h('b', { text: faits.length + ' / ' + tous.length }),
-          h('span', { text: 'emplacements comptés' })),
+          h('span', { text: 'emplacements faits' })),
         h('div', { className: 'se-progres-barre' }, h('i', { style: 'width:' + pct + '%' }))));
     }
     const filtre = E.filtreEmpl || 'tous';
     const tete = h('div', { className: 'se-filtres' });
-    [['tous', 'Tous · ' + tous.length], ['vides', 'Rien compté · ' + (tous.length - faits.length)], ['comptes', 'Comptés · ' + faits.length]]
+    [['tous', 'Tous · ' + tous.length], ['vides', 'À faire · ' + (tous.length - faits.length)], ['comptes', 'Faits · ' + faits.length]]
       .forEach(([v, lib]) => tete.appendChild(h('button', { type: 'button', className: 'se-pill' + (filtre === v ? ' se-pill-actif' : ''), text: lib,
         onClick: () => { E.filtreEmpl = v; rendre(); } })));
     bloc.appendChild(tete);
@@ -755,9 +792,10 @@
         repere,
         h('div', { className: 'se-empl-main' },
           h('div', { className: 'se-empl-code', text: libEmpl(e.et, e.niveau) }),
-          e.lignes.length ? detail : h('div', { className: 'se-empl-meta', text: saisie ? 'Rien compté · touchez pour saisir les pots' : 'Rien compté' })),
+          e.lignes.length ? detail : e.vide ? h('div', { className: 'se-empl-meta se-empl-aucun', text: 'Aucun pot' })
+            : h('div', { className: 'se-empl-meta', text: saisie ? 'Rien compté · touchez pour saisir les pots' : 'Rien compté' })),
         h('div', { className: 'se-empl-droite' },
-          h('div', { className: 'se-empl-pots', text: e.lignes.length ? fN(e.pots) + ' pot' + (e.pots > 1 ? 's' : '') : '—' }),
+          h('div', { className: 'se-empl-pots', text: e.lignes.length ? fN(e.pots) + ' pot' + (e.pots > 1 ? 's' : '') : e.vide ? '0 pot' : '—' }),
           h('div', { className: 'se-empl-meta', text: e.lignes.length ? nbEnc + ' encre' + (nbEnc > 1 ? 's' : '') + ' · ' + fKg(e.kg) : '' })));
       liste.appendChild(ligne);
     });

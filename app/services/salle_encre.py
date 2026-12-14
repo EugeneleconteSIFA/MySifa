@@ -279,6 +279,7 @@ def ajouter_ligne(conn, inventaire_id: int, d: dict, auteur: str) -> int:
         )
         lid = int(cur.lastrowid)
     _retenir_contenance(conn, v["matiere_id"], v["kg_par_pot"])
+    _oublier_vide(conn, inventaire_id, v["etagere_id"], v["niveau"])
     return lid
 
 
@@ -295,6 +296,7 @@ def modifier_ligne(conn, inventaire_id: int, ligne_id: int, d: dict, auteur: str
     if not cur.rowcount:
         raise Refus("Ligne introuvable.")
     _retenir_contenance(conn, v["matiere_id"], v["kg_par_pot"])
+    _oublier_vide(conn, inventaire_id, v["etagere_id"], v["niveau"])
 
 
 def supprimer_ligne(conn, inventaire_id: int, ligne_id: int) -> None:
@@ -305,6 +307,51 @@ def supprimer_ligne(conn, inventaire_id: int, ligne_id: int) -> None:
     )
     if not cur.rowcount:
         raise Refus("Ligne introuvable.")
+
+
+def _oublier_vide(conn, inventaire_id: int, etagere_id: int, niveau: int) -> None:
+    # Des pots comptés ici : l'emplacement n'est plus « aucun pot ».
+    conn.execute(
+        "DELETE FROM encre_inventaire_vides WHERE inventaire_id=? AND etagere_id=? AND niveau=?",
+        (inventaire_id, etagere_id, niveau),
+    )
+
+
+def marquer_vide(conn, inventaire_id: int, etagere_id: int, niveau, vide: bool, auteur: str) -> None:
+    """Indique (ou retire) « aucun pot » sur un emplacement : vérifié, rien dessus."""
+    inv = _en_cours(conn, inventaire_id)
+    et = conn.execute(
+        "SELECT niveaux FROM salle_etageres WHERE id=? AND salle=?", (etagere_id, inv["salle"])
+    ).fetchone()
+    if not et:
+        raise Refus("Étagère introuvable dans cette salle.")
+    try:
+        niveau = int(niveau)
+    except (TypeError, ValueError):
+        raise Refus("Niveau invalide.") from None
+    if not 1 <= niveau <= int(et["niveaux"]):
+        raise Refus("Niveau hors de l'étagère.")
+    if not vide:
+        _oublier_vide(conn, inventaire_id, etagere_id, niveau)
+        return
+    if conn.execute(
+        "SELECT 1 FROM encre_inventaire_lignes WHERE inventaire_id=? AND etagere_id=? AND niveau=?",
+        (inventaire_id, etagere_id, niveau),
+    ).fetchone():
+        raise Refus("Des pots sont comptés ici — supprimez-les d'abord.")
+    conn.execute(
+        """INSERT OR REPLACE INTO encre_inventaire_vides
+           (inventaire_id, etagere_id, niveau, vu_le, vu_par) VALUES (?,?,?,?,?)""",
+        (inventaire_id, etagere_id, niveau, _maintenant(), auteur),
+    )
+
+
+def vides(conn, inventaire_id: int) -> List[Dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT etagere_id, niveau, vu_le, vu_par FROM encre_inventaire_vides WHERE inventaire_id=?",
+        (inventaire_id,),
+    ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def lignes(conn, inventaire_id: int) -> List[Dict[str, Any]]:
@@ -391,6 +438,7 @@ def cloturer(conn, inventaire_id: int, auteur: str) -> Dict[str, Any]:
 def abandonner(conn, inventaire_id: int) -> None:
     _en_cours(conn, inventaire_id)
     conn.execute("DELETE FROM encre_inventaire_lignes WHERE inventaire_id=?", (inventaire_id,))
+    conn.execute("DELETE FROM encre_inventaire_vides WHERE inventaire_id=?", (inventaire_id,))
     conn.execute("DELETE FROM encre_inventaires WHERE id=?", (inventaire_id,))
 
 
@@ -517,6 +565,7 @@ def etat_salle(conn, salle: str, inventaire_id: Optional[int] = None) -> Dict[st
             "id": inv["id"], "date_comptage": inv["date_comptage"], "statut": inv["statut"],
             "ouvert_par": inv["ouvert_par"], "clos_le": inv["clos_le"], "clos_par": inv["clos_par"],
             "lignes": lignes(conn, inv["id"]),
+            "vides": vides(conn, inv["id"]),
             "recap": recapitulatif(conn, inv["id"], liste),
         }
     return out

@@ -177,6 +177,25 @@ async def modifier_ligne(inventaire_id: int, ligne_id: int, request: Request):
     return {"ok": True}
 
 
+@router.put("/api/stock/encres-inventaires/{inventaire_id}/vides")
+async def marquer_vide(inventaire_id: int, request: Request):
+    """« Aucun pot » sur un emplacement : vérifié, rien dessus (ou retrait de la marque)."""
+    user = require_stock_write(request)
+    body = await request.json() or {}
+    with get_db() as conn:
+        _inv_salle(conn, inventaire_id)
+        try:
+            svc.marquer_vide(conn, inventaire_id, int(body.get("etagere_id") or 0),
+                             body.get("niveau"), bool(body.get("vide")), _auteur(user))
+        except svc.Refus as e:
+            raise HTTPException(400, str(e)) from None
+        conn.commit()
+    log_action(user=user, action="UPDATE", module="stock",
+               objet=f"Inventaire des encres #{inventaire_id} — emplacement {body.get('etagere_id')}/{body.get('niveau')}",
+               detail={"aucun_pot": bool(body.get("vide"))}, ip=_ip(request))
+    return {"ok": True}
+
+
 @router.delete("/api/stock/encres-inventaires/{inventaire_id}/lignes/{ligne_id}")
 def supprimer_ligne(inventaire_id: int, ligne_id: int, request: Request):
     require_stock_write(request)
