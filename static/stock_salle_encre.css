@@ -40,9 +40,9 @@
 .se-mur{fill:var(--bg);stroke:var(--text2);stroke-width:2.5}
 .se-repere{font-size:11px;font-weight:700;fill:var(--muted);letter-spacing:1.5px;text-transform:uppercase}
 .se-rangee{font-size:12px;font-weight:700;fill:var(--muted);letter-spacing:.4px;text-transform:uppercase}
-.se-etagere-cadre{fill:none;stroke:var(--text2);stroke-width:1.4}
+.se-etagere-cadre{fill:var(--bg);stroke:var(--border);stroke-width:1.2}
 .se-niveau{cursor:pointer;outline:none}
-.se-niveau-fond{fill:var(--card);stroke:var(--border);stroke-width:1;transition:fill .12s}
+.se-niveau-fond{fill:var(--card);stroke:var(--border);stroke-width:1.2;cursor:pointer;transition:fill .12s}
 .se-niveau:hover .se-niveau-fond,.se-niveau:focus-visible .se-niveau-fond{fill:var(--accent-bg);stroke:var(--accent)}
 .se-niveau-plein .se-niveau-fond{fill:color-mix(in srgb,var(--accent) 12%,var(--card))}
 .se-niveau-trouve .se-niveau-fond{fill:color-mix(in srgb,var(--warn) 35%,var(--card));stroke:var(--warn);stroke-width:2}
@@ -115,7 +115,7 @@
   .se-actions{justify-content:flex-start}
 }
 /* Téléphone : textes du plan lisibles une fois le SVG réduit à la largeur de l'écran. */
-.se-svg-etroit .se-niveau-lib{font-size:18px}
+.se-svg-etroit .se-niveau-lib{font-size:17px}
 .se-svg-etroit .se-niveau-nb{font-size:17px}
 .se-svg-etroit .se-rangee{font-size:17px}
 .se-svg-etroit .se-repere{font-size:15px}

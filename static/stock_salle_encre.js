@@ -270,9 +270,11 @@
     // Au téléphone (affiche à QR code), le plan tient en largeur : allées
     // serrées et niveaux plus hauts pour viser du doigt.
     const etroit = (carte.clientWidth || window.innerWidth) < 600;
-    const LARG = 170, ALLEE = etroit ? 20 : 120, HN = etroit ? 44 : 30, GAP = etroit ? 24 : 36,
+    // Chaque niveau est un bouton à part : PAD = marge dans l'étagère, ESP = espace entre deux niveaux.
+    const PAD = etroit ? 5 : 7, ESP = etroit ? 6 : 9;
+    const LARG = 170, ALLEE = etroit ? 20 : 120, HN = etroit ? 50 : 42, GAP = etroit ? 24 : 36,
       MARGE = etroit ? 10 : 30, TETE = etroit ? 58 : 40, PIED = 40;
-    const hEt = e => e.niveaux * HN;
+    const hEt = e => e.niveaux * HN - ESP + 2 * PAD;
     const hRangee = r => r.ets.reduce((a, e) => a + hEt(e) + GAP, -GAP);
     const H = Math.max(...rangees.map(hRangee)) + TETE + PIED + 2 * MARGE;
     const W = rangees.length * LARG + (rangees.length - 1) * ALLEE + 2 * MARGE;
@@ -292,9 +294,9 @@
       r.ets.slice().sort((a, b) => a.position - b.position).forEach(e => {
         y -= hEt(e);
         const g = s('g', { class: 'se-etagere' }, svg);
-        s('rect', { x: x - 1, y: y - 1, width: LARG + 2, height: hEt(e) + 2, rx: 3, class: 'se-etagere-cadre' }, g);
+        s('rect', { x, y, width: LARG, height: hEt(e), rx: 8, class: 'se-etagere-cadre' }, g);
         for (let n = e.niveaux; n >= 1; n--) {
-          const yy = y + (e.niveaux - n) * HN;
+          const yy = y + PAD + (e.niveaux - n) * HN, hc = HN - ESP;
           const ls = lignesDe(e.id, n);
           const sel = E.sel && E.sel.etagere === e.id && E.sel.niveau === n;
           const cherche = trouve && trouve.has(e.id + ':' + n);
@@ -302,22 +304,22 @@
             class: 'se-niveau' + (ls.length ? ' se-niveau-plein' : '') + (sel ? ' se-niveau-sel' : '') + (cherche ? ' se-niveau-trouve' : ''),
             tabindex: 0, role: 'button', 'aria-label': libEmpl(e, n) + ' — ' + ls.length + ' encre(s)',
           }, g);
-          s('rect', { x, y: yy, width: LARG, height: HN - 2, rx: 2, class: 'se-niveau-fond' }, cel);
-          const lab = s('text', { x: x + 5, y: yy + HN / 2, class: 'se-niveau-lib', 'dominant-baseline': 'central' }, cel);
-          lab.textContent = e.code + ' · niv. ' + n;
+          s('rect', { x: x + PAD, y: yy, width: LARG - 2 * PAD, height: hc, rx: 6, class: 'se-niveau-fond' }, cel);
+          const lab = s('text', { x: x + PAD + 9, y: yy + hc / 2, class: 'se-niveau-lib', 'dominant-baseline': 'central' }, cel);
+          lab.textContent = etroit ? e.code + '·niv.' + n : e.code + ' · niv. ' + n;
           // Une pastille par encre, à sa teinte.
           const encresIci = [...new Set(ls.map(l => l.matiere_id))];
           // Au téléphone, pas la place pour les pastilles : le fond et le nombre de pots suffisent.
           encresIci.slice(0, etroit ? 0 : 5).forEach((mid, k) => {
             const en = encre(mid);
-            const c = s('circle', { cx: x + 96 + k * 11, cy: yy + HN / 2 - 1, r: 4.2, class: 'se-pot' }, cel);
+            const c = s('circle', { cx: x + PAD + 96 + k * 11, cy: yy + hc / 2, r: 4.2, class: 'se-pot' }, cel);
             if (en && en.hex) c.setAttribute('style', 'fill:' + en.hex);
             const tt = s('title', null, c);
             tt.textContent = en ? en.designation : '';
           });
           if (encresIci.length) {
             const pots = ls.reduce((a, l) => a + Number(l.nb_pots), 0);
-            const tx = s('text', { x: x + LARG - 5, y: yy + HN / 2, class: 'se-niveau-nb', 'text-anchor': 'end', 'dominant-baseline': 'central' }, cel);
+            const tx = s('text', { x: x + LARG - PAD - 9, y: yy + hc / 2, class: 'se-niveau-nb', 'text-anchor': 'end', 'dominant-baseline': 'central' }, cel);
             tx.textContent = (!etroit && encresIci.length > 5 ? '+' + (encresIci.length - 5) + ' · ' : '') + fN(pots) + ' p.';
           }
           const choisir = () => {
