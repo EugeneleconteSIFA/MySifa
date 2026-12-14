@@ -252,3 +252,15 @@ button.se-m-aucun:hover{background:var(--inv-v-bg-soft)}
 .se-m-aucun-txt b{font-size:14px;color:var(--inv-v-strong)}
 .se-m-aucun-txt span{font-size:12px;color:var(--muted)}
 .se-empl-aucun{color:var(--inv-v-strong);font-weight:700}
+
+/* Barre collante Abandonner / Clore : apparaît quand l'en-tête sort de l'écran */
+.se-barre-coll{position:sticky;top:10px;height:0;z-index:30}
+.se-barre{position:absolute;right:0;top:0;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 10px 30px -12px var(--inv-v-shadow);opacity:0;transform:translateY(-8px);pointer-events:none;transition:opacity .15s,transform .15s}
+.se-barre.se-barre-visible{opacity:1;transform:none;pointer-events:auto}
+.se-barre-titre{font-size:12px;font-weight:700;color:var(--inv-v-strong);white-space:nowrap}
+.se-barre .se-btn-clore-pret{padding:10px 18px}
+@media (max-width:600px){
+  .se-barre{left:0;right:0;flex-wrap:wrap;padding:8px}
+  .se-barre-titre{flex-basis:100%;text-align:center}
+  .se-barre .se-btn{flex:1}
+}

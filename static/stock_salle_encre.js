@@ -96,7 +96,10 @@
       c.appendChild(h('div', { className: 'se-vide', text: E.erreur || 'Chargement…' }));
       return;
     }
-    c.appendChild(rendreEntete());
+    const entete = rendreEntete();
+    c.appendChild(entete);
+    const barre = rendreBarreActions(entete);
+    if (barre) c.appendChild(barre);
     c.appendChild(rendreOnglets());
     if (E.vue === 'emplacements') c.appendChild(rendreEmplacements());
     else if (E.vue === 'recap') c.appendChild(rendreRecap());
@@ -192,29 +195,55 @@
         actions.appendChild(h('button', { type: 'button', className: 'se-btn', text: "Reprendre l'inventaire en cours",
           onClick: async () => { await charger(d.en_cours_id); rendre(); } }));
       } else {
-        // Clore devient voyant quand tous les emplacements sont comptés.
-        const empl = listeEmplacements();
-        const reste = empl.filter(e => !e.fait).length;
-        actions.appendChild(boutonConfirme('Abandonner', 'Confirmer l’abandon', 'se-btn', async () => {
-          await api('/api/stock/encres-inventaires/' + i.id, { method: 'DELETE' });
-          E.sel = null;
-          await charger(null);
-          toast('Inventaire abandonné.');
-        }));
-        const clore = boutonConfirme(reste ? "Clore l'inventaire" : "Tout est compté · Clore l'inventaire", 'Confirmer la clôture',
-          reste ? 'se-btn' : 'se-btn se-btn-inv se-btn-clore-pret', async () => {
-          const r = await api('/api/stock/encres-inventaires/' + i.id + '/cloturer', { method: 'POST' });
-          await charger(i.id);
-          E.vue = 'recap';
-          const envoi = (r.envoye_a || []).length ? ' PDF envoyé à ' + r.envoye_a.join(', ') + '.' : '';
-          toast('Inventaire clos — écart total ' + fKg(r.compte_kg - r.stock_rvgi_kg) + '.' + envoi);
-          if (window.stockEncresRafraichir) window.stockEncresRafraichir();
-        });
-        if (reste) clore.title = reste + ' emplacement' + (reste > 1 ? 's' : '') + ' ni compté ni indiqué « aucun pot »';
-        actions.appendChild(clore);
+        boutonsEnCours().forEach(b => actions.appendChild(b));
       }
     }
     return h('div', { className: 'se-entete' }, titre, actions);
+  }
+
+  // Abandonner et Clore pendant l'inventaire. Construits deux fois : dans
+  // l'en-tête et dans la barre qui les garde à l'écran pendant le défilement.
+  function boutonsEnCours() {
+    const i = inv();
+    // Clore devient voyant quand tous les emplacements sont comptés.
+    const empl = listeEmplacements();
+    const reste = empl.filter(e => !e.fait).length;
+    const abandon = boutonConfirme('Abandonner', 'Confirmer l’abandon', 'se-btn', async () => {
+      await api('/api/stock/encres-inventaires/' + i.id, { method: 'DELETE' });
+      E.sel = null;
+      await charger(null);
+      toast('Inventaire abandonné.');
+    });
+    const clore = boutonConfirme(reste ? "Clore l'inventaire" : "Tout est compté · Clore l'inventaire", 'Confirmer la clôture',
+      reste ? 'se-btn' : 'se-btn se-btn-inv se-btn-clore-pret', async () => {
+      const r = await api('/api/stock/encres-inventaires/' + i.id + '/cloturer', { method: 'POST' });
+      await charger(i.id);
+      E.vue = 'recap';
+      const envoi = (r.envoye_a || []).length ? ' PDF envoyé à ' + r.envoye_a.join(', ') + '.' : '';
+      toast('Inventaire clos — écart total ' + fKg(r.compte_kg - r.stock_rvgi_kg) + '.' + envoi);
+      if (window.stockEncresRafraichir) window.stockEncresRafraichir();
+    });
+    if (reste) clore.title = reste + ' emplacement' + (reste > 1 ? 's' : '') + ' ni compté ni indiqué « aucun pot »';
+    return [abandon, clore];
+  }
+
+  // Barre collante : visible seulement quand les actions de l'en-tête sont
+  // sorties de l'écran. Hauteur nulle : elle ne décale rien en apparaissant.
+  function rendreBarreActions(entete) {
+    if (E._obsBarre) { E._obsBarre.disconnect(); E._obsBarre = null; }
+    const actions = entete.querySelector('.se-actions');
+    if (!ecrit() || !actions) return null;
+    const barre = h('div', { className: 'se-barre' },
+      h('div', { className: 'se-barre-titre', text: 'Inventaire en cours · ' + fDate(inv().date_comptage) }),
+      ...boutonsEnCours());
+    const coll = h('div', { className: 'se-barre-coll' }, barre);
+    if ('IntersectionObserver' in window) {
+      E._obsBarre = new IntersectionObserver(es => {
+        es.forEach(e => barre.classList.toggle('se-barre-visible', !e.isIntersecting));
+      }, { root: document.getElementById('scroll-area') || null });
+      E._obsBarre.observe(actions);
+    }
+    return coll;
   }
 
   function boutonConfirme(lib, libConfirme, cls, action) {
@@ -908,7 +937,7 @@
     return a;
   }
 
-  function demonter() { if (E) fermerSaisie(); E = null; }
+  function demonter() { if (E) { fermerSaisie(); if (E._obsBarre) E._obsBarre.disconnect(); } E = null; }
 
   window.MysSalleEncre = { monter, etatAdresse, demonter, CLES: ['salle', 'vue_salle', 'inventaire_encre', 'etagere', 'niveau', 'filtre_encre', 'etageres'] };
 })();
