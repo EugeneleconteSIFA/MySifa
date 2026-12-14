@@ -230,6 +230,19 @@ def test_aucun_pot():
     assert conn.execute("SELECT COUNT(*) FROM encre_inventaire_vides").fetchone()[0] == 0
 
 
+def test_feuille_de_comptage():
+    """Feuille vierge : un PDF d'une page de plan, même pour une grande salle (passage en A3)."""
+    from app.services import salle_encre_pdf as pdf
+    ets = [{"id": i, "code": f"{r}{p}", "rangee": r, "rangee_ordre": o, "position": p, "niveaux": 4}
+           for i, (r, o, p) in enumerate((r, o, p) for o, r in enumerate("ABC", 1) for p in (1, 2, 3))]
+    etat = {"salle": {"libelle": "Salle d'encre"}, "kg_par_pot": 5, "etageres": ets,
+            "encres": [{"reference": "885/0001", "designation": "UV - VIOLET C E01"}]}
+    assert pdf.generer_feuille(etat).startswith(b"%PDF")
+    grand = dict(etat, etageres=[dict(e, niveaux=7) for e in ets])
+    assert pdf.generer_feuille(grand).startswith(b"%PDF")
+    assert pdf.generer_feuille(dict(etat, etageres=[], encres=[])).startswith(b"%PDF")
+
+
 def test_salle_valide():
     assert svc.salle_valide(" enc ") == "ENC"
     for m in ("", "EN C", "../x", "A" * 11):
