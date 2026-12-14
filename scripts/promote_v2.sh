@@ -34,7 +34,12 @@ V1_PATH="/home/sifa/production-saas-v1"
 DB_PATH="${V2_PATH}/app/data/production.db"
 BACKUP_DIR="${V2_PATH}/data/backups"
 HEALTHZ_URL="http://localhost:8000/healthz"
-HEALTHZ_TIMEOUT=15
+# Délai MAXIMUM : on attend tant que le service démarre. Une version qui
+# apporte des migrations les joue au boot sur la base de prod (200 Mo) : le
+# 14/12/2026, 96 commits d'un coup ont dépassé les 15 s d'avant, la promotion
+# a été annulée alors que rien n'était cassé. Un service qui tombe arrête
+# l'attente aussitôt (voir verifier_sante).
+HEALTHZ_TIMEOUT=300
 SERVICE_NAME="mysifa"
 APP_USER="sifa"
 
@@ -271,13 +276,23 @@ COMMITS_RAW=""
 verifier_sante() {
     HEALTHZ_OK=0
     local i
+    local etat
     for i in $(seq 1 $HEALTHZ_TIMEOUT); do
         sleep 1
-        if curl -sf "$HEALTHZ_URL" 2>/dev/null | grep -q '"status":"ok"'; then
+        if curl -sf --max-time 3 "$HEALTHZ_URL" 2>/dev/null | grep -q '"status":"ok"'; then
             HEALTHZ_OK=1
             log "    OK après ${i}s"
             break
         fi
+        # Service tombé (erreur d'import, migration qui lève) : inutile
+        # d'attendre, il ne répondra plus.
+        etat=$(systemctl is-active "$SERVICE_NAME" 2>/dev/null)
+        if [[ "$etat" != "active" && "$etat" != "activating" ]]; then
+            log "    Service ${SERVICE_NAME} ${etat} après ${i}s"
+            journalctl -u "$SERVICE_NAME" --no-pager -n 15 2>/dev/null | sed 's/^/      | /'
+            break
+        fi
+        (( i % 15 == 0 )) && log "    ... ${i}s, démarrage en cours (migrations ?)"
     done
     # /healthz ne verifie que la base. Une erreur d'import dans un router ou
     # une fonction de rendu qui leve laisse l'application demarrer, /healthz
@@ -364,7 +379,14 @@ log "1/7 Backup DB"
 if [[ ! -f "$DB_PATH" ]]; then
     fail "DB introuvable : $DB_PATH"
 fi
-cp "$DB_PATH" "$BACKUP_FILE" || fail "Backup DB échoué"
+# `.backup` et pas `cp` : la base tourne en WAL, et une copie du seul fichier
+# principal pendant que le service écrit peut manquer les dernières
+# transactions, voire être incohérente. Repli sur cp si sqlite3 manque.
+if command -v sqlite3 >/dev/null 2>&1; then
+    sqlite3 "$DB_PATH" ".backup '${BACKUP_FILE}'" || fail "Backup DB échoué"
+else
+    cp "$DB_PATH" "$BACKUP_FILE" || fail "Backup DB échoué"
+fi
 log "    OK : $(basename "$BACKUP_FILE")"
 
 # ─── 2. Capture HEAD pour rollback ───────────────────────────────────
@@ -548,14 +570,21 @@ verifier_sante
 
 if [[ "$HEALTHZ_OK" != "1" ]]; then
     log "    KO — ROLLBACK AUTOMATIQUE"
+    # Arrêt AVANT de toucher à la base. Le 14/12/2026, la sauvegarde a été
+    # recopiée pendant que la nouvelle version jouait encore ses migrations :
+    # elle a continué d'écrire dans la base restaurée jusqu'au restart, et
+    # son WAL restait à côté d'un fichier principal qui n'était plus le sien.
+    log "    Arrêt de ${SERVICE_NAME}"
+    systemctl stop "$SERVICE_NAME"
     log "    Restore DB depuis $(basename "$BACKUP_FILE")"
+    rm -f "${DB_PATH}-wal" "${DB_PATH}-shm"
     cp "$BACKUP_FILE" "$DB_PATH"
     chown "${APP_USER}:${APP_USER}" "$DB_PATH"
     log "    git reset --hard ${PREV_HEAD:0:7}"
     gits reset --hard "$PREV_HEAD" --quiet
     chown -R "${APP_USER}:${APP_USER}" "$V2_PATH"
-    log "    Restart ${SERVICE_NAME}"
-    systemctl restart "$SERVICE_NAME"
+    log "    Démarrage ${SERVICE_NAME}"
+    systemctl start "$SERVICE_NAME"
     sleep 3
 
     # Annonce d'échec

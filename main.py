@@ -209,6 +209,26 @@ async def lifespan(app: FastAPI):
     # depuis v1 doit y être transcrite ; le verrou commun empêche deux
     # transcriptions de se disputer le CPU.
     _ecoutes_task = asyncio.create_task(_boucle_ecoutes())
+
+    # Reprises de données longues (migrations EN_FOND) : après le démarrage,
+    # dans un thread, pour que l'application réponde tout de suite. Voir
+    # app/core/migrations/__init__.py.
+    def _migrations_en_fond():
+        try:
+            from app.core.database import get_db
+            from app.core.migrations import appliquer_migrations_en_fond
+
+            with get_db() as _c:
+                for _nom in appliquer_migrations_en_fond(_c):
+                    print(f"[MySifa] migration {_nom} appliquée (en fond).", flush=True)
+        except Exception as e:
+            print(f"[MySifa] migrations en fond interrompues ({type(e).__name__}: {e})", flush=True)
+
+    from config import MIGRATIONS_DISABLED as _migrations_off
+
+    if not _migrations_off:
+        import threading as _threading
+        _threading.Thread(target=_migrations_en_fond, name="migrations-en-fond", daemon=True).start()
     # v1 (staging) partage la DB avec la prod : aucune écriture au boot.
     # Les seeds (emplacements_plan, chat channels) sont la responsabilité exclusive de v2.
     if IS_STAGING:
@@ -1147,4 +1167,9 @@ def users_redirect():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host=HOST, port=PORT, reload=False)
+    # timeout_graceful_shutdown : sans lui, l'arrêt attend que TOUTES les
+    # connexions se ferment, flux SSE du chat compris (/api/chat/stream), qui
+    # ne se ferment jamais. systemd tuait le processus au bout de 90 s : 90 s
+    # de 502 à chaque promotion depuis le 07/12/2026. Au-delà de 5 s, les
+    # connexions encore ouvertes sont coupées ; les navigateurs se reconnectent.
+    uvicorn.run("main:app", host=HOST, port=PORT, reload=False, timeout_graceful_shutdown=5)

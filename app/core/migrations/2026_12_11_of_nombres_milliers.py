@@ -8,6 +8,9 @@ que s'il vaut encore exactement l'ancienne lecture. Voir
 """
 
 NOM = "of_nombres_milliers_pdf"
+# Relit ~140 PDF : ~50 s sur la base de prod. Pas de changement de schéma,
+# donc rien qui doive être prêt avant que l'application réponde.
+EN_FOND = True
 
 
 def appliquer(conn):
