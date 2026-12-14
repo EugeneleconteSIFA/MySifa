@@ -159,6 +159,22 @@ def supprimer_ligne(inventaire_id: int, ligne_id: int, request: Request):
     return {"ok": True}
 
 
+@router.put("/api/stock/encres-inventaires/{inventaire_id}/vides")
+async def marquer_vide(inventaire_id: int, request: Request):
+    """Emplacement vérifié sans pot : coché dans la liste de l'inventaire."""
+    user = require_stock_write(request)
+    body = await request.json() or {}
+    with get_db() as conn:
+        _inv_salle(conn, inventaire_id)
+        try:
+            svc.marquer_vide(conn, inventaire_id, int(body.get("etagere_id") or 0),
+                             body.get("niveau"), bool(body.get("vide")), _auteur(user))
+        except svc.Refus as e:
+            raise HTTPException(400, str(e)) from None
+        conn.commit()
+    return {"ok": True}
+
+
 @router.post("/api/stock/encres-inventaires/{inventaire_id}/cloturer")
 def cloturer(inventaire_id: int, request: Request):
     user = require_stock_write(request)

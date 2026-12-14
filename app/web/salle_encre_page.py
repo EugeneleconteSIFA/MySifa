@@ -28,7 +28,7 @@ router = APIRouter()
 
 
 def _cible(salle: str) -> str:
-    return "/stock?tab=plan-entrepot&salle=" + quote(salle)
+    return "/stock?tab=plan-entrepot&salle=" + quote(salle) + "&vue_salle=emplacements"
 
 
 def _utilisateur(request: Request, retour: str):
@@ -135,12 +135,12 @@ h1{font-size:54px;line-height:1.05;margin:0;font-weight:800}
 <div class="page">
   <div class="surtitre">Inventaire des encres</div>
   <h1>__NOM__</h1>
-  <p class="consigne">Scanne le code avec ton téléphone pour ouvrir le plan de la salle et saisir ce que tu comptes.</p>
+  <p class="consigne">Scanne le code avec ton téléphone pour ouvrir la liste des emplacements à cocher.</p>
   <div class="qr" id="qr"><span class="erreur" id="qr-msg">Chargement du code…</span></div>
   <div class="etapes">
     <div class="etape"><b>1</b>Démarre l'inventaire, ou reprends celui en cours.</div>
-    <div class="etape"><b>2</b>Touche l'étagère et le niveau sur le plan.</div>
-    <div class="etape"><b>3</b>Choisis l'encre, saisis le nombre de pots.</div>
+    <div class="etape"><b>2</b>Touche un emplacement et saisis ses pots, ou coche-le s'il est vide.</div>
+    <div class="etape"><b>3</b>Une case cochée = emplacement fait. Clos quand tout est coché.</div>
   </div>
   <div class="lien">__LIEN__</div>
 </div>

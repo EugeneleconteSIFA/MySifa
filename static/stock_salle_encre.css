@@ -123,7 +123,7 @@
 .se-empls{display:flex;flex-direction:column;gap:6px;max-width:900px}
 .se-empl-rangee{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 2px}
 .se-empl-liste{display:flex;flex-direction:column;gap:8px}
-.se-empl-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;width:100%;text-align:left;font-family:inherit;
+.se-empl-row{display:flex;justify-content:space-between;align-items:center;gap:14px;width:100%;text-align:left;font-family:inherit;
   background:var(--card);border:1px solid var(--border);border-left:4px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;color:var(--text)}
 .se-empl-row:hover{border-color:var(--accent)}
 .se-empl-plein{border-left-color:var(--accent)}
@@ -210,3 +210,21 @@
 }
 .se-m-encre[hidden],.se-m-recherche[hidden]{display:none}
 @media (max-width:600px){.se-m-boutons .se-btn-inv{flex-basis:100%;order:-1;padding:14px}}
+/* Liste à cocher : case cochée = inventaire de l'emplacement fait (violet inventaire). */
+.se-case{width:30px;height:30px;flex-shrink:0;border-radius:8px;border:2px solid var(--border);background:var(--bg);color:white;
+  font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;font-family:inherit}
+.se-case:not(:disabled):hover{border-color:var(--inv-v)}
+.se-case-ok{background:var(--inv-v);border-color:var(--inv-v)}
+.se-case-auto{cursor:default}
+.se-case:disabled{cursor:default}
+.se-empl-fait{border-left-color:var(--inv-v)}
+.se-empl-fait .se-empl-code{color:var(--text2)}
+.se-empl-plein .se-empl-pots{color:var(--inv-v)}
+.se-progres{display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:6px}
+.se-progres-txt{display:flex;align-items:baseline;gap:8px;font-size:13px;color:var(--muted)}
+.se-progres-txt b{font-size:22px;font-weight:800;color:var(--inv-v)}
+.se-progres-barre{height:8px;border-radius:999px;background:var(--bg);overflow:hidden}
+.se-progres-barre i{display:block;height:100%;background:var(--inv-v);border-radius:999px;transition:width .3s}
+@media (hover:none){.se-empl-fait:hover{border-left-color:var(--inv-v)}}
+@media (max-width:600px){.se-empl-row{padding:12px}.se-case{width:34px;height:34px}}
+@media (max-width:600px){.se-empl-des{white-space:normal;overflow-wrap:anywhere}}
