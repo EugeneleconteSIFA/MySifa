@@ -29,6 +29,10 @@
 .ps-t-divers .ps-forme{fill:color-mix(in srgb,var(--warn) 9%,var(--card));stroke:color-mix(in srgb,var(--warn) 45%,var(--muted))}
 .ps-t-locaux .ps-forme{fill:color-mix(in srgb,var(--muted) 16%,var(--card));stroke:var(--muted)}
 .ps-t-locaux .ps-lib{fill:var(--muted)}
+.ps-t-salle .ps-forme{fill:color-mix(in srgb,var(--accent) 10%,var(--card));stroke:color-mix(in srgb,var(--accent) 60%,var(--muted))}
+.ps-t-salle .ps-lib{fill:var(--text)}
+.ps-vue-batiment .ps-t-salle[role=button]{cursor:pointer}
+.ps-vue-batiment .ps-t-salle[role=button]:hover .ps-forme{fill:color-mix(in srgb,var(--accent) 22%,var(--card))}
 .ps-lib{fill:var(--text);font-weight:600}
 .ps-sous{fill:var(--text2);font-weight:600}
 .ps-titre{fill:var(--text);font-weight:800;letter-spacing:.02em}
@@ -125,6 +129,7 @@ circle.ps-poignee{cursor:grab}
 .ps-sw-machine{background:color-mix(in srgb,var(--warn) 24%,var(--card));border-color:color-mix(in srgb,var(--warn) 80%,var(--text))}
 .ps-sw-divers{background:color-mix(in srgb,var(--warn) 9%,var(--card));border-color:color-mix(in srgb,var(--warn) 45%,var(--muted))}
 .ps-sw-locaux{background:color-mix(in srgb,var(--muted) 16%,var(--card));border-color:var(--muted)}
+.ps-sw-salle{background:color-mix(in srgb,var(--accent) 10%,var(--card));border-color:color-mix(in srgb,var(--accent) 60%,var(--muted))}
 .ps-sw-entree{border:none;height:2px;background:var(--muted)}
 .ps-sw-limite{border:none;height:0;border-top:1px dashed var(--muted)}
 

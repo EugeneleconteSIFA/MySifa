@@ -12,8 +12,10 @@ import re
 
 TYPES = (
     "contour", "limite", "entree", "batiment", "titre", "rack", "sol",
-    "zone", "allee", "machine", "divers", "locaux",
+    "zone", "allee", "machine", "divers", "locaux", "salle",
 )
+# `salle` : local à étagères (salle d'encre). Son préfixe relie l'élément à
+# ses étagères (`salle_etageres.salle`) ; cliqué, il ouvre le plan de la salle.
 # Types décrits par une suite de points plutôt que par un rectangle.
 # `batiment` : zone polygonale qu'on clique pour voir le détail du bâtiment.
 TYPES_POINTS = ("contour", "limite", "entree", "batiment")

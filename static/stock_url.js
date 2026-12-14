@@ -396,8 +396,17 @@ function _stockParamsBase() {
   } else if (tab === 'reception') {
     if (S.recepExpandedId != null) p.lot = String(S.recepExpandedId);
   } else if (tab === 'plan-entrepot') {
+    if (S.planSalle) {
+      // Salle à étagères : son module dit ce que l'adresse porte.
+      p.salle = S.planSalle; nav += '/salle:' + S.planSalle;
+      const a = (window.MysSalleEncre && MysSalleEncre.etatAdresse()) || S.planSalleInit || {};
+      Object.keys(a).forEach(k => { if (a[k] != null && a[k] !== '') p[k] = String(a[k]); });
+      if (a.vue_salle) nav += '/' + a.vue_salle;
+      if (a.inventaire_encre) nav += '/inv:' + a.inventaire_encre;
+    } else {
     if (S.planBat != null) { p.batiment = String(S.planBat); nav += '/bat:' + S.planBat; }
     if (S.planSel != null) p.element = String(S.planSel);
+    }
   }
   return { params: p, nav: nav };
 }
@@ -567,6 +576,23 @@ async function stockOuvrirObjetsUrl(u, complet) {
   if (tab === 'plan-entrepot') {
     const bat = u.get('batiment', null), elt = u.get('element', null);
     const num = v => (/^[0-9]+$/.test(v) ? Number(v) : v);
+    const salle = u.get('salle', null);
+    if (salle && /^[A-Za-z0-9]{1,10}$/.test(salle)) {
+      const ent = v => (v && /^[0-9]{1,9}$/.test(v) ? v : null);
+      const init = {
+        inventaire_encre: ent(u.get('inventaire_encre', null)), etagere: ent(u.get('etagere', null)), niveau: ent(u.get('niveau', null)),
+        vue_salle: u.get('vue_salle', null, ['recap', 'historique']),
+        filtre_encre: u.get('filtre_encre', null, ['absentes', 'toutes']),
+        etageres: u.get('etageres', null, ['edition']),
+      };
+      const cur = window.MysSalleEncre && MysSalleEncre.etatAdresse();
+      const pareil = cur && S.planSalle === salle.toUpperCase()
+        && ['inventaire_encre', 'etagere', 'niveau', 'vue_salle', 'filtre_encre', 'etageres'].every(k => String(cur[k] || '') === String(init[k] || ''));
+      if (!pareil) ouvrirPlanSalle(salle, init);
+      await stockModaleUrl(u);
+      return;
+    }
+    if (S.planSalle) { S.planSalle = null; if (!bat) buildPlanEntrepot(); }
     if (bat && _STOCK_CLE.test(bat)) { if (String(S.planBat) !== bat) ouvrirPlanBatiment(num(bat)); }
     else if (complet && S.planBat != null) { S.planBat = null; S.planSel = null; buildPlanEntrepot(); }
     if (elt && _STOCK_CLE.test(elt)) { try { selectionnerPlanElement(num(elt), true); } catch (e) {} }

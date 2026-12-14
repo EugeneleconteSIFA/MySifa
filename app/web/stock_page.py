@@ -2790,8 +2790,10 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <script src="/static/support_widget.js"></script>
 <script>window.__MYSIFA_APP__='stock';</script>
 <link rel="stylesheet" href="/static/mysifa_stock_modals.css?v=fiche2-mp2">
-<link rel="stylesheet" href="/static/plan_site.css?v=2">
-<script src="/static/plan_site.js?v=2"></script>
+<link rel="stylesheet" href="/static/plan_site.css?v=3">
+<script src="/static/plan_site.js?v=3"></script>
+<link rel="stylesheet" href="/static/stock_salle_encre.css?v=2">
+<script src="/static/stock_salle_encre.js?v=2"></script>
 <script src="/static/mysifa_stock_modals.js?v=unite4"></script>
 <script src="/static/mysifa_scanner.js?v=1"></script>
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
@@ -2807,7 +2809,7 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <!-- Adresse de la page : onglet, filtres, tri, objet ouvert (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/mysifa_haut_de_page.js?v=1" defer></script>
-<script src="/static/stock_url.js?v=10"></script>
+<script src="/static/stock_url.js?v=11"></script>
 <script src="/static/mysifa_calc.js"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
 <script src="/static/chat_widget.js?v=24"></script>
@@ -2847,6 +2849,8 @@ let S = {
   planSite: null,            // éléments du plan du site (plan_site_elements)
   planSel: null,             // id de l'élément sélectionné sur le plan
   planBat: null,             // id du bâtiment affiché en détail (null = vue site)
+  planSalle: null,           // préfixe de la salle ouverte (salle d'encre…), null = pas de salle
+  planSalleInit: null,       // état de la salle à rétablir (adresse) au prochain montage
   planZoomAnim: false,       // anime le zoom à l'entrée dans un bâtiment
   modalMvt: null,
   modalType: 'entree',
@@ -15824,6 +15828,36 @@ function renderPlanPanneau(panneau, el) {
   panneau.appendChild(row);
 }
 
+// ── Salle à étagères (salle d'encre) : static/stock_salle_encre.js ──
+function ouvrirPlanSalle(prefixe, init) {
+  S.planSalle = prefixe ? String(prefixe).toUpperCase() : null;
+  S.planSalleInit = init || null;
+  const area = document.getElementById('scroll-area');
+  if (area) area.scrollTop = 0;
+  buildPlanEntrepot();
+}
+
+function buildPlanVueSalle(wrap, site, bats) {
+  const el = site.find(e => e.type === 'salle' && String(e.prefixe || '').toUpperCase() === S.planSalle);
+  const bat = el ? bats.find(b => MysPlanSite.elementsDuBatiment(b, site).some(x => x.id === el.id)) : null;
+  const ariane = [{ libelle: '← Plan du site', onClick: () => { S.planSalle = null; S.planBat = null; S.planSel = null; buildPlanEntrepot(); } }];
+  if (bat) ariane.push({ libelle: bat.libelle || 'Bâtiment', onClick: () => { S.planSalle = null; ouvrirPlanBatiment(bat.id); } });
+  // Un nouveau rendu de l'onglet (rafraîchissement) garde l'endroit regardé dans la salle.
+  const init = S.planSalleInit || (window.MysSalleEncre && MysSalleEncre.etatAdresse()) || {};
+  S.planSalleInit = null;
+  if (bat) S.planBat = bat.id;
+  MysSalleEncre.monter(wrap, {
+    salle: S.planSalle,
+    init: {
+      inventaire: init.inventaire_encre || null, etagere: init.etagere, niveau: init.niveau,
+      vue: init.vue_salle, filtre: init.filtre_encre, etageres: init.etageres,
+    },
+    peutEcrire: !S.stockReadOnly,
+    ariane,
+    surChange: () => { try { stockSyncUrl(); } catch (e) {} },
+  });
+}
+
 // ── Vue site : un clic sur un bâtiment ouvre son détail ────────────
 function ouvrirPlanBatiment(id) {
   S.planBat = id;
@@ -16063,6 +16097,7 @@ function buildPlanVueBatiment(wrap, site, bat, bats, codes) {
     statut: el => planStatutElement(el, codes),
     cellules: el => el.type === 'rack' ? planRangees(el, codes) : null,
     onSelect: el => selectionnerPlanElement(el ? el.id : null, true),
+    onSalle: el => ouvrirPlanSalle(el.prefixe),
   });
   S.planZoomAnim = false;
   if (S.planSel != null) S._planVue.selectionner(S.planSel);
@@ -16085,7 +16120,36 @@ function buildPlanVueBatiment(wrap, site, bat, bats, codes) {
     j.style.margin = '-4px 0 14px';
     panneau.appendChild(j);
   }
+  // Salles à étagères (salle d'encre) : on y entre depuis le plan ou d'ici.
+  const salles = dedans.filter(e => e.type === 'salle' && e.prefixe);
+  if (salles.length) {
+    const ls = document.createElement('div');
+    ls.className = 'ps-bat-liste';
+    ls.style.marginBottom = '10px';
+    salles.forEach(e => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ps-bat-carte';
+      const nom = document.createElement('div');
+      nom.className = 'ps-bat-carte-nom';
+      const n1 = document.createElement('span');
+      n1.textContent = e.libelle || e.prefixe;
+      const n2 = document.createElement('span');
+      n2.style.cssText = 'color:var(--muted);font-weight:400';
+      n2.textContent = '→';
+      nom.appendChild(n1); nom.appendChild(n2);
+      btn.appendChild(nom);
+      const s2 = document.createElement('div');
+      s2.className = 'ps-bat-carte-sub';
+      s2.textContent = 'Plan des étagères · inventaire';
+      btn.appendChild(s2);
+      btn.addEventListener('click', () => ouvrirPlanSalle(e.prefixe));
+      ls.appendChild(btn);
+    });
+    panneau.appendChild(ls);
+  }
   if (!porteurs.length) {
+    if (salles.length) return;
     const v = document.createElement('div');
     v.className = 'ps-panneau-vide';
     v.textContent = 'Aucun rack ni zone de stockage rattaché à des emplacements dans ce bâtiment.';
@@ -16205,6 +16269,14 @@ function buildPlanEntrepot() {
   // Le SVG doit être dans le document pour que les gestes se calculent.
   area.appendChild(wrap);
   const bats = site.filter(e => e.type === 'batiment' && (e.points || []).length >= 3);
+  if (S.planSalle && window.MysSalleEncre) {
+    // La salle remplace toute la page du plan : pas d'en-tête d'emplacements.
+    wrap.innerHTML = '';
+    wrap.style.padding = '0';
+    buildPlanVueSalle(wrap, site, bats);
+    return;
+  }
+  if (window.MysSalleEncre) MysSalleEncre.demonter();
   const bat = bats.find(b => b.id === S.planBat) || null;
   S._planVue = null;
   if (bat) {

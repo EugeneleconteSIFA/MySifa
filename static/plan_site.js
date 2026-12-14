@@ -14,6 +14,7 @@
  *     compte: el => nombre | null,                           // pastille de comptage
  *     onBatiment: bat => {},     // lecture, vue site : clic sur un bâtiment
  *     onSelect: el => {},        // clic sur un élément (null = clic dans le vide)
+ *     onSalle: el => {},         // lecture : clic sur une salle (salle d'encre…)
  *     onChange: el => {},        // édition : fin d'un déplacement / redimensionnement
  *   });
  *   plan.selectionner(id); plan.redessiner(elements);
@@ -39,6 +40,7 @@
     machine: 'Machine',
     divers: 'Rangement divers',
     locaux: 'Bureaux · locaux',
+    salle: 'Salle à étagères',
     titre: 'Nom de bâtiment',
     batiment: 'Bâtiment (zone cliquable)',
     contour: 'Contour des bâtiments',
@@ -289,13 +291,14 @@
       // Ordre de peinture : contours d'abord, puis surfaces, textes et traits.
       // En vue site, les bâtiments passent au-dessus de tout : ce sont eux qu'on clique.
       const rang = t => ({
-        contour: 0, batiment: vueSite ? 9 : 0.5, locaux: 1, machine: 1, zone: 1,
+        contour: 0, batiment: vueSite ? 9 : 0.5, locaux: 1, salle: 1, machine: 1, zone: 1,
         sol: 2, divers: 2, allee: 2, rack: 3, titre: 4, limite: 5, entree: 5,
       }[t] ?? 3);
       visibles().slice().sort((a, b) => rang(a.type) - rang(b.type) || (a.ordre || 0) - (b.ordre || 0)).forEach(e => {
         const lie = TYPES_LIENS.includes(e.type) && !!e.prefixe;
         const bat = e.type === 'batiment';
-        const cliquable = edition || (vueSite ? bat : lie);
+        const salle = e.type === 'salle' && !!e.prefixe && !!opts.onSalle;
+        const cliquable = edition || (vueSite ? bat : (lie || salle));
         const g = mk('g', {
           class: 'ps-el ps-t-' + e.type + (lie ? ' ps-lie' : '') + (e.id === selId ? ' ps-sel' : ''),
           'data-id': e.id,
@@ -306,7 +309,9 @@
           const tt = mk('title', null, g);
           tt.textContent = bat && vueSite
             ? (e.libelle || 'Bâtiment') + ' — voir le détail des emplacements'
-            : (e.libelle || LIBELLES_TYPES[e.type] || '') + (e.prefixe ? ' — emplacements ' + e.prefixe + '…' : '');
+            : salle && !edition
+              ? (e.libelle || 'Salle') + ' — ouvrir le plan de la salle'
+              : (e.libelle || LIBELLES_TYPES[e.type] || '') + (e.prefixe ? ' — emplacements ' + e.prefixe + '…' : '');
         }
         if (TYPES_POINTS.includes(e.type)) dessinerPoints(g, e, edition);
         else if (e.type === 'titre') dessinerTitre(g, e);
@@ -338,6 +343,7 @@
         if (e && e.type === 'batiment' && opts.onBatiment) opts.onBatiment(Object.assign({}, e));
         return;
       }
+      if (!edition && e && e.type === 'salle' && e.prefixe && opts.onSalle) { opts.onSalle(Object.assign({}, e)); return; }
       if (!edition && e && !(TYPES_LIENS.includes(e.type) && e.prefixe)) { choisir(null); return; }
       choisir(e);
     }
@@ -436,7 +442,7 @@
   // Légende : types présents sur le plan, dans l'ordre de la légende d'origine.
   function legende(elements) {
     const presents = new Set((elements || []).map(e => e.type));
-    const ordre = ['rack', 'sol', 'zone', 'machine', 'divers', 'locaux', 'entree', 'limite'];
+    const ordre = ['rack', 'sol', 'zone', 'machine', 'divers', 'locaux', 'salle', 'entree', 'limite'];
     const wrap = document.createElement('div');
     wrap.className = 'ps-legende';
     ordre.filter(t => presents.has(t)).forEach(t => {

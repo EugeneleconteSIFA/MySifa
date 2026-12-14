@@ -3289,8 +3289,8 @@ __SETTINGS_FAMILLES__
 <script src="/static/settings_mobile.js?v=1"></script>
 <script src="/static/settings_reunion_types.js?v=1"></script>
 <script src="/static/settings_typologies.js?v=2"></script>
-<link rel="stylesheet" href="/static/plan_site.css?v=2">
-<script src="/static/plan_site.js?v=2"></script>
+<link rel="stylesheet" href="/static/plan_site.css?v=3">
+<script src="/static/plan_site.js?v=3"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
 <script src="/static/chat_widget.js?v=24"></script>
 <script src="/static/chat_widget_v2.js?v=12"></script>
@@ -9750,6 +9750,7 @@ const _PLAN_DEFAUTS = {
   machine: { libelle: 'Machine', w: 40, h: 30 },
   divers: { libelle: 'Rangement', w: 50, h: 16 },
   locaux: { libelle: 'Bureaux', w: 80, h: 30 },
+  salle: { libelle: 'Salle', w: 60, h: 40 },
   titre: { libelle: 'BÂTIMENT', w: 100, h: 18 },
   batiment: { libelle: 'Bâtiment' },
 };
@@ -9759,7 +9760,7 @@ async function initPlanSiteEditor() {
   if (!carte || !window.MysPlanSite) return;
   const sel = document.getElementById('plan-site-type');
   if (sel && !sel.options.length) {
-    ['rack', 'sol', 'zone', 'allee', 'machine', 'divers', 'locaux', 'titre', 'batiment', 'entree', 'limite', 'contour'].forEach(t => {
+    ['rack', 'sol', 'zone', 'allee', 'machine', 'divers', 'locaux', 'salle', 'titre', 'batiment', 'entree', 'limite', 'contour'].forEach(t => {
       const o = document.createElement('option');
       o.value = t; o.textContent = MysPlanSite.LIBELLES_TYPES[t];
       sel.appendChild(o);
