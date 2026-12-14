@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier — Aide conducteur préparateur</title>
+<link rel="stylesheet" href="affiches-machines.css">
+<style>
+:root{ --border:#94a3b8; --line:#cbd5e1; --text2:#1e293b; --muted:#475569; --accent:#0e7490; --accent-bg:rgba(14,116,144,.14) } /* hex-ok : contraste impression */
+.entete-compact .title{ gap:1.5mm; padding-bottom:2.5mm }
+.entete-compact .title .ligne{ display:flex; justify-content:space-between; align-items:center; gap:4mm }
+.entete-compact h1{ font-size:46px }
+.entete-compact .hd-m{ font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; padding:5px 12px; border:1.5px solid var(--accent); border-radius:999px; color:var(--accent) }
+/* Peu d'étapes : on les fait grandes, lisibles à distance */
+section{ display:flex; flex-direction:column }
+.sec-t{ font-size:19px; margin-top:3mm }
+.sec-t .ic{ width:24px; height:24px; color:var(--accent) }
+.steps li{ grid-template-columns:60px 1fr; gap:18px; align-items:center; padding:2.8mm 0; border-bottom-width:1.5px }
+.num{ width:60px; height:60px; font-size:30px }
+.steps .t{ font-size:30px; padding-top:0 }
+.steps .d{ font-size:21px; margin-top:5px }
+.entete-compact .hd-m{ white-space:nowrap }
+.oeil{ margin-top:auto; display:flex; align-items:center; gap:5mm; border:2.5px solid var(--danger); background:var(--danger-bg); border-radius:12px; padding:4mm 6mm }
+.oeil svg{ width:44px; height:44px; color:var(--danger); flex-shrink:0 }
+.oeil b{ display:block; font-size:28px; font-weight:800; line-height:1.15 }
+.oeil span{ display:block; font-size:20px; font-weight:600; color:var(--text2); margin-top:1.5mm }
+.pts{ margin:1.5mm 0 0; padding:0 0 0 6mm; font-size:19px; list-style:disc; font-weight:500; color:var(--text2); line-height:1.35 }
+.pts li{ display:list-item; padding:.6mm 0; border:0 }
+.pts li::marker{ color:var(--accent) }
+.bandeau{ position:absolute; z-index:2; top:25mm; right:-35mm; width:120mm; transform:translateY(-50%) rotate(45deg); text-indent:1.5px; text-align:center;
+  background:var(--accent); color:white; font-size:19px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase;
+  padding:3.5mm 0; line-height:1.1 }
+.bandeau.polyvalent{ background:#15803d; font-size:15px; padding:2.4mm 0 } /* hex-ok : vert rôle polyvalent */
+.page{ position:relative }
+.entete-compact h1{ padding-right:30mm }
+.ordre{ font-size:15px; font-weight:700; color:var(--text2) }
+</style>
+</head>
+<body>
+
+<div class="page entete-compact">
+  <div class="bandeau polyvalent">Aide conducteur<br>préparateur</div>
+  <div class="title">
+    <div class="ligne">
+      <h1>Épauler la <em>ligne</em></h1>
+    </div>
+  </div>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>En calage machine <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t"><em>Aider</em> au calage
+        <ul class="pts"><li>Encriers</li><li>Clichés</li><li>Rangement et nettoyage</li><li>Vider et changer les bennes</li></ul></div></li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.5-3.5z"/></svg>En production <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t">Participer au <em>conditionnement</em>
+        <span class="d">Mise en carton, insertion des mandrins</span></div></li>
+      <li><span class="num">2</span><div class="t"><em>Préparer</em> les dossiers suivants
+        <span class="d">Règle des 7 heures : tout est prêt pour les 7 h suivantes</span></div></li>
+      <li><span class="num">3</span><div class="t"><em>Découper les mandrins</em>
+        <span class="d">Pour ne pas en manquer sur les dossiers suivants</span></div></li>
+      <li><span class="num">4</span><div class="t">Gérer les <em>plaques et les clichés</em>
+        <ul class="pts">
+          <li>Vérifier que la plaque est en bon état et dans sa pochette</li>
+          <li>Plaque HS : la signaler</li>
+          <li>Fin de dossier : ranger et remonter</li>
+        </ul></div></li>
+      <li><span class="num">5</span><div class="t"><em>Nettoyer et ranger</em> l'atelier</div></li>
+    </ol>
+  </section>
+
+  <div class="oeil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+    <div><b>Toujours garder un œil sur la ligne</b><span>En particulier en cas d'absence du conducteur</span></div></div>
+</div>
+
+</body>
+</html>

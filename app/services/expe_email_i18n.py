@@ -69,6 +69,8 @@ def expe_rfq_email_strings(lang: str, *, cp: str, user_nom: str) -> dict[str, st
             "pallets_label": "Pallets",
             "pallet_type_label": "Pallet type",
             "constraints_label": "Constraints",
+            "country_label": "Country",
+            "address_label": "Delivery address",
             "how_title": "How to reply",
             "step1": (
                 "Click the button below — it opens your personal page, "
@@ -111,6 +113,8 @@ def expe_rfq_email_strings(lang: str, *, cp: str, user_nom: str) -> dict[str, st
         "pallets_label": "Palettes",
         "pallet_type_label": "Type de palette",
         "constraints_label": "Contraintes",
+        "country_label": "Pays",
+        "address_label": "Adresse de livraison",
         "how_title": "Comment répondre",
         "step1": (
             "Cliquez sur le bouton ci-dessous — il ouvre votre page personnelle, "

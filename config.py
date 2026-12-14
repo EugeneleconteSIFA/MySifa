@@ -271,6 +271,8 @@ EXPE_DEVIS_FROM = os.getenv("EXPE_DEVIS_FROM", "expeditions@sifa.pro")
 # boîte expéditions est l'expéditrice, elle garde déjà sa copie dans
 # « Éléments envoyés » — l'y remettre en copie ferait un doublon.
 EXPE_DEVIS_CC = os.getenv("EXPE_DEVIS_CC", "")
+# Pays de destination proposé à la création d'une demande de devis transport.
+EXPE_DEVIS_PAYS_DEFAUT = os.getenv("EXPE_DEVIS_PAYS_DEFAUT", "France")
 # Adresses publiques depuis lesquelles une ouverture d'email ne peut être que
 # la nôtre (nos bureaux, le VPS). Liste séparée par des virgules : IP exacte
 # (« 92.154.13.4 ») ou préfixe terminé par un point (« 92.154.13. »).

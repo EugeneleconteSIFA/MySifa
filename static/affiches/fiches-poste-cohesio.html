@@ -5,158 +5,234 @@
 <title>Atelier — Fiches de poste Cohésio</title>
 <link rel="stylesheet" href="affiches-machines.css">
 <style>
-/* En-tête compact, repris de la fiche Errepi */
-.entete-compact .title{ gap:1.5mm; padding-bottom:2.5mm }
-.entete-compact .title .ligne{ display:flex; justify-content:space-between; align-items:center; gap:4mm }
-.entete-compact .hd-m{ font-size:11px; font-weight:700; letter-spacing:2px; text-transform:uppercase; padding:5px 12px; border:1.5px solid var(--accent); border-radius:999px; color:var(--accent); white-space:nowrap }
-.entete-compact .eyebrow .logo-brand{ font-size:13px; letter-spacing:0; margin-right:2mm }
-.page.entete-compact{ position:relative }
-.entete-compact .title{ padding-right:24mm }
+/* Impression : aucune transparence. Une ombre ou un fond rgba() devient un
+   masque dans le PDF, que l'imprimante aplatit en rectangle gris. */
+:root{ --accent-bg:#e6f4f7; --danger-bg:#fdf0f0; --warn-bg:#faf0ec } /* hex-ok : équivalents opaques sur blanc */
+/* Une seule DA pour toutes les fiches : aucune règle propre à une page. */
+
+/* En-tête et bandeau de rôle */
+.page{ position:relative; gap:5mm }
+.title{ gap:1.5mm; padding-bottom:2.5mm; padding-right:24mm }
+.title .ligne{ display:flex; justify-content:space-between; align-items:center; gap:4mm }
+h1{ font-size:36px }
 .bandeau{ position:absolute; z-index:2; top:25mm; right:-35mm; width:120mm; transform:translateY(-50%) rotate(45deg); text-indent:1.5px; text-align:center;
   background:var(--accent); color:white; font-size:19px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase;
-  padding:3.5mm 0; line-height:1.1; box-shadow:0 1px 4px rgba(15,23,42,.25) }
-.page.p4 h1{ font-size:36px }
-.cq{ border:2.5px solid var(--accent); border-radius:12px; padding:4mm 5mm; background:var(--accent-bg); display:flex; flex-direction:column; gap:3mm }
-.cq-t{ font-size:24px; font-weight:800; color:var(--accent); letter-spacing:-.3px }
-.cq-quand{ display:flex; align-items:center; gap:2.5mm; flex-wrap:wrap }
-.cq-k{ font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--text2); margin-right:1mm }
-.cq-chip{ font-size:16px; font-weight:700; padding:1.5mm 4mm; border-radius:999px; background:var(--card); border:1.5px solid var(--accent); color:var(--accent) }
-.cq-chip.fort{ background:var(--accent); color:white }
-.cq-tab{ width:100%; border-collapse:collapse; background:var(--card); border-radius:8px; overflow:hidden }
-.cq-tab td{ padding:2.4mm 3mm; border-bottom:1px solid var(--border); font-size:15px; color:var(--text2) }
-.cq-tab tr:last-child td{ border-bottom:none }
-.cq-tab td.k{ font-size:18px; font-weight:700; color:var(--text); width:42%; white-space:nowrap }
-.cq-tab td.k::before{ content:""; display:inline-block; width:4.2mm; height:4.2mm; border:2px solid var(--text); border-radius:3px; margin-right:3mm; vertical-align:-0.6mm }
-.cq-bas{ display:flex; align-items:center; justify-content:space-between; gap:4mm }
-.cq-oblig{ font-size:17px; font-weight:800; color:var(--danger); background:var(--card); border:2px solid var(--danger); padding:1.5mm 4mm; border-radius:8px }
-.cq-note{ font-size:17px; font-weight:700; color:var(--text) }
-.extra{ border:2px dashed var(--accent); border-radius:12px; padding:3.5mm 5mm; display:flex; flex-direction:column; gap:2mm }
-.extra-t{ font-size:13px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
-.extra-l{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:1.5mm }
-.extra-l li{ font-size:19px; font-weight:700; color:var(--text) }
-.extra-l li::before{ content:"+"; color:var(--accent); font-weight:800; margin-right:3mm }
-.cq-tab.cadre{ border:1.5px solid var(--border) }
-.page.p5 .cq-tab td{ padding:2.6mm 3mm }
-.p5-droite{ display:flex; flex-direction:column; gap:3mm; justify-content:center }
-.p5-droite .cq-oblig{ text-align:center; font-size:18px; padding:3mm 4mm }
+  padding:3.5mm 0; line-height:1.1 }
+.bandeau.aide{ background:var(--warn); font-size:16px }
+.bandeau.deux-roles{ background:var(--text); font-size:15px; padding:2.4mm 0 }
+
+/* Titres de section */
+.sec-t{ font-size:16px; color:var(--text); letter-spacing:1.5px }
+.sec-t .bar{ height:2px; background:var(--accent) }
+.page > section + section, .page > .deux + section{ margin-top:2mm }
+
+/* Cartes du haut (repères) */
+.rythme{ display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4mm; margin-right:12mm }
+.rythme div{ background:var(--accent-bg); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:2mm }
+.rythme span{ font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--text2) }
+.rythme b{ font-size:21px; font-weight:800; color:var(--text); line-height:1.15 }
+
+/* Étapes numérotées et sous-points */
+.steps{ gap:0 }
+.steps > li{ padding:2.4mm 0 }
+.steps .t{ font-size:20px; padding-top:5px }
+.steps .sous{ margin:1mm 0 0; padding:0 0 0 5mm; list-style:none; display:flex; flex-direction:column; gap:0 }
+.steps .sous li{ display:list-item; padding:0; border:0; gap:0; position:relative; font-size:15px; font-weight:500; color:var(--text2); line-height:1.5 }
+.steps .sous li::before{ content:""; position:absolute; left:-4mm; top:0.68em; width:5px; height:5px; border-radius:50%; background:var(--accent) }
+.steps li.alert .sous li::before{ background:var(--danger) }
+
+/* Listes cochées */
+.check{ gap:3mm }
+.check li{ padding-left:24px; font-size:18px; font-weight:600 }
+.check li::before{ content:"✓"; width:auto; height:auto; border:0; border-radius:0; background:none; color:var(--accent); font-weight:800; top:0; left:0 }
+/* Écran placé en face de son étape */
+.steps li.avec-ecran{ grid-template-columns:34px 1fr 46mm; align-items:center; padding:1.2mm 0 }
+.steps li.avec-ecran .shot img{ width:46mm; height:auto }
+.shot .hl{ box-shadow:none; outline:2px solid white }
+.deux{ display:grid; grid-template-columns:1fr 1fr; gap:6mm }
+
+/* Encadrés du bas */
 .regles{ display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-top:auto }
-.regle{ border:2px solid var(--accent); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:1mm }
-.regle .regle-k{ font-size:11px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
+.regle{ border:2px solid var(--accent); background:var(--accent-bg); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:1mm }
+.regle.large{ grid-column:1 / -1 }
+.regle .regle-k{ font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--text2) }
 .regle b{ font-size:21px; font-weight:800; color:var(--text); line-height:1.15 }
 .regle span:last-child{ font-size:15px; color:var(--text2) }
 .regle.stop{ background:var(--danger-bg); border-color:var(--danger) }
 .regle.stop .regle-k{ color:var(--danger) }
-.bandeau.aide{ background:var(--warn); font-size:16px }
-.bandeau.deux-roles{ background:var(--text); font-size:15px; padding:2.4mm 0 }
-.deux{ display:grid; grid-template-columns:1fr 1fr; gap:6mm }
-.check.gros li{ font-size:17px; font-weight:600 }
-.check li small{ display:block; font-size:14px; font-weight:500; color:var(--text2) }
-.steps.tight .d{ font-size:14.5px }
-.steps.gros li{ padding:7mm 0 }
-.steps.gros .t{ font-size:27px }
-.steps.gros .d{ font-size:19px; margin-top:1.5mm }
-.page.p1 .check.gros li{ font-size:20px }
-.page.p1 .note, .page.p4 .note{ font-size:16px }
-.page.p4 .check.gros{ gap:5mm }
-.page.p4 .deux + section, .page.p4 > section + section{ margin-top:4mm }
-.page.p4 .check.gros li{ font-size:20px; padding-left:34px }
-.page.p4 .check.gros li::before{ width:22px; height:22px; top:1px }
-.sec-t{ font-size:16px; color:var(--text); letter-spacing:1.5px }
-.sec-t .bar{ height:2px; background:var(--accent) }
-.rythme{ display:grid; grid-template-columns:1fr 1fr; gap:5mm; margin-right:14mm }
-.rythme div{ background:var(--accent-bg); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:1mm }
-.rythme span{ font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--accent) }
-.rythme b{ font-size:22px; font-weight:800; color:var(--text); line-height:1.15 }
-.page.p2 .steps li{ padding:2.2mm 0 }
-.page.p2 .steps .t{ font-size:21px }
-.page.p2 .steps .d{ font-size:16px }
-.check.gros li{ font-size:17px }
+.sous u, .regle u, .cq-renvoi u{ text-decoration-thickness:2px; text-underline-offset:3px; color:var(--text) }
+
+/* Contrôle visuel et technique (fiche « Tenir sa ligne ») */
+.cq{ display:flex; flex-direction:column; gap:4mm }
+.cq .sec-t{ margin-bottom:0 }
+.cq-quand{ display:flex; align-items:center; gap:2.5mm; flex-wrap:wrap }
+.cq-k{ font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--text2); margin-right:1mm }
+.cq-chip{ font-size:16px; font-weight:700; padding:1.5mm 4mm; border-radius:999px; background:var(--card); border:1.5px solid var(--accent); color:var(--accent) }
+.cq-chip.fort{ background:var(--accent-bg) }
+.cq-bas{ display:flex; align-items:center; justify-content:space-between; gap:4mm }
+.cq-renvoi{ font-size:17px; font-weight:700; color:var(--text) }
+.cq-oblig{ font-size:17px; font-weight:800; color:var(--danger); background:var(--card); border:2px solid var(--danger); padding:1.5mm 4mm; border-radius:8px }
+.extra{ border:2px dashed var(--accent); border-radius:12px; padding:3.5mm 5mm; display:flex; flex-direction:column; gap:2mm; margin-top:2mm }
+.extra-t{ font-size:12px; font-weight:700; letter-spacing:1px; text-transform:uppercase; color:var(--text2) }
+.extra-l{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:1.5mm }
+.extra-l li{ font-size:18px; font-weight:600; color:var(--text) }
+.extra-l li::before{ content:"+"; color:var(--accent); font-weight:800; margin-right:3mm }
+
+/* Icônes parlantes : trait, couleur d'accent, jamais de remplissage transparent */
+.ic{ width:24px; height:24px; flex:none; color:var(--accent) }
+.sec-t .ic{ width:22px; height:22px; margin-right:-2px }
+.rythme div{ display:grid; grid-template-columns:auto 1fr; column-gap:3.5mm; align-items:center }
+.rythme div > span, .rythme div > b{ grid-column:2 }
+.rythme div > .ic{ grid-row:1 / 3; width:32px; height:32px }
+.rythme div.fort{ background:var(--accent) }
+.rythme div.fort span, .rythme div.fort b, .rythme div.fort .ic{ color:white }
+.regle{ display:grid; grid-template-columns:auto 1fr; column-gap:3.5mm; align-items:center }
+.regle > span, .regle > b{ grid-column:2 }
+.regle > .ic{ grid-row:1 / 4; width:30px; height:30px; align-self:start; margin-top:1mm }
+.regle.stop > .ic{ color:var(--danger) }
+.rythme div, .regle{ padding:3.5mm 4.5mm }
+/* Titre et texte collés l'un à l'autre, centrés ensemble dans la carte */
+.rythme div{ grid-template-rows:auto auto; align-content:center; row-gap:1.5mm }
+.regle{ align-content:center; row-gap:1mm }
+.rythme div > span, .regle > span, .regle > b{ align-self:start }
+.sous b{ color:var(--text) }
+.panneau{ border:2px solid var(--accent); border-radius:12px; padding:4mm 5mm; display:flex; flex-direction:column; gap:3mm }
+.panneau .sec-t{ margin:0 }
 </style>
 </head>
 <body>
 
 <!-- FICHE 1 : aide conducteur en production -->
-<div class="page p1 entete-compact">
+<div class="page">
   <div class="title">
     <div class="ligne">
-      <h1>Pendant que la <em>ligne tourne</em></h1>
+      <h1>Pendant que la ligne <em>tourne</em></h1>
     </div>
   </div>
   <div class="bandeau aide">Aide conducteur</div>
 
   <section>
-    <div class="sec-t">Dans cet ordre <span class="bar"></span></div>
-    <ol class="steps gros">
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>Dans cet ordre <span class="bar"></span></div>
+    <ol class="steps">
       <li class="alert"><span class="num">1</span><div class="t">Vérifier la conformité des <em>produits finis</em>
-        <span class="d">Aspect visuel · tension du papier · fluage. Un défaut : prévenir le conducteur.</span></div></li>
+        <ul class="sous"><li>Aspect visuel</li><li>Tension du papier</li><li>Fluage</li><li>Un défaut : prévenir le conducteur</li></ul></div></li>
       <li><span class="num">2</span><div class="t">Gérer les consommables
-        <span class="d">Mandrins dans le distributeur et en quantité suffisante · cartons · palettes.</span></div></li>
+        <ul class="sous"><li>Mandrins dans le distributeur et en quantité suffisante</li><li>Cartons</li><li>Palettes</li></ul></div></li>
       <li><span class="num">3</span><div class="t">Alimenter la ligne
-        <span class="d">Encre remplie · bobine mère changée, la suivante prête au débobineur · fondoir toujours plein.</span></div></li>
+        <ul class="sous"><li>Encre remplie</li><li>Bobine mère changée, la suivante prête au débobineur</li><li>Fondoir toujours plein</li></ul></div></li>
       <li><span class="num">4</span><div class="t">Se rendre disponible pour <em>aider le conducteur</em></div></li>
+      <li><span class="num">5</span><div class="t">Conducteur absent : <em>garder un œil sur la ligne</em></div></li>
     </ol>
   </section>
 
   <section>
-    <div class="sec-t">Garder le poste propre <span class="bar"></span></div>
-    <ul class="check gros">
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 3l-7 7"/><path d="M12 10l-6 2-3 9 9-3 2-6z"/><path d="M7 16l2-2"/></svg>Garder le poste propre <span class="bar"></span></div>
+    <ul class="check">
       <li>Bacs : cartons, gâches, plastique, poubelles</li>
       <li>Palettes rangées pour la logistique</li>
     </ul>
   </section>
 
   <div class="regles">
-    <div class="regle stop"><span class="regle-k">Sécurité</span><b>Problème urgent sur la ligne : arrêter la machine</b><span>Échenillage, découpe… Prévenir le conducteur. Aucun réglage sans sa demande. Ne jamais intervenir sur un élément en mouvement.</span></div>
-    <div class="regle"><span class="regle-k">Avant la production</span><b>Lire l'OF et sortir le dossier suivant</b><span>Fiche « Préparer le dossier suivant »</span></div>
+    <div class="regle stop"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span class="regle-k">Sécurité</span><b>Problème urgent sur la ligne : arrêter la machine</b><span>Échenillage, découpe… puis prévenir le conducteur.</span></div>
+    <div class="regle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h7"/></svg><span class="regle-k">Avant la production</span><b>Lire l'OF et sortir le dossier suivant</b><span>Fiche <u>« Préparer le dossier suivant »</u></span></div>
   </div>
 
 
 
 </div>
 
-<!-- FICHE 2 : conducteur en production -->
-<div class="page p2 entete-compact">
+<!-- FICHE 1 bis : aide conducteur, préparer le dossier suivant -->
+<div class="page">
   <div class="title">
     <div class="ligne">
-      <h1>Tenir sa <em>ligne</em></h1>
+      <h1><em>Préparer</em> le dossier suivant</h1>
+    </div>
+  </div>
+  <div class="bandeau aide">Aide conducteur</div>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Pendant le calage : régler l'Errepi <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t">Désactiver la <em>palette d'éjection</em>
+        <ul class="sous"><li>Avec la clé appropriée</li></ul></div></li>
+      <li class="avec-ecran"><span class="num">2</span><div class="t">Offset
+        <ul class="sous"><li>Écran Charge</li><li>(valeur actuelle − laize outil) ÷ 2</li></ul></div>
+        <figure class="shot"><div class="img">
+          <img src="img/errepi-ecran-charge.jpg" alt="Écran Charge de l'Errepi">
+          <span class="hl" style="left:37.6%;top:0.6%;width:12.4%;height:11%"></span>
+          <span class="hl" style="left:24.6%;top:66.6%;width:11%;height:9.4%"></span>
+        </div></figure></li>
+      <li class="avec-ecran"><span class="num">3</span><div class="t">Métrage par bobine
+        <ul class="sous"><li>Écran Home, longueur de rouleau</li><li>Longueur module × nombre d'étiquettes</li></ul></div>
+        <figure class="shot"><div class="img">
+          <img src="img/errepi-ecran-home.jpg" alt="Écran Home de l'Errepi">
+          <span class="hl" style="left:5%;top:40%;width:24.2%;height:10.6%"></span>
+          <span class="hl" style="left:86.6%;top:91.6%;width:10%;height:8%"></span>
+        </div></figure></li>
+      <li class="alert"><span class="num">4</span><div class="t">Coupe mandrin : <em>vérifier</em>
+        <ul class="sous"><li>Laize étiquette × nombre de fronts &lt; longueur mandrin</li></ul></div></li>
+      <li><span class="num">5</span><div class="t">Régler la broche au <em>diamètre extérieur</em> de la bobine</div></li>
+      <li><span class="num">6</span><div class="t">Grand nettoyage</div></li>
+      <li><span class="num">7</span><div class="t">Changer les broches et le format</div></li>
+      <li><span class="num">8</span><div class="t">Vérifier les paramétrages auto
+        <ul class="sous"><li>Valeurs de collage : affiche Errepi</li></ul></div></li>
+      <li><span class="num">9</span><div class="t">Colle mandrin</div></li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>Préparer à côté <span class="bar"></span></div>
+    <div class="deux">
+      <ul class="check"><li>Mandrins</li><li>Cartons</li><li>Étiquettes</li></ul>
+      <ul class="check"><li>Scotcheuse si besoin</li><li>Bacs : cartons, gâches, plastique, poubelles</li></ul>
+    </div>
+  </section>
+
+  <div class="regles">
+    <div class="regle large"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-2.2c-1.4-1.1-2.5-2.8-2.5-5V6.5a1.4 1.4 0 0 1 2.8 0V11V4.2a1.4 1.4 0 0 1 2.8 0V11V3.6a1.4 1.4 0 0 1 2.8 0V11V5a1.4 1.4 0 0 1 2.8 0v7.5l1.3-1.9a1.4 1.4 0 0 1 2.3 1.6L17 18.2V21z"/></svg><span class="regle-k">Ensuite</span><b>Rester disponible</b><span>Vidanger le fondoir · ranger encres, poubelles, diluant et alcool sur les bacs</span></div>
+  </div>
+</div>
+
+<!-- FICHE 2 : conducteur en production -->
+<div class="page">
+  <div class="title">
+    <div class="ligne">
+      <h1><em>Tenir</em> sa ligne en production</h1>
     </div>
   </div>
   <div class="bandeau">Conducteur</div>
 
-  <div class="cq">
-    <div class="cq-t">Contrôle qualité produit</div>
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg>Conduire <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t">Bobines mères <em>prêtes en avance</em></div></li>
+      <li><span class="num">2</span><div class="t">Raccord
+        <ul class="sous"><li>Baisser la vitesse, jamais sous 25 m/min</li></ul></div></li>
+      <li><span class="num">3</span><div class="t">Inspecter les <em>produits finis</em>
+        <ul class="sous"><li>Contrôle visuel et technique</li><li>Résultats renseignés</li></ul></div></li>
+      <li><span class="num">4</span><div class="t">Préparer les dossiers suivants
+        <ul class="sous"><li>Règle des 7 heures</li></ul></div></li>
+      <li><span class="num">5</span><div class="t">Abords de la ligne
+        <ul class="sous"><li>Nettoyage</li><li>Rangement</li></ul></div></li>
+      <li><span class="num">6</span><div class="t">Saisie dans MySifa
+        <ul class="sous"><li>Production</li><li>Tests qualité</li><li>Opérations de maintenance</li><li>Traçabilité</li></ul></div></li>
+    </ol>
+  </section>
+
+  <section class="cq">
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Contrôle visuel et technique <span class="bar"></span></div>
     <div class="cq-quand">
       <span class="cq-k">Quand</span>
       <span class="cq-chip">Toutes les 45 minutes</span>
       <span class="cq-chip fort">Grammage ou vitesse changé → on revérifie</span>
     </div>
-    <table class="cq-tab">
-      <tr><td class="k">Release</td><td>Sur petites étiquettes : faire une grande étiquette d'essai</td></tr>
-      <tr><td class="k">Découpe</td><td>Recontrôlée aussi à chaque bobine</td></tr>
-      <tr><td class="k">Poids de colle</td><td>Petites étiquettes : en peser plus</td></tr>
-      <tr><td class="k">Perfo</td><td></td></tr>
-      <tr><td class="k">Matières, cartons, étiquettes</td><td>Conformes à l'OF</td></tr>
-    </table>
+    <div class="cq-renvoi">Le détail : fiche <u>« Contrôler la qualité produit »</u></div>
     <div class="cq-bas">
       <div class="cq-oblig">Échantillon obligatoire à chaque dossier</div>
-      <div class="cq-note">Chaque résultat est à saisir.</div>
     </div>
-  </div>
-
-  <section>
-    <div class="sec-t">Conduire <span class="bar"></span></div>
-    <ol class="steps tight">
-      <li><span class="num">1</span><div class="t">Bobines mères <em>prêtes en avance</em>
-        <span class="d">Ne pas attendre la fin de bobine.</span></div></li>
-      <li><span class="num">2</span><div class="t">Raccord : baisser la vitesse, <em>jamais sous 25 m/min</em></div></li>
-      <li><span class="num">3</span><div class="t">Inspecter les <em>produits finis</em>
-        <span class="d">Conformité visuelle et technique, et la renseigner.</span></div></li>
-      <li><span class="num">4</span><div class="t">Préparer les dossiers suivants
-        <span class="d">Règle des 7 heures.</span></div></li>
-      <li><span class="num">5</span><div class="t">Abords de la ligne propres</div></li>
-      <li><span class="num">6</span><div class="t">Saisie de prod dans MySifa</div></li>
-    </ol>
   </section>
+
 
   <div class="extra">
     <div class="extra-t">Extra · pour optimiser</div>
@@ -170,67 +246,65 @@
 </div>
 
 <!-- FICHE 3 : conducteur au calage -->
-<div class="page dense entete-compact">
+<div class="page">
   <div class="title">
     <div class="ligne">
-      <h1>Caler le <em>dossier</em></h1>
+      <h1><em>Caler</em> le dossier</h1>
     </div>
   </div>
   <div class="bandeau">Conducteur</div>
 
-  <div class="note"><b>Tout est déjà au pied de la ligne.</b> L'aide prépare l'Errepi et le conditionnement.</div>
+  <div class="rythme"><div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><span>Avant de caler</span><b>Tout est déjà au pied de la ligne</b></div><div class="fort"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Règle des 7 heures</span><b>Tout est prêt pour les dossiers des 7 h suivantes</b></div></div>
 
   <section>
-    <div class="sec-t">Dans le sens du papier <span class="bar"></span></div>
-    <ol class="steps tight">
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h16"/><path d="M14 6l6 6-6 6"/></svg>Dans le sens du papier <span class="bar"></span></div>
+    <ol class="steps">
       <li><span class="num">1</span><div class="t">OF et BAT en main
-        <span class="d">Le BAT fait référence.</span></div></li>
+        <ul class="sous"><li>Le BAT fait référence</li></ul></div></li>
       <li><span class="num">2</span><div class="t">Débobineurs
-        <span class="d">Bon sens, bobines inspectées.</span></div></li>
+        <ul class="sous"><li>Bobines dans le bon sens</li></ul></div></li>
       <li><span class="num">3</span><div class="t">Guides laize
-        <span class="d">Servo center pendant le calage, puis auto.</span></div></li>
-      <li class="alert"><span class="num">4</span><div class="t">Flexo : <em>anilox du dossier</em>
-        <span class="d">Cliché propre, pression douce au démarrage.</span></div></li>
+        <ul class="sous"><li>Servo center, puis auto</li></ul></div></li>
+      <li><span class="num">4</span><div class="t">Flexo : <em>anilox du dossier</em>
+        <ul class="sous"><li>Cliché propre</li><li>Position du cliché à vérifier avec la caméra zoomée, sur toute la laize</li></ul></div></li>
       <li><span class="num">5</span><div class="t">Cellule de repérage
-        <span class="d">Bien fixée, verticale, face au papier tendu sur un rouleau.</span></div></li>
-      <li><span class="num">6</span><div class="t">Tête d'enduction
-        <span class="d">Cylindre selon la laize, grammage, pression.</span></div></li>
-      <li><span class="num">7</span><div class="t">Découpe
-        <span class="d">Plaque et contre-partie notées au dernier passage, pression basse et égale.</span></div></li>
-      <li><span class="num">8</span><div class="t">Lire la glassine, <em>un réglage à la fois</em>
-        <span class="d">Nettoyer, contre-partie, pression, plaque.</span></div></li>
-      <li class="alert"><span class="num">9</span><div class="t">Perforation : couteaux <em>3/1</em></div></li>
-      <li><span class="num">10</span><div class="t">Turret
-        <span class="d">Bonne largeur de mandrin, tension 6 à 8 kg.</span></div></li>
-      <li><span class="num">11</span><div class="t">Premier carton vérifié
-        <span class="d">Étiquettes, nombre, sens de sortie.</span></div></li>
-      <li><span class="num">12</span><div class="t">Calage <em>terminé</em>
-        <span class="d">→ Saisir Production (03) dans MySifa, à l'instant.<br>→ Suivre la fiche « Tenir sa ligne ».</span></div></li>
+        <ul class="sous"><li>Bien fixée, verticale</li></ul></div></li>
+      <li><span class="num">6</span><div class="t">Tête d'enduction</div></li>
+      <li><span class="num">7</span><div class="t">Découpe</div></li>
+      <li><span class="num">8</span><div class="t">Perforation</div></li>
+      <li><span class="num">9</span><div class="t">Turret
+        <ul class="sous"><li>Tension 6 à 8 kg</li></ul></div></li>
+      <li><span class="num">10</span><div class="t">Premier carton vérifié
+        <ul class="sous"><li>Étiquettes, nombre, sens de sortie</li></ul></div></li>
+      <li><span class="num">11</span><div class="t">Calage <em>terminé</em>
+        <ul class="sous"><li>Saisir Production (03) dans MySifa</li><li>Suivre la fiche <u>« Tenir sa ligne en production »</u></li></ul></div></li>
     </ol>
   </section>
+
 
 
 </div>
 
 <!-- FICHE 4 : nettoyer la Cohésio et autour -->
-<div class="page p4 entete-compact">
+<div class="page">
   <div class="title">
     <div class="ligne">
-      <h1>Nettoyer la <em>Cohésio</em> et autour</h1>
+      <h1><em>Nettoyer</em> la Cohésio et autour</h1>
     </div>
   </div>
   <div class="bandeau deux-roles">Conducteur<br>et aide conducteur</div>
 
 
   <div class="rythme">
-    <div><span>Tous les soirs</span><b>15 minutes de nettoyage</b></div>
-    <div><span>Le vendredi</span><b>Tout est net avant de partir</b></div>
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg><span>Pendant le dossier</span><b>Ranger au fil de l'eau</b></div>
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span>Tous les soirs</span><b>15 minutes de nettoyage</b></div>
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Le vendredi</span><b>Atelier net pour lundi</b></div>
   </div>
 
   <div class="deux">
     <section>
-      <div class="sec-t">À nettoyer <span class="bar"></span></div>
-      <ul class="check gros">
+      <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 3l-7 7"/><path d="M12 10l-6 2-3 9 9-3 2-6z"/><path d="M7 16l2-2"/></svg>À nettoyer <span class="bar"></span></div>
+      <ul class="check">
         <li>Rouleaux : étiquettes, colle, silicone</li>
         <li>Flexo : encriers, anilox, racles</li>
         <li>Découpe : magnétique, plaque, contre-partie</li>
@@ -243,8 +317,8 @@
       </ul>
     </section>
     <section>
-      <div class="sec-t">À ranger <span class="bar"></span></div>
-      <ul class="check gros">
+      <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V3M21 21V3M3 9h18M3 15h18"/></svg>À ranger <span class="bar"></span></div>
+      <ul class="check">
         <li>Bac d'encre vidé</li>
         <li>Poubelles vidées</li>
         <li>Palettes rangées</li>
@@ -253,16 +327,209 @@
     </section>
   </div>
 
+  <div class="regles">
+    <div class="regle large"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-3-.5-.5-3z"/></svg><span class="regle-k">Intervention technique ou machine à l'arrêt</span><b>Vérifier l'état des rouleaux</b><span>Propres, sans colle ni étiquette</span></div>
+    <div class="regle stop"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span class="regle-k">Sécurité</span><b>Machine à l'arrêt</b><span>avant toute intervention</span></div>
+    <div class="regle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 13H7z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg><b>Jamais d'affaires personnelles</b><span>Vêtements, sacs, nourriture, boissons : à un seul endroit</span></div>
+  </div>
+</div>
+
+<!-- FICHE 4 bis : nettoyer l'Errepi -->
+<div class="page">
+  <div class="title">
+    <div class="ligne">
+      <h1><em>Nettoyer</em> l'Errepi</h1>
+    </div>
+  </div>
+  <div class="bandeau aide">Aide conducteur</div>
+
+  <div class="rythme">
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg><span>Quand</span><b>Machine à l'arrêt, début ou fin de poste</b></div>
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21v-2.2c-1.4-1.1-2.5-2.8-2.5-5V6.5a1.4 1.4 0 0 1 2.8 0V11V4.2a1.4 1.4 0 0 1 2.8 0V11V3.6a1.4 1.4 0 0 1 2.8 0V11V5a1.4 1.4 0 0 1 2.8 0v7.5l1.3-1.9a1.4 1.4 0 0 1 2.3 1.6L17 18.2V21z"/></svg><span>Gants</span><b>Obligatoires pendant tout le nettoyage</b></div>
+  </div>
+
   <section>
-    <div class="sec-t">Intervention technique ou machine à l'arrêt <span class="bar"></span></div>
-    <ul class="check gros">
-      <li>Vérifier l'état des rouleaux : propres, sans colle ni étiquette</li>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>Dans cet ordre <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t">Lames, brosse et <em>bumper</em>
+        <ul class="sous"><li>Chiffon et diluant</li><li>Lame guillotine, contre-lame, brosse</li><li>Broches et contre-pression</li><li>Bumper : repasser un chiffon à l'alcool après le diluant</li></ul></div></li>
+      <li><span class="num">2</span><div class="t">Bac de colle : <em>fermeture bobine et mandrin</em>
+        <ul class="sous"><li>Aucune étiquette dedans, sinon la retirer à la lame</li><li>Surplus de colle retirés à la spatule autour du réservoir</li><li>Colle à mi-hauteur maximum</li></ul></div></li>
+      <li><span class="num">3</span><div class="t">Souffler le <em>module</em>
+        <ul class="sous"><li>Air comprimé sur tous les composants et le boîtier</li></ul></div></li>
+      <li><span class="num">4</span><div class="t">Espace de travail
+        <ul class="sous"><li>Coup de balai autour de l'Errepi</li><li>Tapis roulant de la ramasse vérifié et nettoyé</li></ul></div></li>
+    </ol>
+  </section>
+
+  <div class="regles">
+    <div class="regle stop"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span class="regle-k">Tapis roulant</span><b>Jamais de diluant</b></div>
+    <div class="regle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg><span class="regle-k">Chauffe programmée</span><b>Général 3 → Régulateurs de température → Minuterie</b><span>Le panneau reste allumé</span></div>
+  </div>
+</div>
+
+<!-- FICHE 5 : traçabilité des matières -->
+<div class="page">
+  <div class="title">
+    <div class="ligne">
+      <h1><em>Tracer</em> les matières</h1>
+    </div>
+  </div>
+  <div class="bandeau">Conducteur</div>
+
+  <div class="rythme">
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v14M6 5v14M9 5v10M12 5v14M15 5v10M18 5v14M21 5v14"/></svg><span>Règle</span><b>Chaque bobine montée est scannée</b></div>
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M10 18h4"/></svg><span>Où</span><b>MySifa · Saisie prod · Traçabilité</b></div>
+  </div>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Frontal, glassine, complexe <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t">Au montage : <em>scanner</em> le code-barres
+        <ul class="sous"><li>Chaque bobine, au moment où elle est montée</li><li>Indiquer le poste : frontal, complexe ou glassine</li><li>Garder l'étiquette de traçabilité de côté, pour une remise en stock</li></ul></div></li>
+      <li><span class="num">2</span><div class="t">Code-barres illisible ou inconnu : <em>lier à la main</em>
+        <ul class="sous"><li>Renseigner le fournisseur de la bobine</li></ul></div></li>
+      <li><span class="num">3</span><div class="t">Au démarrage du dossier : <em>Matières en place</em>
+        <ul class="sous"><li>Garder les bobines restées sur la machine, la glassine de la veille par exemple</li></ul></div></li>
+      <li><span class="num">4</span><div class="t">Bobine entamée remise en stock
+        <ul class="sous"><li>Recoller l'étiquette gardée de côté, ou la réimprimer depuis la Traçabilité</li></ul></div></li>
+      <li><span class="num">5</span><div class="t">À la fin du dossier
+        <ul class="sous"><li>Rien de scanné : reprendre les bobines en place, proposées à l'écran</li></ul></div></li>
+    </ol>
+  </section>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-6"/><path d="M12 3l6 9h-3l4 5H5l4-5H6z"/></svg>Dossier FSC <span class="bar"></span></div>
+    <ul class="check">
+      <li>Étiquette « Matière FSC » sur les bobines certifiées</li>
+      <li>Une bobine non certifiée sur un dossier FSC : l'écran demande la raison</li>
+      <li>Bobine entamée remise en stock : « Matière FSC » ou « Matière non FSC »</li>
     </ul>
   </section>
 
   <div class="regles">
-    <div class="regle stop"><span class="regle-k">Sécurité</span><b>Machine à l'arrêt</b><span>avant toute intervention</span></div>
-    <div class="regle"><span class="regle-k">Atelier</span><b>Jamais d'affaires personnelles</b><span>Vêtements, sacs, nourriture, boissons : à un seul endroit</span></div>
+    <div class="regle large"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg><span class="regle-k">Bobine déjà entamée</span><b>Toujours identifiée</b><span>Matière, laize, traçabilité, fournisseur</span></div>
+    <div class="regle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="regle-k">Adhésif</span><b>En cours de développement</b><span>Arrive dans MySifa</span></div>
+    <div class="regle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7"/><path d="M12 17h.01"/></svg><b>Un doute ?</b><span>Demander et faire passer l'info</span></div>
+  </div>
+</div>
+
+<!-- FICHE 6 : contrôles qualité (synthèse) -->
+<div class="page">
+  <div class="title">
+    <div class="ligne">
+      <h1><em>Contrôler</em> la qualité produit</h1>
+    </div>
+  </div>
+  <div class="bandeau deux-roles">Conducteur<br>et aide conducteur</div>
+
+  <div class="rythme">
+    <div class="fort"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9.5 2.5h5"/></svg><span>Quand</span><b>Toutes les 45 minutes</b></div>
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg><span>Et aussi</span><b>Grammage ou vitesse changé</b></div>
+  </div>
+
+  <section class="panneau">
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Contrôles visuels · tous les fronts <span class="bar"></span></div>
+    <ul class="check">
+      <li>Centrage</li>
+      <li>Sens d'enroulement</li>
+      <li>Impression : centrage, sens, couleur Pantone</li>
+      <li>Empreinte de découpe</li>
+      <li>Pas entre étiquettes régulier</li>
+      <li>Perforation</li>
+      <li>Bobine finie</li>
+    </ul>
+  </section>
+
+  <section class="panneau">
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="19" width="18" height="3" rx="1"/><path d="M7 19V3"/><path d="M17 19V3"/><path d="M7 3h10"/><path d="M12 3v4"/><path d="M4 7h16"/><path d="M12 7v2"/><rect x="10" y="9" width="4" height="6" rx="1"/><path d="M12 15v4"/></svg>Contrôles techniques · plusieurs fronts <span class="bar"></span></div>
+    <ul class="check">
+      <li>Grammage de colle</li>
+      <li>Grammage papier</li>
+      <li>Release · minimum 6</li>
+      <li>Tenue d'encre</li>
+      <li>Tack</li>
+      <li>Échantillon dans le dossier de production</li>
+    </ul>
+  </section>
+
+  <div class="regles">
+    <div class="regle stop"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span class="regle-k">Un écart constaté</span><b>Arrêter la machine</b><span>Prévenir un responsable de production</span></div>
+    <div class="regle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l10 8-10 8z"/><path d="M19 5v14"/></svg><span class="regle-k">Comment faire</span><b>Pages suivantes</b><span>Un geste par contrôle</span></div>
+  </div>
+</div>
+
+<!-- FICHE 6 bis : contrôles visuels, comment faire -->
+<div class="page">
+  <div class="title">
+    <div class="ligne">
+      <h1><em>Contrôler</em> à l'œil</h1>
+    </div>
+  </div>
+  <div class="bandeau deux-roles">Conducteur<br>et aide conducteur</div>
+
+  <div class="rythme">
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Contrôles visuels</span><b>Sur tous les fronts</b></div>
+  </div>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>Comment faire <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">1</span><div class="t">Centrage
+        <ul class="sous"><li>Comparer à l'échantillon validé du dossier : marges égales de chaque côté de l'étiquette</li></ul></div></li>
+      <li><span class="num">2</span><div class="t">Sens d'enroulement
+        <ul class="sous"><li>Dérouler quelques tours et comparer au dossier : impression à l'extérieur ou à l'intérieur, tête ou pied en premier</li></ul></div></li>
+      <li><span class="num">3</span><div class="t">Impression : centrage, sens, couleur Pantone
+        <ul class="sous"><li>Comparer au BAT ou à l'échantillon validé, à la lumière du jour</li></ul></div></li>
+      <li><span class="num">4</span><div class="t">Empreinte de découpe
+        <ul class="sous"><li>Le contour se détache net ; le support n'est ni marqué ni coupé</li></ul></div></li>
+      <li><span class="num">5</span><div class="t">Pas entre étiquettes régulier
+        <ul class="sous"><li>Mesurer au réglet l'espace entre plusieurs étiquettes : il reste identique</li></ul></div></li>
+      <li><span class="num">6</span><div class="t">Perforation
+        <ul class="sous"><li>Présente et bien placée ; la bande se détache à la main, sans se déchirer au déroulement</li></ul></div></li>
+      <li><span class="num">7</span><div class="t">Bobine finie
+        <ul class="sous"><li>Flancs propres et plats, sans pli ni télescopage ; bobine ferme ; bords nets ; pas de colle sur les flancs</li></ul></div></li>
+    </ol>
+  </section>
+
+  <div class="regles">
+    <div class="regle stop large"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span class="regle-k">Un écart constaté</span><b>Arrêter la machine</b><span>Prévenir un responsable de production</span></div>
+  </div>
+</div>
+
+<!-- FICHE 6 ter : contrôles techniques, comment faire -->
+<div class="page">
+  <div class="title">
+    <div class="ligne">
+      <h1><em>Mesurer</em> et tester</h1>
+    </div>
+  </div>
+  <div class="bandeau deux-roles">Conducteur<br>et aide conducteur</div>
+
+  <div class="rythme">
+    <div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="19" width="18" height="3" rx="1"/><path d="M7 19V3"/><path d="M17 19V3"/><path d="M7 3h10"/><path d="M12 3v4"/><path d="M4 7h16"/><path d="M12 7v2"/><rect x="10" y="9" width="4" height="6" rx="1"/><path d="M12 15v4"/></svg><span>Contrôles techniques</span><b>Sur plusieurs fronts</b></div>
+  </div>
+
+  <section>
+    <div class="sec-t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>Comment faire <span class="bar"></span></div>
+    <ol class="steps">
+      <li><span class="num">8</span><div class="t">Grammage de colle
+        <ul class="sous"><li>Peser plusieurs étiquettes d'une même bande, sur tous les fronts, et comparer les pesées</li></ul></div></li>
+      <li><span class="num">9</span><div class="t">Grammage papier
+        <ul class="sous"><li>Découper un échantillon au gabarit, le peser, comparer à la fiche technique</li></ul></div></li>
+      <li><span class="num">10</span><div class="t">Release
+        <ul class="sous"><li>Faire le test avec le test-release du poste</li><li><b>Minimum : 6</b></li></ul></div></li>
+      <li><span class="num">11</span><div class="t">Tenue d'encre
+        <ul class="sous"><li>Ruban adhésif sur l'impression, bien appuyer, arracher d'un coup sec : aucune encre sur le ruban</li></ul></div></li>
+      <li><span class="num">12</span><div class="t">Tack
+        <ul class="sous"><li>Poser l'étiquette sur la surface d'application prévue, appuyer, décoller</li><li>A-t-elle bien tenu ? A-t-il fallu tirer pour la décoller ?</li><li><b>Au moindre doute : arrêter et prévenir</b></li></ul></div></li>
+      <li><span class="num">13</span><div class="t">Échantillon dans le dossier de production
+        <ul class="sous"><li>Prélever une bande, noter la date, l'heure et le front, la ranger dans le dossier</li></ul></div></li>
+    </ol>
+  </section>
+
+  <div class="regles">
+    <div class="regle stop large"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4"/><path d="M12 17h.01"/></svg><span class="regle-k">Un écart constaté</span><b>Arrêter la machine</b><span>Prévenir un responsable de production</span></div>
   </div>
 </div>
 

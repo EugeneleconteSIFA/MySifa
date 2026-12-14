@@ -1,0 +1,248 @@
+{
+ "date": "14/12/2026",
+ "mois": "décembre 2026",
+ "slug": "decembre-2026",
+ "familles": {
+  "Colle et adhérence": "Étiquettes qui n’accrochent pas assez, ou colle qui sort là où elle ne devrait pas.",
+  "Impression et surface": "Étiquettes que le client n’arrive pas à imprimer correctement.",
+  "Finition et conditionnement": "Échenillage, découpe et rembobinage : ce qui sort de la machine n’est pas propre.",
+  "Transport": "Marchandise abîmée entre l’atelier et le client."
+ },
+ "nc": [
+  {
+   "cle": "tempo",
+   "public": "atelier",
+   "famille": "Colle et adhérence",
+   "client": "TEMPO",
+   "gravite": "crit",
+   "meta": "Réf. 332/0015 · AR 9931353 · NC du 09/12/2026",
+   "constat": "Les étiquettes se décollent des pneus dès qu’on les manipule.",
+   "cause": "Tack trop faible (le collant immédiat de l’adhésif).",
+   "actions": [
+    [
+     "Tack",
+     "Tester le tack régulièrement pendant tout le tirage."
+    ]
+   ],
+   "aide": {
+    "titre": "Aide · tester le tack (contrôles techniques, point 12, p. {p:cq3})",
+    "etapes": [
+     "Poser l’étiquette sur la surface d’application prévue : ici, un pneu.",
+     "Appuyer, puis décoller.",
+     {
+      "texte": "Se demander :",
+      "questions": [
+       "A-t-elle bien tenu ?",
+       "A-t-il fallu tirer pour la décoller ?"
+      ],
+      "fin": "Au moindre doute : arrêter et prévenir."
+     }
+    ]
+   }
+  },
+  {
+   "cle": "danone",
+   "public": "atelier",
+   "famille": "Colle et adhérence",
+   "client": "DANONE Bailleul",
+   "gravite": "maj",
+   "meta": "Réf. 185/0009 · AR 9932862 · 600 000 ex. · Cohésio 1 · NC du 14/12/2026",
+   "constat": "Manque de colle sur la livraison du 16/11.",
+   "cause": "Problème fondoir. Aucun test qualité enregistré.",
+   "actions": [
+    [
+     "Fondoir",
+     "Après un arrêt fondoir, contrôler et isoler les étiquettes d’avant l’arrêt."
+    ],
+    [
+     "Tests qualité",
+     "Au démarrage, après chaque arrêt et en fin de production. Les enregistrer."
+    ]
+   ]
+  },
+  {
+   "cle": "sodebo",
+   "public": "atelier",
+   "famille": "Colle et adhérence",
+   "client": "SODEBO",
+   "gravite": "maj",
+   "meta": "Réf. 965/0001 · AR 9932611/1 · 30 bobines · Cohésio 2, 16–19/10 · NC du 03/12/2026",
+   "constat": "Traces de colle sur les étiquettes, impression impossible. 3 cartons écartés.",
+   "cause": "À confirmer. Le 19/10 : trois arrêts fondoir (niveau de colle) et deux casses d’échenillage.",
+   "actions": [
+    [
+     "Nettoyage",
+     "Galets, rouleaux et outil dès qu’un dépôt de colle apparaît."
+    ],
+    [
+     "Face imprimable",
+     "Aucune trace de colle en sortie de rembobinage."
+    ],
+    [
+     "Tension",
+     "Ne pas trop serrer : la colle sort sur les bords."
+    ]
+   ]
+  },
+  {
+   "cle": "bouvard",
+   "public": "atelier",
+   "famille": "Finition et conditionnement",
+   "client": "BOUVARD CANTREAU",
+   "gravite": "min",
+   "meta": "Réf. 83/0005 · AR 9932496 · suivie depuis le 27/11/2026",
+   "constat": "6 bobines mal serrées, écartées par le client.",
+   "cause": null,
+   "actions": [
+    [
+     "Tension et contrôle",
+     "Bobine ferme. Avant le carton, appuyer sur le flanc : rien ne doit bouger."
+    ],
+    [
+     "Mandrin",
+     "Amorce bien fixée."
+    ],
+    [
+     "Écart",
+     "Bobine molle : refaite ou écartée, jamais en carton."
+    ]
+   ]
+  },
+  {
+   "cle": "lri",
+   "public": "atelier",
+   "famille": "Finition et conditionnement",
+   "client": "LRI MADSOFT",
+   "gravite": "min",
+   "meta": "Réf. 1341/0012 · 150 800 ex. · NC du 02/11/2026",
+   "constat": "Une fine couche de matière reste entre les étiquettes.",
+   "cause": null,
+   "actions": [
+    [
+     "Matière synthétique",
+     "Découpe totale sur toute la laize."
+    ],
+    [
+     "En continu",
+     "Contrôler l’échenillage, surtout après un changement de bobine ou d’outil."
+    ],
+    [
+     "Isoler",
+     "Défaut : arrêter, noter le métrage, isoler."
+    ]
+   ],
+   "aide": {
+    "titre": "Aide · matière synthétique",
+    "etapes": [
+     "Polyprint = micro-couches : découpe partielle = film entre les étiquettes.",
+     "Retirer le squelette à la main : il doit partir net.",
+     "Sinon : pression et usure de l’outil."
+    ]
+   }
+  },
+  {
+   "cle": "snv",
+   "public": "logistique",
+   "famille": "Transport",
+   "client": "SNV Chapelle les Fourmis",
+   "gravite": "maj",
+   "meta": "Réf. 1153/0009 · AR 9932489 · BL 9939401 · 1 215 000 ex. · NC du 09/12/2026",
+   "constat": "2 palettes arrivées très abîmées chez le client.",
+   "cause": "Transport XPO, réserve confirmée.",
+   "actions": [
+    [
+     "Palette",
+     "Aucune planche ni plot cassé."
+    ],
+    [
+     "Chargement",
+     "Cartons alignés, sans débord."
+    ],
+    [
+     "Film",
+     "Filmer en prenant la palette."
+    ]
+   ]
+  },
+  {
+   "cle": "mowi",
+   "public": "logistique",
+   "famille": "Transport",
+   "client": "MOWI",
+   "gravite": "min",
+   "meta": "Réf. 1315/0003 · AR 9932652 · NC du 24/11/2026",
+   "constat": "7 bobines ont pris l’eau.",
+   "cause": "Transport. Pas de réserve, litige refusé.",
+   "actions": [
+    [
+     "Cartons",
+     "Cartons fermés et scotchés."
+    ],
+    [
+     "Film",
+     "Palette filmée entièrement, dessus compris."
+    ],
+    [
+     "Stockage",
+     "Loin des portes et quais ouverts."
+    ]
+   ]
+  }
+ ],
+ "points": {
+  "atelier": [
+   [
+    "Tack",
+    "Le tester régulièrement pendant tout le tirage. Comment faire : page TEMPO (p. {p:tempo}).",
+    "TEMPO"
+   ],
+   [
+    "Après un arrêt fondoir",
+    "Contrôler et isoler les étiquettes faites juste avant.",
+    "DANONE · SODEBO"
+   ],
+   [
+    "Échenillage PP et PE",
+    "Découpe totale : le squelette doit partir net.",
+    "LRI MADSOFT"
+   ],
+   [
+    "Tests visuels complets",
+    "Au démarrage, après chaque arrêt, en fin de production. Voir les contrôles visuels, p. {p:cq2}.",
+    "DANONE · SODEBO · BOUVARD CANTREAU"
+   ],
+   [
+    "Rembobinage",
+    "Bobine ferme, mais pas trop serrée.",
+    "BOUVARD CANTREAU · SODEBO"
+   ]
+  ],
+  "logistique": [
+   [
+    "Palette",
+    "En bon état : aucune planche ni plot cassé.",
+    "SNV"
+   ],
+   [
+    "Chargement",
+    "Cartons fermés, scotchés, alignés, sans débord.",
+    "SNV · MOWI"
+   ],
+   [
+    "Étiquetage",
+    "Chaque palette correctement étiquetée.",
+    ""
+   ],
+   [
+    "Film",
+    "Filmer entièrement, dessus compris, en prenant la palette.",
+    "SNV · MOWI"
+   ],
+   [
+    "Stockage",
+    "À l’abri, loin des portes et quais ouverts.",
+    "MOWI"
+   ]
+  ]
+ }
+}

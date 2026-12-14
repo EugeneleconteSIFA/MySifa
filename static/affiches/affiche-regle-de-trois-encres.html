@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier — Recalculer un mélange d'encre</title>
+<style>
+  /* Fiche recette A4 : bandeau titre, ligne « infos recette », préparation numérotée pleine largeur, conseil en pied */
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --border:#94a3b8; --line:#cbd5e1;
+    --text:#0f172a; --text2:#1e293b; --muted:#475569;
+    --accent:#0e7490; --accent-bg:rgba(14,116,144,0.14);
+    --danger:#b91c1c; --danger-bg:rgba(185,28,28,.09);
+    --success:#059669; --success-bg:rgba(5,150,105,.10);
+  }
+  @page{ size:A4; margin:0 }
+  *{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:'Segoe UI',system-ui,sans-serif; -webkit-font-smoothing:antialiased }
+  .page{
+    width:210mm; height:297mm; padding:12mm 13mm 9mm; margin:0 auto;
+    background:var(--bg); display:flex; flex-direction:column; gap:5mm;
+  }
+
+  /* ── En-tête ───────────────────────────── */
+  .hd{ display:flex; justify-content:space-between; align-items:flex-end;
+    font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:2px; font-weight:700 }
+  .hd .b{ display:flex; align-items:center; gap:10px }
+  .logo-mark{ width:34px; height:34px; border-radius:9px; background:var(--accent-bg); color:var(--accent);
+    display:flex; align-items:center; justify-content:center }
+  .logo-mark svg{ width:22px; height:22px }
+  .logo-txt{ display:flex; flex-direction:column; gap:2px }
+  .logo-brand{ font-size:22px; font-weight:800; color:var(--text); letter-spacing:-.3px; text-transform:none; line-height:1 }
+  .logo-brand i{ font-style:normal; color:var(--accent) }
+  .logo-sub{ font-size:10px; color:var(--muted); letter-spacing:1.5px }
+
+  /* ── Titre recette ─────────────────────── */
+  .title{ display:flex; flex-direction:column; gap:3mm }
+  .eyebrow{ align-self:flex-start; padding:6px 14px; border-radius:999px;
+    background:var(--accent-bg); color:var(--accent);
+    font-size:11px; font-weight:800; letter-spacing:2.5px; text-transform:uppercase }
+  .title h1{ margin:0; font-size:60px; line-height:1.02; font-weight:800; letter-spacing:-2px }
+  .title h1 em{ font-style:normal; color:var(--accent) }
+
+
+  /* Protection (pastilles d'obligation bleues, façon signalétique EPI) */
+  .epi{ display:flex; align-items:center; gap:8mm; padding:3mm 6mm;
+    background:var(--accent-bg); border:1.5px solid var(--accent); border-radius:14px }
+  .epi-t{ flex:1 }
+  .epi .k{ font-size:10px; font-weight:800; letter-spacing:1.8px; text-transform:uppercase; color:var(--accent) }
+  .epi .v{ font-size:19px; font-weight:800; line-height:1.2; margin-top:1px }
+  .epi-i{ display:flex; align-items:center; gap:10px; font-size:18px; font-weight:800 }
+  .pastille{ width:40px; height:40px; border-radius:50%; background:var(--accent); color:white;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0 }
+  .pastille svg{ width:27px; height:27px }
+
+  /* ── Corps ─────────────────────────────── */
+  .body{ flex:1; display:flex; flex-direction:column; min-height:0 }
+  .sec-t{ display:flex; align-items:center; gap:10px; margin-bottom:4mm;
+    font-size:13px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--text) }
+  .sec-t .bar{ flex:1; height:1px; background:var(--border) }
+
+  /* Préparation */
+  .prep{ flex:1; display:flex; flex-direction:column; min-height:0 }
+  .steps{ flex:1; list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3mm }
+  .step{ display:grid; grid-template-columns:52px 1fr 48px; gap:18px; flex:1; align-items:center;
+    background:var(--card); border:1.5px solid var(--border); border-radius:12px; padding:1.5mm 5mm 1.5mm 4mm }
+  .num{ width:52px; height:52px; border-radius:50%; background:var(--accent); color:white;
+    display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800;
+    font-variant-numeric:tabular-nums }
+  .step .t{ font-size:24px; font-weight:800; line-height:1.2 }
+  .step .t em{ font-style:normal; color:var(--accent) }
+  .step .ic{ color:var(--muted) }
+  .step .ic svg{ width:48px; height:48px; display:block }
+  .step .ic .o, .pastille .o{ opacity:.45 }
+  .step .ic .b{ stroke-linecap:butt }
+  .step.alert{ border-color:rgba(220,38,38,.45); background:var(--danger-bg) }
+  .step.alert .num{ background:var(--danger) }
+  .step.alert .t em, .step.alert .ic{ color:var(--danger) }
+  .step.last{ border:1.5px solid var(--success); background:var(--success-bg) }
+  .step.last .num{ background:var(--success) }
+  .step.last .t em, .step.last .ic{ color:var(--success) }
+
+
+  .ft{ font-size:10px; color:var(--muted); text-align:center; text-transform:uppercase; letter-spacing:1.5px }
+
+  /* Registre « qui / quand » à remplir au stylo */
+  .registre{ width:100%; border-collapse:separate; border-spacing:0;
+    background:var(--card); border:1.5px solid var(--border); border-radius:14px; overflow:hidden }
+  .registre th{ text-align:left; padding:3.5mm 6mm; background:var(--accent-bg); color:var(--accent);
+    font-size:14px; font-weight:800; letter-spacing:2px; text-transform:uppercase;
+    border-bottom:1.5px solid var(--accent) }
+  .registre td{ height:9mm; border-bottom:1px solid var(--border) }
+  .registre tbody tr:last-child td{ border-bottom:0 }
+  .registre td + td, .registre th + th{ border-left:1.5px solid var(--border) }
+
+  @media screen{ body{ padding:8mm 0 } .page + .page{ margin-top:8mm } .page{ box-shadow:0 2px 16px rgba(15,23,42,.08); background:var(--bg) } }
+  @media print{ body{ padding:0 } .page{ box-shadow:none; break-after:page; page-break-after:always } .page:last-child{ break-after:auto; page-break-after:auto } }
+
+  /* hex-ok : contraste impression */
+
+  .cas{ display:grid; grid-template-columns:1fr 1fr; gap:5mm }
+  .cas .bx{ background:var(--card); border:1.5px solid var(--border); border-radius:14px; padding:4mm 6mm }
+  .cas .k{ font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:2mm }
+  .cas .l{ display:flex; justify-content:space-between; align-items:baseline; font-size:22px; font-weight:700; padding:1.2mm 0 }
+  .cas .l b{ font-size:26px; font-variant-numeric:tabular-nums }
+  .cas .bx.err{ border-color:var(--danger); background:var(--danger-bg) }
+  .cas .bx.err .k, .cas .bx.err b{ color:var(--danger) }
+  .grille{ width:100%; border-collapse:separate; border-spacing:0; background:var(--card); border:2px solid var(--text); border-radius:14px; overflow:hidden; font-variant-numeric:tabular-nums }
+  .grille th{ padding:3mm 5mm; font-size:15px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--text2); background:var(--line); text-align:center }
+  .grille th:first-child{ text-align:left }
+  .grille td{ padding:3.5mm 5mm; font-size:38px; font-weight:800; text-align:center; border-top:1.5px solid var(--border) }
+  .grille td:first-child{ text-align:left; font-size:22px }
+  .grille td + td, .grille th + th{ border-left:1.5px solid var(--border) }
+  .grille td:not(:first-child){ color:#9a3412 }
+  .grille .q{ color:var(--accent); background:var(--accent-bg); font-size:40px }
+  .calc{ display:flex; flex-direction:column; gap:3mm }
+  .calc .ln{ display:grid; grid-template-columns:52px 1fr; gap:18px; align-items:center; background:var(--card); border:1.5px solid var(--border); border-radius:12px; padding:3mm 5mm 3mm 4mm }
+  .calc .ln .t{ font-size:21px; font-weight:700; line-height:1.25 }
+  .calc .ln .f{ display:block; margin-top:1.5mm; font-size:30px; font-weight:800; font-variant-numeric:tabular-nums }
+  .calc .ln .f em{ font-style:normal; color:var(--accent) }
+  .calc .ln.last{ border:2px solid var(--success); background:var(--success-bg) } .calc .ln.last .num{ background:var(--success) } .calc .ln.last .f em{ color:var(--success) }
+  .key{ display:inline-flex; align-items:center; justify-content:center; min-width:15mm; height:12mm; padding:0 3mm; border:2px solid var(--text); border-bottom-width:4px; border-radius:8px; background:white; font-size:28px; font-weight:800 }
+  .key.vide{ color:var(--muted); font-size:20px; border-style:dashed; border-bottom-width:2px }
+  .calc .ln .f{ display:flex; align-items:center; flex-wrap:wrap; gap:2mm; margin-top:2.5mm }
+  .calc .ln{ padding:3.5mm 5mm 3.5mm 4mm } .calc{ gap:3mm }
+  .exemple{ display:flex; align-items:center; gap:6mm; background:#9a3412; color:white; border-radius:14px; padding:4mm 6mm; font-size:22px; font-weight:600; line-height:1.25 }
+  .exemple b{ font-size:26px; font-weight:800 }
+  .exemple .tag{ font-size:18px; font-weight:800; letter-spacing:2px; text-transform:uppercase; border:2px solid white; border-radius:8px; padding:1.2mm 3mm; flex-shrink:0 }
+  .tag-s{ background:#9a3412; color:white; border-radius:6px; padding:1mm 3mm; font-size:12px; letter-spacing:2px }
+
+  /* Le tableau et la calculatrice sont l'essentiel : ils prennent la place */
+  .page:not(.suivi) .title h1{ font-size:60px }
+  .page:not(.suivi) .title{ gap:2mm }
+  .exemple{ padding:3mm 5mm; font-size:18px } .exemple b{ font-size:20px }
+  .grille th{ font-size:17px; padding:3.5mm 5mm }
+  .grille td{ font-size:52px !important; padding:6mm 5mm !important }
+  .grille td:first-child{ font-size:26px !important }
+  .grille .q{ font-size:56px !important }
+  .calc .ln .t{ font-size:25px }
+  .calc .ln .f{ font-size:36px; gap:2.5mm; margin-top:2.5mm }
+  .key{ min-width:20mm !important; height:14mm !important; font-size:32px !important; border-width:2.5px !important; border-bottom-width:5px !important }
+  .key.vide{ font-size:24px !important; border-bottom-width:2.5px !important }
+  .num{ width:60px; height:60px; font-size:30px }
+  .calc .ln{ grid-template-columns:60px 1fr; padding:6mm 5mm 6mm 4mm !important } .calc{ gap:4mm !important } .page{ gap:6mm }
+  .formule{ background:var(--text); color:white; border-radius:14px; padding:4mm 6mm; display:flex; flex-direction:column; gap:1.5mm }
+  .formule .k{ font-size:12px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:#cbd5e1 }
+  .formule .v{ font-size:26px; font-weight:800; line-height:1.25 }
+  .formule .v small{ display:block; font-size:16px; font-weight:600; color:#cbd5e1; margin-top:1mm }
+
+</style>
+</head>
+<body>
+<div class="page ">
+
+  <div class="title">
+    <h1>Trop versé ? <em>Recalculer</em></h1>
+  </div>
+
+  <section>
+    <div class="sec-t"><span class="tag-s">Exemple</span> Prévu sur la fiche, réel versé <span class="bar"></span></div>
+    <table class="grille">
+      <thead><tr><th>Encre</th><th>Prévu</th><th>Réel</th></tr></thead>
+      <tbody>
+        <tr><td>Bleu cyan<br><small style="font-weight:600;color:var(--muted);font-size:17px">celle qui a débordé</small></td><td>1000</td><td>1080</td></tr>
+        <tr><td>Rhodamine</td><td>4000</td><td class="q">?</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="calc">
+    <div class="sec-t" style="margin-bottom:1mm"><span class="tag-s">Exemple</span> À la calculatrice <span class="bar"></span></div>
+    <div class="ln"><span class="num">1</span><div class="t">Taper ce qui est versé, diviser par ce qui était prévu
+      <span class="f"><span class="key">1080</span><span class="key">÷</span><span class="key">1000</span><span class="key">=</span> <em>1,08</em></span></div></div>
+    <div class="ln"><span class="num">2</span><div class="t">Sans effacer, multiplier par l'autre encre
+      <span class="f"><span class="key">×</span><span class="key">4000</span><span class="key">=</span> <em>4320 g</em><span style="font-size:22px;font-weight:700">de rhodamine</span></span></div></div>
+    <div class="ln last"><span class="num">3</span><div class="t">Plusieurs encres dans la recette ? Garder 1,08 et refaire l'étape 2 pour chacune
+      <span class="f"><span class="key">1,08</span><span class="key">×</span><span class="key vide">prévu</span><span class="key">=</span> <em>à peser</em></span></div></div>
+  </section>
+
+
+</div>
+
+</body>
+</html>

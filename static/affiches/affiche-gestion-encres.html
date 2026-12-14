@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier — Gérer les encres</title>
+<style>
+  /* Fiche recette A4 : bandeau titre, ligne « infos recette », préparation numérotée pleine largeur, conseil en pied */
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --border:#94a3b8; --line:#cbd5e1;
+    --text:#0f172a; --text2:#1e293b; --muted:#475569;
+    --accent:#0e7490; --accent-bg:rgba(14,116,144,0.14);
+    --danger:#b91c1c; --danger-bg:rgba(185,28,28,.09);
+    --success:#059669; --success-bg:rgba(5,150,105,.10);
+  }
+  @page{ size:A4; margin:0 }
+  *{ box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:'Segoe UI',system-ui,sans-serif; -webkit-font-smoothing:antialiased }
+  .page{
+    width:210mm; height:297mm; padding:12mm 13mm 9mm; margin:0 auto;
+    background:var(--bg); display:flex; flex-direction:column; gap:5mm;
+  }
+
+  /* ── En-tête ───────────────────────────── */
+  .hd{ display:flex; justify-content:space-between; align-items:flex-end;
+    font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:2px; font-weight:700 }
+  .hd .b{ display:flex; align-items:center; gap:10px }
+  .logo-mark{ width:34px; height:34px; border-radius:9px; background:var(--accent-bg); color:var(--accent);
+    display:flex; align-items:center; justify-content:center }
+  .logo-mark svg{ width:22px; height:22px }
+  .logo-txt{ display:flex; flex-direction:column; gap:2px }
+  .logo-brand{ font-size:22px; font-weight:800; color:var(--text); letter-spacing:-.3px; text-transform:none; line-height:1 }
+  .logo-brand i{ font-style:normal; color:var(--accent) }
+  .logo-sub{ font-size:10px; color:var(--muted); letter-spacing:1.5px }
+
+  /* ── Titre recette ─────────────────────── */
+  .title{ display:flex; flex-direction:column; gap:3mm }
+  .eyebrow{ align-self:flex-start; padding:6px 14px; border-radius:999px;
+    background:var(--accent-bg); color:var(--accent);
+    font-size:11px; font-weight:800; letter-spacing:2.5px; text-transform:uppercase }
+  .title h1{ margin:0; font-size:60px; line-height:1.02; font-weight:800; letter-spacing:-2px }
+  .title h1 em{ font-style:normal; color:var(--accent) }
+
+
+  /* Protection (pastilles d'obligation bleues, façon signalétique EPI) */
+  .epi{ display:flex; align-items:center; gap:8mm; padding:3mm 6mm;
+    background:var(--accent-bg); border:1.5px solid var(--accent); border-radius:14px }
+  .epi-t{ flex:1 }
+  .epi .k{ font-size:10px; font-weight:800; letter-spacing:1.8px; text-transform:uppercase; color:var(--accent) }
+  .epi .v{ font-size:19px; font-weight:800; line-height:1.2; margin-top:1px }
+  .epi-i{ display:flex; align-items:center; gap:10px; font-size:18px; font-weight:800 }
+  .pastille{ width:40px; height:40px; border-radius:50%; background:var(--accent); color:white;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0 }
+  .pastille svg{ width:27px; height:27px }
+
+  /* ── Corps ─────────────────────────────── */
+  .body{ flex:1; display:flex; flex-direction:column; min-height:0 }
+  .sec-t{ display:flex; align-items:center; gap:10px; margin-bottom:4mm;
+    font-size:13px; font-weight:800; letter-spacing:2px; text-transform:uppercase; color:var(--text) }
+  .sec-t .bar{ flex:1; height:1px; background:var(--border) }
+
+  /* Préparation */
+  .prep{ flex:1; display:flex; flex-direction:column; min-height:0 }
+  .steps{ flex:1; list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:3mm }
+  .step{ display:grid; grid-template-columns:52px 1fr 48px; gap:18px; flex:1; align-items:center;
+    background:var(--card); border:1.5px solid var(--border); border-radius:12px; padding:1.5mm 5mm 1.5mm 4mm }
+  .num{ width:52px; height:52px; border-radius:50%; background:var(--accent); color:white;
+    display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:800;
+    font-variant-numeric:tabular-nums }
+  .step .t{ font-size:24px; font-weight:800; line-height:1.2 }
+  .step .t em{ font-style:normal; color:var(--accent) }
+  .step .ic{ color:var(--muted) }
+  .step .ic svg{ width:48px; height:48px; display:block }
+  .step .ic .o, .pastille .o{ opacity:.45 }
+  .step .ic .b{ stroke-linecap:butt }
+  .step.alert{ border-color:rgba(220,38,38,.45); background:var(--danger-bg) }
+  .step.alert .num{ background:var(--danger) }
+  .step.alert .t em, .step.alert .ic{ color:var(--danger) }
+  .step.last{ border:1.5px solid var(--success); background:var(--success-bg) }
+  .step.last .num{ background:var(--success) }
+  .step.last .t em, .step.last .ic{ color:var(--success) }
+
+
+  .ft{ font-size:10px; color:var(--muted); text-align:center; text-transform:uppercase; letter-spacing:1.5px }
+
+  /* Registre « qui / quand » à remplir au stylo */
+  .registre{ width:100%; border-collapse:separate; border-spacing:0;
+    background:var(--card); border:1.5px solid var(--border); border-radius:14px; overflow:hidden }
+  .registre th{ text-align:left; padding:3.5mm 6mm; background:var(--accent-bg); color:var(--accent);
+    font-size:14px; font-weight:800; letter-spacing:2px; text-transform:uppercase;
+    border-bottom:1.5px solid var(--accent) }
+  .registre td{ height:9mm; border-bottom:1px solid var(--border) }
+  .registre tbody tr:last-child td{ border-bottom:0 }
+  .registre td + td, .registre th + th{ border-left:1.5px solid var(--border) }
+
+  @media screen{ body{ padding:8mm 0 } .page + .page{ margin-top:8mm } .page{ box-shadow:0 2px 16px rgba(15,23,42,.08); background:var(--bg) } }
+  @media print{ body{ padding:0 } .page{ box-shadow:none; break-after:page; page-break-after:always } .page:last-child{ break-after:auto; page-break-after:auto } }
+
+  /* hex-ok : contraste impression */
+
+  .step .t{ font-size:30px } .step .ic svg{ width:60px; height:60px } .step{ grid-template-columns:52px 1fr 60px }
+  .step .t small{ display:block; font-size:21px; font-weight:600; color:var(--text2); margin-top:1.5mm; line-height:1.3 }
+  .step .t .chips{ display:flex; align-items:center; gap:3mm; margin-top:2.5mm; font-size:24px }
+  .step .t .chip{ border:2px solid currentColor; border-radius:999px; padding:2px 14px; font-weight:800 }
+  .noirs{ margin-top:2.5mm; border-collapse:collapse; font-size:18px; background:white }
+  .noirs th{ text-align:left; font-size:11px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; color:var(--text2); padding:1.5mm 3mm; border:1.5px solid var(--border) }
+  .noirs td, .noirs th{ white-space:nowrap } .noirs td{ padding:1.8mm 3mm; font-weight:700; border:1.5px solid var(--border) }
+  .noirs .sp{ color:var(--danger); font-weight:800 }
+  .registre td{ height:15mm; padding:0 6mm; font-size:19px; font-weight:700 }
+  .registre td.m{ color:var(--text2) }
+  .page.suivi{ gap:6mm }
+  .page.bb .registre td{ height:13.5mm }
+
+</style>
+</head>
+<body>
+<div class="page ">
+
+  <div class="hd" style="justify-content:flex-end"><span>Salle d'encre</span></div>
+
+  <div class="title">
+    <span class="eyebrow">Les règles</span>
+    <h1>Gérer les <em>encres</em></h1>
+  </div>
+
+  <div class="body">
+    <section class="prep">
+      <div class="sec-t">À respecter à chaque mélange <span class="bar"></span></div>
+      <ol class="steps">
+        <li class="step alert"><span class="num">1</span>
+          <div class="t">Ne <em>jamais</em> mélanger les gammes
+            <span class="chips" style="color:var(--danger)"><span class="chip">Sicura Flex 39-8</span>×<span class="chip">Nutriflex 10</span></span></div>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h6l-.8 12a1 1 0 0 1-1 .9H5.8a1 1 0 0 1-1-.9z"/><path d="M14 7h6l-.8 12a1 1 0 0 1-1 .9h-2.4a1 1 0 0 1-1-.9z"/><path stroke-width="2.2" d="M3 3l18 18"/></svg></span></li>
+        <li class="step alert"><span class="num">2</span>
+          <div class="t">Vérifier le <em>nom exact</em> de l'encre
+            <small>Ex. Deep Black : spots uniquement. Pour le reste : Black ou Process Black.</small></div>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span></li>
+        <li class="step"><span class="num">3</span>
+          <div class="t">Suivre <em>exactement</em> la fiche technique
+            <small>Uniquement les encres notées.</small></div>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.8h8.5L19 7.3V20a1.2 1.2 0 0 1-1.2 1.2H6A1.2 1.2 0 0 1 4.8 20V4A1.2 1.2 0 0 1 6 2.8z"/><path d="M14.5 2.8v4.5H19"/><path d="M8 12.5l2.2 2.2L15.5 9.5"/><path class="o" d="M8 18h8"/></svg></span></li>
+        <li class="step last"><span class="num">4</span>
+          <div class="t"><em>Ranger</em> la salle et <em>changer</em> le big bag
+            <small>Noter qui et quand au verso.</small></div>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/></svg></span></li>
+      </ol>
+    </section>
+  </div>
+
+</div>
+<div class="page suivi">
+
+  <div class="hd" style="justify-content:flex-end"><span>Salle d'encre</span></div>
+
+  <div class="title">
+    <span class="eyebrow">Une fois tous les deux mois</span>
+    <h1>Rangement de la <em>salle d'encre</em></h1>
+  </div>
+
+  <table class="registre">
+    <colgroup><col style="width:33%"><col style="width:24%"><col style="width:20%"><col></colgroup>
+    <thead><tr><th>Mois</th><th>Qui</th><th>Fait le</th><th>Signature</th></tr></thead>
+    <tbody>
+        <tr><td class="m">Décembre 2026</td><td>Responsables atelier</td><td></td><td></td></tr>
+        <tr><td class="m">Janv. – févr. 2027</td><td>Cohésio 1</td><td></td><td></td></tr>
+        <tr><td class="m">Mars – avril 2027</td><td>Cohésio 2</td><td></td><td></td></tr>
+        <tr><td class="m">Mai – juin 2027</td><td>Responsables atelier</td><td></td><td></td></tr>
+        <tr><td class="m">Juil. – août 2027</td><td>Cohésio 1</td><td></td><td></td></tr>
+        <tr><td class="m">Sept. – oct. 2027</td><td>Cohésio 2</td><td></td><td></td></tr>
+        <tr><td class="m">Nov. – déc. 2027</td><td>Responsables atelier</td><td></td><td></td></tr>
+        <tr><td class="m">Janv. – févr. 2028</td><td>Cohésio 1</td><td></td><td></td></tr>
+        <tr><td class="m">Mars – avril 2028</td><td>Cohésio 2</td><td></td><td></td></tr>
+        <tr><td class="m">Mai – juin 2028</td><td>Responsables atelier</td><td></td><td></td></tr>
+        <tr><td class="m">Juil. – août 2028</td><td>Cohésio 1</td><td></td><td></td></tr>
+        <tr><td class="m">Sept. – oct. 2028</td><td>Cohésio 2</td><td></td><td></td></tr>
+        <tr><td class="m">Nov. – déc. 2028</td><td>Responsables atelier</td><td></td><td></td></tr>
+    </tbody>
+  </table>
+
+</div>
+<div class="page suivi bb">
+
+  <div class="hd" style="justify-content:flex-end"><span>Salle d'encre</span></div>
+
+  <div class="title">
+    <span class="eyebrow">Suivi</span>
+    <h1>Changements du <em>big bag</em></h1>
+  </div>
+
+  <table class="registre">
+    <colgroup><col style="width:40%"><col></colgroup>
+    <thead><tr><th>Quand</th><th>Qui</th></tr></thead>
+    <tbody>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+        <tr><td></td><td></td></tr>
+    </tbody>
+  </table>
+
+</div>
+
+</body>
+</html>

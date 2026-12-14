@@ -4,11 +4,12 @@ Une demande partie chez les transporteurs se modifie désormais sans être
 clôturée ni dupliquée : elle garde sa référence et ses offres. Ce qui change
 dépend du champ touché, parce que tous ne pèsent pas pareil sur un prix :
 
-- **rechiffrage** — destination, type d'envoi, poids, palettes, type de
-  palette. Le prix déjà donné ne correspond plus à la demande : la révision
+- **rechiffrage** — destination (code postal, pays), type d'envoi, poids,
+  palettes, type de palette. Le prix déjà donné ne correspond plus à la demande : la révision
   monte d'un cran, chaque offre reçue devient « à confirmer », et chaque
   transporteur sollicité reçoit les données à jour ;
-- **information** — contraintes. Les transporteurs en sont informés, mais
+- **information** — contraintes, adresse de livraison (le code postal et le
+  pays fixent déjà la zone de prix). Les transporteurs en sont informés, mais
   leurs offres restent valables : une précision sur le créneau de livraison ne
   rend pas un prix caduc ;
 - **interne** — client. Le transporteur ne le voit pas, personne n'est prévenu.
@@ -23,12 +24,13 @@ from typing import Any, Optional
 
 CHAMPS_RECHIFFRAGE = (
     "code_postal_destination",
+    "pays_destination",
     "type_envoi",
     "poids_total_kg",
     "nb_palette",
     "type_palette",
 )
-CHAMPS_INFORMATION = ("contraintes",)
+CHAMPS_INFORMATION = ("contraintes", "adresse_livraison")
 CHAMPS_INTERNES = ("client",)
 CHAMPS = CHAMPS_RECHIFFRAGE + CHAMPS_INFORMATION + CHAMPS_INTERNES
 

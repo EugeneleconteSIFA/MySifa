@@ -276,6 +276,7 @@ un fichier de leur périmètre. Dans les deux cas, n'ouvre que celles qui serven
 | `/migration` | ajouter une colonne, une table, un seed |
 | `/guide-inapp` | créer ou mettre à jour un tuto par onglet |
 | `/promotion` | préparer une mise en production et son annonce |
+| `/nc-affiches` | PDF imprimables des non-conformités clients pour l’atelier et la logistique |
 
 **Garde-fous automatiques** — deux niveaux, et il faut savoir lequel s'applique.
 
