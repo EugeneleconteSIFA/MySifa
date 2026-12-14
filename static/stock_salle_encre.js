@@ -67,7 +67,7 @@
   const inv = () => E.data && E.data.inventaire;
   const enCours = () => !!(inv() && inv().statut === 'en_cours');
   const ecrit = () => E.peutEcrire && enCours();
-  const libEmpl = (et, niv) => (et ? et.code : '?') + ' · niveau ' + niv;
+  const libEmpl = (et, niv) => (et ? et.code : '?') + ' · niv. ' + niv;
 
   // ── Chargement ─────────────────────────────────────────────────────
   async function charger(inventaireId) {
@@ -222,7 +222,10 @@
       h('span', null, h('i', { className: 'se-sw se-sw-plein' }), 'Encres comptées'),
       h('span', null, h('i', { className: 'se-sw' }), 'Vide'),
       h('span', null, h('i', { className: 'se-sw se-sw-trouve' }), 'Encre cherchée'),
-      h('span', { className: 'se-legende-note', text: 'Niveau 1 = en bas' })));
+      h('span', { className: 'se-legende-note', text: 'Étagère 1 = devant · niv. 1 = en bas' })));
+    // Affiche A4 à coller à l'entrée : son QR code ouvre cette vue au téléphone.
+    col.appendChild(h('a', { className: 'se-lien se-lien-affiche', href: '/stock/salle/' + encodeURIComponent(E.salle) + '/affiche',
+      target: '_blank', rel: 'noopener', text: 'Affiche QR code' }));
     if (E.peutEcrire) {
       col.appendChild(h('button', { type: 'button', className: 'se-lien', text: E.edEtageres ? 'Fermer la modification des étagères' : 'Modifier les étagères',
         onClick: () => { E.edEtageres = !E.edEtageres; rendre(); } }));
@@ -262,20 +265,32 @@
       r.ets.push(e);
     });
     rangees.sort((a, b) => a.ordre - b.ordre);
-    const LARG = 150, ALLEE = 46, HN = 26, GAP = 8, MARGE = 20, TETE = 26;
+    // Aéré : allées larges entre rangées, vrai passage entre deux étagères.
+    // L'étagère 1 est devant (en bas, côté porte), la dernière au fond.
+    // Au téléphone (affiche à QR code), le plan tient en largeur : allées
+    // serrées et niveaux plus hauts pour viser du doigt.
+    const etroit = (carte.clientWidth || window.innerWidth) < 600;
+    const LARG = 170, ALLEE = etroit ? 20 : 120, HN = etroit ? 44 : 30, GAP = etroit ? 24 : 36,
+      MARGE = etroit ? 10 : 30, TETE = etroit ? 58 : 40, PIED = 40;
     const hEt = e => e.niveaux * HN;
     const hRangee = r => r.ets.reduce((a, e) => a + hEt(e) + GAP, -GAP);
-    const H = Math.max(...rangees.map(hRangee)) + TETE + 2 * MARGE;
+    const H = Math.max(...rangees.map(hRangee)) + TETE + PIED + 2 * MARGE;
     const W = rangees.length * LARG + (rangees.length - 1) * ALLEE + 2 * MARGE;
-    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'se-svg', role: 'img', 'aria-label': 'Plan de la salle' }, carte);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'se-svg' + (etroit ? ' se-svg-etroit' : ''), role: 'img', 'aria-label': 'Plan de la salle' }, carte);
     s('rect', { x: 2, y: 2, width: W - 4, height: H - 4, rx: 6, class: 'se-mur' }, svg);
+    const fond = s('text', { x: W / 2, y: etroit ? 20 : MARGE / 2 + 6, class: 'se-repere', 'text-anchor': 'middle' }, svg);
+    fond.textContent = 'Fond';
+    const devant = s('text', { x: W / 2, y: H - MARGE / 2 - 2, class: 'se-repere', 'text-anchor': 'middle' }, svg);
+    devant.textContent = 'Devant';
     const trouve = trouvees();
     rangees.forEach((r, ri) => {
       const x = MARGE + ri * (LARG + ALLEE);
-      const t = s('text', { x: x + LARG / 2, y: MARGE + 8, class: 'se-rangee', 'text-anchor': 'middle' }, svg);
-      t.textContent = 'Rangée ' + r.nom.toLowerCase();
-      let y = MARGE + TETE;
-      r.ets.forEach(e => {
+      const t = s('text', { x: x + LARG / 2, y: MARGE + (etroit ? 40 : 14), class: 'se-rangee', 'text-anchor': 'middle' }, svg);
+      t.textContent = 'Rangée ' + r.nom;
+      // De l'avant vers le fond : on part du bas.
+      let y = H - MARGE - PIED;
+      r.ets.slice().sort((a, b) => a.position - b.position).forEach(e => {
+        y -= hEt(e);
         const g = s('g', { class: 'se-etagere' }, svg);
         s('rect', { x: x - 1, y: y - 1, width: LARG + 2, height: hEt(e) + 2, rx: 3, class: 'se-etagere-cadre' }, g);
         for (let n = e.niveaux; n >= 1; n--) {
@@ -289,12 +304,13 @@
           }, g);
           s('rect', { x, y: yy, width: LARG, height: HN - 2, rx: 2, class: 'se-niveau-fond' }, cel);
           const lab = s('text', { x: x + 5, y: yy + HN / 2, class: 'se-niveau-lib', 'dominant-baseline': 'central' }, cel);
-          lab.textContent = e.code + '·' + n;
+          lab.textContent = e.code + ' · niv. ' + n;
           // Une pastille par encre, à sa teinte.
           const encresIci = [...new Set(ls.map(l => l.matiere_id))];
-          encresIci.slice(0, 7).forEach((mid, k) => {
+          // Au téléphone, pas la place pour les pastilles : le fond et le nombre de pots suffisent.
+          encresIci.slice(0, etroit ? 0 : 5).forEach((mid, k) => {
             const en = encre(mid);
-            const c = s('circle', { cx: x + 44 + k * 11, cy: yy + HN / 2 - 1, r: 4.2, class: 'se-pot' }, cel);
+            const c = s('circle', { cx: x + 96 + k * 11, cy: yy + HN / 2 - 1, r: 4.2, class: 'se-pot' }, cel);
             if (en && en.hex) c.setAttribute('style', 'fill:' + en.hex);
             const tt = s('title', null, c);
             tt.textContent = en ? en.designation : '';
@@ -302,13 +318,18 @@
           if (encresIci.length) {
             const pots = ls.reduce((a, l) => a + Number(l.nb_pots), 0);
             const tx = s('text', { x: x + LARG - 5, y: yy + HN / 2, class: 'se-niveau-nb', 'text-anchor': 'end', 'dominant-baseline': 'central' }, cel);
-            tx.textContent = (encresIci.length > 7 ? '+' + (encresIci.length - 7) + ' · ' : '') + fN(pots) + ' p.';
+            tx.textContent = (!etroit && encresIci.length > 5 ? '+' + (encresIci.length - 5) + ' · ' : '') + fN(pots) + ' p.';
           }
-          const choisir = () => { E.sel = { etagere: e.id, niveau: n }; dessinerSvg(); rendrePanneau(true); if (E.surChange) E.surChange(); };
+          const choisir = () => {
+            E.sel = { etagere: e.id, niveau: n }; dessinerSvg(); rendrePanneau(!etroit);
+            // Au téléphone le panneau est sous le plan : on y descend.
+            if (etroit && E._panneau) E._panneau.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (E.surChange) E.surChange();
+          };
           cel.addEventListener('click', choisir);
           cel.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choisir(); } });
         }
-        y += hEt(e) + GAP;
+        y -= GAP;
       });
     });
   }
@@ -330,7 +351,7 @@
     const et = etagere(E.sel.etagere);
     const ls = lignesDe(E.sel.etagere, E.sel.niveau);
     p.appendChild(h('div', { className: 'ps-panneau-titre', text: libEmpl(et, E.sel.niveau) }));
-    p.appendChild(h('div', { className: 'ps-panneau-sub', text: et ? 'Rangée ' + et.rangee.toLowerCase()
+    p.appendChild(h('div', { className: 'ps-panneau-sub', text: et ? 'Rangée ' + et.rangee + (et.position === 1 ? ' · devant' : '')
       + (ls.length ? ' · ' + fKg(ls.reduce((a, l) => a + l.kg, 0)) : '') : '' }));
     const liste = h('div', { className: 'se-lignes' });
     if (!ls.length) liste.appendChild(h('div', { className: 'ps-panneau-vide', text: 'Aucune encre comptée ici.' }));

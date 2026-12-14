@@ -41,6 +41,7 @@ from app.routers.compta import router as compta_router
 from app.web.planning_page import router as planning_page_router
 from app.web.prod_page import router as prod_page_router
 from app.web.stock_page import router as stock_page_router
+from app.web.salle_encre_page import router as salle_encre_page_router
 from app.web.compta_page import router as compta_page_router
 from app.web.myrh_page import router as myrh_page_router
 from app.web.expe_page import router as expe_page_router
@@ -952,6 +953,7 @@ app.include_router(compta_router)
 app.include_router(planning_page_router)
 app.include_router(prod_page_router)
 app.include_router(stock_page_router)
+app.include_router(salle_encre_page_router)
 app.include_router(compta_page_router)
 app.include_router(myrh_page_router)
 app.include_router(expe_page_router)

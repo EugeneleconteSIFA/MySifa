@@ -11,8 +11,9 @@ La salle d'encre est un élément de type `salle` : cliqué dans la vue du
 bâtiment, il ouvre le plan de ses étagères. Son `prefixe` (ENC) relie
 l'élément à ses étagères (`salle_etageres.salle`).
 
-Étagères : trois rangées de quatre niveaux. Gauche : deux étagères de long,
-centre et droite : trois. Référentiel modifiable depuis la vue de la salle.
+Étagères : trois rangées de quatre niveaux, A à droite, B au centre, C à
+gauche. C : deux étagères de long, A et B : trois. Étagère 1 = devant.
+Référentiel modifiable depuis la vue de la salle.
 
 Inventaire. Le stock encre de MySifa est recopié de RVGI (`encres_rvgi`),
 qui fait foi : le comptage ne touche pas `mp_stock`. Il est gardé à part, une
@@ -42,15 +43,18 @@ _LOCAUX = [
 ]
 
 # salle, code, rangée, ordre de la rangée, position dans la rangée, niveaux
+# Rangées A (droite), B (centre), C (gauche) — étagère 1 devant, 3 au fond
+# (Eugène, 14/12/2026). Sur une base déjà migrée avec les anciens codes
+# G / C / D, la migration salle_encre_rangees_abc les renomme.
 _ETAGERES = [
-    ("ENC", "G1", "Gauche", 1, 1, 4),
-    ("ENC", "G2", "Gauche", 1, 2, 4),
-    ("ENC", "C1", "Centre", 2, 1, 4),
-    ("ENC", "C2", "Centre", 2, 2, 4),
-    ("ENC", "C3", "Centre", 2, 3, 4),
-    ("ENC", "D1", "Droite", 3, 1, 4),
-    ("ENC", "D2", "Droite", 3, 2, 4),
-    ("ENC", "D3", "Droite", 3, 3, 4),
+    ("ENC", "C1", "C", 1, 1, 4),
+    ("ENC", "C2", "C", 1, 2, 4),
+    ("ENC", "B1", "B", 2, 1, 4),
+    ("ENC", "B2", "B", 2, 2, 4),
+    ("ENC", "B3", "B", 2, 3, 4),
+    ("ENC", "A1", "A", 3, 1, 4),
+    ("ENC", "A2", "A", 3, 2, 4),
+    ("ENC", "A3", "A", 3, 3, 4),
 ]
 
 

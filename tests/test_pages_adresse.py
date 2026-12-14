@@ -43,6 +43,7 @@ EXCEPTIONS = {
     "widget_install_page.py": "page de téléchargement, un seul écran",
     "fsc_label_js.py": "sortie d'impression (étiquette FSC), pas une page",
     "mcp_page.py": "page d'information du serveur MCP, un seul écran",
+    "salle_encre_page.py": "affiche à imprimer et lien court de QR code, un seul écran",
 }
 
 # Dette connue : pages d'appli qui ont des onglets ou des fenêtres et pas

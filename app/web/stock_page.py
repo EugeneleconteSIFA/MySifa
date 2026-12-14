@@ -34,7 +34,9 @@ def stock_page(request: Request):
         user = get_current_user(request)
     except HTTPException as e:
         if e.status_code == 401:
-            return RedirectResponse(url="/?next=/stock", status_code=302)
+            # La connexion revient à l'objet demandé (lien de QR code, favori).
+            suite = "/stock" + ("?" + request.url.query if request.url.query else "")
+            return RedirectResponse(url="/?" + urlencode({"next": suite}), status_code=302)
         raise
     # Les étiquettes traça sont parties dans MyTools le 21/10/2026 : les liens
     # posés (favoris, annonces, postes d'atelier) y sont renvoyés avec leurs
@@ -2792,8 +2794,8 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <link rel="stylesheet" href="/static/mysifa_stock_modals.css?v=fiche2-mp2">
 <link rel="stylesheet" href="/static/plan_site.css?v=3">
 <script src="/static/plan_site.js?v=3"></script>
-<link rel="stylesheet" href="/static/stock_salle_encre.css?v=2">
-<script src="/static/stock_salle_encre.js?v=2"></script>
+<link rel="stylesheet" href="/static/stock_salle_encre.css?v=3">
+<script src="/static/stock_salle_encre.js?v=3"></script>
 <script src="/static/mysifa_stock_modals.js?v=unite4"></script>
 <script src="/static/mysifa_scanner.js?v=1"></script>
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
