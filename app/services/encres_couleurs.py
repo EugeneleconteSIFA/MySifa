@@ -33,7 +33,9 @@ _HEX = re.compile(r"^#[0-9A-F]{6}$")
 _NUM = re.compile(r"(?<![0-9])(\d{3,4})(?!\s*%)\s*[-.]?\s*([CU])?(?![0-9A-Z])")
 # Abreviations relevees dans les fiches : « P PROC. BLUE C », « P. RUB.RED C ».
 _ABREV = {"PROC": "PROCESS", "RUB": "RUBINE", "RHOD": "RHODAMINE",
-          "REFL": "REFLEX", "GREY": "GRAY"}
+          "REFL": "REFLEX", "GREY": "GRAY",
+          # Désignations d'articles d'encre (MyStock) : « TRANSP WHITE », « Transparentwhite ».
+          "TRANSP": "TRANSPARENT", "TRANSPARENTWHITE": "TRANSPARENT WHITE"}
 _PREFIXE = re.compile(r"^(?:PANTONE|PMS|P)(?:\s+|[.\-]\s*|(?=\d))")
 
 
@@ -150,4 +152,31 @@ def resoudre(designation: str, encres: Dict[str, str]) -> Optional[str]:
     for k in candidats(designation, noms):
         if k in encres:
             return encres[k]
-    return None
+    return _dans_la_designation(designation, encres)
+
+
+def _dans_la_designation(designation: str, encres: Dict[str, str]) -> Optional[str]:
+    """Dernier recours : la couleur noyée dans une désignation d'article.
+
+    Les articles d'encre portent la gamme avant la couleur (« UV - Sicura
+    Flex 39-8 - VIOLET C E01 », « Nutriflex 10 Process Cyan C E13 »). On y
+    cherche d'abord chaque référence Pantone connue, puis le plus long nom du
+    référentiel présent mot pour mot (« RHODAMINE RED » avant « RED »).
+    """
+    s = _norm(designation)
+    for m in _NUM.finditer(s):
+        n, suf = m.group(1), m.group(2)
+        for k in ((f"{n} {suf}", f"{n} {'U' if suf == 'C' else 'C'}") if suf else (f"{n} C", f"{n} U")):
+            if k in encres:
+                return encres[k]
+    mots = s.split()
+    trouves = []
+    for k in encres:
+        if k[:1].isdigit():
+            continue
+        b = tuple((k[:-2] if k[-2:] in (" C", " U") else k).split())
+        if b and any(tuple(mots[i:i + len(b)]) == b for i in range(len(mots) - len(b) + 1)):
+            # Le plus de mots d'abord, puis la version couchée (C).
+            trouves.append((len(b), k[-2:] == " C", k))
+    cle_retenue = max(trouves)[2] if trouves else None
+    return encres[cle_retenue] if cle_retenue else None

@@ -289,6 +289,22 @@ def abandonner(inventaire_id: int, request: Request):
     return {"ok": True}
 
 
+@router.get("/api/stock/salles/{salle}/feuille-comptage")
+def feuille_comptage(salle: str, request: Request):
+    """Feuille vierge à imprimer : inventaire à la main, emplacement par emplacement."""
+    require_stock(request)
+    s = _salle(salle)
+    with get_db() as conn:
+        try:
+            etat = svc.etat_salle(conn, s)
+        except svc.Refus as e:
+            raise HTTPException(404, str(e)) from None
+    contenu = salle_encre_pdf.generer_feuille(etat)
+    # inline : le PDF s'ouvre dans le navigateur, prêt à imprimer.
+    return Response(contenu, media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="feuille-comptage-encres-{s.lower()}.pdf"'})
+
+
 @router.get("/api/stock/encres-inventaires/{inventaire_id}/pdf")
 def exporter_pdf(inventaire_id: int, request: Request):
     """PDF de l'inventaire : emplacements et pots comptés, puis écarts RVGI."""

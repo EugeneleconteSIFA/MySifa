@@ -189,3 +189,160 @@ def generer(etat: Dict[str, Any]) -> bytes:
 
     doc.build(els, onFirstPage=_pied, onLaterPages=_pied)
     return buf.getvalue()
+
+
+# ── Feuille de comptage vierge (inventaire à la main) ──────────────────
+# Vue en plan : une page par rangée, les étagères côte à côte (de l'avant vers
+# le fond), leurs niveaux empilés comme dans la salle (niv. 1 en bas). Chaque
+# niveau est une case : quelques lignes « encre / pots » et « Aucun pot » à
+# cocher. Dernière page : les encres connues, pour écrire le bon nom. Rien
+# n'est prérempli : on compte ce qu'on voit.
+LIGNES_PAR_NIVEAU = 2
+
+
+def generer_feuille(etat: Dict[str, Any]) -> bytes:
+    """`etat` : la réponse de `salle_encre.etat_salle` (étagères, encres, poids d'un pot)."""
+    from reportlab.lib.pagesizes import landscape
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    buf = io.BytesIO()
+    L, H = landscape(A4)
+    m = 12 * mm
+    salle = etat["salle"]["libelle"]
+    titre_doc = f"Feuille de comptage — {salle}"
+    c = rl_canvas.Canvas(buf, pagesize=(L, H))
+    c.setTitle(titre_doc)
+    kg = _n(float(etat.get("kg_par_pot") or 0), 2)
+    page = [0]
+
+    def entete(sous_titre: str) -> float:
+        page[0] += 1
+        c.setFillColor(_TEXT)
+        c.setFont("Helvetica-Bold", 15)
+        c.drawString(m, H - m - 5 * mm, sous_titre)
+        c.setFont("Helvetica", 9)
+        c.setFillColor(_MUTED)
+        c.drawString(m + c.stringWidth(sous_titre, "Helvetica-Bold", 15) + 3 * mm, H - m - 5 * mm,
+                     "Feuille de comptage · " + salle)
+        c.setFont("Helvetica", 8)
+        c.setFillColor(_MUTED)
+        c.drawString(m, H - m - 10 * mm,
+                     f"Dans chaque case : l'encre et son nombre de pots de {kg} kg (pot entamé : 0,5). "
+                     "Rien sur le niveau : cochez « Aucun pot ».")
+        # Date et compteur, à remplir, à droite de la ligne de titre.
+        x = L - m - 128 * mm
+        for lib, larg in (("Date", 45 * mm), ("Compté par", 75 * mm)):
+            c.setFont("Helvetica", 9)
+            c.setFillColor(_MUTED)
+            c.drawString(x, H - m - 5 * mm, lib)
+            c.setStrokeColor(_MUTED)
+            c.setLineWidth(0.6)
+            c.line(x + c.stringWidth(lib, "Helvetica", 9) + 2 * mm, H - m - 5.5 * mm, x + larg, H - m - 5.5 * mm)
+            x += larg + 8 * mm
+        c.setFont("Helvetica", 7.5)
+        c.drawString(m, 7 * mm, titre_doc)
+        c.drawRightString(L - m, 7 * mm, f"Page {page[0]}")
+        return H - m - 15 * mm
+
+    def case_vide(x: float, y: float) -> None:
+        c.setStrokeColor(_TEXT)
+        c.setLineWidth(0.9)
+        c.setFillColor(colors.white)
+        c.rect(x, y, 3.6 * mm, 3.6 * mm, stroke=1, fill=1)
+
+    # Rangées dans l'ordre du plan, étagères de l'avant vers le fond.
+    rangees: Dict[Any, List[Dict[str, Any]]] = {}
+    for et in sorted(etat["etageres"], key=lambda e: (str(e["rangee"]).lower(), e["position"], e["code"])):
+        rangees.setdefault(et["rangee"], []).append(et)
+
+    for rangee, ets in rangees.items():
+        haut = entete(f"Rangée {rangee}")
+        bas = 12 * mm
+        n_et = len(ets)
+        gouttiere = 6 * mm
+        larg_et = (L - 2 * m - gouttiere * (n_et - 1)) / max(n_et, 1)
+        niv_max = max(int(e["niveaux"]) for e in ets)
+        h_titre = 8 * mm
+        h_niv = (haut - bas - h_titre) / max(niv_max, 1)
+        for k, et in enumerate(ets):
+            x = m + k * (larg_et + gouttiere)
+            # Titre de l'étagère.
+            c.setFillColor(_TEXT)
+            c.setFont("Helvetica-Bold", 12)
+            c.drawString(x, haut - 5.5 * mm, et["code"])
+            if int(et["position"]) == 1:
+                c.setFont("Helvetica", 8)
+                c.setFillColor(_MUTED)
+                c.drawString(x + c.stringWidth(et["code"], "Helvetica-Bold", 12) + 2.5 * mm, haut - 5.5 * mm, "devant")
+            # Montants de l'étagère, puis un niveau par case (niv. 1 en bas).
+            y0 = haut - h_titre
+            c.setStrokeColor(_MUTED)
+            c.setLineWidth(1.4)
+            c.rect(x, y0 - h_niv * niv_max, larg_et, h_niv * niv_max, stroke=1, fill=0)
+            for niv in range(niv_max, 0, -1):
+                yh = y0 - (niv_max - niv) * h_niv
+                yb = yh - h_niv
+                if niv > int(et["niveaux"]):
+                    c.setFillColor(_BG)
+                    c.rect(x, yb, larg_et, h_niv, stroke=0, fill=1)
+                    continue
+                c.setStrokeColor(_MUTED)
+                c.setLineWidth(1.4)
+                c.line(x, yb, x + larg_et, yb)
+                # Bandeau du niveau.
+                c.setFillColor(_BG)
+                c.rect(x + 0.7, yh - 6 * mm, larg_et - 1.4, 6 * mm - 0.7, stroke=0, fill=1)
+                c.setFillColor(_TEXT)
+                c.setFont("Helvetica-Bold", 9)
+                c.drawString(x + 2.5 * mm, yh - 4.2 * mm, f"{et['code']} · niv. {niv}")
+                c.setFont("Helvetica", 8)
+                lib = "Aucun pot"
+                xa = x + larg_et - 2.5 * mm - c.stringWidth(lib, "Helvetica", 8)
+                c.drawString(xa, yh - 4.2 * mm, lib)
+                case_vide(xa - 5.2 * mm, yh - 4.8 * mm)
+                # Lignes d'écriture : encre … | pots.
+                zone_h = h_niv - 6 * mm
+                pas = zone_h / (LIGNES_PAR_NIVEAU + 0.3)
+                x_pots = x + larg_et - 16 * mm
+                c.setStrokeColor(_BORDER)
+                c.setLineWidth(0.6)
+                for j in range(1, LIGNES_PAR_NIVEAU + 1):
+                    yl = yh - 6 * mm - j * pas
+                    c.line(x + 2.5 * mm, yl, x_pots - 2 * mm, yl)
+                    c.line(x_pots, yl, x + larg_et - 2.5 * mm, yl)
+                c.setFillColor(_MUTED)
+                c.setFont("Helvetica", 6.5)
+                c.drawString(x + 2.5 * mm, yh - 6 * mm - 2.6 * mm, "encre")
+                c.drawString(x_pots, yh - 6 * mm - 2.6 * mm, "pots")
+        c.showPage()
+
+    # ── Dernière page : encres connues ──────────────────────────────
+    encres = sorted(etat.get("encres") or [], key=lambda x: (x.get("reference") or "", x.get("designation") or ""))
+    if encres:
+        haut = entete("Encres connues")
+        c.setFont("Helvetica", 8)
+        c.setFillColor(_MUTED)
+        c.drawString(m, haut, "Pour écrire le bon nom. Une encre absente de la liste se note quand même.")
+        n_col = 2
+        larg_col = (L - 2 * m) / n_col
+        par_col = max(1, int((haut - 6 * mm - 14 * mm) // (4.6 * mm)))
+        pos = 0
+        for e in encres:
+            col, rang = divmod(pos, par_col)
+            if col >= n_col:
+                c.showPage()
+                haut = entete("Encres connues (suite)") + 6 * mm
+                pos, col, rang = 0, 0, 0
+            pos += 1
+            x = m + col * larg_col
+            y = haut - 6 * mm - rang * 4.6 * mm
+            c.setFillColor(_TEXT)
+            c.setFont("Helvetica-Bold", 8.5)
+            c.drawString(x, y, str(e.get("reference") or ""))
+            c.setFont("Helvetica", 8.5)
+            c.setFillColor(_MUTED)
+            c.drawString(x + 20 * mm, y, str(e.get("designation") or "")[:70])
+        c.showPage()
+
+    c.save()
+    return buf.getvalue()

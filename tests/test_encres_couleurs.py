@@ -29,6 +29,7 @@ def _charger(nom: str, chemin: Path):
 svc = _charger("encres_couleurs", RACINE / "app" / "services" / "encres_couleurs.py")
 mig = _charger("mig_encres", RACINE / "app" / "core" / "migrations" / "2026_09_17_encres_couleurs.py")
 mig2 = _charger("mig_encres2", RACINE / "app" / "core" / "migrations" / "2026_09_17_encres_pantone_complet.py")
+mig3 = _charger("mig_encres3", RACINE / "app" / "core" / "migrations" / "2026_12_14_encres_couleurs_noms_generiques.py")
 
 FAIL = []
 
@@ -107,6 +108,31 @@ def test_resolution():
         verifier(f"resoudre({d!r})", svc.resoudre(d, E), attendu)
 
 
+def test_articles_en_stock():
+    """Désignations des articles d'encre de MyStock (salle d'encre, 14/12/2026)."""
+    conn = base()
+    mig3.appliquer(conn)
+    mig3.appliquer(conn)                      # rejouable
+    E = svc.charger(conn)
+    cas = {
+        "UV - Sicura Flex 39-8 - VIOLET C E01": E["VIOLET C"],
+        "UV - Sicura Flex 39-8 - RED 032 C E03": E["032 C"],
+        "Nutriflex 10 Process Cyan C E13": E["PROCESS CYAN C"],
+        "Nutriflex 10 Process Yellow HC E13": E["PROCESS YELLOW C"],
+        "Nutriflex 10 Rhodamine Red light resist C E13": E["RHODAMINE RED C"],
+        "UV - Flexocure Ancora 50 B3 - HR RHOD RED": E["RHODAMINE RED C"],
+        "UV - Flexocure Ancora 50 B3 - TRANSP WHITE": E["TRANSPARENT WHITE"],
+        "Nutriflex 10 Transparentwhite C E11": E["TRANSPARENT WHITE"],
+        "UV - Flexocure Ancora 50 B3 - NOIR SPOT/GLASSINE": E["NOIR"],
+        "UV - Sicura Flex 39-8 - GREENISH YELLOW E01": E["GREENISH YELLOW"],
+        "UV - Sicura Flex 39-8 - YELLOW 012": E["012 C"],
+        "UV - Sicura Flex 39-8 - Gris PMS 428": E["428 C"],
+        "NUTRI-ADD Agent Mouillant E42 (1% mélange)": None,   # additif : pas de teinte
+    }
+    for d, attendu in cas.items():
+        verifier(f"resoudre({d!r})", svc.resoudre(d, E), attendu)
+
+
 def test_inactive_ignoree():
     conn = base()
     conn.execute("UPDATE encres_couleurs SET actif=0 WHERE cle='485 C'")
@@ -137,7 +163,7 @@ def test_bat():
 
 
 if __name__ == "__main__":
-    for t in (test_seed, test_cles, test_resolution, test_inactive_ignoree, test_bat):
+    for t in (test_seed, test_cles, test_resolution, test_articles_en_stock, test_inactive_ignoree, test_bat):
         print(t.__name__)
         t()
     if FAIL:
