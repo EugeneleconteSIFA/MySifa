@@ -486,6 +486,25 @@ def list_employes(request: Request):
     ]}
 
 
+def _compte_actif_meme_nom(conn, nom: str) -> Optional[str]:
+    """Nom du compte actif qui porte déjà ce prénom et ce nom (casse et accents
+    ignorés), sinon None."""
+    import unicodedata
+
+    def cle(v):
+        v = unicodedata.normalize("NFD", str(v or ""))
+        v = "".join(c for c in v if unicodedata.category(c) != "Mn")
+        return " ".join(v.lower().split())
+
+    cible = cle(nom)
+    if not cible:
+        return None
+    for r in conn.execute("SELECT nom FROM users WHERE COALESCE(actif, 1) = 1").fetchall():
+        if cle(r[0]) == cible:
+            return r[0]
+    return None
+
+
 @router.post("/employes")
 def create_employe(payload: NouvelEmployeIn, request: Request):
     """Crée le compte MySifa d'un nouvel employé et l'inscrit au suivi.
@@ -528,6 +547,17 @@ def create_employe(payload: NouvelEmployeIn, request: Request):
     with get_db() as conn:
         if _doublon_email_nom(conn, email, nom):
             raise HTTPException(409, DOUBLON_EMAIL_NOM)
+        # Une personne qui a déjà un compte actif est inscrite au suivi avec ce
+        # compte (« Compte existant »), pas avec un second. Cas réel (29/10/2026) :
+        # un doublon créé avec une adresse personnelle a ensuite été choisi comme
+        # destinataire des emails internes de MyQualité.
+        homonyme = _compte_actif_meme_nom(conn, nom)
+        if homonyme:
+            raise HTTPException(
+                409,
+                f"{homonyme} a déjà un compte MySifa actif. Le choisir dans « Compte existant » "
+                "plutôt que d'en créer un second.",
+            )
         ident = _ensure_unique_identifiant(conn, _default_identifiant_from_nom(nom)) or None
         cur = conn.execute(
             """INSERT INTO users (email, identifiant, nom, password_hash, role, actif, created_at)

@@ -852,7 +852,7 @@ def envoyer_email_client(nc_id: int, suivi_id: int, body: NCEmailClientIn, reque
     return get_nc(nc_id, request)
 
 
-_SQL_USERS_JOIGNABLES = """SELECT id, nom, email, role FROM users
+_SQL_USERS_JOIGNABLES = """SELECT id, nom, email, role, identifiant FROM users
      WHERE COALESCE(actif, 1) = 1 AND email IS NOT NULL AND trim(email) != ''"""
 
 
@@ -889,6 +889,35 @@ def _destinataires_internes(conn, user_ids: Optional[List[int]] = None) -> List[
     return [dict(r) for r in rows]
 
 
+def _nom_cle(nom: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFD", str(nom or ""))
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return " ".join(s.lower().split())
+
+
+def _precisions_homonymes(comptes: List[dict]) -> dict:
+    """Pour deux comptes au même nom, de quoi les distinguer : le domaine de
+    l'adresse (« gmail.com » face à l'adresse de l'entreprise), ou à défaut
+    l'identifiant de connexion. L'adresse entière ne sort pas.
+
+    Cas réel (15/12/2026) : un second compte « Geraldine Themond », créé avec
+    une adresse personnelle, a été coché à la place du compte de travail : les
+    étapes majeures partaient sur sa boîte privée."""
+    groupes: dict = {}
+    for u in comptes:
+        groupes.setdefault(_nom_cle(u.get("nom")), []).append(u)
+    out: dict = {}
+    for groupe in groupes.values():
+        if len(groupe) < 2:
+            continue
+        domaines = [str(u.get("email") or "").rsplit("@", 1)[-1].strip().lower() for u in groupe]
+        distincts = len(set(domaines)) == len(domaines)
+        for u, dom in zip(groupe, domaines):
+            out[u["id"]] = dom if distincts and dom else (u.get("identifiant") or f"compte {u['id']}")
+    return out
+
+
 @router.get("/api/qualite/nc-destinataires-internes")
 def destinataires_internes(request: Request):
     """Liste par défaut des personnes prévenues d'une étape majeure, et les
@@ -897,10 +926,12 @@ def destinataires_internes(request: Request):
     with get_db() as conn:
         liste = _destinataires_internes(conn)
         candidats = conn.execute(f"{_SQL_USERS_JOIGNABLES} ORDER BY nom").fetchall()
+        precisions = _precisions_homonymes([dict(u) for u in candidats])
         return {
-            "liste": [{"id": u["id"], "nom": u["nom"]} for u in liste],
+            "liste": [{"id": u["id"], "nom": u["nom"], "precision": precisions.get(u["id"], "")} for u in liste],
             "personnalisee": _liste_personnalisee(conn),
-            "candidats": [{"id": u["id"], "nom": u["nom"]} for u in candidats],
+            "candidats": [{"id": u["id"], "nom": u["nom"], "precision": precisions.get(u["id"], "")}
+                          for u in candidats],
         }
 
 

@@ -620,12 +620,14 @@ function _ncEtapeReset(){
   S.ncEtape={texte:'',date:null,majeure:false,prevenir:true,client:null,dest:null,fichiers:[]};
   return S.ncEtape;
 }
-// Personnes prévenues d'une étape majeure : {liste:[{id,nom}], personnalisee, candidats:[{id,nom}]}
+// Personnes prévenues d'une étape majeure : {liste:[{id,nom,precision}], personnalisee, candidats:[{id,nom,precision}]}
+// precision : renseignée pour deux comptes au même nom (domaine de l'adresse ou identifiant).
+function _ncDestLibelle(c){ return c&&c.nom ? c.nom+(c.precision?' · '+c.precision:'') : ''; }
 function _ncDestDefaut(){ return ((S.ncDestInternes&&S.ncDestInternes.liste)||[]).map(u=>u.id); }
 function _ncDestChoisis(){ const E=S.ncEtape; return (E&&E.dest)?E.dest:_ncDestDefaut(); }
 function _ncDestInternes(){
   const D=S.ncDestInternes; if(!D) return '';
-  const noms=_ncDestChoisis().map(id=>(D.candidats.find(c=>c.id===id)||{}).nom).filter(Boolean);
+  const noms=_ncDestChoisis().map(id=>_ncDestLibelle(D.candidats.find(c=>c.id===id))).filter(Boolean);
   return noms.join(', ');
 }
 async function _ncChargerDestInternes(force){
@@ -638,7 +640,7 @@ function _ncRenderDest(){
   box.innerHTML='';
   if(!D){ box.textContent='…'; return; }
   const choisis=_ncDestChoisis();
-  const nom=id=>(D.candidats.find(c=>c.id===id)||{}).nom||'?';
+  const nom=id=>_ncDestLibelle(D.candidats.find(c=>c.id===id))||'?';
   choisis.slice().sort((a,b)=>nom(a).localeCompare(nom(b))).forEach(id=>{
     const c=document.createElement('span'); c.className='nc-dest-chip';
     const t=document.createElement('span'); t.textContent=nom(id); c.appendChild(t);
@@ -651,7 +653,7 @@ function _ncRenderDest(){
   if(restants.length){
     const sel=document.createElement('select'); sel.title='Ajouter une personne';
     const o0=document.createElement('option'); o0.value=''; o0.textContent='+ Ajouter…'; sel.appendChild(o0);
-    restants.forEach(c=>{ const o=document.createElement('option'); o.value=String(c.id); o.textContent=c.nom; sel.appendChild(o); });
+    restants.forEach(c=>{ const o=document.createElement('option'); o.value=String(c.id); o.textContent=_ncDestLibelle(c); sel.appendChild(o); });
     sel.onchange=()=>{ const id=parseInt(sel.value); if(id){ S.ncEtape.dest=_ncDestChoisis().concat([id]); _ncRenderDest(); } };
     box.appendChild(sel);
   }
