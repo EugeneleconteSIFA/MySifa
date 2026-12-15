@@ -16,7 +16,7 @@
  *   client, statut, statut des contestations, tri, relevé de compte, saisie de
  *   mouvement, contestation ; Pilotage : filtre, mémo, réglages, transport à
  *   programmer ; Emails : filtre, réglages, email ouvert ; Comparateur : la
- *   question posée (poids, palettes, code postal, type) ; Zones : lieu ou
+ *   question posée (poids, palettes, code postal, pays, type) ; Zones : lieu ou
  *   région, type d'envoi ; Devis : nouvelle demande, détail, envoi, saisie
  *   d'une réponse, prospect, modification de demande, relance, suivi
  *   d'engagement ; Transporteurs : fiche et son onglet ; Taxe carburant :
@@ -164,6 +164,9 @@ function expeParams() {
       if (f.poids_total_kg) p.poids = String(f.poids_total_kg);
       if (f.nb_palette) p.palettes = String(f.nb_palette);
       p.cp = f.code_postal_destination;
+      // Pays : écrit seulement hors du pays par défaut.
+      if (f.pays_destination && typeof EXPE_CMP_PAYS_DEFAUT !== 'undefined'
+          && f.pays_destination !== EXPE_CMP_PAYS_DEFAUT) p.pays = f.pays_destination;
       if (f.type_envoi && f.type_envoi !== 'messagerie') p.envoi = f.type_envoi;
     }
   } else if (tab === 'zones' && typeof Z !== 'undefined') {
@@ -376,9 +379,14 @@ async function expeObjetsUrl(u, complet) {
     const v = (id, x) => { const el = document.getElementById(id); if (el && x != null) el.value = x; };
     v('cmp-poids', u.get('poids', '')); v('cmp-pal', u.get('palettes', '')); v('cmp-cp', u.get('cp', ''));
     v('cmp-type', u.get('envoi', 'messagerie'));
+    const paysDefaut = typeof EXPE_CMP_PAYS_DEFAUT !== 'undefined' ? EXPE_CMP_PAYS_DEFAUT : '';
+    const paysAdmis = typeof EXPE_CMP_PAYS !== 'undefined' ? EXPE_CMP_PAYS.map(x => x[0]) : [];
+    const pays = u.get('pays', paysDefaut, paysAdmis.length ? paysAdmis : undefined);
+    v('cmp-pays', pays);
     const f = S.comparateur_form || {};
     if (String(f.code_postal_destination || '') !== u.get('cp', '') || String(f.poids_total_kg || '') !== u.get('poids', '')
-        || String(f.nb_palette || '') !== u.get('palettes', '')) lancerComparateur();
+        || String(f.nb_palette || '') !== u.get('palettes', '')
+        || String(f.pays_destination || paysDefaut) !== String(pays)) lancerComparateur();
   }
   if (tab === 'zones' && (u.get('lieu', null) || u.get('region', null))) {
     // Le type d'envoi est déjà posé par expeLireFiltres.

@@ -2,6 +2,7 @@
 import json
 
 from config import DEPART_DOCUMENT_TAILLE_MAX, DEPART_TYPES_DOCUMENT, EXPE_DEVIS_PAYS_DEFAUT
+from app.services.expe_destination import code_pays_defaut, pays_destination
 from app.web.expe_france_delais_data import DELAIS_FRANCE_JSON
 from app.web.expe_france_map_svg import (
     EXPE_FRANCE_SVG_MARKUP,
@@ -1762,6 +1763,10 @@ body.light .expe-cmp-inp:focus{background:var(--card)}
 """
 
 EXPE_COMPARATEUR_JS = r"""
+// Pays du comparateur : (code ISO, libellé), depuis EXPE_PAYS_DESTINATION.
+const EXPE_CMP_PAYS=__EXPE_CMP_PAYS__;
+const EXPE_CMP_PAYS_DEFAUT=__EXPE_CMP_PAYS_DEFAUT__;
+
 // ── MyExpé — comparateur tarifs (API expe_tarifs) ─────────────────
 
 function expeCompareIcon(size){
@@ -1790,6 +1795,9 @@ function renderResultatsComparateur(data){
   let html='';
   if(data.departement_deduit){
     html+='<p style="font-size:12px;color:var(--muted);margin:0 0 16px">Département déduit du code postal : <strong>'+escHtml(data.departement_deduit)+'</strong></p>';
+  }else if(data.zone_deduite){
+    html+='<p style="font-size:12px;color:var(--muted);margin:0 0 16px">'+escHtml(data.pays_libelle||data.pays||'')
+      +' · zone tarifaire déduite du code postal : <strong>'+escHtml(data.zone_deduite)+'</strong></p>';
   }
   if(elig.length){
     const nbTrp=new Set(elig.map(e=>e.transporteur_id)).size;
@@ -1858,9 +1866,10 @@ async function lancerComparateur(){
   const nb_palette=parseFloat(document.getElementById('cmp-pal')&&document.getElementById('cmp-pal').value)||0;
   const cp=(document.getElementById('cmp-cp')&&document.getElementById('cmp-cp').value||'').trim();
   const type_envoi=document.getElementById('cmp-type')&&document.getElementById('cmp-type').value||'messagerie';
+  const pays_destination=document.getElementById('cmp-pays')&&document.getElementById('cmp-pays').value||EXPE_CMP_PAYS_DEFAUT;
   if(!cp){showToast('Code postal destination obligatoire','danger');return;}
   if(!poids&&!nb_palette){showToast('Saisir au moins un poids ou un nombre de palettes','danger');return;}
-  S.comparateur_form={poids_total_kg:poids,nb_palette,code_postal_destination:cp,type_envoi};
+  S.comparateur_form={poids_total_kg:poids,nb_palette,code_postal_destination:cp,pays_destination,type_envoi};
   const btn=document.getElementById('btn-comparer');
   const resEl=document.getElementById('cmp-resultats');
   if(btn){btn.disabled=true;btn.textContent='Calcul en cours...';}
@@ -1869,7 +1878,7 @@ async function lancerComparateur(){
     const data=await api('/api/expe/comparateur',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({poids_total_kg:poids,nb_palette,code_postal_destination:cp,type_envoi})
+      body:JSON.stringify({poids_total_kg:poids,nb_palette,code_postal_destination:cp,pays_destination,type_envoi})
     });
     renderResultatsComparateur(data);
   }catch(e){
@@ -1886,7 +1895,8 @@ function renderExpeComparateurTarifs(){
   // Chaque frappe est recopiee dans S.comparateur_form. Sans cela, la valeur
   // ne vivait que dans le DOM : le moindre render() reconstruisait le
   // formulaire depuis un S vide et effacait la saisie en cours.
-  const champKey={'cmp-poids':'poids_total_kg','cmp-pal':'nb_palette','cmp-cp':'code_postal_destination','cmp-type':'type_envoi'};
+  const champKey={'cmp-poids':'poids_total_kg','cmp-pal':'nb_palette','cmp-cp':'code_postal_destination',
+    'cmp-pays':'pays_destination','cmp-type':'type_envoi'};
   const memoriser=(id,valeur)=>{
     if(!S.comparateur_form)S.comparateur_form={};
     const k=champKey[id];
@@ -1905,6 +1915,12 @@ function renderExpeComparateurTarifs(){
     h('option',{value:'ramasse',selected:f.type_envoi==='ramasse'},'Ramasse'),
     h('option',{value:'affretement',selected:f.type_envoi==='affretement'},'Affrètement')
   );
+  // Pays : référentiel de config (EXPE_PAYS_DESTINATION). Hors France, la
+  // recherche passe par les zones préfixées du code pays (BE10, NL30…).
+  const paysSel=h('select',{id:'cmp-pays',className:'expe-cmp-inp'},
+    ...EXPE_CMP_PAYS.map(([code,lib])=>h('option',{value:code,
+      selected:(f.pays_destination||EXPE_CMP_PAYS_DEFAUT)===code},lib)));
+  paysSel.addEventListener('change',e=>memoriser('cmp-pays',e.target.value));
   const btn=h('button',{id:'btn-comparer',type:'button',className:'expe-cmp-btn'},'Comparer');
   btn.addEventListener('click',()=>void lancerComparateur());
   const resetBtn=h('button',{type:'button',className:'btn-ghost',style:{marginLeft:'8px'}},'Remettre à 0');
@@ -1913,20 +1929,23 @@ function renderExpeComparateurTarifs(){
     document.getElementById('cmp-pal').value='';
     document.getElementById('cmp-cp').value='';
     document.getElementById('cmp-type').value='messagerie';
+    document.getElementById('cmp-pays').value=EXPE_CMP_PAYS_DEFAUT;
     document.getElementById('cmp-resultats').innerHTML='';
     S.comparateur_resultats=null;
-    S.comparateur_form={poids_total_kg:'',nb_palette:'',code_postal_destination:'',type_envoi:'messagerie'};
+    S.comparateur_form={poids_total_kg:'',nb_palette:'',code_postal_destination:'',
+      pays_destination:EXPE_CMP_PAYS_DEFAUT,type_envoi:'messagerie'};
   });
   const grid=h('div',{className:'expe-cmp-grid'},
     h('label',{className:'expe-cmp-label'},'Poids total (kg)',mkInp('cmp-poids','number',f.poids_total_kg,'ex : 340',{step:'0.1',min:'0'})),
     h('label',{className:'expe-cmp-label'},'Nombre de palettes',mkInp('cmp-pal','number',f.nb_palette,'ex : 3',{step:'1',min:'0'})),
     h('label',{className:'expe-cmp-label'},'Code postal destination',mkInp('cmp-cp','text',f.code_postal_destination,'ex : 75011')),
+    h('label',{className:'expe-cmp-label'},'Pays',paysSel),
     h('label',{className:'expe-cmp-label'},'Type d\'envoi',typeSel)
   );
   [].forEach.call(grid.querySelectorAll('input'),inp=>{
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void lancerComparateur();}});
   });
-  typeSel.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void lancerComparateur();}});
+  [typeSel,paysSel].forEach(s=>s.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void lancerComparateur();}}));
   typeSel.addEventListener('change',e=>memoriser('cmp-type',e.target.value));
   const wrap=h('div',{id:'section-comparateur',className:'expe-cmp-wrap'},
     h('h2',{className:'expe-cmp-title'},'Comparer les transporteurs'),
@@ -1947,6 +1966,7 @@ function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
     poids_total_kg:poids,
     nb_palette:nb_palette,
     code_postal_destination:cp,
+    pays_destination:EXPE_CMP_PAYS_DEFAUT,
     type_envoi:nb_palette>=6?'affretement':'messagerie',
     _source_depart_id:departId
   };
@@ -1961,11 +1981,15 @@ function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
       if(fPal)fPal.value=nb_palette||'';
       if(fCp)fCp.value=cp||'';
       if(fType)fType.value=nb_palette>=6?'affretement':'messagerie';
+      const fPays=document.getElementById('cmp-pays');
+      if(fPays)fPays.value=EXPE_CMP_PAYS_DEFAUT;
       if(typeof lancerComparateur==='function')void lancerComparateur();
     });
   });
 }
-"""
+""".replace("__EXPE_CMP_PAYS__", json.dumps([list(p) for p in pays_destination()], ensure_ascii=False)).replace(
+    "__EXPE_CMP_PAYS_DEFAUT__", json.dumps(code_pays_defaut())
+)
 
 EXPE_DEVIS_JS = r"""
 // ── MyExpé — devis & prospects ───────────────────────────────────

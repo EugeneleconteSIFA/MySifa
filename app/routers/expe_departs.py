@@ -42,6 +42,7 @@ from app.services import transport_planning as tp
 from app.services import expe_carburant, expe_notes, expe_regions
 from app.services import expe_devis_revision as devis_rev
 from app.services import expe_bl_arc
+from app.services import expe_destination
 from app.services.expe_transporteurs_seed import seed_expe_transporteurs_if_empty
 from database import get_db
 from services.auth_service import get_current_user, user_can_write_expe, user_has_app_access
@@ -2876,8 +2877,13 @@ def _trouver_toutes_lignes_tarif(
     cp: str,
     poids: float,
     nb_pal: float,
+    zones: Optional[list[tuple[str, str]]] = None,
 ) -> list[sqlite3.Row]:
-    """Collecte toutes les lignes expe_tarifs applicables (palette, MP, poids)."""
+    """Collecte toutes les lignes expe_tarifs applicables (palette, MP, poids).
+
+    `zones` : zones à essayer dans l'ordre (`expe_destination.zones_tarif`) ;
+    par défaut code postal puis département français.
+    """
     _MP_PAR_PALETTE = 0.4
     tentatives: list[tuple[str, float]] = []
     if nb_pal > 0:
@@ -2886,7 +2892,7 @@ def _trouver_toutes_lignes_tarif(
     if poids > 0:
         tentatives.append(("poids", poids))
 
-    zones_par_priorite = [
+    zones_par_priorite = zones or [
         ("code_postal", cp),
         ("departement", dept),
     ]
@@ -3048,6 +3054,7 @@ def _calculer_comparateur(
     dept: str,
     cp: str,
     type_envoi: str,
+    zones: Optional[list[tuple[str, str]]] = None,
 ) -> tuple[list[dict], list[dict]]:
     """Éligibilité et prix pour chaque transporteur actif."""
     # Une revalorisation programmée entre en vigueur à sa date d'effet : elle
@@ -3092,7 +3099,7 @@ def _calculer_comparateur(
             raisons_ineligibilite.append("n'accepte pas les palettes")
 
         lignes = _trouver_toutes_lignes_tarif(
-            conn, trp["id"], type_envoi, dept, cp, poids, nb_pal
+            conn, trp["id"], type_envoi, dept, cp, poids, nb_pal, zones
         )
         if not lignes and not raisons_ineligibilite:
             raisons_ineligibilite.append("aucune grille tarifaire pour ce poids/zone")
@@ -3184,15 +3191,24 @@ def comparateur(request: Request, body: dict = Body(...)):
             detail="Saisir au moins un poids ou un nombre de palettes",
         )
 
-    dept = _deduire_departement(cp)
+    # Pays absent : celui par défaut, comme avant l'ajout du champ.
+    pays_saisi = str(body.get("pays_destination") or "").strip()
+    code = expe_destination.code_pays(pays_saisi) if pays_saisi else expe_destination.code_pays_defaut()
+    if not code:
+        raise HTTPException(status_code=400, detail=f"Pays non reconnu : {pays_saisi}.")
+    dest = expe_destination.zones_tarif(cp, code)
+    dept = dest["departement"] or ""
 
     with get_db() as conn:
         eligibles, non_eligibles = _calculer_comparateur(
-            conn, poids, nb_pal, dept, cp, type_envoi
+            conn, poids, nb_pal, dept, cp, type_envoi, dest["zones"]
         )
 
     return {
-        "departement_deduit": dept,
+        "departement_deduit": dest["departement"],
+        "pays": code,
+        "pays_libelle": expe_destination.libelle_pays(code),
+        "zone_deduite": dest["zone"],
         "eligibles": eligibles,
         "non_eligibles": non_eligibles,
     }
