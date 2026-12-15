@@ -9277,9 +9277,13 @@ def create_default_admin():
     with get_db() as conn:
         pwd_hash = bcrypt.hashpw(DEFAULT_ADMIN_PWD.encode(), bcrypt.gensalt()).decode()
         now = datetime.now().isoformat()
+        # Pas d'INSERT OR IGNORE : depuis la migration users_email_partage, l'email
+        # n'est plus unique et le compte était recréé à chaque démarrage.
         conn.execute(
-            "INSERT OR IGNORE INTO users (email,nom,password_hash,role,actif,created_at) VALUES (?,?,?,'direction',1,?)",
-            (DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_NOM, pwd_hash, now)
+            """INSERT INTO users (email,nom,password_hash,role,actif,created_at)
+               SELECT ?,?,?,'direction',1,?
+               WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(trim(email)) = lower(trim(?)))""",
+            (DEFAULT_ADMIN_EMAIL, DEFAULT_ADMIN_NOM, pwd_hash, now, DEFAULT_ADMIN_EMAIL)
         )
         conn.commit()
 
