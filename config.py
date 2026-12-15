@@ -1229,6 +1229,10 @@ NC_RELANCE_JOURS = int(os.getenv("NC_RELANCE_JOURS", "7"))
 # Non-conformités : modèle qui lit une plainte client (email, PDF, photos) pour
 # préremplir une nouvelle NC (app/services/qualite_nc_ia.py).
 NC_IA_MODELE = os.getenv("NC_IA_MODELE", "claude-sonnet-5-5")
+# Notes produit : modèle qui lit un document importé (email de réclamation,
+# PDF, photos) et rédige une note courte de la mémoire produit
+# (app/services/savoir_note_ia.py). Même modèle que la lecture de plainte NC.
+SAVOIR_NOTE_IA_MODELE = os.getenv("SAVOIR_NOTE_IA_MODELE", NC_IA_MODELE)
 NC_ETAPE_MAJEURE_ROLES = tuple(
     r.strip() for r in os.getenv("NC_ETAPE_MAJEURE_ROLES", "direction,administration,administration_ventes,administration_technique").split(",") if r.strip()
 )

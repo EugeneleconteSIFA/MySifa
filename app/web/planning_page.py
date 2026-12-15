@@ -435,6 +435,15 @@ body.light .badge-annule{background:#dc2626;color:#fff;border-color:rgba(255,255
 .tip-conc td.l{color:var(--muted);font-weight:600}
 .tip-conc td.of{color:var(--danger);font-weight:700}
 .tip-exig .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-bottom:4px;font-weight:600}
+.tip-alerte{margin-top:8px;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border-left:3px solid var(--danger);
+  font-size:12px;color:var(--text2);line-height:1.45}
+.tip-alerte .k{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--danger);margin-bottom:3px;font-weight:700}
+.tip-alerte .n{margin-top:5px}
+.tip-alerte .n:first-of-type{margin-top:0}
+.tip-alerte .t{color:var(--text);font-weight:600;white-space:pre-wrap}
+.tip-alerte .m{font-size:11px;color:var(--muted)}
+.tip-alerte a{color:var(--accent);font-weight:600;text-decoration:none}
+.tip-alerte a:hover{text-decoration:underline}
 .now-l{position:absolute;top:0;bottom:0;width:2px;background:var(--red);z-index:15;box-shadow:0 0 8px var(--red)}
 .now-d{position:absolute;top:-4px;left:-4px;width:10px;height:10px;border-radius:50%;background:var(--red)}
 
@@ -2852,7 +2861,7 @@ function renderPlanAgendaJour(col, todayIso, pxParHeure, minHeightSlot){
       onclick="hideTip();ouvrirResumeDossier(${s.entry_id||idx});event.stopPropagation()">
       <div class="rail"></div>
       <div class="dur">${escHtml(dur)}</div>
-      <div class="l1"><em>${escHtml(cli)}</em>${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</div>
+      <div class="l1"><em>${escHtml(cli)}</em>${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${alerteBadgeHtml(s)}${annuleBadgeHtml(s)}</div>
       ${l2?`<div class="l2">${escHtml(l2)}</div>`:''}
       <div class="l3">${l3parts.map(escHtml).join(' · ')}</div>
       ${exig?`<div class="exig" title="${escAttr(exig)}">${escHtml(exig)}</div>`:''}
@@ -3979,7 +3988,7 @@ function mkTL(mon,slots){
       ${destock?`<div style="position:absolute;top:4px;right:4px;width:10px;height:10px;border-radius:50%;background:rgba(71,85,105,.9);pointer-events:none;z-index:5;flex-shrink:0"></div>`:""}
       ${resizeHandle}
       ${psmSlotHtml(s)}${pcoSlotHtml(s)}
-      ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
+      ${w>5?`<div class="slot-inner"><span class="line1">${escAttr(cli)}${fscBadgeHtml(s)}${psBadgeHtml(s)}${transportBadgeHtml(s)}${gelBadgeHtml(s)}${concBadgeHtml(s)}${alerteBadgeHtml(s)}${annuleBadgeHtml(s)}</span>${line2SlotHtml?`<span class="line2">${line2SlotHtml}</span>`:""}${line3SlotHtml?`<span class="line3">${line3SlotHtml}</span>`:""}${(()=>{const _isExpe=(S.planningVue==="expe"||S.planningVue==="prod_expe");if(_isExpe){return qteEtiq==null?`<span class="line-no-of">pas d'OF lié</span>`:"";}return exig?`<span class="line-exig" title="${escAttr(exig)}">${escAttr(exig)}</span>`:"";})()}${relanceAnnulationHtml(s)}</div>`:w>1.8?`<div style="overflow:hidden;height:100%;display:flex;align-items:center;justify-content:center"><div class="slot-vert-txt" style="writing-mode:vertical-rl;text-orientation:mixed;transform:rotate(180deg)">${escAttr((cli.slice(0,6)+(cli.length>6?".":"")).toUpperCase())}</div></div>`:""}</div>`;
   });
 
   const np=gp(now);
@@ -4037,7 +4046,7 @@ function mkRow(e,i,slots){
     style="animation:slideIn .3s ease ${i*.03}s both;${i===0?`border-left:3px solid ${co}`:"border-left:3px solid transparent"};${isLocked?"cursor:not-allowed;opacity:.9":""}">
     <span class="dh-handle">⠿</span>
     <div><div class="cd" style="background:${co}"></div></div>
-    <span class="lbl-main">${escAttr(cli)}${fscBadgeHtml(e)}${psBadgeHtml(e)}${annuleBadgeHtml(e)}${isRelanceAnnulation(e)?`<br>${relanceAnnulationHtml(e,"tr-relance")}`:""}${reelBadge?`<br><span style="display:inline-block;margin-top:2px">${reelBadge}</span>`:""}</span>
+    <span class="lbl-main">${escAttr(cli)}${fscBadgeHtml(e)}${psBadgeHtml(e)}${alerteBadgeHtml(e)}${annuleBadgeHtml(e)}${isRelanceAnnulation(e)?`<br>${relanceAnnulationHtml(e,"tr-relance")}`:""}${reelBadge?`<br><span style="display:inline-block;margin-top:2px">${reelBadge}</span>`:""}</span>
     <span class="cell-mini">${escAttr(fm)}${fm!=="—"?" mm":""}</span>
     <span class="cell-mini">${of}</span>
     <span class="cell-mini">${rfp}</span>
@@ -4331,6 +4340,7 @@ function ouvrirResumeDossier(eid){
         </div>
         <button type="button" class="rd-fermer" onclick="fermerResumeDossier()" aria-label="Fermer">×</button>
       </div>
+      ${alerteTipHtml(s,true)}
       ${exig?`<div class="tip-exig"><span class="k">Exigences de production</span>${escHtml(exig)}</div>`:""}
       ${section("Infos générales",st+" · "+fmtDur(s.duree_heures||0),`<div class="tip-grid">${grilleInfos(gen)}</div>`,true)}
       ${section("Infos techniques",sec.tech.resume||"Fiche technique non trouvée",sec.tech.rows.length?`<div class="tip-grid">${grilleInfos(sec.tech.rows)}</div>`:vide("Aucune fiche technique reliée à cette référence."),false)}
@@ -4369,7 +4379,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
   const sTip=d.eid?_SLOTS_PAR_ID[d.eid]:null;
   if(sTip&&sTip.entry_id&&window.PCO&&PCO.actif&&typeof pcoTipHtml==="function"){
     tipEl.classList.add("tip-of","tip-ecran");
-    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+pcoTipHtml(sTip);
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+alerteTipHtml(sTip)+pcoTipHtml(sTip);
     document.body.appendChild(tipEl);moveTip(ev);
     if(typeof pcoTipCharger==="function") pcoTipCharger(tipEl);
     return;
@@ -4377,7 +4387,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
   if(sTip&&sTip.entry_id&&window.PSM&&PSM.actif&&typeof psmTipHtml==="function"){
     const stk=psmTipHtml(d.eid);
     tipEl.classList.add("tip-ecran");
-    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
+    tipEl.innerHTML=tipHdr+gelTipHtml(sTip)+concTipHtml(sTip)+alerteTipHtml(sTip)+(stk||`<div class="tip-vide">${PSM.data?"Aucune matière à suivre sur ce dossier.":"Stock matière en cours de chargement…"}</div>`);
     document.body.appendChild(tipEl);moveTip(ev);
     return;
   }
@@ -4473,6 +4483,7 @@ function showTip(ev,el){hideTip();if(_tlDragEid!=null||_ddDragIdx!=null||_tipBlo
     })():""}
     ${gelTipHtml(_SLOTS_PAR_ID[d.eid])}
     ${concTipHtml(_SLOTS_PAR_ID[d.eid])}
+    ${alerteTipHtml(_SLOTS_PAR_ID[d.eid])}
     ${d.annule==="1"?`<div class="tip-annule"><span class="k">Dossier annulé en production${(d.annuleCount&&+d.annuleCount>1)?" (×"+escHtml(d.annuleCount)+")":""}</span>${escHtml((d.annuleMotif||"").trim()||"Motif non renseigné")}${(d.annulePar||"").trim()?`<div style="margin-top:4px;font-size:10px;font-weight:600;color:var(--text2)">par ${escHtml(d.annulePar)}</div>`:""}</div>`:""}
     ${(exigTip && !isExpeVueTip)?`<div class="tip-exig"><span class="k">Exigences de production</span>${escHtml(exigTip)}</div>`:""}
     ${bodyHtml}
@@ -5157,6 +5168,58 @@ function concBadgeHtml(s){
   return `<span class="slot-conc" title="${escAttr(tip)}"`
     +` style="display:inline-flex;align-items:center;color:var(--danger);background:var(--card);border:1px solid var(--danger);`
     +`border-radius:6px;padding:0 5px;margin:0 4px 0 6px;font-size:10px;font-weight:800;vertical-align:middle;line-height:15px">OF</span>`;
+}
+/* Notes produit signalées au planning (15/12/2026) : une production qui a
+   posé problème (réclamation client, défaut) le rappelle sur chaque dossier
+   à produire de la même référence produit. Les notes s'écrivent dans
+   MyProd › Fiches techniques ou la mémoire produit, avec photos et documents ;
+   le planning ne fait que les montrer. */
+function alertesProduit(s){
+  if(!s) return [];
+  if(Array.isArray(s.alertes_produit)) return s.alertes_produit;
+  // Ligne de la liste des dossiers (S.entries) : les notes sont portées par
+  // le créneau de la frise, retrouvé par l'id du dossier.
+  if(s.id!=null&&!s.entry_id){
+    const sl=(S.timeline||[]).find(x=>x&&x.entry_id===s.id);
+    if(sl&&Array.isArray(sl.alertes_produit)) return sl.alertes_produit;
+  }
+  return [];
+}
+function refProduitNorm(s){
+  if(s&&s.ref_produit_norm) return s.ref_produit_norm;
+  const sl=s&&s.id!=null?(S.timeline||[]).find(x=>x&&x.entry_id===s.id):null;
+  return (sl&&sl.ref_produit_norm)||"";
+}
+function lienNotesProduit(s){
+  return "/prod?produit="+encodeURIComponent(refProduitNorm(s))+"&produit_onglet=savoirs";
+}
+function alerteBadgeHtml(s){
+  const a=alertesProduit(s);
+  if(!a.length) return "";
+  const tip="À savoir sur ce produit : "+a.map(n=>(n.type_label||"Note")+" — "+String(n.texte||"").slice(0,120)).join(" · ");
+  const ico='<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  return `<span class="slot-alerte" title="${escAttr(tip)}"`
+    +` style="display:inline-flex;align-items:center;gap:2px;color:var(--danger);background:var(--card);border:1px solid var(--danger);`
+    +`border-radius:6px;padding:1px 4px;margin:0 4px 0 6px;font-size:10px;font-weight:800;vertical-align:middle;line-height:13px">${ico}${a.length>1?a.length:""}</span>`;
+}
+/* `avecLien` : dans une fenêtre cliquable (dossier, résumé), un lien ouvre
+   les notes complètes avec leurs photos ; l'infobulle de survol n'en a pas. */
+function alerteTipHtml(s,avecLien){
+  const a=alertesProduit(s);
+  if(!a.length) return "";
+  const date=iso=>{ const t=String(iso||""); return t.length>=10?t.slice(8,10)+"/"+t.slice(5,7)+"/"+t.slice(0,4):""; };
+  const notes=a.map(n=>{
+    const txt=String(n.texte||"");
+    const court=avecLien||txt.length<=260?txt:txt.slice(0,260)+"…";
+    const meta=[n.type_label||"Note",n.auteur,date(n.created_at),
+      n.no_dossier_source?"dossier "+n.no_dossier_source:"",
+      n.nb_pieces?(n.nb_pieces+" pièce"+(n.nb_pieces>1?"s":"")+" jointe"+(n.nb_pieces>1?"s":"")):""].filter(Boolean).join(" · ");
+    return `<div class="n"><div class="t">${escHtml(court)}</div><div class="m">${escHtml(meta)}</div></div>`;
+  }).join("");
+  const ref=refProduitNorm(s);
+  const lien=avecLien&&ref
+    ?`<div style="margin-top:6px"><a href="${escAttr(lienNotesProduit(s))}" target="_blank" rel="noopener">Voir les notes et photos ↗</a></div>`:"";
+  return `<div class="tip-alerte"><span class="k">À savoir sur ce produit${ref?" · "+escHtml(ref):""}</span>${notes}${lien}</div>`;
 }
 /* La pastille « OF » rouge expliquée dans l'infobulle (retour du 07/12/2026) :
    comme le cadenas, son title ne s'affichait jamais sous l'infobulle. */
@@ -6081,7 +6144,7 @@ function openEdit(id){
 
   document.getElementById("mroot").innerHTML=modalHTML(
     `${titlePrefix}${(e.numero_of||e.reference)||''}`,
-    annuleBlock+fieldsHtml+traceHtml+resetBlock,
+    alerteTipHtml(_SLOTS_PAR_ID[id]||e,true)+annuleBlock+fieldsHtml+traceHtml+resetBlock,
     submitLabel, submitFn,
     headerAction,
     delBtn,

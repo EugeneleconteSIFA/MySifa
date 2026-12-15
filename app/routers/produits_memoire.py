@@ -50,7 +50,10 @@ PIECES_PAR_NOTE_MAX = 8
 # refuse : une note d'atelier n'est pas une GED, et un .exe depose par erreur
 # dans data/uploads/ est un probleme qu'on n'a pas envie d'avoir.
 _PIECE_EXT_IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".bmp"}
-_PIECE_EXT_DOC = {".pdf", ".docx", ".doc", ".xlsx", ".xls", ".csv", ".txt"}
+_PIECE_EXT_DOC = {".pdf", ".docx", ".doc", ".xlsx", ".xls", ".csv", ".txt", ".eml", ".msg"}
+# Emails (15/12/2026, note depuis un document) : toujours servis en
+# telechargement — un email porte du HTML, jamais affiche dans la page.
+_PIECE_EXT_TELECHARGEMENT = {".eml", ".msg"}
 _PIECE_MIME = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
     ".gif": "image/gif", ".webp": "image/webp", ".heic": "image/heic",
@@ -60,6 +63,7 @@ _PIECE_MIME = {
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ".xls": "application/vnd.ms-excel",
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".eml": "message/rfc822", ".msg": "application/vnd.ms-outlook",
 }
 
 # Numero d'OF SIFA : meme pre-filtre que le pont Access et que l'import PDF.
@@ -986,6 +990,32 @@ def types_savoir(request: Request):
     return {"types": [{"cle": t, "label": pm.LABELS_TYPE_SAVOIR[t]} for t in pm.TYPES_SAVOIR]}
 
 
+@router.post("/api/produits/savoirs/proposer")
+async def proposer_note_document(request: Request, file: UploadFile = File(...),
+                                 ref: str = Form("")):
+    """Lit un document (email, PDF, photo, Word) et propose une note de 2 ou 3
+    phrases. N'ecrit rien : le formulaire de note se remplit, l'utilisateur
+    relit et enregistre. Les photos jointes a un email reviennent en base64
+    pour partir en pieces jointes avec le document (15/12/2026)."""
+    user = get_current_user(request)
+    r = _ref_ou_404(ref)
+    content = await file.read()
+    if len(content) > PIECE_TAILLE_MAX:
+        raise HTTPException(status_code=400,
+                            detail=f"Fichier trop lourd ({PIECE_TAILLE_MAX // (1024 * 1024)} Mo max).")
+    from app.services import ia_usage, savoir_note_ia
+    try:
+        with ia_usage.suivi(user, "note_produit", "prod"):
+            res = savoir_note_ia.proposer(r, file.filename or "document", content,
+                                          file.content_type or "")
+    except savoir_note_ia.NoteDocumentErreur as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    import base64
+    res["photos"] = [{"nom": n, "mime": m, "base64": base64.b64encode(d).decode()}
+                     for n, d, m in res.get("photos") or []]
+    return res
+
+
 @router.put("/api/produits/savoirs/{savoir_id}")
 async def modifier_savoir(savoir_id: int, request: Request):
     user = get_current_user(request)
@@ -1008,6 +1038,8 @@ async def modifier_savoir(savoir_id: int, request: Request):
             champs.append("type=?"); vals.append(t if t in pm.TYPES_SAVOIR else "autre")
         if "machine" in body:
             champs.append("machine=?"); vals.append((body.get("machine") or "").strip() or None)
+        if "alerte_planning" in body:
+            champs.append("alerte_planning=?"); vals.append(1 if body.get("alerte_planning") else 0)
         if "epingle" in body:
             if not is_admin(user):
                 raise HTTPException(status_code=403, detail="Epinglage reserve a l'administration.")
@@ -1174,6 +1206,13 @@ def lire_piece(piece_id: int, request: Request):
     # Pas de `filename=` : la photo s'ouvre dans la page plutot que de se
     # telecharger. Le fichier ne change jamais apres son depot, donc le cache
     # du navigateur est sur — `private`, la piece est derriere une session.
+    ext = os.path.splitext(str(row["fichier"] or ""))[1].lower()
+    if ext in _PIECE_EXT_TELECHARGEMENT:
+        return FileResponse(
+            chemin, media_type="application/octet-stream",
+            filename=row["fichier_origine"] or row["fichier"],
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
     return FileResponse(
         chemin, media_type=row["mime"] or "application/octet-stream",
         headers={"Cache-Control": "private, max-age=86400"},
@@ -1377,14 +1416,18 @@ async def creer_savoir(ref: str, request: Request):
     type_savoir = (body.get("type") or "autre").strip()
     machine = (body.get("machine") or "").strip() or None
     no_dossier = (body.get("no_dossier") or "").strip() or None
+    # Signalee au planning : la note s'affiche sur les prochains dossiers de
+    # cette reference, la ou on decide de les produire (15/12/2026).
+    alerte = 1 if body.get("alerte_planning") else 0
 
     with get_db() as conn:
         cur = conn.execute(
             """INSERT INTO produit_savoirs
-               (ref_produit_norm, type, texte, machine, no_dossier_source, auteur, created_at)
-               VALUES (?,?,?,?,?,?,?)""",
+               (ref_produit_norm, type, texte, machine, no_dossier_source, auteur, created_at,
+                alerte_planning)
+               VALUES (?,?,?,?,?,?,?,?)""",
             (r, type_savoir if type_savoir in pm.TYPES_SAVOIR else "autre", texte,
-             machine, no_dossier, _auteur(user), pm.now_iso()),
+             machine, no_dossier, _auteur(user), pm.now_iso(), alerte),
         )
         conn.commit()
         savoir_id = cur.lastrowid

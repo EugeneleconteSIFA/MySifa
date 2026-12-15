@@ -330,6 +330,39 @@ check("le total se repartit sans reste",
 check("un dossier en cours ne cree pas de serie",
       "D-9100" in [x["no_dossier"] for x in dr["dossiers"] if x["etat"] == "en_cours"], True)
 
+print("--- notes signalees au planning ---")
+with dbmod.get_db() as conn:
+    avant = (pm.compte_notes(conn, [REF]).get(REF) or {}).get("notes", 0)
+    now = pm.now_iso()
+    for texte, alerte, obsolete in (("Reclamation enroulement : verifier le sens", 1, 0),
+                                    ("Reglage pression 2/10e", 0, 0),
+                                    ("Ancienne alerte", 1, 1)):
+        conn.execute(
+            "INSERT INTO produit_savoirs (ref_produit_norm, type, texte, auteur, created_at, "
+            "alerte_planning, obsolete) VALUES (?,?,?,?,?,?,?)",
+            (REF, "reclamation" if alerte else "reglage", texte, "test", now, alerte, obsolete),
+        )
+    conn.commit()
+    al = pm.alertes_planning(conn, [REF, "9999/0001", None])
+    cn = pm.compte_notes(conn, [REF])
+check("une seule alerte en vigueur", len(al.get(REF, [])), 1)
+check("note perimee absente du planning",
+      [n["texte"] for n in al.get(REF, [])], ["Reclamation enroulement : verifier le sens"])
+check("libelle du type reclamation", al[REF][0]["type_label"], "Reclamation client")
+check("reference sans note absente", "9999/0001" in al, False)
+check("compte des notes en vigueur", cn.get(REF), {"notes": avant + 2, "alertes": 1})
+check("aucune reference : rien", pm.alertes_planning(None, []), {})
+
+from app.routers import planning as planning_router
+slots = [{"entry_id": 1, "ref_produit_norm": REF, "statut": "attente"},
+         {"entry_id": 2, "ref_produit_norm": REF, "statut": "termine"},
+         {"entry_id": 3, "ref_produit_norm": None, "statut": "attente"}]
+with dbmod.get_db() as conn:
+    planning_router._enrichir_alertes_produit(conn, slots)
+check("dossier a produire : alerte posee", len(slots[0].get("alertes_produit") or []), 1)
+check("dossier termine : pas d'alerte", "alertes_produit" in slots[1], False)
+check("dossier sans reference : pas d'alerte", "alertes_produit" in slots[2], False)
+
 print("--- normalisation de reference ---")
 check("variante machine ignoree", pm._norm("1013/0068 - COHESIO 2 - L570"), "1013/0068")
 check("tiret tolere", pm._norm("1315-0004"), "1315/0004")
