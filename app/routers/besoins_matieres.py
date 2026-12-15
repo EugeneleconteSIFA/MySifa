@@ -3611,6 +3611,12 @@ def _destockage_lignes(conn, planning_id: int, repartir_laizes: bool = True) -> 
     # Ce n'est simplement plus lui qui décide du mouvement.
     controle = _controle_donnees(pe, lignes, reel.get("alerte"))
     controle["notes"] = notes_composition
+    # Après le contrôle : une ligne ramenée à zéro parce qu'une autre l'a déjà
+    # sortie n'est pas « une matière qui manque », et ne doit pas bloquer.
+    deduit = _deduire_sorti_ailleurs(conn, planning_id, no_dossier_sais, lignes)
+    if deduit:
+        controle["reserves"] = list(controle.get("reserves") or []) + [deduit]
+        controle["deja_sorti_ailleurs"] = True
     return {
         "controle": controle,
         "dossier": {
@@ -4011,6 +4017,75 @@ def _net_sorti(conn, planning_id: int) -> tuple:
         else:
             net[cle] = net.get(cle, 0.0) - float(m["quantite"] or 0)
     return net, derniere_sortie
+
+
+def _net_sorti_ailleurs(conn, planning_id: int, no_dossier: str) -> tuple:
+    """Net sorti par (matière, laize) par les AUTRES lignes planning du dossier.
+
+    Les saisies de production sont rattachées au numéro de dossier, pas à la
+    ligne planning : `_production_reelle` rend donc le cumul du dossier à
+    chacune des lignes qui portent ce numéro. Le 10-11/12/2026, 9932957 avait
+    trois lignes sur Cohésio 2 ; chacune a déstocké le cumul au moment de sa
+    clôture (18 432 + 31 458 + 38 481 m) pour 43 514 m passés au compteur, et
+    l'inventaire du 14/12 a retrouvé les 45 000 m en trop en Eco et glassine 530.
+
+    Rend (net par clé, ids des lignes planning concernées).
+    """
+    net: dict = {}
+    lignes_pe: set = set()
+    if not no_dossier:
+        return net, lignes_pe
+    for m in conn.execute(
+        """SELECT planning_entry_id, matiere_id, laize_id, type_mouvement, quantite
+             FROM mp_mouvements
+            WHERE no_dossier = ?
+              AND planning_entry_id IS NOT NULL
+              AND planning_entry_id <> ?""",
+        (no_dossier, planning_id),
+    ).fetchall():
+        lid = int(m["laize_id"]) if m["laize_id"] is not None else None
+        cle = (int(m["matiere_id"]), lid)
+        q = float(m["quantite"] or 0)
+        net[cle] = net.get(cle, 0.0) + (q if m["type_mouvement"] == "sortie" else -q)
+        lignes_pe.add(int(m["planning_entry_id"]))
+    return {k: v for k, v in net.items() if v > 1e-6}, lignes_pe
+
+
+def _deduire_sorti_ailleurs(conn, planning_id: int, no_dossier: str, lignes: list) -> str | None:
+    """Retire de chaque ligne ce qu'une autre ligne du même dossier a déjà sorti.
+
+    Modifie `lignes` en place (`quantite`, `deja_sorti_ailleurs`, `detail`).
+    Rend le motif de réserve à afficher, ou None si rien n'a été déduit.
+    """
+    try:
+        net, lignes_pe = _net_sorti_ailleurs(conn, planning_id, no_dossier)
+    except sqlite3.Error:
+        return None
+    if not net:
+        return None
+    restant = dict(net)
+    deduit = False
+    for li in lignes:
+        mid, q = li.get("matiere_id"), _f(li.get("quantite"))
+        if not mid or not q or q <= 0:
+            continue
+        cle = (int(mid), int(li["laize_id"]) if li.get("laize_id") is not None else None)
+        dispo = restant.get(cle, 0.0)
+        if dispo <= 1e-6:
+            continue
+        retire = min(q, dispo)
+        restant[cle] = dispo - retire
+        li["deja_sorti_ailleurs"] = round(retire, 6)
+        li["quantite"] = round(q - retire, 6)
+        li["detail"] = ("%s · %s %s déjà sorti par une autre ligne du dossier"
+                        % (li.get("detail") or "", _n(round(retire, 4)),
+                           li.get("unite") or "")).strip(" ·")
+        deduit = True
+    if not deduit:
+        return None
+    return ("déjà déstocké en partie par une autre ligne planning du même "
+            "numéro de dossier (%s) : seul le complément sort"
+            % ", ".join("#%d" % i for i in sorted(lignes_pe)))
 
 
 def _net_retire_du_stock(conn, planning_id: int) -> dict:
@@ -4530,9 +4605,12 @@ def _destockage_auto_un(conn, pe_id: int, user: dict) -> dict:
         if res["negatif"]:
             negatifs.append(li["matiere_id"])
 
-    if not faits:
+    if not faits and not controle.get("deja_sorti_ailleurs"):
         return {"planning_id": pe_id, "reference": dossier.get("reference"),
                 "etat": "bloque", "motif": "aucune ligne à sortir"}
+    # Tout était déjà sorti par une autre ligne du même dossier : rien à
+    # écrire, mais le dossier ne doit pas rester « à déstocker » — le balayage
+    # le reprendrait à chaque tour. Il passe en réserve, motif à l'appui.
 
     reserves = controle.get("reserves") or []
     etat_final = "reserve" if reserves else "done"
