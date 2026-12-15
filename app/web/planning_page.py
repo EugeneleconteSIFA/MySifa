@@ -5208,7 +5208,7 @@ function alerteTipHtml(s,avecLien){
   const a=alertesProduit(s);
   if(!a.length) return "";
   const date=iso=>{ const t=String(iso||""); return t.length>=10?t.slice(8,10)+"/"+t.slice(5,7)+"/"+t.slice(0,4):""; };
-  const notes=a.map(n=>{
+  const blocsHtml=a.map(n=>{
     const txt=String(n.texte||"");
     const court=avecLien||txt.length<=260?txt:txt.slice(0,260)+"…";
     const meta=[n.type_label||"Note",n.auteur,date(n.created_at),
@@ -5219,7 +5219,7 @@ function alerteTipHtml(s,avecLien){
   const ref=refProduitNorm(s);
   const lien=avecLien&&ref
     ?`<div style="margin-top:6px"><a href="${escAttr(lienNotesProduit(s))}" target="_blank" rel="noopener">Voir les notes et photos ↗</a></div>`:"";
-  return `<div class="tip-alerte"><span class="k">À savoir sur ce produit${ref?" · "+escHtml(ref):""}</span>${notes}${lien}</div>`;
+  return `<div class="tip-alerte"><span class="k">À savoir sur ce produit${ref?" · "+escHtml(ref):""}</span>${blocsHtml}${lien}</div>`;
 }
 /* La pastille « OF » rouge expliquée dans l'infobulle (retour du 07/12/2026) :
    comme le cadenas, son title ne s'affichait jamais sous l'infobulle. */
