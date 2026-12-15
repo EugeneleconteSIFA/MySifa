@@ -1176,6 +1176,28 @@ def _enrichir_repiquage(conn, slots: list) -> None:
                 s["repiquages"] = par_src.get(int(s["entry_id"]), [])
 
 
+def _enrichir_alertes_produit(conn, slots: list) -> None:
+    """Notes produit signalees au planning : `alertes_produit` = [note].
+
+    Seulement sur les dossiers a produire : un dossier termine n'a plus de
+    decision a prendre. Une requete pour tous les creneaux ; jamais bloquant.
+    """
+    a_voir = [s for s in slots
+              if s.get("ref_produit_norm") and (s.get("statut") or "") != "termine"]
+    if not a_voir:
+        return
+    try:
+        from app.services.produit_memoire import alertes_planning
+        par_ref = alertes_planning(conn, [s["ref_produit_norm"] for s in a_voir])
+    except Exception:
+        _log.exception("planning : notes produit illisibles")
+        return
+    for s in a_voir:
+        notes = par_ref.get(s["ref_produit_norm"])
+        if notes:
+            s["alertes_produit"] = notes
+
+
 def _enrichir_livraison(conn, slots: list) -> None:
     """Ajoute aux créneaux les départs MyExpé rattachés : `livraison` = [départ].
 
@@ -1247,6 +1269,7 @@ def _slot_payload(e: dict, start_iso: str, end_iso: str,
         "date_livraison": e.get("date_livraison"),
         "numero_of": e.get("numero_of"),
         "ref_produit": e.get("ref_produit"),
+        "ref_produit_norm": (e.get("ref_produit_norm") or "").strip() or None,
         "commentaire": e.get("commentaire"),
         "exigences_production": e.get("exigences_production"),
         "fsc_requis": int(e.get("fsc_requis") or 0),
@@ -4776,6 +4799,7 @@ def get_timeline(machine_id: int, request: Request, semaine: Optional[str] = Non
             _enrichir_livraison(conn, slots)
         except sqlite3.Error:
             _log.exception("planning : départs rattachés illisibles")
+        _enrichir_alertes_produit(conn, slots)
         conn.commit()
 
     return {

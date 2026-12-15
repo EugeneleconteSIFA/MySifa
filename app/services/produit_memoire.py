@@ -31,12 +31,14 @@ _PARIS = ZoneInfo("Europe/Paris")
 
 # Types de savoir proposes a la saisie. Volontairement courts : une liste de
 # quinze categories ne se remplit jamais correctement.
-TYPES_SAVOIR = ("reglage", "piege", "defaut", "matiere", "outillage", "controle", "autre")
+TYPES_SAVOIR = ("reglage", "piege", "defaut", "reclamation", "matiere", "outillage",
+                "controle", "autre")
 
 LABELS_TYPE_SAVOIR = {
     "reglage":   "Reglage",
     "piege":     "Piege",
     "defaut":    "Defaut recurrent",
+    "reclamation": "Reclamation client",
     "matiere":   "Matiere",
     "outillage": "Outillage",
     "controle":  "Controle qualite",
@@ -634,6 +636,68 @@ def savoirs_produit(conn, ref_produit_norm: str, inclure_obsoletes: bool = False
         r["dossier_operateurs"] = ctx.get("operateurs") or []
         r["dossier_date"] = ctx.get("date")
     return rows
+
+
+def alertes_planning(conn, refs: List[str]) -> Dict[str, List[dict]]:
+    """Notes signalees au planning, par reference produit.
+
+    Seules les notes en vigueur (`obsolete = 0`) : perimer une note suffit a
+    retirer l'indication, sans toucher au drapeau. Une requete pour toutes les
+    references demandees ; jamais d'exception (le planning doit s'afficher).
+    """
+    refs = sorted({str(r).strip() for r in refs if r and str(r).strip()})
+    if not refs:
+        return {}
+    try:
+        marks = ",".join("?" * len(refs))
+        rows = [dict(r) for r in conn.execute(
+            f"SELECT id, ref_produit_norm, type, texte, machine, no_dossier_source, "
+            f"auteur, created_at FROM produit_savoirs "
+            f"WHERE alerte_planning = 1 AND obsolete = 0 AND ref_produit_norm IN ({marks}) "
+            f"ORDER BY epingle DESC, datetime(created_at) DESC, id DESC",
+            refs,
+        ).fetchall()]
+    except Exception:
+        return {}
+    nb_pieces: Dict[int, int] = {}
+    if rows:
+        try:
+            ids = [r["id"] for r in rows]
+            for r in conn.execute(
+                f"SELECT savoir_id, COUNT(*) AS n FROM produit_savoirs_pieces "
+                f"WHERE savoir_id IN ({','.join('?' * len(ids))}) GROUP BY savoir_id",
+                ids,
+            ).fetchall():
+                nb_pieces[int(r["savoir_id"])] = int(r["n"])
+        except Exception:
+            pass
+    out: Dict[str, List[dict]] = {}
+    for r in rows:
+        r["type_label"] = LABELS_TYPE_SAVOIR.get(r.get("type") or "autre", "Autre")
+        r["nb_pieces"] = nb_pieces.get(int(r["id"]), 0)
+        out.setdefault(r["ref_produit_norm"], []).append(r)
+    return out
+
+
+def compte_notes(conn, refs: List[str]) -> Dict[str, dict]:
+    """Nombre de notes en vigueur et de notes signalees au planning, par reference."""
+    refs = sorted({str(r).strip() for r in refs if r and str(r).strip()})
+    if not refs:
+        return {}
+    try:
+        marks = ",".join("?" * len(refs))
+        return {
+            r["ref_produit_norm"]: {"notes": int(r["n"] or 0), "alertes": int(r["a"] or 0)}
+            for r in conn.execute(
+                f"SELECT ref_produit_norm, COUNT(*) AS n, "
+                f"SUM(CASE WHEN alerte_planning = 1 THEN 1 ELSE 0 END) AS a "
+                f"FROM produit_savoirs WHERE obsolete = 0 AND ref_produit_norm IN ({marks}) "
+                f"GROUP BY ref_produit_norm",
+                refs,
+            ).fetchall()
+        }
+    except Exception:
+        return {}
 
 
 def pieces_savoirs(conn, savoir_ids: List[int]) -> Dict[int, List[dict]]:

@@ -1371,7 +1371,19 @@ def list_fiches(request: Request):
             f"SELECT * FROM fiches_techniques {where} ORDER BY date_import DESC LIMIT ? OFFSET ?",
             params_r,
         ).fetchall()
-    return {"total": total, "offset": offset, "limit": limit, "rows": [_row_dict(r) for r in rows]}
+        out = [_row_dict(r) for r in rows]
+        # Notes produit de chaque reference (memoire produit) : la liste montre
+        # combien il y en a et si l'une est signalee au planning.
+        try:
+            from app.services.produit_memoire import compte_notes
+            comptes = compte_notes(conn, [r.get("ref_produit_norm") for r in out])
+        except Exception:
+            comptes = {}
+        for r in out:
+            c = comptes.get((r.get("ref_produit_norm") or "").strip()) or {}
+            r["nb_notes"] = c.get("notes", 0)
+            r["nb_alertes_planning"] = c.get("alertes", 0)
+    return {"total": total, "offset": offset, "limit": limit, "rows": out}
 
 
 @router.get("/api/fiches-techniques/{fiche_id:int}")

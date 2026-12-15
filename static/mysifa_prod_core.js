@@ -7731,6 +7731,33 @@ function fichesActualisationEl(){
   }else return null;
   return h('span',{title:titre,style:{marginLeft:'auto',fontSize:'12px',color:(p&&p.erreurs)?'var(--warn)':'var(--muted)',whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'}},iconEl('rotate-cw',12),' '+txt);
 }
+/* Notes produit d'une fiche (15/12/2026) : une réclamation, un défaut, un
+   réglage, documentés (texte, photos, documents) et accrochés à la référence
+   produit — la mémoire produit, pas la fiche elle-même, qui est réécrite par
+   le pont Access. Signalée au planning, la note s'affiche sur les prochains
+   dossiers de la référence. Sans note, le bouton ouvre directement le
+   formulaire ; avec, la fiche produit sur son onglet Notes. */
+function ficheNotesCellule(row){
+  const M=window.MySifaProduitMemoire;
+  const ref=(row.ref_produit_norm||'').trim()||(M&&M.normRef?M.normRef(row.reference):'');
+  if(!M||!ref) return h('span',{style:'color:var(--muted)'},'—');
+  const n=Number(row.nb_notes||0), a=Number(row.nb_alertes_planning||0);
+  const recharger=async()=>{await loadFiches();render();};
+  const style='display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;font-family:inherit;white-space:nowrap;'
+    +(a?'border:1px solid var(--danger);background:var(--bg);color:var(--danger)'
+       :n?'border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent)'
+         :'border:1px solid var(--border);background:var(--bg);color:var(--text2)');
+  const titre=a?(a+' note'+(a>1?'s':'')+' signalée'+(a>1?'s':'')+' au planning — ouvrir les notes de '+ref)
+    :n?('Ouvrir les notes de '+ref):('Ajouter une note documentée sur '+ref+' (texte, photos, documents)');
+  return h('button',{type:'button',style,title:titre,onClick:(e)=>{
+      e.stopPropagation();
+      if(n) M.openFiche(ref,{onglet:'savoirs'});
+      else M.ouvrirNote({ref,apres:recharger});
+    }},
+    a?iconEl('alert-triangle',12):(n?iconEl('file-text',12):iconEl('plus',12)),
+    n?(n+' note'+(n>1?'s':'')):'Ajouter');
+}
+
 function renderFichesTab(){
   const PAGE_SIZE=50;
   const total=S.ficheTotal||0;
@@ -7852,13 +7879,14 @@ function renderFichesTab(){
       h('td',null,escHtml(row.machine||'—')),
       h('td',null,row.nb_couleurs!=null?escHtml(String(row.nb_couleurs)):'—'),
       h('td',null,escHtml(row.source||'—')),
+      h('td',null,ficheNotesCellule(row)),
       // v1.7 — className 'td-actions' pour override du clip global (cf. CSS)
       h('td',{className:'td-actions'},h('div',{style:{display:'flex',gap:'4px'}},...acts)),
     );
   });
 
   const empty=h('tr',null,
-    h('td',{colSpan:'9',style:{textAlign:'center',color:'var(--muted)',padding:'24px'}},
+    h('td',{colSpan:'10',style:{textAlign:'center',color:'var(--muted)',padding:'24px'}},
       S.fichesLoading?'Chargement…':(S.ficheSearch?`Aucun résultat pour « ${escHtml(S.ficheSearch)} »`:'Aucune fiche technique importée')
     )
   );
@@ -7885,7 +7913,8 @@ function renderFichesTab(){
           ),
           h('th',null,'Référence'),h('th',null,'Format'),h('th',null,'Laize eti.'),
           h('th',null,'Support'),h('th',null,'Machine'),h('th',null,'Nb coul.'),
-          h('th',null,'Source'),h('th',{className:'th-actions'},'Actions')
+          h('th',null,'Source'),h('th',{style:{width:'104px'},title:'Notes produit (mémoire produit) : réclamations, défauts, réglages. Une note signalée au planning s\'affiche sur les prochains dossiers de la référence.'},'Notes'),
+          h('th',{className:'th-actions'},'Actions')
         )),
         h('tbody',null,...(rows.length?rows:[empty]))
       )

@@ -52,6 +52,7 @@
   var ICONES = {
     trombone: '<path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     photo: '<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+    document: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
   };
 
   function ico(nom, taille) {
@@ -252,6 +253,14 @@
       '.pmem-note{background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--accent);',
       'border-radius:10px;padding:12px 14px;margin-bottom:10px}',
       '.pmem-note.is-epingle{border-left-color:var(--warn)}',
+      '.pmem-chip.is-danger{color:var(--danger);border-color:var(--danger)}',
+      '.pmem-alerte-cb{display:flex;gap:10px;align-items:flex-start;margin:12px 0 4px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);cursor:pointer;font-size:13px;color:var(--text)}',
+      '.pmem-alerte-cb input{margin-top:3px;cursor:pointer}',
+      '.pmem-alerte-aide{display:block;font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}',
+      '.pmem-doc-btn{width:100%;justify-content:center;margin:4px 0 4px;border-style:dashed}',
+      '.pmem-doc-info{margin:6px 0 4px;padding:9px 12px;border-radius:10px;background:var(--accent-bg);border:1px solid var(--accent);font-size:12px;line-height:1.5;color:var(--text2)}',
+      '.pmem-doc-titre{color:var(--accent);font-weight:700}',
+      '.pmem-doc-verif{color:var(--danger);font-weight:600}',
       '.pmem-note.is-obsolete{opacity:.55;border-left-color:var(--muted)}',
       '.pmem-note-txt{font-size:14px;line-height:1.6;color:var(--text);white-space:pre-wrap;word-break:break-word}',
       '.pmem-note-ft{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;',
@@ -1057,6 +1066,22 @@
     // de toute facon, mais un bouton qui echoue systematiquement se lit comme
     // un bug, pas comme une regle.
     var peutEditer = !!d.est_admin || (!!d.moi && s.auteur === d.moi);
+    if (peutEditer && !s.obsolete) {
+      var alr = el('button', {
+        type: 'button', className: 'pmem-btn pmem-btn-sm',
+        text: s.alerte_planning ? 'Ne plus signaler au planning' : 'Signaler au planning',
+      });
+      alr.addEventListener('click', async function () {
+        try {
+          await api('/api/produits/savoirs/' + s.id, {
+            method: 'PUT', body: JSON.stringify({ alerte_planning: !s.alerte_planning }),
+          });
+          toast(s.alerte_planning ? 'Note retiree du planning.' : 'Note signalee au planning.');
+          await recharger();
+        } catch (e) { toast(e.message || 'Erreur.', 'danger'); }
+      });
+      actions.push(alr);
+    }
     if (peutEditer) {
       var obs = el('button', {
         type: 'button',
@@ -1085,6 +1110,8 @@
         el('span', { className: 'pmem-chip is-accent', text: s.type_label || 'Autre' }),
         s.machine ? el('span', { className: 'pmem-chip', text: s.machine }) : null,
         s.epingle ? el('span', { className: 'pmem-chip is-warn', text: 'Epinglee' }) : null,
+        s.alerte_planning && !s.obsolete
+          ? el('span', { className: 'pmem-chip is-danger', text: 'Signalee au planning' }) : null,
         s.obsolete ? el('span', { className: 'pmem-chip', text: 'Perimee' }) : null,
       ]),
       el('div', { className: 'pmem-note-txt', text: s.texte }),
@@ -1201,6 +1228,27 @@
       return el('option', { value: t.cle, text: t.label });
     }));
     if (types.some(function (t) { return t.cle === 'reglage'; })) sel.value = 'reglage';
+    if (o.type && types.some(function (t) { return t.cle === o.type; })) sel.value = o.type;
+
+    // Signalee au planning (15/12/2026) : la note s'affiche sur les prochains
+    // dossiers de cette reference, au moment ou on les place. Cochee d'office
+    // pour une reclamation client, tant que l'utilisateur n'y a pas touche.
+    var cbAlerte = el('input', { type: 'checkbox' });
+    var alerteTouchee = false;
+    function alerteParDefaut() {
+      if (!alerteTouchee) cbAlerte.checked = !!o.alertePlanning || sel.value === 'reclamation';
+    }
+    alerteParDefaut();
+    cbAlerte.addEventListener('change', function () { alerteTouchee = true; });
+    sel.addEventListener('change', alerteParDefaut);
+    var lblAlerte = el('label', { className: 'pmem-alerte-cb' }, [
+      cbAlerte,
+      el('span', {}, [
+        el('strong', { text: 'Signaler au planning' }),
+        el('span', { className: 'pmem-alerte-aide',
+          text: 'La note s\'affichera sur les prochains dossiers de cette reference, pour celui qui les planifie.' }),
+      ]),
+    ]);
 
     var liste = el('div', { className: 'pmem-pj' });
     function rendreListe() {
@@ -1244,7 +1292,7 @@
     var inPhoto = el('input', { type: 'file', accept: 'image/*', capture: 'environment',
                                 style: 'display:none' });
     var inFichier = el('input', { type: 'file', multiple: 'multiple',
-      accept: 'image/*,.pdf,.docx,.doc,.xlsx,.xls,.csv,.txt', style: 'display:none' });
+      accept: 'image/*,.pdf,.docx,.doc,.xlsx,.xls,.csv,.txt,.eml,.msg', style: 'display:none' });
     inPhoto.addEventListener('change', function () { ajouter(inPhoto.files); inPhoto.value = ''; });
     inFichier.addEventListener('change', function () { ajouter(inFichier.files); inFichier.value = ''; });
 
@@ -1254,6 +1302,80 @@
     var btnFichier = el('button', { type: 'button', className: 'pmem-btn',
       html: ico('trombone') + '<span>Ajouter un fichier</span>' });
     btnFichier.addEventListener('click', function () { inFichier.click(); });
+
+    // Rediger depuis un document (15/12/2026) : l'email d'une reclamation, un
+    // PDF, une photo. Le serveur le lit, le modele propose 2 ou 3 phrases, le
+    // type et la case planning ; rien n'est enregistre sans « Enregistrer ».
+    // Le document et les photos d'un email partent en pieces jointes.
+    var inDoc = el('input', { type: 'file',
+      accept: 'image/*,.pdf,.docx,.txt,.csv,.html,.eml,.msg', style: 'display:none' });
+    var btnDoc = el('button', { type: 'button', className: 'pmem-btn pmem-doc-btn',
+      html: ico('document') + '<span>Rédiger depuis un document</span>' });
+    var infoDoc = el('div', { className: 'pmem-doc-info', style: 'display:none' });
+    btnDoc.addEventListener('click', function () { if (!enCours) inDoc.click(); });
+    inDoc.addEventListener('change', function () {
+      var f = inDoc.files && inDoc.files[0];
+      inDoc.value = '';
+      if (f) lireDocument(f);
+    });
+    function base64EnBlob(b64, mime) {
+      var bin = atob(b64), n = bin.length, u = new Uint8Array(n);
+      for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
+      return new Blob([u], { type: mime || 'application/octet-stream' });
+    }
+    function joindre(blob, nom) {
+      if (pieces.length >= PIECES_MAX) return false;
+      if (pieces.some(function (pj) { return pj.nom === nom && pj.blob.size === blob.size; })) return true;
+      var estImage = /^image\//.test(blob.type || '') || /\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i.test(nom || '');
+      pieces.push({ blob: blob, nom: nom, estImage: estImage,
+                    apercu: estImage ? URL.createObjectURL(blob) : null });
+      return true;
+    }
+    async function lireDocument(f) {
+      if (enCours) return;
+      enCours = true;
+      btnDoc.disabled = btnOk.disabled = true;
+      btnDoc.innerHTML = ico('document') + '<span>Lecture du document…</span>';
+      infoDoc.style.display = 'none';
+      var fd = new FormData();
+      fd.append('file', f, f.name);
+      fd.append('ref', ref);
+      try {
+        var r = await api('/api/produits/savoirs/proposer', { method: 'POST', body: fd });
+        ta.value = r.texte || '';
+        if (r.type && Array.prototype.some.call(sel.options, function (op) { return op.value === r.type; })) {
+          sel.value = r.type;
+        }
+        cbAlerte.checked = !!r.alerte_planning;
+        alerteTouchee = true;
+        var manquees = 0;
+        if (!joindre(f, f.name)) manquees++;
+        (r.photos || []).forEach(function (ph) {
+          if (!joindre(base64EnBlob(ph.base64, ph.mime), ph.nom)) manquees++;
+        });
+        rendreListe();
+        var lignes = [el('div', { className: 'pmem-doc-titre',
+          text: 'Note proposée depuis « ' + f.name + ' » — relisez et corrigez avant d\'enregistrer.' })];
+        var nbPhotos = (r.photos || []).length;
+        if (nbPhotos) {
+          lignes.push(el('div', { text: nbPhotos + ' photo' + (nbPhotos > 1 ? 's' : '')
+            + ' de l\'email ajoutée' + (nbPhotos > 1 ? 's' : '') + ' en pièces jointes.' }));
+        }
+        if (manquees) lignes.push(el('div', { text: manquees + ' pièce(s) non jointe(s) : ' + PIECES_MAX + ' au maximum.' }));
+        (r.a_verifier || []).forEach(function (t) { lignes.push(el('div', { className: 'pmem-doc-verif', text: 'À vérifier : ' + t })); });
+        (r.notes || []).forEach(function (t) { lignes.push(el('div', { text: t })); });
+        infoDoc.innerHTML = '';
+        lignes.forEach(function (l) { infoDoc.appendChild(l); });
+        infoDoc.style.display = '';
+        ta.focus();
+      } catch (e) {
+        toast(e.message || 'Lecture du document impossible.', 'danger');
+      } finally {
+        enCours = false;
+        btnDoc.disabled = btnOk.disabled = false;
+        btnDoc.innerHTML = ico('document') + '<span>Rédiger depuis un document</span>';
+      }
+    }
 
     var ov = el('div', { className: 'pmem-nov' });
     function fermer() {
@@ -1281,7 +1403,8 @@
         creee = await api('/api/produits/' + encodeURI(ref) + '/savoirs', {
           method: 'POST',
           body: JSON.stringify({ texte: txt, type: sel.value,
-                                 no_dossier: o.noDossier || null, machine: o.machine || null }),
+                                 no_dossier: o.noDossier || null, machine: o.machine || null,
+                                 alerte_planning: !!cbAlerte.checked }),
         });
       } catch (e) {
         enCours = false;
@@ -1314,15 +1437,24 @@
       el('div', { className: 'pmem-nsub',
         text: 'Reference ' + ref + (o.noDossier ? ' · dossier ' + o.noDossier : '')
               + ' · publiee immediatement, avec votre nom et la date.' }),
+      btnDoc, inDoc, infoDoc,
       el('label', { className: 'pmem-lbl', text: 'Note' }),
       ta,
       el('label', { className: 'pmem-lbl', text: 'Type de note' }),
       sel,
+      lblAlerte,
       el('div', { className: 'pmem-nrow' }, [btnPhoto, btnFichier]),
       inPhoto, inFichier,
       liste,
       el('div', { className: 'pmem-nfoot' }, [btnKo, btnOk]),
     ]));
+    // Un document deposé sur la fenetre se lit comme par le bouton.
+    ov.addEventListener('dragover', function (e) { e.preventDefault(); });
+    ov.addEventListener('drop', function (e) {
+      e.preventDefault();
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) lireDocument(f);
+    });
     document.body.appendChild(ov);
     setTimeout(function () { ta.focus(); }, 60);
   }
