@@ -271,6 +271,28 @@ EXPE_DEVIS_FROM = os.getenv("EXPE_DEVIS_FROM", "expeditions@sifa.pro")
 # boîte expéditions est l'expéditrice, elle garde déjà sa copie dans
 # « Éléments envoyés » — l'y remettre en copie ferait un doublon.
 EXPE_DEVIS_CC = os.getenv("EXPE_DEVIS_CC", "")
+# Pays de destination proposé à la création d'une demande de devis transport.
+EXPE_DEVIS_PAYS_DEFAUT = os.getenv("EXPE_DEVIS_PAYS_DEFAUT", "France")
+# Pays de destination reconnus par le comparateur de tarifs et les demandes de
+# devis : code ISO -> libellés acceptés, le premier est celui affiché. Une
+# grille étrangère code ses zones avec ce préfixe (« BE10 » = codes postaux
+# belges en 10xx). Ajouter un pays ici suffit à le proposer au comparateur.
+EXPE_PAYS_DESTINATION = {
+    "FR": ("France",),
+    "BE": ("Belgique", "Belgium", "België", "Belgie"),
+    "NL": ("Pays-Bas", "Netherlands", "Nederland", "Hollande"),
+    "LU": ("Luxembourg",),
+    "DE": ("Allemagne", "Germany", "Deutschland"),
+    "ES": ("Espagne", "Spain", "España"),
+    "IT": ("Italie", "Italy", "Italia"),
+    "PT": ("Portugal",),
+    "CH": ("Suisse", "Switzerland", "Schweiz"),
+    "AT": ("Autriche", "Austria", "Österreich"),
+    "GB": ("Royaume-Uni", "United Kingdom", "UK", "Angleterre"),
+    "IE": ("Irlande", "Ireland"),
+    "DK": ("Danemark", "Denmark", "Danmark"),
+    "PL": ("Pologne", "Poland", "Polska"),
+}
 # Adresses publiques depuis lesquelles une ouverture d'email ne peut être que
 # la nôtre (nos bureaux, le VPS). Liste séparée par des virgules : IP exacte
 # (« 92.154.13.4 ») ou préfixe terminé par un point (« 92.154.13. »).

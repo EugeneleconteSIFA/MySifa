@@ -148,6 +148,7 @@ def get_portail_html(token: str, lang: str = "fr") -> str:
     .d-cp-lbl{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
     .d-cp-val{font-size:26px;font-weight:800;letter-spacing:-.5px;color:var(--accent);line-height:1.1}
     .d.closed .d-cp-val{color:var(--text2)}
+    .d-cp-pays{font-size:15px;font-weight:700;color:var(--text2)}
     .badge{display:inline-flex;align-items:center;padding:2px 10px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase}
     .badge-closed{background:color-mix(in srgb,var(--danger) 15%,transparent);color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 40%,transparent)}
     /* Faits chiffrés : les cinq informations étaient concaténées avec des
@@ -171,7 +172,9 @@ def get_portail_html(token: str, lang: str = "fr") -> str:
       background:color-mix(in srgb,var(--warn) 6%,transparent)}
     .note-l{display:block;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;
       color:var(--warn);margin-bottom:3px}
-    .note-v{font-size:13px;color:var(--text2);line-height:1.5}
+    .note-v{font-size:13px;color:var(--text2);line-height:1.5;white-space:pre-line}
+    .note.note-adr{background:none}
+    .note.note-adr .note-l{color:var(--muted)}
     .dl{display:flex;align-items:center;justify-content:space-between;gap:10px;
       padding:9px 16px;border-bottom:1px solid var(--border);font-size:12px}
     .dl-l{font-weight:700;color:var(--text2);text-transform:uppercase;font-size:10px;letter-spacing:.5px}
@@ -668,7 +671,9 @@ def get_portail_html(token: str, lang: str = "fr") -> str:
     const head = '<div class="d-head">'
       +'<div class="d-ref">'+esc(ref)+closedBadge+'</div>'
       +'<div class="d-cp"><span class="d-cp-lbl">'+esc(t('destination'))+'</span>'
-      +'<span class="d-cp-val">'+esc(it.code_postal_destination||t('dash'))+'</span></div>'
+      +'<span class="d-cp-val">'+esc(it.code_postal_destination||t('dash'))+'</span>'
+      +(it.pays_destination?'<span class="d-cp-pays">'+esc(it.pays_destination)+'</span>':'')
+      +'</div>'
       +'</div>';
 
     // ── Faits : une tuile par donnée, plutôt qu'une ligne grise unique ──
@@ -684,6 +689,12 @@ def get_portail_html(token: str, lang: str = "fr") -> str:
       + fait(t('shipmentType'), it.type_envoi ? typeLabel(it.type_envoi) : '')
       + fait(t('palletType'), paletteLabel)
       + '</div>';
+
+    // ── Adresse de livraison : texte libre sur plusieurs lignes ──
+    const adresse = it.adresse_livraison
+      ? '<div class="note note-adr"><span class="note-l">'+esc(t('deliveryAddress'))+'</span>'
+        +'<span class="note-v">'+esc(it.adresse_livraison)+'</span></div>'
+      : '';
 
     // ── Contraintes : encadré à part, jamais fondu dans les faits ──
     const note = it.contraintes
@@ -706,7 +717,8 @@ def get_portail_html(token: str, lang: str = "fr") -> str:
     let modifNote='';
     const mo=it.modification;
     if(mo && !isClosed && (mo.changements||[]).length){
-      const lib={code_postal_destination:t('destination'), type_envoi:t('shipmentType'),
+      const lib={code_postal_destination:t('destination'), pays_destination:t('country'),
+        adresse_livraison:t('deliveryAddress'), type_envoi:t('shipmentType'),
         poids_total_kg:t('weight'), nb_palette:t('pallets'), type_palette:t('palletType'),
         contraintes:t('constraints')};
       const val=function(ch,v){
@@ -772,7 +784,7 @@ def get_portail_html(token: str, lang: str = "fr") -> str:
 
     const wrap=document.createElement('div');
     wrap.innerHTML = '<div class="d'+(isClosed?' closed':'')+'">'
-      +head+modifNote+facts+note+dlNote+offre+docsHtml+mineHtml+closedNote+cree+'</div>';
+      +head+modifNote+facts+adresse+note+dlNote+offre+docsHtml+mineHtml+closedNote+cree+'</div>';
     const node=wrap.firstElementChild;
     node.querySelectorAll('button[data-id]').forEach(function(b){
       b.addEventListener('click',()=>openModal(it));

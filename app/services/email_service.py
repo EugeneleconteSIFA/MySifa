@@ -238,6 +238,8 @@ def _rfq_email_body_block(
     )
 
     cp = (demande.get("code_postal_destination") or "—").strip()
+    pays = (demande.get("pays_destination") or "").strip()
+    adresse = (demande.get("adresse_livraison") or "").strip()
     poids = demande.get("poids_total_kg")
     nb_pal = demande.get("nb_palette")
     type_raw = (demande.get("type_envoi") or "messagerie").strip()
@@ -248,9 +250,12 @@ def _rfq_email_body_block(
     type_envoi = expe_type_envoi_label(type_raw, lang)
     type_palette_label = expe_type_palette_label(type_palette_raw, lang)
 
-    detail_rows: list[tuple[str, str]] = [
-        (s["type_label"], f"<span style=\"color:#0891b2\">{_esc(type_envoi)}</span>"),
-    ]
+    detail_rows: list[tuple[str, str]] = []
+    if adresse:
+        detail_rows.append((s["address_label"], _esc(adresse).replace("\n", "<br>")))
+    detail_rows.append(
+        (s["type_label"], f"<span style=\"color:#0891b2\">{_esc(type_envoi)}</span>")
+    )
     if poids is not None and str(poids).strip() != "":
         detail_rows.append((s["weight_label"], f"{_esc(poids)} kg"))
     if nb_pal is not None and str(nb_pal).strip() != "":
@@ -261,6 +266,12 @@ def _rfq_email_body_block(
         detail_rows.append((s["constraints_label"], _esc(contraintes)))
 
     detail_table = _email_detail_table(detail_rows)
+    pays_html = (
+        '<div style="font-size:14px;font-weight:700;color:#334155;margin-top:2px">'
+        f"{_esc(pays)}</div>"
+        if pays
+        else ""
+    )
     # Couleurs pleines et non rgba() : Outlook bureau ignore rgba et laissait
     # le bloc sans fond ni bordure.
     cp_highlight = f"""
@@ -271,6 +282,7 @@ def _rfq_email_body_block(
             {_esc(s["cp_label"])}
           </div>
           <div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;letter-spacing:-.5px">{_esc(cp)}</div>
+          {pays_html}
         </td>
       </tr>
     </table>"""
@@ -360,6 +372,8 @@ def _rfq_modification_bloc(modification: dict, lang: str) -> str:
     s = expe_rfq_email_strings(lang, cp="", user_nom="")
     libelles = {
         "code_postal_destination": s["cp_label"],
+        "pays_destination": s["country_label"],
+        "adresse_livraison": s["address_label"],
         "type_envoi": s["type_label"],
         "poids_total_kg": s["weight_label"],
         "nb_palette": s["pallets_label"],

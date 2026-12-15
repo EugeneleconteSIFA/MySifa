@@ -32,6 +32,7 @@ from config import (
     DEPART_TYPES_DOCUMENT,
     EXPE_DEVIS_CC as EXPE_DEVIS_CC_SUPPL,
     EXPE_DEVIS_FROM,
+    EXPE_DEVIS_PAYS_DEFAUT,
     EXPE_MOTIF_SANS_DOSSIER_NOTE_REQUISE,
     EXPE_MOTIFS_SANS_DOSSIER,
     public_base_url,
@@ -41,6 +42,7 @@ from app.services import transport_planning as tp
 from app.services import expe_carburant, expe_notes, expe_regions
 from app.services import expe_devis_revision as devis_rev
 from app.services import expe_bl_arc
+from app.services import expe_destination
 from app.services.expe_transporteurs_seed import seed_expe_transporteurs_if_empty
 from database import get_db
 from services.auth_service import get_current_user, user_can_write_expe, user_has_app_access
@@ -2875,8 +2877,13 @@ def _trouver_toutes_lignes_tarif(
     cp: str,
     poids: float,
     nb_pal: float,
+    zones: Optional[list[tuple[str, str]]] = None,
 ) -> list[sqlite3.Row]:
-    """Collecte toutes les lignes expe_tarifs applicables (palette, MP, poids)."""
+    """Collecte toutes les lignes expe_tarifs applicables (palette, MP, poids).
+
+    `zones` : zones à essayer dans l'ordre (`expe_destination.zones_tarif`) ;
+    par défaut code postal puis département français.
+    """
     _MP_PAR_PALETTE = 0.4
     tentatives: list[tuple[str, float]] = []
     if nb_pal > 0:
@@ -2885,7 +2892,7 @@ def _trouver_toutes_lignes_tarif(
     if poids > 0:
         tentatives.append(("poids", poids))
 
-    zones_par_priorite = [
+    zones_par_priorite = zones or [
         ("code_postal", cp),
         ("departement", dept),
     ]
@@ -3047,6 +3054,7 @@ def _calculer_comparateur(
     dept: str,
     cp: str,
     type_envoi: str,
+    zones: Optional[list[tuple[str, str]]] = None,
 ) -> tuple[list[dict], list[dict]]:
     """Éligibilité et prix pour chaque transporteur actif."""
     # Une revalorisation programmée entre en vigueur à sa date d'effet : elle
@@ -3091,7 +3099,7 @@ def _calculer_comparateur(
             raisons_ineligibilite.append("n'accepte pas les palettes")
 
         lignes = _trouver_toutes_lignes_tarif(
-            conn, trp["id"], type_envoi, dept, cp, poids, nb_pal
+            conn, trp["id"], type_envoi, dept, cp, poids, nb_pal, zones
         )
         if not lignes and not raisons_ineligibilite:
             raisons_ineligibilite.append("aucune grille tarifaire pour ce poids/zone")
@@ -3183,15 +3191,24 @@ def comparateur(request: Request, body: dict = Body(...)):
             detail="Saisir au moins un poids ou un nombre de palettes",
         )
 
-    dept = _deduire_departement(cp)
+    # Pays absent : celui par défaut, comme avant l'ajout du champ.
+    pays_saisi = str(body.get("pays_destination") or "").strip()
+    code = expe_destination.code_pays(pays_saisi) if pays_saisi else expe_destination.code_pays_defaut()
+    if not code:
+        raise HTTPException(status_code=400, detail=f"Pays non reconnu : {pays_saisi}.")
+    dest = expe_destination.zones_tarif(cp, code)
+    dept = dest["departement"] or ""
 
     with get_db() as conn:
         eligibles, non_eligibles = _calculer_comparateur(
-            conn, poids, nb_pal, dept, cp, type_envoi
+            conn, poids, nb_pal, dept, cp, type_envoi, dest["zones"]
         )
 
     return {
-        "departement_deduit": dept,
+        "departement_deduit": dest["departement"],
+        "pays": code,
+        "pays_libelle": expe_destination.libelle_pays(code),
+        "zone_deduite": dest["zone"],
         "eligibles": eligibles,
         "non_eligibles": non_eligibles,
     }
@@ -3446,15 +3463,18 @@ def creer_demande_devis(request: Request, body: dict = Body(...)):
             """
             INSERT INTO expe_demandes_devis
             (depart_id, poids_total_kg, nb_palette, code_postal_destination,
+             pays_destination, adresse_livraison,
              type_envoi, type_palette, contraintes, statut, created_at,
              created_by_email, reference, client, date_limite)
-            VALUES (?,?,?,?,?,?,?,'ouverte',?,?,?,?,?)
+            VALUES (?,?,?,?,?,?,?,?,?,'ouverte',?,?,?,?,?)
             """,
             (
                 body.get("depart_id"),
                 body.get("poids_total_kg"),
                 body.get("nb_palette"),
                 (body.get("code_postal_destination") or "").strip(),
+                (body.get("pays_destination") or "").strip() or EXPE_DEVIS_PAYS_DEFAUT,
+                (body.get("adresse_livraison") or "").strip() or None,
                 (body.get("type_envoi") or "messagerie").strip(),
                 _normalize_type_palette(body.get("type_palette")),
                 (body.get("contraintes") or "").strip() or None,
@@ -3479,6 +3499,8 @@ def creer_demande_devis(request: Request, body: dict = Body(...)):
 _DEVIS_CHAMPS_EDITABLES = (
     "client",
     "code_postal_destination",
+    "pays_destination",
+    "adresse_livraison",
     "type_envoi",
     "poids_total_kg",
     "nb_palette",
@@ -3587,8 +3609,11 @@ def reviser_demande_devis(request: Request, demande_id: int, body: dict = Body(.
             chg = devis_rev.changements(demande, entete)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-        if any(c["champ"] in ("code_postal_destination", "client") and not c["apres"] for c in chg):
-            raise HTTPException(status_code=400, detail="Client et code postal obligatoires.")
+        if any(
+            c["champ"] in ("code_postal_destination", "client", "pays_destination") and not c["apres"]
+            for c in chg
+        ):
+            raise HTTPException(status_code=400, detail="Client, code postal et pays obligatoires.")
         if not chg:
             raise HTTPException(status_code=400, detail="Aucun champ modifié.")
 
@@ -3729,13 +3754,16 @@ def dupliquer_demande_devis(request: Request, demande_id: int, body: dict = Body
         cur = conn.execute(
             """INSERT INTO expe_demandes_devis
                (depart_id, poids_total_kg, nb_palette, code_postal_destination,
+                pays_destination, adresse_livraison,
                 type_envoi, type_palette, contraintes, statut, created_at,
                 created_by_email, reference, client, date_limite)
-               VALUES (NULL,?,?,?,?,?,?,'ouverte',?,?,?,?,NULL)""",
+               VALUES (NULL,?,?,?,?,?,?,?,?,'ouverte',?,?,?,?,NULL)""",
             (
                 src.get("poids_total_kg"),
                 src.get("nb_palette"),
                 src.get("code_postal_destination"),
+                src.get("pays_destination") or EXPE_DEVIS_PAYS_DEFAUT,
+                src.get("adresse_livraison"),
                 src.get("type_envoi"),
                 src.get("type_palette"),
                 src.get("contraintes"),
@@ -4035,34 +4063,46 @@ def download_retention_fichier(request: Request, reponse_id: int):
 
 
 @router.get("/devis/demandes")
-def list_demandes_devis(request: Request, statut: str = "ouverte"):
+def list_demandes_devis(request: Request, statut: str = "ouverte", q: str = ""):
     _require_expe(request)
+    # `deleted_at IS NULL` partout sauf sur la corbeille : une demande
+    # supprimée ne doit réapparaître dans aucun autre filtre, pas même
+    # « toutes » — sinon la corbeille ne sert à rien.
+    if statut == "corbeille":
+        where, params, ordre = ["d.deleted_at IS NOT NULL"], [], "d.deleted_at DESC"
+    elif statut == "toutes":
+        where, params, ordre = ["d.deleted_at IS NULL"], [], "d.created_at DESC"
+    elif statut == "historique":
+        # Toutes les demandes clôturées (manuellement ou via retenue).
+        where, params, ordre = ["d.statut='cloturee'", "d.deleted_at IS NULL"], [], "d.created_at DESC"
+    else:
+        where, params, ordre = ["d.statut=?", "d.deleted_at IS NULL"], [statut], "d.created_at DESC"
+    # Recherche : la liste est plafonnée, un filtre côté page raterait les
+    # demandes anciennes. Chaque mot doit se trouver quelque part — dans la
+    # demande ou chez un transporteur consulté.
+    for mot in (q or "").split()[:8]:
+        motif = "%" + mot.lower() + "%"
+        where.append(
+            "(LOWER(COALESCE(d.reference,'')) LIKE ? OR CAST(d.id AS TEXT) LIKE ?"
+            " OR LOWER(COALESCE(d.client,'')) LIKE ?"
+            " OR LOWER(COALESCE(d.code_postal_destination,'')) LIKE ?"
+            " OR LOWER(COALESCE(d.pays_destination,'')) LIKE ?"
+            " OR LOWER(COALESCE(d.adresse_livraison,'')) LIKE ?"
+            " OR LOWER(COALESCE(d.type_envoi,'')) LIKE ?"
+            " OR LOWER(COALESCE(d.contraintes,'')) LIKE ?"
+            " OR LOWER(COALESCE(d.created_by_email,'')) LIKE ?"
+            " OR EXISTS (SELECT 1 FROM expe_devis_reponses r"
+            "            LEFT JOIN expe_transporteurs t ON t.id = r.transporteur_id"
+            "            WHERE r.demande_id = d.id AND LOWER(COALESCE(r.nom_transporteur, t.nom, '')) LIKE ?))"
+        )
+        params.extend([motif, mot.lstrip("#") + "%"] + [motif] * 8)
+    limite = 200 if (q or "").strip() else 100
     with get_db() as conn:
-        # `deleted_at IS NULL` partout sauf sur la corbeille : une demande
-        # supprimée ne doit réapparaître dans aucun autre filtre, pas même
-        # « toutes » — sinon la corbeille ne sert à rien.
-        if statut == "corbeille":
-            rows = conn.execute(
-                "SELECT * FROM expe_demandes_devis WHERE deleted_at IS NOT NULL "
-                "ORDER BY deleted_at DESC LIMIT 100"
-            ).fetchall()
-        elif statut == "toutes":
-            rows = conn.execute(
-                "SELECT * FROM expe_demandes_devis WHERE deleted_at IS NULL "
-                "ORDER BY created_at DESC LIMIT 100"
-            ).fetchall()
-        elif statut == "historique":
-            # Toutes les demandes clôturées (manuellement ou via retenue).
-            rows = conn.execute(
-                "SELECT * FROM expe_demandes_devis WHERE statut='cloturee' AND deleted_at IS NULL "
-                "ORDER BY created_at DESC LIMIT 100"
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """SELECT * FROM expe_demandes_devis WHERE statut=? AND deleted_at IS NULL
-                   ORDER BY created_at DESC LIMIT 100""",
-                (statut,),
-            ).fetchall()
+        rows = conn.execute(
+            "SELECT d.* FROM expe_demandes_devis d WHERE " + " AND ".join(where)
+            + " ORDER BY " + ordre + " LIMIT ?",
+            (*params, limite),
+        ).fetchall()
         result = []
         for d in rows:
             dd = dict(d)
@@ -4256,6 +4296,8 @@ def imprimer_comparatif_devis(request: Request, demande_id: int):
     entete = [
         ("Client", demande.get("client")),
         ("Destination (CP)", demande.get("code_postal_destination")),
+        ("Pays", demande.get("pays_destination")),
+        ("Adresse de livraison", demande.get("adresse_livraison")),
         ("Type d'envoi", demande.get("type_envoi")),
         ("Poids total", f"{demande['poids_total_kg']} kg" if demande.get("poids_total_kg") else None),
         ("Palettes", demande.get("nb_palette")),

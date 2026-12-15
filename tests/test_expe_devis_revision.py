@@ -89,6 +89,35 @@ def test_classement_des_champs():
     assert [c["champ"] for c in rev.visibles(chg)] == ["code_postal_destination", "contraintes"]
 
 
+def test_pays_et_adresse_de_livraison():
+    """Le pays change la zone de prix ; l'adresse précise seulement la livraison."""
+    d = {"client": "X", "code_postal_destination": "1000", "pays_destination": "France",
+         "adresse_livraison": None}
+    assert rev.classer(rev.changements(d, {"pays_destination": "Belgique"})) == rev.MODE_RECHIFFRAGE
+    assert rev.classer(rev.changements(d, {"adresse_livraison": "ZI Nord, quai 3"})) == rev.MODE_INFORMATION
+    assert rev.changements(d, {"pays_destination": " France "}) == []
+
+
+def test_email_pays_et_adresse():
+    from app.services.email_service import email_expe_rfq_transport
+
+    demande = {
+        "code_postal_destination": "1000", "pays_destination": "Belgique",
+        "adresse_livraison": "Rue <Haute> 12\nBruxelles", "type_envoi": "messagerie",
+        "client": "Client confidentiel",
+    }
+    _, corps = email_expe_rfq_transport(
+        demande=demande, user={"nom": "Test"}, portail_lien="https://x/portail/expe/t", langue="fr",
+    )
+    assert "Belgique" in corps
+    assert "Adresse de livraison" in corps
+    assert "Rue &lt;Haute&gt; 12<br>Bruxelles" in corps
+    _, corps_en = email_expe_rfq_transport(
+        demande=demande, user={"nom": "Test"}, portail_lien="https://x/portail/expe/t", langue="en",
+    )
+    assert "Delivery address" in corps_en
+
+
 def test_rechiffrage_monte_la_revision_et_rend_les_offres_a_confirmer():
     c = _base()
     d = _demande(c)

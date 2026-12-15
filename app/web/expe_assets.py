@@ -1,7 +1,8 @@
 """MyExpé — assets CSS/JS (injectés dans app/web/html.py). Pas de route FastAPI ici."""
 import json
 
-from config import DEPART_DOCUMENT_TAILLE_MAX, DEPART_TYPES_DOCUMENT
+from config import DEPART_DOCUMENT_TAILLE_MAX, DEPART_TYPES_DOCUMENT, EXPE_DEVIS_PAYS_DEFAUT
+from app.services.expe_destination import code_pays_defaut, pays_destination
 from app.web.expe_france_delais_data import DELAIS_FRANCE_JSON
 from app.web.expe_france_map_svg import (
     EXPE_FRANCE_SVG_MARKUP,
@@ -1762,6 +1763,10 @@ body.light .expe-cmp-inp:focus{background:var(--card)}
 """
 
 EXPE_COMPARATEUR_JS = r"""
+// Pays du comparateur : (code ISO, libellé), depuis EXPE_PAYS_DESTINATION.
+const EXPE_CMP_PAYS=__EXPE_CMP_PAYS__;
+const EXPE_CMP_PAYS_DEFAUT=__EXPE_CMP_PAYS_DEFAUT__;
+
 // ── MyExpé — comparateur tarifs (API expe_tarifs) ─────────────────
 
 function expeCompareIcon(size){
@@ -1790,6 +1795,9 @@ function renderResultatsComparateur(data){
   let html='';
   if(data.departement_deduit){
     html+='<p style="font-size:12px;color:var(--muted);margin:0 0 16px">Département déduit du code postal : <strong>'+escHtml(data.departement_deduit)+'</strong></p>';
+  }else if(data.zone_deduite){
+    html+='<p style="font-size:12px;color:var(--muted);margin:0 0 16px">'+escHtml(data.pays_libelle||data.pays||'')
+      +' · zone tarifaire déduite du code postal : <strong>'+escHtml(data.zone_deduite)+'</strong></p>';
   }
   if(elig.length){
     const nbTrp=new Set(elig.map(e=>e.transporteur_id)).size;
@@ -1858,9 +1866,10 @@ async function lancerComparateur(){
   const nb_palette=parseFloat(document.getElementById('cmp-pal')&&document.getElementById('cmp-pal').value)||0;
   const cp=(document.getElementById('cmp-cp')&&document.getElementById('cmp-cp').value||'').trim();
   const type_envoi=document.getElementById('cmp-type')&&document.getElementById('cmp-type').value||'messagerie';
+  const pays_destination=document.getElementById('cmp-pays')&&document.getElementById('cmp-pays').value||EXPE_CMP_PAYS_DEFAUT;
   if(!cp){showToast('Code postal destination obligatoire','danger');return;}
   if(!poids&&!nb_palette){showToast('Saisir au moins un poids ou un nombre de palettes','danger');return;}
-  S.comparateur_form={poids_total_kg:poids,nb_palette,code_postal_destination:cp,type_envoi};
+  S.comparateur_form={poids_total_kg:poids,nb_palette,code_postal_destination:cp,pays_destination,type_envoi};
   const btn=document.getElementById('btn-comparer');
   const resEl=document.getElementById('cmp-resultats');
   if(btn){btn.disabled=true;btn.textContent='Calcul en cours...';}
@@ -1869,7 +1878,7 @@ async function lancerComparateur(){
     const data=await api('/api/expe/comparateur',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({poids_total_kg:poids,nb_palette,code_postal_destination:cp,type_envoi})
+      body:JSON.stringify({poids_total_kg:poids,nb_palette,code_postal_destination:cp,pays_destination,type_envoi})
     });
     renderResultatsComparateur(data);
   }catch(e){
@@ -1886,7 +1895,8 @@ function renderExpeComparateurTarifs(){
   // Chaque frappe est recopiee dans S.comparateur_form. Sans cela, la valeur
   // ne vivait que dans le DOM : le moindre render() reconstruisait le
   // formulaire depuis un S vide et effacait la saisie en cours.
-  const champKey={'cmp-poids':'poids_total_kg','cmp-pal':'nb_palette','cmp-cp':'code_postal_destination','cmp-type':'type_envoi'};
+  const champKey={'cmp-poids':'poids_total_kg','cmp-pal':'nb_palette','cmp-cp':'code_postal_destination',
+    'cmp-pays':'pays_destination','cmp-type':'type_envoi'};
   const memoriser=(id,valeur)=>{
     if(!S.comparateur_form)S.comparateur_form={};
     const k=champKey[id];
@@ -1905,6 +1915,12 @@ function renderExpeComparateurTarifs(){
     h('option',{value:'ramasse',selected:f.type_envoi==='ramasse'},'Ramasse'),
     h('option',{value:'affretement',selected:f.type_envoi==='affretement'},'Affrètement')
   );
+  // Pays : référentiel de config (EXPE_PAYS_DESTINATION). Hors France, la
+  // recherche passe par les zones préfixées du code pays (BE10, NL30…).
+  const paysSel=h('select',{id:'cmp-pays',className:'expe-cmp-inp'},
+    ...EXPE_CMP_PAYS.map(([code,lib])=>h('option',{value:code,
+      selected:(f.pays_destination||EXPE_CMP_PAYS_DEFAUT)===code},lib)));
+  paysSel.addEventListener('change',e=>memoriser('cmp-pays',e.target.value));
   const btn=h('button',{id:'btn-comparer',type:'button',className:'expe-cmp-btn'},'Comparer');
   btn.addEventListener('click',()=>void lancerComparateur());
   const resetBtn=h('button',{type:'button',className:'btn-ghost',style:{marginLeft:'8px'}},'Remettre à 0');
@@ -1913,20 +1929,23 @@ function renderExpeComparateurTarifs(){
     document.getElementById('cmp-pal').value='';
     document.getElementById('cmp-cp').value='';
     document.getElementById('cmp-type').value='messagerie';
+    document.getElementById('cmp-pays').value=EXPE_CMP_PAYS_DEFAUT;
     document.getElementById('cmp-resultats').innerHTML='';
     S.comparateur_resultats=null;
-    S.comparateur_form={poids_total_kg:'',nb_palette:'',code_postal_destination:'',type_envoi:'messagerie'};
+    S.comparateur_form={poids_total_kg:'',nb_palette:'',code_postal_destination:'',
+      pays_destination:EXPE_CMP_PAYS_DEFAUT,type_envoi:'messagerie'};
   });
   const grid=h('div',{className:'expe-cmp-grid'},
     h('label',{className:'expe-cmp-label'},'Poids total (kg)',mkInp('cmp-poids','number',f.poids_total_kg,'ex : 340',{step:'0.1',min:'0'})),
     h('label',{className:'expe-cmp-label'},'Nombre de palettes',mkInp('cmp-pal','number',f.nb_palette,'ex : 3',{step:'1',min:'0'})),
     h('label',{className:'expe-cmp-label'},'Code postal destination',mkInp('cmp-cp','text',f.code_postal_destination,'ex : 75011')),
+    h('label',{className:'expe-cmp-label'},'Pays',paysSel),
     h('label',{className:'expe-cmp-label'},'Type d\'envoi',typeSel)
   );
   [].forEach.call(grid.querySelectorAll('input'),inp=>{
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void lancerComparateur();}});
   });
-  typeSel.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void lancerComparateur();}});
+  [typeSel,paysSel].forEach(s=>s.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void lancerComparateur();}}));
   typeSel.addEventListener('change',e=>memoriser('cmp-type',e.target.value));
   const wrap=h('div',{id:'section-comparateur',className:'expe-cmp-wrap'},
     h('h2',{className:'expe-cmp-title'},'Comparer les transporteurs'),
@@ -1947,6 +1966,7 @@ function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
     poids_total_kg:poids,
     nb_palette:nb_palette,
     code_postal_destination:cp,
+    pays_destination:EXPE_CMP_PAYS_DEFAUT,
     type_envoi:nb_palette>=6?'affretement':'messagerie',
     _source_depart_id:departId
   };
@@ -1961,11 +1981,15 @@ function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
       if(fPal)fPal.value=nb_palette||'';
       if(fCp)fCp.value=cp||'';
       if(fType)fType.value=nb_palette>=6?'affretement':'messagerie';
+      const fPays=document.getElementById('cmp-pays');
+      if(fPays)fPays.value=EXPE_CMP_PAYS_DEFAUT;
       if(typeof lancerComparateur==='function')void lancerComparateur();
     });
   });
 }
-"""
+""".replace("__EXPE_CMP_PAYS__", json.dumps([list(p) for p in pays_destination()], ensure_ascii=False)).replace(
+    "__EXPE_CMP_PAYS_DEFAUT__", json.dumps(code_pays_defaut())
+)
 
 EXPE_DEVIS_JS = r"""
 // ── MyExpé — devis & prospects ───────────────────────────────────
@@ -1998,13 +2022,35 @@ function fermerExpeDevisModal(){
 
 async function chargerDemandes(){
   const statut=S.devis_filtre||'ouverte';
+  const q=(S.devis_q||'').trim();
+  const jeton=(S._devisChargeJeton=(S._devisChargeJeton||0)+1);
+  let rows;
   try{
-    S.devis_demandes=await api('/api/expe/devis/demandes?statut='+encodeURIComponent(statut))||[];
+    rows=await api('/api/expe/devis/demandes?statut='+encodeURIComponent(statut)
+      +(q?'&q='+encodeURIComponent(q):''))||[];
   }catch(e){
     showToast(e.message||'Chargement impossible','danger');
-    S.devis_demandes=[];
+    rows=[];
   }
+  // Une frappe rapide lance plusieurs requêtes : seule la dernière s'affiche.
+  if(jeton!==S._devisChargeJeton)return;
+  S.devis_demandes=rows;
+  // Le champ de recherche est reconstruit par render() : on lui rend le
+  // focus et la position du curseur si l'utilisateur était en train de taper.
+  const ae=document.activeElement;
+  const garder=ae&&ae.id==='expe-devis-search';
+  const c0=garder?ae.selectionStart:null, c1=garder?ae.selectionEnd:null;
   render();
+  if(garder){
+    const el=document.getElementById('expe-devis-search');
+    if(el){el.focus();try{el.setSelectionRange(c0,c1);}catch(_e){}}
+  }
+}
+
+let _expeDevisSearchT=null;
+function planifierRechercheDevis(){
+  if(_expeDevisSearchT)clearTimeout(_expeDevisSearchT);
+  _expeDevisSearchT=setTimeout(()=>{void chargerDemandes();},300);
 }
 
 async function chargerProspects(){
@@ -2028,6 +2074,8 @@ async function ouvrirModalNouvelleDemande(departPreRempli){
     poids_total_kg:d.poids_total_kg!=null?String(d.poids_total_kg):'',
     nb_palette:d.nb_palette!=null?String(d.nb_palette):'',
     code_postal_destination:d.code_postal_destination||'',
+    pays_destination:d.pays_destination||EXPE_DEVIS_PAYS_DEFAUT,
+    adresse_livraison:d.adresse_livraison||'',
     type_envoi:(d.nb_palette||0)>=6?'affretement':(d.type_envoi||'messagerie'),
     type_palette:'',
     contraintes:'',
@@ -2040,10 +2088,19 @@ async function ouvrirModalNouvelleDemande(departPreRempli){
   render();
 }
 
+// Pays accolé au code postal, seulement quand il sort du pays par défaut :
+// « 31200 · France » sur chaque ligne n'apprendrait rien à personne.
+// Texte brut : il part dans un nœud texte via h(), jamais dans innerHTML.
+function expeDevisPaysSuffixe(d){
+  const p=String((d&&d.pays_destination)||'').trim();
+  return p&&p.toLowerCase()!==String(EXPE_DEVIS_PAYS_DEFAUT||'').toLowerCase()?' · '+p:'';
+}
+
 function expeWizEtape1Valide(m){
   const f=m.form||{};
   if(!(f.client||'').trim()){showToast('Client obligatoire','danger');return false;}
   if(!(f.code_postal_destination||'').trim()){showToast('Code postal destination obligatoire','danger');return false;}
+  if(!(f.pays_destination||'').trim()){showToast('Pays obligatoire','danger');return false;}
   return true;
 }
 
@@ -2159,6 +2216,8 @@ async function validerNouvelleDemande(envoyer){
   // toast qui ne dit pas où corriger.
   if(!client){showToast('Client obligatoire','danger');m.step=1;render();return;}
   if(!cp){showToast('Code postal destination obligatoire','danger');m.step=1;render();return;}
+  const pays=(f.pays_destination||'').trim();
+  if(!pays){showToast('Pays obligatoire','danger');m.step=1;render();return;}
   let sel={trpIds:[],extras:[]};
   if(envoyer){
     sel=expeDevisSelection(m.checks);
@@ -2177,6 +2236,8 @@ async function validerNouvelleDemande(envoyer){
         poids_total_kg:parseFloat(f.poids_total_kg)||null,
         nb_palette:parseFloat(f.nb_palette)||null,
         code_postal_destination:cp,
+        pays_destination:pays,
+        adresse_livraison:(f.adresse_livraison||'').trim()||null,
         type_envoi:f.type_envoi||'messagerie',
         type_palette:(f.type_palette||'').trim()||null,
         contraintes:(f.contraintes||'').trim()||null,
@@ -2838,8 +2899,12 @@ function ouvrirEditionDateLimite(d,ancre){
 // de CHAMPS_RECHIFFRAGE (app/services/expe_devis_revision.py). Ne sert qu'à
 // annoncer ce qui va se passer avant d'enregistrer ; c'est le serveur qui
 // classe réellement la modification.
-const EXPE_DEVIS_CHAMPS_RECHIFFRAGE=['code_postal_destination','type_envoi','poids_total_kg','nb_palette','type_palette'];
-const EXPE_DEVIS_CHAMPS_LIBELLES={code_postal_destination:'CP destination',type_envoi:"Type d'envoi",
+const EXPE_DEVIS_CHAMPS_RECHIFFRAGE=['code_postal_destination','pays_destination','type_envoi','poids_total_kg','nb_palette','type_palette'];
+const EXPE_DEVIS_CHAMPS_INFORMATION=['contraintes','adresse_livraison'];
+// Pays proposé à la création (config EXPE_DEVIS_PAYS_DEFAUT).
+const EXPE_DEVIS_PAYS_DEFAUT=__EXPE_DEVIS_PAYS_DEFAUT__;
+const EXPE_DEVIS_CHAMPS_LIBELLES={code_postal_destination:'CP destination',pays_destination:'Pays',
+  adresse_livraison:'Adresse de livraison',type_envoi:"Type d'envoi",
   poids_total_kg:'Poids',nb_palette:'Palettes',type_palette:'Type de palette',contraintes:'Contraintes',client:'Client'};
 
 // Modification de l'entête. Avant tout envoi, c'est une simple correction.
@@ -2860,6 +2925,9 @@ function ouvrirEditionDemande(d,detail){
     value:(v==null?'':String(v))},opts||{}));
   const cli=inp(d.client,{placeholder:'Nom du client',autocomplete:'off'});
   const cp=inp(d.code_postal_destination);
+  const pays=inp(d.pays_destination||EXPE_DEVIS_PAYS_DEFAUT);
+  const adr=h('textarea',{className:'expe-devis-inp',rows:2,placeholder:'Société, rue, ville…'});
+  adr.value=d.adresse_livraison||'';
   const poids=inp(d.poids_total_kg,{type:'number',step:'0.1'});
   const pal=inp(d.nb_palette,{type:'number',step:'1'});
   const contr=inp(d.contraintes,{placeholder:'Délai, RDV…'});
@@ -2878,6 +2946,7 @@ function ouvrirEditionDemande(d,detail){
   const nombre=v=>{ if(v==null||String(v).trim()==='')return null; const n=parseFloat(v); return isFinite(n)?n:null; };
   const valeurs=()=>({
     client:cli.value.trim(), code_postal_destination:cp.value.trim(),
+    pays_destination:pays.value.trim(), adresse_livraison:adr.value.trim()||null,
     poids_total_kg:nombre(poids.value), nb_palette:nombre(pal.value),
     type_envoi:typeSel.value, type_palette:palSel.value||null,
     contraintes:contr.value.trim()||null
@@ -2894,7 +2963,7 @@ function ouvrirEditionDemande(d,detail){
       txt='Révision '+((Number(d.revision)||0)+1)+' : '+pluriel(aPrevenir)+' recevr'+(aPrevenir>1?'ont':'a')
         +' la demande à jour. Les offres déjà reçues passeront « à confirmer ».';
       ton='warn';
-    }else if(ch.includes('contraintes')){
+    }else if(ch.some(k=>EXPE_DEVIS_CHAMPS_INFORMATION.includes(k))){
       txt=pluriel(aPrevenir)+' ser'+(aPrevenir>1?'ont':'a')+' informé'+(aPrevenir>1?'s':'')
         +'. Les offres déjà reçues restent valables.';
       ton='accent';
@@ -2904,18 +2973,20 @@ function ouvrirEditionDemande(d,detail){
     hint.textContent=txt;
     hint.dataset.ton=ton;
   };
-  [cli,cp,poids,pal,contr].forEach(el=>el.addEventListener('input',majHint));
+  [cli,cp,pays,adr,poids,pal,contr].forEach(el=>el.addEventListener('input',majHint));
   [typeSel,palSel].forEach(el=>el.addEventListener('change',majHint));
   box.appendChild(h('div',{className:'expe-devis-modal-head'},
     h('span',{style:{fontWeight:'700',fontSize:'15px'}},(envoyee?'Modifier et prévenir — ':'Modifier ')+devisRefLabel(d)),
     h('button',{type:'button',className:'btn-ghost expe-devis-close',onClick:close},iconEl('x',16))));
   box.appendChild(h('div',{style:{fontSize:'12px',color:'var(--muted)',marginBottom:'12px'}},
     envoyee
-      ?'La demande garde sa référence et ses offres. Destination, type d’envoi, poids et palettes demandent un nouveau prix ; les contraintes sont transmises pour information.'
+      ?'La demande garde sa référence et ses offres. Destination, pays, type d’envoi, poids et palettes demandent un nouveau prix ; l’adresse de livraison et les contraintes sont transmises pour information.'
       :'Aucune demande n’est encore partie : la correction ne prévient personne.'));
   box.appendChild(h('div',{className:'expe-devis-grid'},
     h('label',{className:'expe-devis-label',style:{gridColumn:'1 / -1'}},'Client *',expeClientCombo(cli)),
     h('label',{className:'expe-devis-label'},'CP destination *',cp),
+    h('label',{className:'expe-devis-label'},'Pays *',pays),
+    h('label',{className:'expe-devis-label',style:{gridColumn:'1 / -1'}},'Adresse de livraison',adr),
     h('label',{className:'expe-devis-label'},'Date limite',dl),
     h('label',{className:'expe-devis-label'},'Poids (kg)',poids),
     h('label',{className:'expe-devis-label'},'Palettes',pal),
@@ -2930,6 +3001,7 @@ function ouvrirEditionDemande(d,detail){
     const v=valeurs();
     if(!v.client){showToast('Client obligatoire','danger');return;}
     if(!v.code_postal_destination){showToast('Code postal obligatoire','danger');return;}
+    if(!v.pays_destination){showToast('Pays obligatoire','danger');return;}
     btnOk.disabled=true;
     try{
       if(!envoyee){
@@ -3172,6 +3244,7 @@ function renderExpeDevisModal(){
             expeClientCombo(c));
         })(),
         mk('CP destination *','code_postal_destination',{placeholder:'Ex. 31200'}),
+        mk('Pays *','pays_destination',{placeholder:EXPE_DEVIS_PAYS_DEFAUT}),
         mk('Poids (kg)','poids_total_kg',{type:'number',step:'0.1',min:'0'}),
         mk('Palettes','nb_palette',{type:'number',step:'1',min:'0'})
       ));
@@ -3193,6 +3266,12 @@ function renderExpeDevisModal(){
       box.appendChild(h('div',{className:'expe-devis-grid'},
         h('label',{className:'expe-devis-label'},'Type d\'envoi',typeSel),
         h('label',{className:'expe-devis-label'},'Type de palette',palSel),
+        (()=>{
+          const c=h('textarea',{className:'expe-devis-inp',rows:2,placeholder:'Société, rue, ville…'});
+          c.value=f.adresse_livraison||'';
+          c.addEventListener('input',e=>{m.form.adresse_livraison=e.target.value;});
+          return h('label',{className:'expe-devis-label',style:{gridColumn:'1 / -1'}},'Adresse de livraison',c);
+        })(),
         (()=>{
           const c=h('input',{type:'date',className:'expe-devis-inp',value:f.date_limite||''});
           c.addEventListener('change',e=>{m.form.date_limite=e.target.value;});
@@ -3271,7 +3350,8 @@ function renderExpeDevisModal(){
     const d=m.demande||{};
     const reps=m.reponses||[];
     box.appendChild(h('div',{className:'expe-devis-modal-head'},
-      h('span',{style:{fontWeight:'700',fontSize:'15px'}},devisRefLabel(d)+' — '+escHtml(d.code_postal_destination||'')),
+      h('span',{style:{fontWeight:'700',fontSize:'15px'}},devisRefLabel(d)+' — '+escHtml(d.code_postal_destination||'')
+        +expeDevisPaysSuffixe(d)),
       closeBtn));
     box.appendChild(h('div',{style:{fontSize:'12px',color:'var(--muted)',marginBottom:'10px'}},
       (d.client?escHtml(d.client)+' · ':'')+
@@ -3281,6 +3361,12 @@ function renderExpeDevisModal(){
       (d.type_palette?' · '+escHtml(expePaletteLabel(d.type_palette)):'')+
       (d.contraintes?' · '+escHtml(d.contraintes):'')
     ));
+    if(d.adresse_livraison){
+      box.appendChild(h('div',{style:{fontSize:'12px',color:'var(--text2)',marginTop:'-4px',marginBottom:'10px',
+        whiteSpace:'pre-line',display:'flex',gap:'6px',alignItems:'flex-start'}},
+        h('span',{style:{fontWeight:'700',color:'var(--muted)'}},'Livraison :'),
+        h('span',null,d.adresse_livraison)));
+    }
     // Échéance + compteur de réponses : « il en manque combien » est la
     // question qu'on se pose en ouvrant le détail, elle ne doit pas obliger à
     // compter les lignes du tableau.
@@ -3712,7 +3798,10 @@ function renderExpeDevisModal(){
 function renderExpeDevisSection(){
   const demandes=S.devis_demandes||[];
   const filtre=S.devis_filtre||'ouverte';
-  const emptyMsg=filtre==='historique'
+  const q=(S.devis_q||'').trim();
+  const emptyMsg=q
+    ? 'Aucun résultat pour « '+q+' »'
+    : filtre==='historique'
     ? 'Aucune demande clôturée.'
     : (filtre==='corbeille' ? 'La corbeille est vide.'
       : (filtre==='toutes' ? 'Aucune demande enregistrée.' : 'Aucune demande en cours.'));
@@ -3732,6 +3821,22 @@ function renderExpeDevisSection(){
           onClick:()=>{S.devis_filtre=k;void chargerDemandes();}},lbl))
     )
   );
+  const recherche=h('input',{
+    id:'expe-devis-search',
+    type:'search',
+    className:'expe-devis-search',
+    placeholder:'Rechercher (réf., client, CP, pays, transporteur, contraintes…)',
+    value:S.devis_q||'',
+    onInput:e=>{S.devis_q=e.target.value;planifierRechercheDevis();},
+    onKeydown:e=>{
+      if(e.key==='Escape'&&S.devis_q){
+        e.preventDefault();
+        S.devis_q='';e.target.value='';
+        if(_expeDevisSearchT)clearTimeout(_expeDevisSearchT);
+        void chargerDemandes();
+      }
+    }
+  });
   let list;
   if(!demandes.length){
     list=h('p',{style:{color:'var(--muted)',fontSize:'13px',margin:'24px 0'}},emptyMsg);
@@ -3777,7 +3882,7 @@ function renderExpeDevisSection(){
           h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:'12px'}},
             h('div',null,
               h('div',{style:{fontSize:'13px',fontWeight:'700',color:'var(--text)',marginBottom:'4px'}},
-                devisRefLabel(d)+' — '+escHtml(d.code_postal_destination||'CP inconnu')+' — '+escHtml(d.type_envoi||'')),
+                devisRefLabel(d)+' — '+escHtml(d.code_postal_destination||'CP inconnu')+expeDevisPaysSuffixe(d)+' — '+escHtml(d.type_envoi||'')),
               // Le client d'abord : c'est par lui qu'on retrouve une demande de
               // memoire, pas par son numero. Ligne dediee et non fondue dans la
               // ligne meta grise, qui elle ne porte que du gabarit.
@@ -3799,7 +3904,7 @@ function renderExpeDevisSection(){
       })
     );
   }
-  return h('div',{id:'section-devis'},head,list);
+  return h('div',{id:'section-devis'},head,recherche,list);
 }
 
 function renderExpeProspectsSection(){
@@ -3845,7 +3950,7 @@ function renderExpeProspectsSection(){
     )
   );
 }
-"""
+""".replace("__EXPE_DEVIS_PAYS_DEFAUT__", json.dumps(EXPE_DEVIS_PAYS_DEFAUT))
 
 EXPE_DEVIS_CSS = r"""
 /* ── MyExpé — devis & prospects ── */
@@ -3941,6 +4046,9 @@ EXPE_DEVIS_CSS = r"""
 .expe-devis-modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
 .expe-devis-page-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px}
 .expe-devis-filtre{display:flex;gap:6px}
+.expe-devis-search{width:100%;max-width:560px;box-sizing:border-box;margin:0 0 14px;padding:10px 14px;border-radius:10px;
+  border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;transition:border-color .15s}
+.expe-devis-search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
 /* Fond opaque et non transparent : posés sur le fond pointillé de la page,
    ces boutons se lisaient comme du texte flottant plutôt que comme un
    groupe de bascules. */

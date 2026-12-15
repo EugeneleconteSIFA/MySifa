@@ -332,6 +332,8 @@ def portail_expe_data(request: Request, token: str):
               d.id AS demande_id,
               d.created_at,
               d.code_postal_destination,
+              d.pays_destination,
+              d.adresse_livraison,
               d.poids_total_kg,
               d.nb_palette,
               d.type_envoi,
