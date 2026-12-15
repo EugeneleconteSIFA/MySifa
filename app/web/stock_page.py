@@ -2409,13 +2409,18 @@ body:not(.light) .plan-pill-tip-jours.plan-pill-c-rouge{color:#f87171}
 .ref-header-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 /* ── Référentiel (onglet Réf. & unités de vente) ── */
 .content.ref-page{max-width:960px;padding:24px 22px 40px}
-.ref-page-hero{margin-bottom:28px}
-.ref-page-title{font-size:22px;font-weight:800;letter-spacing:-.3px;margin:0 0 10px;color:var(--text)}
-.ref-page-desc{font-size:13px;color:var(--muted);line-height:1.65;margin:0;max-width:640px}
-.ref-stat-pill{display:inline-flex;align-items:center;gap:12px;margin-top:18px;padding:14px 18px;
-  background:var(--card);border:1px solid var(--border);border-radius:14px}
-.ref-stat-pill .stat-label{margin:0;font-size:10px}
-.ref-stat-pill .stat-value{font-size:22px;line-height:1}
+.ref-page-hero{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+.ref-page-ic{display:inline-flex;align-items:center;justify-content:center;width:52px;height:52px;flex-shrink:0;
+  border-radius:14px;background:var(--accent-bg);color:var(--accent)}
+.ref-page-title{font-size:28px;font-weight:800;letter-spacing:-.5px;line-height:1.15;margin:0 0 6px;color:var(--text)}
+.ref-page-desc{font-size:13px;color:var(--muted);line-height:1.6;margin:0;max-width:640px}
+.ref-card-title{display:flex;align-items:center;gap:10px}
+.ref-card-header .ref-card-title{font-size:16px}
+.ref-card-ic{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex-shrink:0;
+  border-radius:9px;background:var(--accent-bg);color:var(--accent)}
+.ref-card-header:has(.ref-card-title){align-items:center}
+.ref-convert-unite-card{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.ref-convert-unite-card .ref-card-ic{background:var(--accent);color:var(--card)}
 .ref-card{background:var(--card);border:1px solid var(--border);border-radius:16px;margin-bottom:20px;overflow:hidden}
 .ref-card-header{padding:18px 22px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .ref-card-header .card-title{font-size:15px;font-weight:800}
@@ -5981,33 +5986,35 @@ function buildReferentielClientSearchCard() {
 
   return el('div', { cls: 'ref-card ref-client-card' },
     el('div', { cls: 'ref-card-header' },
-      el('div', { cls: 'card-title' }, 'Recherche par numéro client'),
+      _refCardTitle('users', 'Recherche par numéro client'),
     ),
     el('div', { cls: 'ref-card-body' }, ...bodyKids),
   );
 }
 
+/** Titre de carte du référentiel : pastille icône + libellé. */
+function _refCardTitle(iconName, text) {
+  return el('div', { cls: 'card-title ref-card-title' },
+    el('span', { cls: 'ref-card-ic' }, iconEl(iconName, 18)), text);
+}
+
 function buildReferentielPage() {
-  const s = (S.dashboard && S.dashboard.stats) ? S.dashboard.stats : {};
   return el('div', { cls: 'content ref-page' },
     el('div', { cls: 'ref-page-hero' },
-      el('h2', { cls: 'ref-page-title' }, 'Références et unités de vente'),
-      el('p', { cls: 'ref-page-desc' },
-        'Gérez le référentiel des références produit et de leur unité de vente (import CSV ou Excel, export, impression).'
-      ),
-      (s.nb_refs != null) ? el('div', { cls: 'ref-stat-pill' },
-        el('div', null,
-          el('div', { cls: 'stat-label' }, 'Références en base'),
-          el('div', { cls: 'stat-value accent' }, String(s.nb_refs || 0))
+      el('span', { cls: 'ref-page-ic' }, iconEl('tag', 26)),
+      el('div', null,
+        el('h2', { cls: 'ref-page-title' }, 'Références et unités de vente'),
+        el('p', { cls: 'ref-page-desc' },
+          'Gérez le référentiel des références produit et de leur unité de vente (import CSV ou Excel, export, impression).'
         )
-      ) : null
+      )
     ),
+    (!S.stockReadOnly) ? buildConvertUniteCard() : null,
     buildReferentielClientSearchCard(),
     buildReferentielCard(),
-    (!S.stockReadOnly) ? buildConvertUniteCard() : null,
     (!S.stockReadOnly) ? el('div', { cls: 'ref-card ref-units-card' },
       el('div', { cls: 'ref-card-header' },
-        el('div', { cls: 'card-title' }, 'Unités de vente personnalisées')
+        _refCardTitle('layers', 'Unités de vente personnalisées')
       ),
       el('div', { cls: 'ref-card-body' },
         el('p', { cls: 'ref-card-desc' },
@@ -6276,7 +6283,7 @@ function buildConvertUniteCard() {
 
   return el('div', { cls: 'ref-card ref-convert-unite-card' },
     el('div', { cls: 'ref-card-header' },
-      el('div', { cls: 'card-title' }, 'Modifier une unité de vente'),
+      _refCardTitle('edit', 'Modifier une unité de vente'),
     ),
     body,
   );
@@ -6307,7 +6314,7 @@ function buildReferentielCard() {
 
   return el('div', { cls: 'ref-card' },
     el('div', { cls: 'ref-card-header' },
-      el('div', { cls: 'card-title' }, 'Références et unités de vente'),
+      _refCardTitle('list', 'Références'),
       actions
     ),
     el('div', { cls: 'ref-card-body' },
