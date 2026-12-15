@@ -10931,6 +10931,8 @@ function render(){
   _fabRestoreUiState(ui);
 }
 
+// Onglets de la fabrication qui affichent la colonne Conformité.
+const _FAB_TABS_CONTROLE = ['saisie','traca','stats','aide'];
 function bootFabWidgets(){
   if(window.MySifaPoidsColle) window.MySifaPoidsColle.monter();
   // Contrôle produit : colonne fixe de l'onglet Saisie, hors de #root (un
@@ -10941,7 +10943,9 @@ function bootFabWidgets(){
       // Pas de contrôle sans dossier ouvert (calage, production, arrêt) :
       // hors session, à l'arrivée ou entre deux dossiers, la colonne
       // disparaît (retour du 11/12/2026).
-      visible: () => S.fabTab === 'saisie' && !isRepiquageMode()
+      // Aussi sur Traça, Stock et Aide machine (15/12/2026) : sur ces
+      // onglets la carte flottait, rognée en bas d'écran.
+      visible: () => _FAB_TABS_CONTROLE.includes(S.fabTab) && !isRepiquageMode()
         && (S.etat === 'en_calage' || S.etat === 'en_cours_production' || S.etat === 'en_arret'),
     });
   }
