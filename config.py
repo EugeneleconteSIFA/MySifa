@@ -44,6 +44,19 @@ UPLOAD_SECOURS_DIR = os.getenv("UPLOAD_SECOURS_DIR", "")
 # vide au lieu de planter.
 ERP_MIRROR_DB = os.getenv("ERP_MIRROR_DB", os.path.join(DATA_DIR, "erp_mirror.db"))
 
+# Données machine lues sur les automates (OPC UA), poussées par un collecteur
+# du réseau SIFA. Étude : docs/donnees-machine-opcua.md. Deux fichiers séparés
+# de DB_PATH à dessein : la promotion sauvegarde et RESTAURE production.db, et
+# une restauration effacerait les heures de signaux reçues entre-temps — qui,
+# elles, ne sont reconstructibles nulle part (l'automate ne garde rien).
+#   MACHINE_SIGNAUX_BRUTS_DB : chaque changement de valeur, rétention glissante ;
+#   MACHINE_SIGNAUX_DB       : dernière valeur, collecteurs, agrégats, événements.
+MACHINE_SIGNAUX_DB = os.getenv("MACHINE_SIGNAUX_DB", os.path.join(DATA_DIR, "machine_signaux.db"))
+MACHINE_SIGNAUX_BRUTS_DB = os.getenv(
+    "MACHINE_SIGNAUX_BRUTS_DB", os.path.join(DATA_DIR, "machine_signaux_bruts.db")
+)
+MACHINE_BRUTS_RETENTION_JOURS = int(os.getenv("MACHINE_BRUTS_RETENTION_JOURS", "90"))
+
 # Mise à jour du miroir à la demande (bouton « Mettre à jour » de l'ERP et de
 # l'ADV) : le poste SIFA relève les demandes toutes les N minutes, comptées
 # depuis minuit (tâche planifiée « MySifa - Synchro RVGI a la demande » de
