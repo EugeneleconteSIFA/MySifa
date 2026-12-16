@@ -174,6 +174,7 @@ from app.routers.rvgi import router as rvgi_api_router
 # Comparaison des stocks : RVGI face a MySifa, avec historique des ecarts.
 from app.routers.stock_compare import router as stock_compare_router
 from app.routers.stock_ecarts_rvgi import router as stock_ecarts_rvgi_router
+from app.routers.stock_taches import router as stock_taches_router
 from app.routers.salle_encre import router as salle_encre_router
 from app.routers.mp_variantes import router as mp_variantes_router
 from app.routers.bobines_montees import router as bobines_montees_router
@@ -267,6 +268,7 @@ async def lifespan(app: FastAPI):
     _cloture_task = asyncio.create_task(_boucle_cloture_fin_prevue())
     _coherence_task = asyncio.create_task(_boucle_coherence())
     _parapheur_task = asyncio.create_task(_boucle_parapheur())
+    _taches_stock_task = asyncio.create_task(_boucle_taches_stock())
     try:
         yield
     finally:
@@ -277,6 +279,7 @@ async def lifespan(app: FastAPI):
         _cloture_task.cancel()
         _coherence_task.cancel()
         _parapheur_task.cancel()
+        _taches_stock_task.cancel()
         _ecoutes_task.cancel()
 
 
@@ -432,6 +435,28 @@ async def _boucle_parapheur():
             raise
         except Exception as e:
             print(f"[MySifa] parapheur : tour en échec ({e})")
+        await asyncio.sleep(900)
+
+
+async def _boucle_taches_stock():
+    """Toutes les 15 minutes, lance les tâches périodiques des produits finis
+    qui sont dues : remise en forme des désignations (chaque semaine) et
+    rapport des valorisations suspectes (toutes les deux semaines, depuis la
+    boîte logistique). Rythme et destinataires dans config.py (PF_VALO_ALERTE_*,
+    PF_LIBELLES_*). Prod uniquement."""
+    from app.core.database import get_db as _get_db
+    from app.services import stock_taches as _taches
+
+    await asyncio.sleep(240)
+    while True:
+        try:
+            res = await asyncio.to_thread(_taches.tour, _get_db)
+            for cle, val in res.items():
+                print(f"[MySifa] tâche stock {cle} : {val}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            print(f"[MySifa] tâches stock : tour en échec ({e})")
         await asyncio.sleep(900)
 
 
@@ -1107,6 +1132,7 @@ app.include_router(erp2_page_router)
 app.include_router(rvgi_api_router)
 app.include_router(stock_compare_router)
 app.include_router(stock_ecarts_rvgi_router)
+app.include_router(stock_taches_router)
 app.include_router(salle_encre_router)
 app.include_router(mp_variantes_router)
 app.include_router(bobines_montees_router)

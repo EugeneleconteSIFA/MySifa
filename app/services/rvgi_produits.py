@@ -17,7 +17,8 @@ Ce que le module fait
 3. **Créer** ceux qui manquent, avec le libellé de l'ERP.
 
 4. **Compléter** la désignation d'un produit qui n'en a pas de vraie : vide,
-   ou recopie de sa propre référence (« 245/0145 » désigné « 245/0145 »).
+   recopie de sa propre référence (« 245/0145 » désigné « 245/0145 »), ou
+   commentaire du premier mouvement (« Production | 66 cartons »).
    C'est ce que laissent les créations à la volée (saisie d'une réception,
    d'un déstockage, d'un inventaire sur une référence inconnue) : un code à
    la place du libellé, dans toutes les listes de produits finis.
@@ -204,10 +205,18 @@ def synchroniser(conn: sqlite3.Connection, erp: sqlite3.Connection) -> Dict[str,
 _CODE_EN_TETE = re.compile(r"^\s*([0-9]+)\s*/\s*([0-9]+)")
 
 
+# « Production | 2026-05-29 | Palette de 211 Cartons », « Inventaire » : le
+# commentaire du premier mouvement, pris pour désignation par la création à la
+# volée d'un produit (corrigé le 16/12/2026). Ce n'est pas un libellé.
+_NOTE_MOUVEMENT = re.compile(
+    r"^\s*(production|sous-traitance|inventaire|exp[ée]dition)\s*(\||$)", re.IGNORECASE)
+
+
 def designation_provisoire(designation_actuelle: Any, reference: Any) -> bool:
-    """Vide, ou recopie de la référence : un emplacement, pas une saisie."""
+    """Vide, recopie de la référence, ou commentaire d'un mouvement : un
+    emplacement, pas une saisie."""
     d = _txt(designation_actuelle).upper()
-    return not d or d == _txt(reference).upper()
+    return not d or d == _txt(reference).upper() or bool(_NOTE_MOUVEMENT.match(d))
 
 
 def _codes_candidats(produit: Dict[str, Any]) -> List[Tuple[str, str]]:

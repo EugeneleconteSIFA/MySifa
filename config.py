@@ -2670,3 +2670,22 @@ def prospect_referentiels() -> dict:
         "confiances": [{"code": c, "libelle": l} for c, l in PROSPECT_CONFIANCES],
         "langues": [{"code": c, "libelle": l} for c, l in PROSPECT_LANGUES],
     }
+
+
+# ─── MyStock — contrôles périodiques des produits finis ───────────────────────
+# Rapport des valorisations suspectes (unité MySifa différente de l'unité de
+# vente RVGI, prix sans rapport avec RVGI, stock sans prix). Tous les
+# PF_VALO_ALERTE_JOURS jours, à partir de l'heure dite le jour dit (0 = lundi).
+# La boîte expéditrice doit être autorisée à l'envoi par l'application Graph.
+PF_VALO_ALERTE_DE = os.getenv("PF_VALO_ALERTE_DE", "logistique@sifa.pro")
+PF_VALO_ALERTE_A = [a.strip() for a in os.getenv("PF_VALO_ALERTE_A", "eleconte@sifa.pro").split(",") if a.strip()]
+PF_VALO_ALERTE_JOURS = int(os.getenv("PF_VALO_ALERTE_JOURS", "14"))
+PF_VALO_ALERTE_JOUR_SEMAINE = int(os.getenv("PF_VALO_ALERTE_JOUR_SEMAINE", "0"))
+PF_VALO_ALERTE_HEURE = int(os.getenv("PF_VALO_ALERTE_HEURE", "7"))
+# Rapport prix retenu / prix RVGI au-delà duquel une valorisation est suspecte
+# (dans les deux sens). Un mille confondu avec une palette fait ×100 et plus ;
+# une hausse de tarif normale reste bien en deçà.
+PF_VALO_ALERTE_RAPPORT = float(os.getenv("PF_VALO_ALERTE_RAPPORT", "3"))
+# Remise en forme hebdomadaire des désignations de produits finis.
+PF_LIBELLES_JOUR_SEMAINE = int(os.getenv("PF_LIBELLES_JOUR_SEMAINE", "0"))
+PF_LIBELLES_HEURE = int(os.getenv("PF_LIBELLES_HEURE", "5"))

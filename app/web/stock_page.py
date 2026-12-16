@@ -3333,7 +3333,14 @@ function fU(qty, unite) {
   if(uLow === 'étiquettes' || uLow === 'etiquettes' || uLow === 'étiquette' || uLow === 'etiquette'){
     return fN(n) + '\u00a0eti.';
   }
-  return fN(n) + '\u00a0' + (Math.abs(n) > 1 ? u + 's' : u);
+  return fN(n) + '\u00a0' + uniteAccordee(u, n);
+}
+// Unité accordée à la quantité. Une unité saisie au pluriel (« palettes »)
+// redevient singulière pour 0 ou 1, et ne prend pas un second « s ».
+function uniteAccordee(unite, qty) {
+  const u = String(unite || '').trim();
+  const base = (u.length > 2 && /s$/i.test(u)) ? u.slice(0, -1) : u;
+  return Math.abs(Number(qty) || 0) > 1 ? base + 's' : base;
 }
 function refUnitePluriel(unite, qty) {
   const u = String(unite || '').trim();
@@ -3343,7 +3350,7 @@ function refUnitePluriel(unite, qty) {
   if (uLow === 'étiquettes' || uLow === 'etiquettes' || uLow === 'étiquette' || uLow === 'etiquette') {
     return n > 1 ? 'étiquettes' : 'étiquette';
   }
-  return n > 1 ? u + 's' : u;
+  return uniteAccordee(u, n);
 }
 function refClientUnitsSummary(rows) {
   const counts = new Map();
