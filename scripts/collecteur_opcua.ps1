@@ -104,13 +104,17 @@ if ($Essai) {
 
 if ($Etat) {
     $t = Get-ScheduledTask -TaskName $tache -ErrorAction SilentlyContinue
-    if (-not $t) { Write-Host "Tache '$tache' absente." -ForegroundColor Yellow }
+    $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
+    # Une tache SYSTEM est invisible hors administrateur : ne pas conclure a son absence.
+    if (-not $t -and -not $admin) { Write-Host "Tache non visible sans droits administrateur : relancer -Etat en administrateur. Journal :" -ForegroundColor Yellow }
+    elseif (-not $t) { Write-Host "Tache '$tache' absente." -ForegroundColor Yellow }
     else {
         $i = $t | Get-ScheduledTaskInfo
         Write-Host ("Tache : {0} - dernier lancement {1} (code {2})" -f $t.State, $i.LastRunTime, $i.LastTaskResult)
     }
     $log = Join-Path $dossierLog 'collecteur_opcua.log'
-    if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 15 }
+    if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 15 -Encoding UTF8 }
     exit 0
 }
 

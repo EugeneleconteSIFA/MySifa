@@ -11,7 +11,7 @@ Configuration (fichier .env passé par --env, ou variables d'environnement) :
     MYSIFA_MACHINE_URL     https://v1.mysifa.com   (une seule instance)
     MYSIFA_MACHINE_CLE     clé API portée machine:write (Paramètres › Clés API)
     MYSIFA_MACHINE_SOURCE  id de la source (Paramètres, table machine_sources)
-    MYSIFA_MACHINE_TAMPON  chemin du tampon local (défaut : à côté du .env)
+    MYSIFA_MACHINE_TAMPON  chemin du tampon local (défaut : dossier data/ à côté du .env)
 
 Tout le reste (adresse de l'automate, rythme, bandes mortes) vient de MySifa
 (`GET /api/bridge/machine/config/{source}`), relu toutes les 5 minutes : un
@@ -393,8 +393,12 @@ async def principal(args):
                  len(vu), len(noms), args.essai)
         return 0
 
-    defaut = os.path.join(os.path.dirname(os.path.abspath(args.env or ".")),
-                          f"collecteur_opcua_source{source}.db")
+    # Dans data/ du projet quand il existe (ignoré par git) : à côté du .env,
+    # le tampon tombait à la racine du dépôt, à portée d'un `git add .`.
+    base = os.path.dirname(os.path.abspath(args.env or "."))
+    if os.path.isdir(os.path.join(base, "data")):
+        base = os.path.join(base, "data")
+    defaut = os.path.join(base, f"collecteur_opcua_source{source}.db")
     tampon = Tampon(vals.get("MYSIFA_MACHINE_TAMPON") or defaut)
     log.info("Tampon local : %s (%d valeur(s) en attente).",
              vals.get("MYSIFA_MACHINE_TAMPON") or defaut, tampon.taille())
