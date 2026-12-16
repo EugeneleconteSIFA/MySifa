@@ -154,6 +154,17 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      proprement quand asyncua est absent (CI, VPS).
    - Poste Windows (16/12/2026) : `-Essai` passé du premier coup, Python 3.14.2
      choisi par `py -3`, 317 variables, 135 changements en 30 s.
+   - Clé API tronquée (50 caractères au lieu de 68, `msk_` + 64 hex) :
+     401 « Clé API invalide ». Le collecteur sort alors en code 3, et la tâche
+     ne se relance PAS : Windows ne compte pas une sortie non nulle comme un
+     échec, la relance « chaque minute » ne couvre que l'échec de lancement.
+     Après correction du `.env`, lancer `Start-ScheduledTask -TaskName
+     'MySifa - Collecteur machine'` (PowerShell administrateur).
+   - Installation (16/12/2026) depuis le worktree
+     `C:\Users\eleconte\Documents\GitHub\MySifa-opcua` : la tâche pointe sur ce
+     dossier, son `.env` et son `data\`. Correctifs du premier passage : tampon
+     dans `data\` (il tombait à la racine du dépôt, non ignoré par git) ;
+     `-Etat` hors administrateur ne voit pas la tâche SYSTEM et le dit.
 4. Vue en direct : vitesse, état, rouleau en cours, alarmes.
    **Codé le 16/12/2026** : onglet « En direct » dans /fabrication et sous-onglet
    Production › En direct de MyProd (`static/mysifa_machine_direct.js`, relu
