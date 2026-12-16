@@ -286,7 +286,7 @@
   // aucun gestionnaire de clic n'a à y penser. Changer de page, de
   // sous-onglet ou ouvrir un objet empile une entrée d'historique ; un
   // filtre ou un tri la remplace.
-  var _PROD_SUB_TABS=['kpis','saisies','erreurs','retour','reunions'];
+  var _PROD_SUB_TABS=['kpis','saisies','erreurs','retour','reunions','direct'];
   var _PROD_PAGES=['menu','production','suivi','historique','saisies','import','rentabilite','dossiers','traceabilite','of','scans','fiches','outils'];
   // Sous-onglets par page, le premier est le défaut (jamais écrit).
   var _SOUS_PAR_PAGE={
@@ -18824,6 +18824,11 @@ function renderProdPage(){
   // dans le contenant que lui donne renderReunionsTab() — la coquille MyProd
   // (barre laterale, titre, sous-onglets) n'est pas dupliquee.
   allTabs.push({key:'reunions', label:'Actions', icon:'check-circle'});
+  // Données automate en direct (OPC UA) : ROLES_MACHINE_DIRECT, injecté par
+  // prod_page.py ; l'API /api/machine/direct applique la même liste.
+  const directOuvert = window.__MACHINE_DIRECT__ === true && !!window.MySifaMachineDirect;
+  if(directOuvert) allTabs.push({key:'direct', label:'En direct', icon:'activity'});
+  if(subPage==='direct' && !directOuvert){ subPage = 'kpis'; S.subPage = 'kpis'; }
   const tabs = hideErreurs ? allTabs.filter(t=>t.key!=='erreurs') : allTabs;
   const subNav = h('div',{className:'nav-tabs',role:'tablist','aria-label':'Sous-onglets Production'},
     ...tabs.map(t=>h('button',{
@@ -18857,6 +18862,7 @@ function renderProdPage(){
   else if(subPage==='erreurs' && !hideErreurs) content = renderHist();
   else if(subPage==='retour') content = renderRetourProd();
   else if(subPage==='reunions') content = renderReunionsTab();
+  else if(subPage==='direct') content = h('div',{className:'myprod-page-direct'}, window.MySifaMachineDirect.vue({}));
   else content = renderProdKpis();
   return h('div',null, subNav, content);
 }

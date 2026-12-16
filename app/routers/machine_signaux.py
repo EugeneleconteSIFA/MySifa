@@ -89,6 +89,7 @@ class SignauxIn(BaseModel):
     collecteur: str = ""
     version: str = ""
     valeurs: List[ValeurIn]
+    automate_ok: Optional[bool] = None
 
 
 @router.get("/config/{source_id}")
@@ -108,7 +109,8 @@ def recevoir_signaux(body: SignauxIn, x_api_key: Optional[str] = Header(default=
     try:
         with get_db() as conn:
             return ms.enregistrer_lot(
-                conn, body.source_id, valeurs, body.collecteur, body.version
+                conn, body.source_id, valeurs, body.collecteur, body.version,
+                automate_ok=body.automate_ok,
             )
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))

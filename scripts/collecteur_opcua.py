@@ -44,12 +44,17 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.0"
+VERSION = "1.1"
 LOT_DEFAUT = 2000
 ENVOI_S = 2.0
 RELIRE_CONFIG_S = 300
 TAMPON_MAX = 5_000_000          # ~ plusieurs jours de coupure ; au-delà, les plus anciennes partent
 ATTENTE_MAX_S = 60
+# Sans changement de valeur (machine à l'arrêt), rien ne partirait : un envoi
+# vide toutes les BATTEMENT_S dit à MySifa que le collecteur vit, et si
+# l'automate répond. Sans lui, « à l'arrêt » et « collecteur coupé » se
+# confondraient.
+BATTEMENT_S = 20
 
 log = logging.getLogger("collecteur")
 
@@ -139,10 +144,10 @@ class Api:
     def config(self, source):
         return self._req("GET", f"/api/bridge/machine/config/{source}")
 
-    def envoyer(self, source, valeurs):
+    def envoyer(self, source, valeurs, automate_ok=None):
         return self._req("POST", "/api/bridge/machine/signaux", {
             "source_id": source, "collecteur": nom_poste(),
-            "version": VERSION, "valeurs": valeurs,
+            "version": VERSION, "valeurs": valeurs, "automate_ok": automate_ok,
         })
 
 
@@ -223,8 +228,9 @@ class Filtre:
 
 # ─── Boucles ─────────────────────────────────────────────────────────
 
-async def boucle_lecture(cfg, filtre, tampon, arret, essai=None):
+async def boucle_lecture(cfg, filtre, tampon, arret, essai=None, etat=None):
     from asyncua import Client, ua
+    etat = etat if etat is not None else {}
     attente = 1
     while not arret.is_set():
         try:
@@ -238,6 +244,7 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None):
                         noms.append((await n.read_browse_name()).Name)
                 log.info("Connecté à %s : %d variable(s).", cfg["adresse"], len(noeuds))
                 filtre.derniers.clear()          # nouvelle session : photo complète
+                etat["automate_ok"] = True
                 attente = 1
                 while not arret.is_set():
                     debut = time.time()
@@ -256,6 +263,7 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None):
         except PermissionError:
             raise
         except Exception as e:
+            etat["automate_ok"] = False
             log.warning("Automate injoignable (%s : %s). Nouvel essai dans %d s.",
                         type(e).__name__, e, attente)
             try:
@@ -267,15 +275,21 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None):
 
 async def boucle_envoi(api, source, tampon, etat, arret):
     attente = ENVOI_S
+    dernier_ok = 0.0
     while not arret.is_set():
         lot = await asyncio.to_thread(tampon.prendre, etat.get("lot_max", LOT_DEFAUT))
-        if lot:
+        if lot or time.time() - dernier_ok >= BATTEMENT_S:
             valeurs = [{"n": n, "t": t, "v": json.loads(v)} for _, n, t, v in lot]
             try:
-                code, rep = await asyncio.to_thread(api.envoyer, source, valeurs)
+                code, rep = await asyncio.to_thread(api.envoyer, source, valeurs,
+                                                    etat.get("automate_ok"))
             except Exception as e:
                 code, rep = None, str(e)
             if code == 200:
+                dernier_ok = time.time()
+            if code == 200 and not lot:
+                attente = ENVOI_S
+            elif code == 200:
                 await asyncio.to_thread(tampon.retirer_jusqua, lot[-1][0])
                 if rep and rep.get("nb_rejets"):
                     log.warning("%d valeur(s) refusée(s) par MySifa : %s",
@@ -404,7 +418,7 @@ async def principal(args):
              vals.get("MYSIFA_MACHINE_TAMPON") or defaut, tampon.taille())
     etat = {"lot_max": min(LOT_DEFAUT, cfg.get("lot_max", LOT_DEFAUT))}
     taches = [
-        asyncio.create_task(boucle_lecture(cfg, filtre, tampon, arret)),
+        asyncio.create_task(boucle_lecture(cfg, filtre, tampon, arret, etat=etat)),
         asyncio.create_task(boucle_envoi(api, source, tampon, etat, arret)),
         asyncio.create_task(boucle_config(api, source, cfg, filtre, etat, arret)),
     ]

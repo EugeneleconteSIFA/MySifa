@@ -6,7 +6,7 @@ Ce que ce test verrouille, sans appeler le modèle :
 - un .eml est lu avec ses en-têtes et son corps HTML, et ses pièces jointes
   (texte, image) partent au modèle comme des fichiers déposés ;
 - le texte collé seul suffit ; rien de lisible = erreur claire, pas d'appel ;
-- un .msg sans `extract_msg` rend tout de même son texte UTF-16 ;
+- un .msg Outlook est lu sans dépendance (objet et corps) ;
 - la réponse est nettoyée : date mal formée écartée, origine et gravité hors
   liste ramenées au défaut, aucun champ inventé ;
 - l'endpoint n'écrit rien en base et transmet les clients déjà connus.
@@ -96,10 +96,15 @@ try:
 except ia.LecturePlainteErreur as e:
     check("rien de lisible refusé", "Rien de lisible" in str(e))
 
-faux_msg = b"\xd0\xcf\x11\xe0" + b"\x00" * 64 + "Objet : Etiquettes illisibles sur palette 3".encode("utf-16le") + b"\x00" * 16
-ia.analyser([("mail.msg", faux_msg, "application/vnd.ms-outlook")],
+from tests.test_outlook_msg import _fabriquer_cfb
+vrai_msg = _fabriquer_cfb({
+    "__substg1.0_0037001F": "Etiquettes illisibles sur palette 3".encode("utf-16le"),
+    "__substg1.0_1000001F": "Palette 3 refusée au quai.".encode("utf-16le"),
+})
+ia.analyser([("mail.msg", vrai_msg, "application/vnd.ms-outlook")],
             appelant=faux_modele({"observation": "x", "type_nc": "client", "gravite": "mineure", "a_verifier": []}))
-check("msg : texte UTF-16 récupéré", "Etiquettes illisibles sur palette 3" in VU["texte"])
+check("msg : objet et corps lus", "Etiquettes illisibles sur palette 3" in VU["texte"]
+      and "Palette 3 refusée au quai." in VU["texte"])
 
 # Endpoint
 USER = {"id": 1, "email": "q@exemple.test", "nom": "Q", "role": "direction"}

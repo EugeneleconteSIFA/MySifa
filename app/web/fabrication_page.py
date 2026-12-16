@@ -7,7 +7,8 @@ Page standalone (architecture identique à stock_page.py).
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from config import APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, ROLES_AIDE_MACHINE, STOCK_UNITE_VENTE_DEFAUT
+from config import (APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, ROLES_AIDE_MACHINE,
+                    ROLES_MACHINE_DIRECT, STOCK_UNITE_VENTE_DEFAUT)
 from app.services.auth_service import get_current_user, is_fabrication, is_admin, effective_role
 from app.web.access_denied import access_denied_response
 from app.web.traca_guide_js import TRACA_GUIDE_SCRIPT_BLOCK
@@ -54,6 +55,10 @@ def fabrication_page(request: Request):
     # la même liste que celle qui garde l'API /api/aide-machine.
     html = html.replace("__AIDE_MACHINE_OUVERT__",
                         "true" if effective_role(user) in ROLES_AIDE_MACHINE else "false")
+    # Onglet « En direct » (données automate) : ROLES_MACHINE_DIRECT, la même
+    # liste que celle qui garde /api/machine/direct.
+    html = html.replace("__MACHINE_DIRECT_OUVERT__",
+                        "true" if effective_role(user) in ROLES_MACHINE_DIRECT else "false")
     return HTMLResponse(
         content=html,
         headers={
@@ -1464,6 +1469,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <link rel="stylesheet" href="/static/mysifa_dock.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_aide_machine.css?v=1">
+<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=2">
 <link rel="stylesheet" href="/static/mysifa_maint_saisie.css?v=5">
 <link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
@@ -1492,13 +1498,14 @@ body.has-topbar .fab-main{padding-top:74px}
 <script>if(window.MySifaProduitMemoire)window.MySifaProduitMemoire.regler({ongletParDefaut:'documents',ofUnParUn:true});</script>
 <!-- Adresse de la page : onglet, vue admin, repiquage, fenêtres de consultation (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/fabrication_url.js?v=7"></script>
+<script src="/static/fabrication_url.js?v=8"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
 <script src="/static/fabrication_outils_demarrage.js?v=4"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
 <script src="/static/mysifa_aide_machine.js?v=1"></script>
+<script src="/static/mysifa_machine_direct.js?v=1"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=8"></script>
 <script>
@@ -2152,6 +2159,7 @@ function txt(t){ return document.createTextNode(String(t||'')); }
 function icon(name,size=16){
   const ICONS = {
     home:'<path d="M3 10.5L12 3l9 7.5"/><path d="M5 10v11h14V10"/><path d="M10 21v-6h4v6"/>',
+    activity:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
     menu:'<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
     x:'<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
     check:'<polyline points="20 6 9 17 4 12"/>',
@@ -3459,7 +3467,7 @@ async function switchFabTab(tab){
   if(tab==='qualite') S.testsQualite = null;
 }
 
-var FAB_VALID_TABS=['saisie','print','traca','qualite','of','stats','aide'];
+var FAB_VALID_TABS=['saisie','print','traca','qualite','of','stats','aide','direct'];
 function _readFabTab(){
   try{var h=(location.hash||'').replace(/^#/,'').trim();
     if(FAB_VALID_TABS.indexOf(h)!==-1)return h;}catch(e){}
@@ -4371,6 +4379,7 @@ function renderPrintPanel(){
    ────────────────────────────────────────────────────────────────── */
 const FSC_WARNING_PROD = '__FSC_WARNING_PROD__';
 const AIDE_MACHINE_OUVERT = __AIDE_MACHINE_OUVERT__;
+const MACHINE_DIRECT_OUVERT = __MACHINE_DIRECT_OUVERT__;
 let _fscStatutRef = null;
 
 function fscDossierRef(dos){
@@ -6022,6 +6031,13 @@ function _fabTestsQualiteBarre(machine){
           title:'Ouvrir le questionnaire « '+a.nom+' »', onClick:()=>_fabLancerTestQualite(a)},
         svgIcon('plus-circle',16), seul ? 'Faire le test maintenant' : a.nom))));
 }
+/* Onglet En direct : vue durable de static/mysifa_machine_direct.js, la
+   machine de la session en tête. */
+function renderDirectPanel(){
+  const D = window.MySifaMachineDirect;
+  if(!D) return h('div',{className:'fab-main fab-prod-head-sub'},'Module indisponible — recharger la page.');
+  return h('div',{className:'fab-main'}, D.vue({machine:(S.machine && S.machine.nom) || ''}));
+}
 /* Onglet Aide machine : vue durable de static/mysifa_aide_machine.js. */
 function renderAidePanel(){
   const A = window.MySifaAideMachine;
@@ -6088,6 +6104,7 @@ function renderMain(){
   if(S.fabTab==='qualite') return renderQualitePanel();
   if(S.fabTab==='stats') return renderStatsPanel();
   if(S.fabTab==='aide') return renderAidePanel();
+  if(S.fabTab==='direct') return renderDirectPanel();
 
   // Vue Repiquage : machine effective = Repiquage → vue simplifiée (saisies code 92)
   if(isRepiquageMode()) return renderRepiquageMain();
@@ -6592,6 +6609,8 @@ function _fabTabDefs(){
     // Documentation machine, diagnostic assisté par l'IA, fiches atelier.
     // Ouvert selon ROLES_AIDE_MACHINE (config.py), superadmin pour l'instant.
     {key:'aide',   icon:'book',    label:'Aide machine', aideOnly:true},
+    // Données automate en direct (OPC UA). ROLES_MACHINE_DIRECT (config.py).
+    {key:'direct', icon:'activity', label:'En direct', directOnly:true},
   ];
 }
 function _isFabricationOperator(){
@@ -6606,6 +6625,7 @@ function _visibleFabTabs(){
     if(t.adminOnly && opView) return false;
     if(t.ofOnly && (!canAccessOfTab() || opView)) return false;
     if(t.aideOnly && !AIDE_MACHINE_OUVERT) return false;
+    if(t.directOnly && !MACHINE_DIRECT_OUVERT) return false;
     return true;
   });
 }
