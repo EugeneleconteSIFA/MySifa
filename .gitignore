@@ -69,6 +69,10 @@ data/erp_mirror.db
 # git les écraserait au premier reset. Voir docs/donnees-machine-opcua.md.
 data/machine_signaux.db
 data/machine_signaux_bruts.db
+# Poste collecteur (scripts/collecteur_opcua.ps1) : tampon local et environnement.
+data/collecteur_opcua_*.db
+data/collecteur_opcua_*.db-*
+.venv-collecteur/
 data/logs/
 data/rvgi_export.zip
 

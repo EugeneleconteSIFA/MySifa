@@ -137,6 +137,21 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    première valeur reçue fait foi, dans l'historique comme dans le direct.
    Reste à faire dans Paramètres : l'écran d'édition des sources et variables.
 3. Collecteur sur le PC SIFA, avec tampon local ; une semaine d'essai sur v1.
+   **Codé le 16/12/2026** : `scripts/collecteur_opcua.py` (Python, asyncua
+   2.1.0) et `scripts/collecteur_opcua.ps1` (essai, installation, état,
+   désinstallation sur le poste Windows). Le poste n'a pas Python aujourd'hui :
+   à installer une fois (python.org ou `winget install Python.Python.3.12`) ;
+   le script crée ensuite son propre environnement `.venv-collecteur`.
+   - Lecture seule imposée : les services d'écriture du client OPC UA sont
+     neutralisés au chargement (`UaClient` / `UaSession`) ; testé.
+   - Tampon SQLite local (`data/collecteur_opcua_source<N>.db`) : une coupure
+     de MySifa ou d'internet ne perd rien ; testé avec un faux MySifa coupé.
+   - Configuration relue dans MySifa toutes les 5 min (bandes mortes, rythme).
+   - Tâche planifiée sans limite de durée (Windows tue sinon à 72 h), relancée
+     chaque minute en cas d'arrêt, au démarrage du poste et chaque jour à 04:30.
+   - Essai sur l'automate réel depuis le Mac : 317 variables, connexion en 5 s.
+   - `tests/test_collecteur_opcua.py` : faux automate + faux MySifa ; ignoré
+     proprement quand asyncua est absent (CI, VPS).
 4. Vue en direct : vitesse, état, rouleau en cours, alarmes.
 5. Événements : arrêts détectés et mémoire avant arrêt ; rapprochement avec la saisie.
 6. Agrégats, rétention, backup séparé.
