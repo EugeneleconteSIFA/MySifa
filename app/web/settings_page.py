@@ -5,8 +5,9 @@ import json as _json
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from config import APP_VERSION
+from config import APP_VERSION, ROLES_MACHINE_SIGNAUX_EDITION
 from services.auth_service import (
+    effective_role,
     get_current_user,
     can_access_settings,
     settings_sections_visibility,
@@ -37,7 +38,10 @@ def settings_page(request: Request):
                 "Merci de contacter un administrateur en cas de besoin."
             ),
         )
-    visibility = settings_sections_visibility(user)
+    visibility = dict(settings_sections_visibility(user))
+    # Machines › Données automate (static/settings_machine_signaux.js) :
+    # ROLES_MACHINE_SIGNAUX_EDITION, la liste qui garde /api/machine/sources.
+    visibility["machine_signaux"] = effective_role(user) in ROLES_MACHINE_SIGNAUX_EDITION
     return HTMLResponse(
         content=SETTINGS_HTML
             .replace("__SETTINGS_SIDEBAR__", rendre_barre_laterale(visibility))
@@ -555,6 +559,37 @@ body.settings-tab-menu .main{padding-top:16px;padding-bottom:16px}
    (settingsAjusterHauteur pose la classe seulement après l'avoir vérifié).
    Sur v1, le bandeau rouge ajoutait 24 px de trop et coupait le titre. */
 html.set-fige,html.set-fige body{overflow:hidden}
+/* Machines › Données automate (static/settings_machine_signaux.js) */
+.msig-intro{margin:-4px 0 14px}
+.msig-carte{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.msig-titre{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:0 0 8px}
+.msig-etat{font-size:12px;margin:0 0 12px}
+.msig-ligne{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+.msig-bloc{display:flex;flex-direction:column;gap:4px;min-width:160px;flex:1}
+.msig-lib{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.msig-champ{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:7px 10px;color:var(--text);font:inherit;font-size:13px;min-width:0}
+.msig-champ:focus{border-color:var(--accent);outline:none}
+.msig-court{width:76px}
+.msig-erreur{border-color:var(--danger)}
+.msig-coche{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer;white-space:nowrap}
+.msig-vars{margin-top:16px}
+.msig-barre{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.msig-barre input[type=search]{flex:1 1 280px;width:auto;min-width:220px}
+.msig-barre select{flex:0 0 auto;width:auto;min-width:180px}
+.msig-coche input[type=checkbox]{width:auto}
+.msig-compte{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted)}
+.msig-table-zone{overflow-x:auto;max-height:60vh;overflow-y:auto;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+.msig-table{border-collapse:collapse;font-size:12px;min-width:1280px;width:100%}
+.msig-table th{position:sticky;top:0;background:var(--card);text-align:left;padding:8px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border-bottom:1px solid var(--border);z-index:1}
+.msig-table td{padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
+.msig-table td .msig-champ{padding:5px 8px;font-size:12px;width:100%}
+.msig-table td .msig-court{width:70px}
+.msig-table td:nth-child(2){min-width:240px}
+.msig-table td:nth-child(4) select{min-width:140px}
+.msig-table td:nth-child(8) select{min-width:170px}
+.msig-table input[type=checkbox]{width:auto}
+.msig-nom{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--text2);white-space:nowrap}
+.msig-val{font-family:ui-monospace,Menlo,monospace;color:var(--muted);white-space:nowrap}
 /* Fluidité des postes (static/settings_perf.js) */
 .pf-barre{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .pf-barre select{width:auto;min-width:180px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font:inherit;font-size:13px}
@@ -1487,6 +1522,10 @@ __SETTINGS_FAMILLES__
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="12" r="4"/><circle cx="17" cy="12" r="4"/><line x1="7" y1="12" x2="7" y2="12.01"/><line x1="17" y1="12" x2="17" y2="12.01"/></svg>
           Postes de déroulement
         </button>
+        <button type="button" class="btn btn-sec mac-sub-btn hidden" data-macsub="mac-automate" id="mac-automate-btn">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          Données automate
+        </button>
       </div>
       <div class="card">
         <div style="display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px">
@@ -1564,6 +1603,7 @@ __SETTINGS_FAMILLES__
           <button type="button" class="btn" id="mac-metr-save" style="margin-top:14px">Enregistrer le métrage</button>
         </div>
         <div id="mac-postes-wrap" class="hidden"></div>
+        <div id="mac-automate-wrap" class="hidden"></div>
         <div id="mac-nom-wrap" class="hidden">
           <p class="sub" style="margin-top:-4px;margin-bottom:14px">Nom affiché dans toutes les applications MySifa (planning, saisie production, planning RH…). Le changement prend effet immédiatement partout.</p>
           <div style="max-width:360px">
@@ -4098,7 +4138,22 @@ function setMacSubTab(id) {
   if (nom) nom.classList.toggle('hidden', id !== 'mac-nom');
   const pst = document.getElementById('mac-postes-wrap');
   if (pst) pst.classList.toggle('hidden', id !== 'mac-postes');
+  const aut = document.getElementById('mac-automate-wrap');
+  if (aut) aut.classList.toggle('hidden', id !== 'mac-automate');
   renderMacPostes();
+  renderMacAutomate();
+}
+
+// Données automate (OPC UA) : static/settings_machine_signaux.js, réservé à
+// ROLES_MACHINE_SIGNAUX_EDITION (bouton affiché par __SETTINGS_VISIBILITY__).
+function renderMacAutomate() {
+  const btn = document.getElementById('mac-automate-btn');
+  if (btn) btn.classList.toggle('hidden', !((window.__SETTINGS_VISIBILITY__ || {}).machine_signaux));
+  if (macSubTab !== 'mac-automate') return;
+  const aut = document.getElementById('mac-automate-wrap');
+  const sel = document.getElementById('mac-select');
+  if (!aut || !sel || !sel.value || !window.MysMachineSignaux) return;
+  window.MysMachineSignaux.render(aut, Number(sel.value));
 }
 
 // Postes de deroulement et reconnaissance des bobines : ecran porte par
@@ -4229,6 +4284,7 @@ async function loadMacMachineDetail() {
     renderMacMetrageForm();
     renderMacNomForm();
     renderMacPostes();
+    renderMacAutomate();
   } catch (e) {
     macMachine = null;
     if (hint) hint.textContent = '';
@@ -8998,6 +9054,7 @@ async function unlinkBridge(mp_id) {
 <script src="/static/mysifa_timepicker.js?v=1.0"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
 <script src="/static/mysifa_postes_deroulement.js?v=2"></script>
+<script src="/static/settings_machine_signaux.js?v=1"></script>
 <script src="/static/mysifa_alert_form.js?v=2.4.25"></script>
 <script src="/static/mysifa_confirm.js?v=4"></script>
 <script src="/static/mysifa_maint_form.js?v=2.7.5-confirm"></script>

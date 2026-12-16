@@ -120,6 +120,11 @@ def test_lot_range_hors_production_db():
         avant_prod = conn.execute("SELECT COUNT(*) FROM production_data").fetchone()[0]
         metrage_avant = conn.execute(
             "SELECT dernier_metrage FROM machines WHERE code='C2'").fetchone()[0]
+        # La migration machine_variables_affichage en a déjà déclaré certaines.
+        deja = conn.execute(
+            "SELECT COUNT(*) FROM machine_variables WHERE source_id=? AND nom IN "
+            "('iActualPressSpeed_mmi','rCurrentRollDiameter_mmi',"
+            "'bGuardOpenedTurretKnifeAreaAlm','rTotalProductionCount_mmi')", (sid,)).fetchone()[0]
         bilan = ms.enregistrer_lot(conn, sid, [
             {"n": "iActualPressSpeed_mmi", "t": NOW - 3000, "v": 117},
             {"n": "iActualPressSpeed_mmi", "t": NOW - 2000, "v": 118},
@@ -131,7 +136,7 @@ def test_lot_range_hors_production_db():
         apres_prod = conn.execute("SELECT COUNT(*) FROM production_data").fetchone()[0]
         metrage = conn.execute("SELECT dernier_metrage FROM machines WHERE code='C2'").fetchone()[0]
     assert bilan["enregistres"] == 5 and bilan["nb_rejets"] == 0, bilan
-    assert bilan["variables_creees"] == 4, bilan
+    assert bilan["variables_creees"] == 4 - deja, (bilan, deja)
     assert "signaux" not in tables and "courant" not in tables
     assert avant_prod == apres_prod
     assert metrage == metrage_avant

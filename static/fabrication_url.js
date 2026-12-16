@@ -33,7 +33,7 @@
  * rafraîchissement d'une tablette ferait saisir sur un état périmé.
  */
 let _fabUrlPrete = false;          // posé à la fin d'init()
-const _FAB_ONGLETS = ['saisie', 'print', 'traca', 'qualite', 'of', 'stats', 'aide'];
+const _FAB_ONGLETS = ['saisie', 'print', 'traca', 'qualite', 'of', 'stats', 'aide', 'direct'];
 const _FAB_ID = /^[0-9]+$/;
 
 // Fenêtre de traçabilité (DOM, hors de S) : retenue avec son élément, fermée

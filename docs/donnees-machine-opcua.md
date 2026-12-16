@@ -152,7 +152,27 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    - Essai sur l'automate réel depuis le Mac : 317 variables, connexion en 5 s.
    - `tests/test_collecteur_opcua.py` : faux automate + faux MySifa ; ignoré
      proprement quand asyncua est absent (CI, VPS).
+   - Poste Windows (16/12/2026) : `-Essai` passé du premier coup, Python 3.14.2
+     choisi par `py -3`, 317 variables, 135 changements en 30 s.
 4. Vue en direct : vitesse, état, rouleau en cours, alarmes.
+   **Codé le 16/12/2026** : onglet « En direct » dans /fabrication et sous-onglet
+   Production › En direct de MyProd (`static/mysifa_machine_direct.js`, relu
+   toutes les 3 s), réservés à `ROLES_MACHINE_DIRECT` (superadmin pendant
+   l'essai). Paramètres › Machines › Données automate qualifie la source et
+   chaque variable (`static/settings_machine_signaux.js`, API
+   `/api/machine/*`, journalisée). Migration `machine_variables_affichage` :
+   tuiles, ordre, décimales, objectif, et libellés français des 77 alarmes et
+   11 avertissements de la Cohésio 2 — jamais sur une variable déjà qualifiée.
+   - État affiché : en production / à l'arrêt (variable de rôle « vitesse »),
+     automate injoignable, collecteur muet (rien depuis 60 s,
+     `MACHINE_DIRECT_MUET_S`), aucune donnée reçue.
+   - Collecteur 1.1 : envoi vide toutes les 20 s quand rien ne change, avec
+     l'état de l'automate. Sans lui, machine arrêtée et collecteur coupé se
+     confondraient. Un collecteur 1.0 continue de fonctionner (il ne dit
+     simplement pas « automate injoignable ») : le mettre à jour sur le poste.
+   - Essai réel : automate → collecteur sur le Mac → MySifa local, deux
+     redémarrages du serveur pendant l'envoi, aucune valeur perdue (tampon).
+   - `tests/test_machine_direct.py`.
 5. Événements : arrêts détectés et mémoire avant arrêt ; rapprochement avec la saisie.
 6. Agrégats, rétention, backup séparé.
 7. Cohésio 1 et partie presse quand ETI aura ouvert l'accès.

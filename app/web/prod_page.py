@@ -10,7 +10,8 @@ Strategie de migration (Phase 2 - extraction du monolithe html.py) :
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from config import APP_VERSION, ENV_NAME, IS_STAGING, PROD_ARRIVEE_PLANNING_ROLES, PROD_STANDALONE
+from config import (APP_VERSION, ENV_NAME, IS_STAGING, PROD_ARRIVEE_PLANNING_ROLES, PROD_STANDALONE,
+                    ROLES_MACHINE_DIRECT)
 from frontend.html import render_frontend_html
 from services.auth_service import effective_role, get_current_user, user_has_app_access
 from app.web.access_denied import access_denied_response
@@ -28,7 +29,7 @@ _ARRIVEE_PLANNING = (
 )
 
 
-def _build_prod_html(arrivee_planning: bool = False) -> str:
+def _build_prod_html(arrivee_planning: bool = False, machine_direct: bool = False) -> str:
     """Construit le HTML standalone /prod en injectant les variables runtime
     (APP_VERSION, ENV_NAME). Le bandeau et son sélecteur d'impersonation sont
     injectés par /static/mysifa_impersonate.js — self-contained."""
@@ -41,6 +42,9 @@ def _build_prod_html(arrivee_planning: bool = False) -> str:
         .replace("__ENV_NAME_VALUE__", ENV_NAME)
         .replace("__STAGING_BODY_CLASS__", staging_class)
         .replace("__ARRIVEE_PLANNING__", _ARRIVEE_PLANNING if arrivee_planning else "")
+        # Sous-onglet Production › En direct : ROLES_MACHINE_DIRECT (config.py),
+        # la même liste que celle qui garde /api/machine/direct.
+        .replace("__MACHINE_DIRECT_OUVERT__", "true" if machine_direct else "false")
     )
 
 
@@ -57,7 +61,8 @@ def prod_page(request: Request):
 
     if PROD_STANDALONE:
         return HTMLResponse(
-            content=_build_prod_html(effective_role(user) in PROD_ARRIVEE_PLANNING_ROLES),
+            content=_build_prod_html(effective_role(user) in PROD_ARRIVEE_PLANNING_ROLES,
+                                     effective_role(user) in ROLES_MACHINE_DIRECT),
             headers={
                 "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                 "Pragma": "no-cache",
@@ -102,6 +107,7 @@ __ARRIVEE_PLANNING__
 <link rel="stylesheet" href="/static/mysifa_mobile.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_prod_mobile.css?v=__V_LABEL__-mpm7">
 <link rel="stylesheet" href="/static/mysifa_retour_prod.css?v=__V_LABEL__-reu14">
+<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=2">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_reunions.css?v=__V_LABEL__-reu19">
 <link rel="stylesheet" href="/static/mysifa_print_modal.css?v=__V_LABEL__">
@@ -110,7 +116,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_perf.js"></script>
 </head>
 <body class="__STAGING_BODY_CLASS__">
-<script>window.__MYSIFA_ENV__="__ENV_NAME_VALUE__";window.__APP_VERSION__="__V_LABEL__";</script>
+<script>window.__MYSIFA_ENV__="__ENV_NAME_VALUE__";window.__APP_VERSION__="__V_LABEL__";window.__MACHINE_DIRECT__=__MACHINE_DIRECT_OUVERT__;</script>
 <div id="root">
   <div style="padding:40px;text-align:center;color:var(--text2);font-size:13px">
     Chargement...
@@ -123,6 +129,7 @@ __ARRIVEE_PLANNING__
 <!-- Historique des pesées par front : avant le Retour de prod, qui en pose les boutons. -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <script src="/static/mysifa_retour_prod.js?v=__V_LABEL__-reu20"></script>
+<script src="/static/mysifa_machine_direct.js?v=1"></script>
 <!-- Points de production : monte par l'onglet Reunions de MyProd. Charge
      AVANT le coeur, qui le cherche sur window au moment du rendu. -->
 <script src="/static/mysifa_reunions.js?v=__V_LABEL__-reu19"></script>
@@ -158,7 +165,7 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_rent_devis.js?v=3"></script>
 <!-- MyProd › Outils : parc d'outils par nature (plaques, magnetiques, cliches…) (avant le coeur : il charge les natures au demarrage) -->
 <script src="/static/mysifa_prod_outils.js?v=24"></script>
-<script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp91-rep2-gl1-cmd1-imp2-ft1-trcpdf1-fscl1-fce2-gof2-fca1-fch3-qsm3-tnt1-fnd4-gl4-enc7-ofmf2-ftb1-fcm1-ofi3-out9-aide1-ftc1-chat1-retour10-mat1-crois1-impr1-scanseul1-ongletscan1-oftbl1-scanimg2-arrondi1-prodscan1-ctl1-notes1"></script>
+<script src="/static/mysifa_prod_core.js?v=__V_LABEL__-of3-annul1-rent32-ecart3-sais4-bob5-msb1-san3-mpm3-ton1-vit5-sev1-url7-ecart4-cal1-clot7-fiche6-act1-grp1-cpt3-pes5-opk2-ofp91-rep2-gl1-cmd1-imp2-ft1-trcpdf1-fscl1-fce2-gof2-fca1-fch3-qsm3-tnt1-fnd4-gl4-enc7-ofmf2-ftb1-fcm1-ofi3-out9-aide1-ftc1-chat1-retour10-mat1-crois1-impr1-scanseul1-ongletscan1-oftbl1-scanimg2-arrondi1-prodscan1-ctl1-notes1-direct1"></script>
 <!-- Repartir une fin de production sur plusieurs dossiers de la commande -->
 <script src="/static/mysifa_repartition.js?v=2"></script>
 <script src="/static/mysifa_print_modal.js?v=__V_LABEL__-lien1"></script>
