@@ -2143,10 +2143,10 @@ async def create_produit(request: Request):
     ref = canoniser_reference_produit(body.get("reference"))
     if not ref:
         raise HTTPException(400, "Référence obligatoire")
-    commentaire = (body.get("commentaire") or "").strip()
-    des = (body.get("designation") or "").strip()
-    if not des:
-        des = commentaire if commentaire else ref
+    # Sans désignation, la référence : la synchro RVGI la remplace par le
+    # libellé de l'article. Le commentaire est celui du mouvement d'entrée
+    # (« Production | 2026-05-29 | Palette de 211 Cartons »), pas un libellé.
+    des = (body.get("designation") or "").strip() or ref
     q = body.get("quantite")
     description = ""
     if q is not None and str(q).strip() != "":
