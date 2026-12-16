@@ -101,10 +101,23 @@ def nom_poste():
     return (os.environ.get("COMPUTERNAME") or socket.gethostname() or "poste")[:100]
 
 
+def contexte_tls():
+    """Certificats racine : ceux de `certifi` s'il est installé (le Python de
+    python.org sur macOS n'en a aucun et refuse tout HTTPS), sinon ceux du
+    système (Windows)."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        return ssl.create_default_context()
+
+
 class Api:
     def __init__(self, url, cle):
         self.url = url.rstrip("/")
         self.cle = cle
+        self.tls = contexte_tls()
 
     def _req(self, methode, chemin, corps=None, delai=30):
         data = json.dumps(corps).encode() if corps is not None else None
@@ -114,7 +127,7 @@ class Api:
                      "User-Agent": f"mysifa-collecteur/{VERSION}"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=delai) as r:
+            with urllib.request.urlopen(req, timeout=delai, context=self.tls) as r:
                 return r.status, json.loads(r.read() or b"null")
         except urllib.error.HTTPError as e:
             try:
@@ -346,11 +359,23 @@ async def principal(args):
         return 2
     source = int(vals["MYSIFA_MACHINE_SOURCE"])
     api = Api(vals["MYSIFA_MACHINE_URL"], vals["MYSIFA_MACHINE_CLE"])
-    code, cfg = api.config(source)
-    if code != 200:
-        log.error("MySifa refuse la configuration de la source %s (%s : %s).",
-                  source, code, cfg.get("detail") if isinstance(cfg, dict) else cfg)
-        return 3
+    attente = 5
+    while True:
+        try:
+            code, cfg = api.config(source)
+        except Exception as e:
+            code, cfg = None, f"{type(e).__name__} : {e}"
+        if code == 200:
+            break
+        if code in (401, 403, 404):
+            # Clé ou source mauvaise : réessayer n'y changera rien.
+            log.error("MySifa refuse la configuration de la source %s (%s : %s).",
+                      source, code, cfg.get("detail") if isinstance(cfg, dict) else cfg)
+            return 3
+        log.warning("MySifa injoignable (%s). Nouvel essai dans %d s.",
+                    cfg.get("detail") if isinstance(cfg, dict) else cfg, attente)
+        await asyncio.sleep(attente)
+        attente = min(ATTENTE_MAX_S, attente * 2)
     log.info("Source %s « %s » : %s, toutes les %d ms.", source, cfg.get("libelle"),
              cfg["adresse"], cfg.get("intervalle_ms", 1000))
     filtre = Filtre()

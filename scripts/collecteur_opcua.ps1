@@ -84,7 +84,7 @@ function Preparer-Environnement {
     & $py[0] @reste -m venv $venv
     if ($LASTEXITCODE -ne 0) { Write-Host 'Creation du venv impossible.' -ForegroundColor Red; exit 1 }
     & $venvPy -m pip install --quiet --upgrade pip
-    & $venvPy -m pip install --quiet --only-binary=cryptography $asyncua
+    & $venvPy -m pip install --quiet --only-binary=cryptography $asyncua certifi
     if ($LASTEXITCODE -ne 0) { Write-Host "Installation de $asyncua impossible." -ForegroundColor Red; exit 1 }
     Write-Host "Environnement pret ($asyncua)." -ForegroundColor Green
 }
