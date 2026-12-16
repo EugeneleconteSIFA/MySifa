@@ -8,8 +8,8 @@ puis pièces des étapes de suivi (ordre chronologique des étapes).
 - PDF : ses pages telles quelles (fusion pypdf).
 - Email .eml : en-tête (De, À, Cc, Date, Objet) et corps, puis ses propres
   pièces jointes (photos, PDF, Word) imprimées à la suite.
-- Email .msg : texte lisible tiré du fichier (sans `extract_msg`, la mise en
-  forme d'Outlook est perdue, le contenu reste).
+- Email .msg : converti en .eml par `outlook_msg`, puis imprimé comme un .eml
+  (en-tête, corps, pièces jointes).
 - Word .docx : texte, tableaux et photos collées.
 - Texte, CSV, HTML : le texte.
 - Autre format : une ligne dans le sommaire « non imprimable ».
@@ -218,6 +218,12 @@ def _piece(lot: _Lot, nom: str, data: bytes, mime: str, profondeur: int = 0) -> 
         return True, ""
 
     if ext == "msg":
+        # Converti en .eml : même rendu qu'un email standard, pièces jointes comprises.
+        from app.services.outlook_msg import msg_vers_eml
+        eml = msg_vers_eml(data)
+        if eml:
+            return _piece(lot, (nom.rsplit(".", 1)[0] if "." in nom else nom) + ".eml",
+                          eml, "message/rfc822", profondeur)
         t = _texte_msg(data)
         if not t:
             return False, "email Outlook illisible, enregistrez-le en .eml"

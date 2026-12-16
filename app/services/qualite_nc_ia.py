@@ -13,8 +13,7 @@ modèle a pour consigne de ne rien deviner.
 Formats lus :
 - .eml : en-têtes (de, date, objet), corps texte ou HTML, et les pièces jointes
   de l'email (PDF, images, texte) lues comme des fichiers déposés ;
-- .msg (Outlook) : par `extract_msg` s'il est installé, sinon les chaînes
-  lisibles du fichier (objet, expéditeur et corps y sont en clair) ;
+- .msg (Outlook) : lu par `outlook_msg` (en-tête et corps) ;
 - PDF : couche texte, ou le PDF tel quel s'il est numérisé ;
 - images : envoyées telles quelles ;
 - .docx, .txt, .csv, .html : texte.
@@ -108,23 +107,32 @@ def _texte_docx(data: bytes) -> str:
 
 
 def _texte_msg(data: bytes) -> str:
-    """Email Outlook. `extract_msg` s'il est là, sinon les chaînes UTF-16 lisibles."""
-    try:
-        import extract_msg  # type: ignore
-        m = extract_msg.Message(io.BytesIO(data))
-        corps = m.body or _texte_html(m.htmlBody.decode("utf-8", "ignore") if isinstance(m.htmlBody, bytes) else (m.htmlBody or ""))
-        return f"De : {m.sender}\nDate : {m.date}\nObjet : {m.subject}\n\n{corps}"
-    except Exception:
-        pass
-    # Repli : dans un .msg, objet, expéditeur et corps sont stockés en UTF-16LE.
-    morceaux = re.findall(rb"(?:[\x20-\x7e\xa0-\xff]\x00|[\n\r\t]\x00){12,}", data)
-    vus, out = set(), []
-    for m in morceaux:
-        t = m.decode("utf-16le", "ignore").strip()
-        if t and t not in vus and not re.fullmatch(r"[0-9A-F\-_.{}]+", t):
-            vus.add(t)
-            out.append(t)
-    return "\n".join(out)
+    """Email Outlook en texte : en-tête puis corps. Lu par `outlook_msg`, sans
+    dépendance. L'ancien repli (chaînes UTF-16 prises au hasard dans le
+    fichier) sortait les noms des flux internes : il est retiré, un .msg
+    illisible rend "" et l'appelant le dit."""
+    import email
+    import email.policy
+    from app.services.outlook_msg import msg_vers_eml
+
+    brut = msg_vers_eml(data)
+    if not brut:
+        return ""
+    msg = email.message_from_bytes(brut, policy=email.policy.default)
+    corps = ""
+    for genre in ("plain", "html"):
+        partie = msg.get_body(preferencelist=(genre,))
+        if partie is None:
+            continue
+        try:
+            t = partie.get_content()
+        except Exception:
+            continue
+        t = _texte_html(t) if genre == "html" else t
+        if len(t.strip()) > len(corps.strip()):
+            corps = t
+    return (f"De : {msg.get('From', '')}\nDate : {msg.get('Date', '')}\n"
+            f"Objet : {msg.get('Subject', '')}\n\n{corps}").strip()
 
 
 IMAGE_MAX_OCTETS = 3_500_000    # le modèle refuse une image de plus de 5 Mo une fois encodée
