@@ -1,0 +1,143 @@
+# Données machine en direct (OPC UA) — étude d'architecture
+
+> Statut : étude, rien n'est codé. Rédigée le 16/12/2026 après la découverte du
+> serveur OPC UA de la Cohésio 2. À valider avant tout développement.
+
+## 1. Ce qu'on sait de la source
+
+| Élément | Valeur |
+|---|---|
+| Serveur | `opc.tcp://192.168.100.55:4840`, Rexroth IndraControl |
+| Sécurité | anonyme, sans chiffrement (demande d'un compte lecture seule envoyée à ETI) |
+| Périmètre | enrouleur à tourelle de la Cohésio 2 seulement (programme `22769_Turret_rev3`) |
+| Variables | 317 dans `Application.VEP_VARIABLES` |
+| Pas encore lisible | Cohésio 1, partie presse des deux machines (automates .5 / .6, port 1200 seul) |
+
+Mesure sur 2 minutes en production (120 relevés à 1 s) :
+
+- **22 variables bougent** sur 317 ; les 295 autres sont des réglages ou des
+  alarmes inactives.
+- **6,4 valeurs changent par seconde** au total.
+- Tout relever chaque seconde = 27 M valeurs/jour. N'enregistrer que les
+  changements = 0,55 M valeurs/jour en marche, **50 fois moins**.
+
+## 2. Volumes et capacité
+
+`production.db` pèse aujourd'hui **205 Mo** pour tout l'historique de MySifa.
+
+| Stockage | Volume estimé |
+|---|---|
+| Valeurs brutes, changements seuls, ~15 h de marche/jour | ~10 Mo/jour, ~3 Go/an |
+| Agrégats à la minute (22 variables) | ~0,3 Go/an |
+| Événements (arrêts, alarmes, rouleaux) | quelques Mo/an |
+
+Conséquence : en un an, les données brutes d'une seule machine pèseraient
+**15 fois toute la base actuelle**. D'où trois décisions :
+
+1. **Base séparée** (voir § 4).
+2. **Rétention en paliers** : brut 90 jours (~0,9 Go), puis agrégats minute
+   et événements conservés indéfiniment. Purge nocturne.
+3. **Bande morte** sur les mesures bruitées (tension, tr/min) : n'enregistrer
+   un changement que s'il dépasse un seuil défini par variable.
+
+Débit réseau : ~20 lignes toutes les 2 s, quelques Ko/s. Négligeable.
+Charge SQLite : une transaction de ~20 lignes toutes les 2 s en WAL. Négligeable.
+
+### Mesuré sur le VPS le 16/12/2026
+
+| Élément | Valeur |
+|---|---|
+| Disque | 96 Go, 69 Go utilisés, **28 Go libres** (72 %) |
+| RAM | 7,8 Go, 5,5 Go disponibles, pas de swap |
+| `production-saas/app/data` (prod) | 2,3 Go |
+| `production-saas-v1/app/data` (v1) | 250 Mo |
+| `production-saas/data/backups` | **32 Go** |
+
+La première année de données machine (~1 Go de brut sur 90 jours glissants,
++0,3 Go d'agrégats) tient largement. **Le vrai risque disque, ce sont les
+sauvegardes de promotion** : `promote_v2.sh` crée un backup complet à chaque
+promotion et n'en supprime jamais aucun. 32 Go aujourd'hui, soit près de la
+moitié du disque occupé. Une rotation est à mettre en place quel que soit ce
+chantier (par exemple : garder les 20 dernières plus une par mois).
+
+### Sauvegarde des données machine
+
+Contrairement au miroir RVGI, ces données **ne sont pas reconstructibles** :
+l'automate ne garde aucun historique. Elles ont donc besoin d'une sauvegarde,
+mais pas de celle de la promotion. D'où deux fichiers :
+
+- `machine_signaux_bruts.db` : valeurs brutes, 90 jours glissants, gros,
+  sauvegarde hebdomadaire avec 2 copies.
+- `machine_signaux.db` : agrégats minute + événements, petit, conservé
+  indéfiniment, sauvegarde quotidienne avec rotation sur 14 jours.
+
+## 3. Flux
+
+```
+Automate .55 ──OPC UA, lecture seule──▶ Collecteur (PC du réseau SIFA)
+                                         │ tampon local SQLite
+                                         │ (survit à une coupure VPS/promotion)
+                                         ▼
+                        HTTPS POST /api/bridge/machine/signaux
+                        X-Api-Key, portée machine:write
+                                         ▼
+                 VPS MySifa ──▶ data/machine_signaux.db (base séparée)
+                            └─▶ état courant en mémoire ──▶ écrans (rafraîchis toutes les 2 s)
+```
+
+- Le VPS ne voit pas le réseau 192.168.100.x : c'est le PC SIFA qui pousse,
+  exactement comme `scripts/sync_rvgi.ps1` pousse le miroir RVGI
+  (`/api/bridge/erp/miroir`, clé `X-Api-Key`).
+- « En direct » = latence de 2 à 5 s. Pas besoin de WebSocket : les écrans
+  interrogent l'état courant, comme le reste de MySifa.
+- Le collecteur tourne sur le poste toujours allumé qui fait déjà la synchro
+  RVGI, en tâche planifiée qui redémarre seule.
+
+## 4. Garanties « rien n'est écrasé »
+
+| Risque | Parade |
+|---|---|
+| Une promotion ratée restaure `production.db` depuis son backup (`promote_v2.sh`, l. 581) et effacerait les heures de données machine écoulées | Les signaux vivent dans `data/machine_signaux.db`, que la promotion ne copie ni ne restaure. Même principe que `erp_mirror.db` (`config.py`). |
+| Un `.db` suivi par git écrasé au `git reset` | **Aujourd'hui `data/machine_signaux.db` ne serait PAS ignoré** (vérifié avec `git check-ignore`). Ajouter une ligne explicite dans `.gitignore`, comme pour `data/erp_mirror.db` (l. 67), dans le tout premier commit du chantier. |
+| Le collecteur écrit dans l'automate | Client OPC UA sans aucun appel d'écriture dans le code ; compte lecture seule demandé à ETI. 80 variables `*PB_mmi` sont des boutons du pupitre (forçages couteau, freins, mandrins). |
+| Les données machine remplacent la saisie opérateur | **Jamais d'écriture** dans `production_data`, `machines.dernier_metrage`, les arrêts ou le planning. La saisie reste le repère n° 1 ; la donnée machine est affichée **à côté**, pour comparaison. Exemple : `dernier_metrage` de la Cohésio 2 = 96 948 309, compteur automate = 81 238 664 — ce sont deux compteurs différents. |
+| Un renvoi après coupure crée des doublons ou écrase une valeur | Insertion seule, clé (variable, horodatage), `INSERT OR IGNORE`. Aucun `UPDATE`/`DELETE` hors purge de rétention. |
+| v1 et prod reçoivent des données contradictoires | v1 pendant le développement ; ensuite prod seule. v1 garde 7 jours. |
+| Machine ou IP codée en dur | Référentiel en base (§ 5), édité dans Paramètres. Aucun `if machine == "Cohésio 2"`. |
+| Heure | Le collecteur horodate en UTC epoch ; affichage converti en heure de Paris. |
+
+## 5. Où vit quoi
+
+**Dans `production.db`, par migration fichier** (référentiel, petit, sauvegardé) :
+
+- `machine_sources` : machine_id → protocole, adresse, actif.
+- `machine_variables` : source, nom automate, libellé, unité, rôle
+  (vitesse, compteur, alarme, état…), bande morte, conservé oui/non.
+
+**Dans les deux bases machine** (hors backups de promotion, sauvegardes propres décrites au § 2) :
+
+- `signaux` : (variable_id, ts, valeur), clé primaire composite, `WITHOUT ROWID`.
+- `signaux_minute` : agrégats min/max/moyenne/dernière valeur.
+- `evenements` : arrêts détectés, alarmes, changements de rouleau, avec les
+  60 s qui précèdent chaque arrêt.
+
+Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
+`telemetrie`, `opc` ou `automate`.
+
+## 6. Étapes proposées
+
+1. ~~Vérifier disque et RAM du VPS~~ — fait, OK. Rotation des backups de promotion à traiter à part.
+2. Référentiel (migration) + base séparée + route d'ingestion, sur v1.
+   **Codé le 16/12/2026** : migration `machine_signaux_referentiel`,
+   `app/services/machine_signaux.py`, `app/routers/machine_signaux.py`
+   (`POST /api/bridge/machine/signaux`, `GET /api/bridge/machine/config/{id}`,
+   portée `machine:write`), `tests/test_machine_signaux.py`. Rejeu des 2 min
+   réelles de la Cohésio 2 : 1 083 valeurs rangées, renvoi complet = 0 nouvelle
+   valeur, 32 Ko de base brute. Règle retenue : pour un même horodatage, la
+   première valeur reçue fait foi, dans l'historique comme dans le direct.
+   Reste à faire dans Paramètres : l'écran d'édition des sources et variables.
+3. Collecteur sur le PC SIFA, avec tampon local ; une semaine d'essai sur v1.
+4. Vue en direct : vitesse, état, rouleau en cours, alarmes.
+5. Événements : arrêts détectés et mémoire avant arrêt ; rapprochement avec la saisie.
+6. Agrégats, rétention, backup séparé.
+7. Cohésio 1 et partie presse quand ETI aura ouvert l'accès.

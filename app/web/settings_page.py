@@ -2342,6 +2342,7 @@ __SETTINGS_FAMILLES__
                 <option value="devis:write">Agent de devis — dépôt des devis commerciaux</option>
                 <option value="of:read">Lecture seule des OF</option>
                 <option value="erp:read,erp:write">Synchro ERP RVGI — dépôt du miroir</option>
+                <option value="machine:write">Collecteur machine — données automate</option>
                 <option value="mcp:read">Serveur MCP — lecture seule (Claude)</option>
                 <option value="of:read,of:write,scan:write">Tout (pont Access + scans)</option>
               </select>

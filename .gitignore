@@ -65,6 +65,10 @@ docs/rvgi/schema_rvgi.json
 data/rvgi_export/
 erp_mirror.db
 data/erp_mirror.db
+# Données machine (OPC UA) : bases séparées, non reconstructibles. Un blob
+# git les écraserait au premier reset. Voir docs/donnees-machine-opcua.md.
+data/machine_signaux.db
+data/machine_signaux_bruts.db
 data/logs/
 data/rvgi_export.zip
 

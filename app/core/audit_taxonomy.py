@@ -385,6 +385,10 @@ SKIP_PREFIXES: tuple[str, ...] = (
     # Relève des demandes de mise à jour du miroir RVGI par le poste SIFA,
     # toutes les deux minutes. La demande (bouton) et l'import sont, eux, tracés.
     "/api/bridge/erp/demande",
+    # Données machine poussées par le collecteur OPC UA, toutes les quelques
+    # secondes (~40 000 envois par jour). Les valeurs vivent dans leurs bases
+    # séparées ; journaliser chaque lot remplirait production.db pour rien.
+    "/api/bridge/machine/signaux",
     "/api/print/agent/heartbeat",
     "/api/print/agent/jobs",
     "/api/print/preview",

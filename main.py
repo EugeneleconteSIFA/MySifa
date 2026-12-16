@@ -112,6 +112,7 @@ from app.routers.pricing import router as pricing_router
 from app.routers.pricing_fiches import router as pricing_fiches_router
 from app.web.pricing_page import router as pricing_page_router
 from app.routers.api_bridge import router as bridge_router
+from app.routers.machine_signaux import router as machine_signaux_router
 from app.routers.bat import router as bat_api_router
 from app.web.bat_page import router as bat_page_router
 from app.routers.qualite import router as qualite_api_router
@@ -1071,6 +1072,7 @@ app.include_router(pricing_router)
 app.include_router(pricing_fiches_router)
 app.include_router(pricing_page_router)
 app.include_router(bridge_router)
+app.include_router(machine_signaux_router)
 app.include_router(bat_api_router)
 app.include_router(bat_page_router)
 app.include_router(qualite_api_router)
