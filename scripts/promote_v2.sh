@@ -10,6 +10,7 @@
 #  6. Healthcheck /healthz (15s timeout) → ROLLBACK auto si KO
 #  7. Annonce de release dans update_announcements (si NOTES fourni)
 #  8. Enregistrement dans promotion_history (toujours — succès, rollback, échec)
+#  9. Rotation des sauvegardes promote_*.db (seulement après un succès)
 #
 # Le tout tourne dans une unité systemd détachée (voir « 0. Lancement
 # détaché ») : un redémarrage de v1 pendant la promotion ne la coupe plus.
@@ -22,6 +23,12 @@
 #      réussie (lu dans promotion_history), restart, healthcheck. La base
 #      n'est PAS restaurée — les saisies faites depuis sont conservées.
 #      origin/main ne bouge pas : la prochaine promotion re-déploie.
+#  sudo ./scripts/promote_v2.sh --rotation-simulation
+#      Liste les sauvegardes promote_*.db que la rotation supprimerait, sans
+#      rien supprimer ni rien promouvoir.
+#  sudo ./scripts/promote_v2.sh --rotation
+#      Applique la rotation tout de suite, sans promotion. Elle tourne de
+#      toute façon à la fin de chaque promotion réussie.
 #
 # Le bouton /settings sur v1 appelle ce script via sudo.
 # Sudoers : sifa peut exécuter ce script sans mot de passe.
@@ -43,12 +50,29 @@ HEALTHZ_TIMEOUT=300
 SERVICE_NAME="mysifa"
 APP_USER="sifa"
 
+# Rotation des sauvegardes promote_*.db de BACKUP_DIR (voir
+# rotation_sauvegardes). Chaque promotion en écrit une copie complète de la
+# base et rien ne les supprimait : 32 Go au 16/12/2026, la moitié du disque.
+# On garde les SAUVEGARDES_RECENTES plus récentes, plus la plus ancienne de
+# chaque mois sur les SAUVEGARDES_MOIS derniers mois (mois en cours compris).
+SAUVEGARDES_RECENTES=20
+SAUVEGARDES_MOIS=12
+# 1 = la rotation liste ce qu'elle supprimerait sans rien supprimer.
+ROTATION_SIMULATION="${ROTATION_SIMULATION:-0}"
+
 NOTES="${1:-}"
 # Le mode passe par l'environnement dans l'unité détachée (elle ne reçoit
 # aucun argument), par $1 au premier passage.
 MODE="${PROMOTE_MODE:-promotion}"
 if [[ "$NOTES" == "--restaurer" ]]; then
     MODE="restaurer"
+    NOTES=""
+elif [[ "$NOTES" == "--rotation-simulation" ]]; then
+    MODE="rotation"
+    ROTATION_SIMULATION=1
+    NOTES=""
+elif [[ "$NOTES" == "--rotation" ]]; then
+    MODE="rotation"
     NOTES=""
 fi
 
@@ -151,6 +175,105 @@ con.close()
 PYEOF
 }
 
+# ─── Rotation des sauvegardes ────────────────────────────────────────
+# taille_lisible <octets> : « 812.4 Mo » ou « 31.7 Go ».
+taille_lisible() {
+    awk -v o="$1" 'BEGIN {
+        if (o >= 1073741824) printf "%.1f Go", o / 1073741824
+        else printf "%.1f Mo", o / 1048576
+    }'
+}
+
+# rotation_sauvegardes [sauvegarde_a_garder]
+#
+# Supprime les sauvegardes promote_AAAAMMJJ_HHMMSS.db de BACKUP_DIR qui ne sont
+# ni parmi les SAUVEGARDES_RECENTES plus récentes, ni la plus ancienne de leur
+# mois sur les SAUVEGARDES_MOIS derniers mois. La date est lue dans le NOM du
+# fichier, pas dans sa date de modification. Tout fichier dont le nom n'a pas
+# exactement cette forme est ignoré : rien d'autre dans le dossier, et aucun
+# autre dossier, n'est jamais touché.
+#
+# Le fichier passé en argument (la sauvegarde de la promotion en cours) est
+# conservé quoi qu'il arrive. Appelée seulement une fois la promotion réussie
+# et enregistrée : avant, la sauvegarde peut encore servir au rollback.
+#
+# Best-effort : retourne toujours 0, une suppression qui échoue est journalisée
+# et ne fait pas échouer la promotion.
+rotation_sauvegardes() {
+    local garder="${1:-}" nom f i n seuil an mois mois_f mois_prec="" garde
+    local fichiers=() a_supprimer=()
+    [[ -n "$garder" ]] && garder=$(basename "$garder")
+
+    if [[ ! -d "$BACKUP_DIR" ]]; then
+        log "    Dossier absent : $BACKUP_DIR — rien à faire"
+        return 0
+    fi
+
+    # Le glob sort dans l'ordre du nom, donc chronologique : les noms ont
+    # tous la même forme et ne diffèrent que par leurs chiffres.
+    for f in "$BACKUP_DIR"/promote_*.db; do
+        [[ -f "$f" && ! -L "$f" ]] || continue
+        nom=$(basename "$f")
+        [[ "$nom" =~ ^promote_[0-9]{8}_[0-9]{6}\.db$ ]] || continue
+        fichiers+=("$nom")
+    done
+    n=${#fichiers[@]}
+
+    # Premier mois retenu : le mois en cours moins (SAUVEGARDES_MOIS - 1).
+    an=$(date +%Y)
+    mois=$(( 10#$(date +%m) - SAUVEGARDES_MOIS + 1 ))
+    while (( mois < 1 )); do mois=$(( mois + 12 )); an=$(( an - 1 )); done
+    seuil=$(printf '%04d%02d' "$an" "$mois")
+
+    for (( i = 0; i < n; i++ )); do
+        nom=${fichiers[i]}
+        garde=0
+        (( i >= n - SAUVEGARDES_RECENTES )) && garde=1
+        mois_f=${nom:8:6}
+        # Parcours du plus ancien au plus récent : le premier fichier d'un
+        # mois est le plus ancien de ce mois.
+        if [[ "$mois_f" != "$mois_prec" ]]; then
+            mois_prec=$mois_f
+            (( 10#$mois_f >= 10#$seuil )) && garde=1
+        fi
+        [[ "$nom" == "$garder" ]] && garde=1
+        (( garde )) || a_supprimer+=("$nom")
+    done
+
+    local conservees=$(( n - ${#a_supprimer[@]} ))
+    log "    Politique : ${SAUVEGARDES_RECENTES} plus récentes + la plus ancienne de chaque mois depuis ${seuil:4:2}/${seuil:0:4}"
+    if (( ${#a_supprimer[@]} == 0 )); then
+        log "    Rien à supprimer : ${n} sauvegarde(s), toutes conservées"
+        return 0
+    fi
+
+    local taille total=0 supprimees=0 echecs=0
+    for nom in "${a_supprimer[@]}"; do
+        f="${BACKUP_DIR}/${nom}"
+        taille=$(wc -c < "$f" 2>/dev/null | tr -d '[:space:]')
+        taille=${taille:-0}
+        if [[ "$ROTATION_SIMULATION" == "1" ]]; then
+            log "    serait supprimée : ${nom} ($(taille_lisible "$taille"))"
+        elif rm -- "$f" 2>/dev/null; then
+            log "    supprimée : ${nom} ($(taille_lisible "$taille"))"
+        else
+            log "    suppression impossible : ${nom}"
+            echecs=$(( echecs + 1 ))
+            continue
+        fi
+        supprimees=$(( supprimees + 1 ))
+        total=$(( total + taille ))
+    done
+
+    if [[ "$ROTATION_SIMULATION" == "1" ]]; then
+        log "    SIMULATION : ${supprimees} sauvegarde(s) seraient supprimées, $(taille_lisible "$total") libérés ; ${conservees} conservée(s). Rien n'a été supprimé."
+    else
+        log "    ${supprimees} sauvegarde(s) supprimée(s), $(taille_lisible "$total") libérés ; ${conservees} conservée(s)"
+        (( echecs > 0 )) && log "    ${echecs} suppression(s) en échec : fichiers laissés en place"
+    fi
+    return 0
+}
+
 # ─── 0. Lancement détaché ────────────────────────────────────────────
 # Pourquoi : le bouton de v1 lance ce script comme enfant du service
 # mysifa-v1. Si v1 redémarre pendant la promotion — typiquement le cron qui
@@ -202,6 +325,23 @@ suivre() {
     done
 }
 
+# ─── Mode rotation seule (--rotation-simulation / --rotation) ────────
+# Ni unité détachée ni promotion : la rotation, au premier plan, puis sortie.
+# La vraie suppression prend le verrou des promotions, pour ne jamais tourner
+# pendant l'une d'elles ; la simulation ne touche à rien, verrou compris.
+if [[ "$MODE" == "rotation" ]]; then
+    if [[ "$ROTATION_SIMULATION" != "1" ]]; then
+        mkdir -p "$LOG_DIR" || fail "Dossier de journal impossible à créer : $LOG_DIR"
+        exec 9>"$VERROU"
+        if command -v flock >/dev/null 2>&1; then
+            flock -n 9 || fail "Une promotion est en cours : relancer la rotation après sa fin."
+        fi
+    fi
+    log "Rotation des sauvegardes de ${BACKUP_DIR}"
+    rotation_sauvegardes
+    exit 0
+fi
+
 if [[ -z "${PROMOTE_DETACHE:-}" ]] && command -v systemd-run >/dev/null 2>&1; then
     mkdir -p "$LOG_DIR" || fail "Dossier de journal impossible à créer : $LOG_DIR"
     # Refus immédiat si une promotion tourne déjà : sans ça, la seconde
@@ -236,6 +376,7 @@ if [[ -z "${PROMOTE_DETACHE:-}" ]] && command -v systemd-run >/dev/null 2>&1; th
             --setenv=PROMOTE_JOURNAL="$JOURNAL" \
             --setenv=PROMOTE_NOTES="$NOTES_FICHIER" \
             --setenv=PROMOTE_MODE="$MODE" \
+            --setenv=ROTATION_SIMULATION="$ROTATION_SIMULATION" \
             /bin/bash "$COPIE"; then
         clore "systemd-run a refusé de lancer la promotion (unité ${UNITE})."
     fi
@@ -371,6 +512,9 @@ print(row[0] if row else "")
     log ""
     log "==> Version précédente restaurée : ${PREV_HEAD:0:7} → ${CIBLE:0:7} (v${NEW_VERSION})"
     log "    La base n'a pas été touchée. Une nouvelle promotion re-déploiera staging."
+    log ""
+    log "Rotation des sauvegardes de base"
+    rotation_sauvegardes "$BACKUP_FILE"
     exit 0
 fi
 
@@ -637,6 +781,13 @@ fi
 # ─── 8. Historique de la release ─────────────────────────────────────
 log "8/8 Enregistrement dans l'historique des mises à jour"
 record_promotion "success" ""
+
+# ─── 9. Rotation des sauvegardes ─────────────────────────────────────
+# Ici et pas avant : le healthcheck est passé, plus aucun rollback ne relira
+# la sauvegarde. Celle de cette promotion est passée en argument et reste
+# en place quoi qu'il arrive.
+log "9/9 Rotation des sauvegardes de base"
+rotation_sauvegardes "$BACKUP_FILE"
 
 log ""
 log "==> Promotion réussie : ${PREV_HEAD:0:7} → ${NEW_HEAD:0:7} (v${NEW_VERSION})"
