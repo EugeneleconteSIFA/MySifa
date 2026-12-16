@@ -38,6 +38,7 @@ from datetime import datetime
 
 from config import (
     MACHINE_BRUTS_RETENTION_JOURS,
+    MACHINE_DIRECT_MUET_S,
     MACHINE_SIGNAUX_BRUTS_DB,
     MACHINE_SIGNAUX_DB,
 )
@@ -83,6 +84,10 @@ _SCHEMA_HIST = {
                nb_recus      INTEGER NOT NULL DEFAULT 0,
                nb_enregistres INTEGER NOT NULL DEFAULT 0
            )""",
+    ],
+    # Battement du collecteur 1.1 : il dit si l'automate lui répond.
+    2: [
+        "ALTER TABLE collecteurs ADD COLUMN automate_ok INTEGER",
     ],
 }
 
@@ -236,12 +241,14 @@ def config_collecteur(conn, source_id):
 # ─── Réception d'un lot ──────────────────────────────────────────────
 
 def enregistrer_lot(conn_prod, source_id, valeurs, collecteur="", version="",
-                    maintenant_ms=None):
+                    maintenant_ms=None, automate_ok=None):
     """Range un lot de changements de valeur.
 
     `valeurs` : liste de dicts {"n": nom, "t": horodatage ms UTC, "v": valeur}.
     `conn_prod` : connexion à production.db, lue pour le référentiel, écrite
     seulement pour déclarer une variable inconnue.
+    `automate_ok` : le collecteur dit si l'automate lui répond. Un lot vide est
+    un battement : rien n'est rangé, seul l'état du collecteur est rafraîchi.
 
     Renvoie un bilan. Lève LookupError (source inconnue), PermissionError
     (source désactivée) ou ValueError (lot trop gros).
@@ -325,17 +332,20 @@ def enregistrer_lot(conn_prod, source_id, valeurs, collecteur="", version="",
         )
         h.execute(
             """INSERT INTO collecteurs (source_id, collecteur, version, dernier_envoi,
-                                        dernier_ts_ms, nb_recus, nb_enregistres)
-               VALUES (?, ?, ?, ?, ?, ?, ?)
+                                        dernier_ts_ms, nb_recus, nb_enregistres,
+                                        automate_ok)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(source_id) DO UPDATE SET
                    collecteur = excluded.collecteur, version = excluded.version,
                    dernier_envoi = excluded.dernier_envoi,
+                   automate_ok = COALESCE(excluded.automate_ok, collecteurs.automate_ok),
                    dernier_ts_ms = MAX(COALESCE(collecteurs.dernier_ts_ms, 0),
                                        COALESCE(excluded.dernier_ts_ms, 0)),
                    nb_recus = collecteurs.nb_recus + excluded.nb_recus,
                    nb_enregistres = collecteurs.nb_enregistres + excluded.nb_enregistres""",
             (source_id, (collecteur or "")[:100], (version or "")[:40], recu_le,
-             dernier_ts, len(valeurs), enregistres),
+             dernier_ts, len(valeurs), enregistres,
+             None if automate_ok is None else int(bool(automate_ok))),
         )
         h.commit()
 
@@ -364,3 +374,349 @@ def purger_bruts(maintenant_ms=None):
             ).rowcount
         b.commit()
     return n
+
+
+# ─── Vue en direct ───────────────────────────────────────────────────
+# Lecture seule : production.db pour le référentiel, la base historique pour
+# la dernière valeur et l'état du collecteur. Rien n'est écrit.
+
+_PREFIXES_NOM = ("bt", "b", "i", "r", "s")
+_SUFFIXES_NOM = ("_mmi", "Alm", "Warn", "_PB")
+
+
+def libelle_par_defaut(nom):
+    """Nom lisible tiré du nom automate, tant que Paramètres n'a pas donné de
+    libellé : « bGuardOpenedFestoonFrontDoorAlm » → « Guard opened festoon
+    front door »."""
+    n = nom or ""
+    for suf in _SUFFIXES_NOM * 2:
+        if n.endswith(suf) and len(n) > len(suf):
+            n = n[: -len(suf)]
+    for pre in _PREFIXES_NOM:
+        suite = n[len(pre):len(pre) + 1]
+        if n.startswith(pre) and (suite.isupper() or suite.isdigit()):
+            n = n[len(pre):]
+            break
+    mots, mot = [], ""
+    for i, c in enumerate(n.replace("_", " ")):
+        if c == " ":
+            if mot:
+                mots.append(mot)
+            mot = ""
+            continue
+        suivant = n[i + 1] if i + 1 < len(n) else ""
+        if mot and c.isupper() and (not mot[-1].isupper() or suivant.islower()):
+            mots.append(mot)
+            mot = ""
+        mot += c
+    if mot:
+        mots.append(mot)
+    if not mots:
+        return nom or ""
+    texte = " ".join(m if (m.isupper() and len(m) > 1) else m.lower() for m in mots)
+    return texte[:1].upper() + texte[1:]
+
+
+def _vrai(valeur):
+    if valeur is None:
+        return False
+    if isinstance(valeur, (int, float)):
+        return valeur != 0
+    return str(valeur).strip().lower() in ("1", "true", "vrai")
+
+
+def _age_s(texte, maintenant):
+    try:
+        return max(0, int((maintenant - datetime.strptime(texte, "%Y-%m-%dT%H:%M:%S")).total_seconds()))
+    except (TypeError, ValueError):
+        return None
+
+
+def etat_direct(conn_prod, machine_id=None, maintenant=None):
+    """État en direct de chaque source active (ou de celles d'une machine).
+
+    Statut, du plus grave au plus normal :
+      jamais               aucun envoi reçu de cette source
+      collecteur_muet      rien reçu depuis MACHINE_DIRECT_MUET_S
+      automate_injoignable le collecteur vit mais l'automate ne répond pas
+      production / arret   d'après la variable de rôle « vitesse »
+      connecte             pas de variable « vitesse » pour trancher
+    """
+    maintenant = maintenant or datetime.now()
+    sql = (
+        "SELECT s.id, s.libelle, s.machine_id, s.actif, m.nom AS machine_nom "
+        "FROM machine_sources s JOIN machines m ON m.id = s.machine_id WHERE s.actif = 1"
+    )
+    args = []
+    if machine_id is not None:
+        sql += " AND s.machine_id = ?"
+        args.append(machine_id)
+    sources = [dict(r) for r in conn_prod.execute(sql + " ORDER BY m.nom, s.libelle", args)]
+    if not sources:
+        return []
+    ids = [s["id"] for s in sources]
+    marques = ",".join("?" * len(ids))
+    variables = {}
+    for r in conn_prod.execute(
+        f"SELECT id, source_id, nom, libelle, unite, role, afficher, ordre, decimales, "
+        f"cible_variable_id FROM machine_variables WHERE source_id IN ({marques})", ids
+    ):
+        variables[r["id"]] = dict(r)
+
+    with historique_db() as h:
+        courant = {
+            r["variable_id"]: (r["valeur"], r["ts_ms"])
+            for r in h.execute(
+                f"SELECT variable_id, valeur, ts_ms FROM courant WHERE source_id IN ({marques})", ids
+            )
+        }
+        collecteurs = {
+            r["source_id"]: dict(r)
+            for r in h.execute(
+                f"SELECT source_id, collecteur, version, dernier_envoi, automate_ok "
+                f"FROM collecteurs WHERE source_id IN ({marques})", ids
+            )
+        }
+
+    sortie = []
+    for s in sources:
+        vs = [v for v in variables.values() if v["source_id"] == s["id"]]
+        c = collecteurs.get(s["id"])
+        age = _age_s(c["dernier_envoi"], maintenant) if c else None
+
+        def valeur(v):
+            return courant.get(v["id"], (None, None))
+
+        tuiles = []
+        for v in sorted((v for v in vs if v["afficher"]), key=lambda v: (v["ordre"], v["id"])):
+            val, ts = valeur(v)
+            cible = None
+            if v["cible_variable_id"] and v["cible_variable_id"] in variables:
+                cible = valeur(variables[v["cible_variable_id"]])[0]
+            tuiles.append({
+                "id": v["id"], "libelle": v["libelle"] or libelle_par_defaut(v["nom"]),
+                "unite": v["unite"] or "", "role": v["role"], "decimales": v["decimales"],
+                "valeur": val, "ts_ms": ts, "cible": cible,
+            })
+
+        alarmes = []
+        for v in vs:
+            if v["role"] not in ("alarme", "avertissement"):
+                continue
+            val, ts = valeur(v)
+            if _vrai(val):
+                alarmes.append({
+                    "id": v["id"], "role": v["role"], "ts_ms": ts,
+                    "libelle": v["libelle"] or libelle_par_defaut(v["nom"]),
+                })
+        alarmes.sort(key=lambda a: (a["role"] != "alarme", -(a["ts_ms"] or 0)))
+
+        vitesse = next((v for v in sorted(vs, key=lambda v: v["ordre"]) if v["role"] == "vitesse"), None)
+        v_val = valeur(vitesse)[0] if vitesse else None
+        if not c:
+            statut = "jamais"
+        elif age is None or age > MACHINE_DIRECT_MUET_S:
+            statut = "collecteur_muet"
+        elif c.get("automate_ok") == 0:
+            statut = "automate_injoignable"
+        elif vitesse is None or v_val is None:
+            statut = "connecte"
+        else:
+            statut = "production" if _vrai(v_val) and float(v_val) > 0 else "arret"
+
+        sortie.append({
+            "source_id": s["id"], "source": s["libelle"],
+            "machine_id": s["machine_id"], "machine": s["machine_nom"],
+            "statut": statut,
+            "vitesse": None if vitesse is None else {
+                "libelle": vitesse["libelle"] or libelle_par_defaut(vitesse["nom"]),
+                "unite": vitesse["unite"] or "", "valeur": v_val,
+            },
+            "collecteur": None if not c else {
+                "poste": c["collecteur"], "version": c["version"],
+                "dernier_envoi": c["dernier_envoi"], "age_s": age,
+                "automate_ok": None if c.get("automate_ok") is None else bool(c["automate_ok"]),
+            },
+            "tuiles": tuiles,
+            "alarmes": alarmes,
+        })
+    return sortie
+
+
+# ─── Référentiel : lecture et édition (Paramètres) ───────────────────
+# Seules ces fonctions modifient le référentiel, et seulement les champs
+# listés : le nom automate d'une variable et sa source ne bougent jamais (ils
+# sont la clé de rapprochement avec ce que l'automate envoie).
+
+CHAMPS_SOURCE = {"libelle", "adresse", "espace", "intervalle_ms", "actif"}
+CHAMPS_VARIABLE = {"libelle", "unite", "role", "bande_morte", "enregistrer",
+                   "afficher", "ordre", "decimales", "cible_variable_id"}
+
+
+def sources(conn_prod, machine_id=None):
+    sql = (
+        "SELECT s.id, s.machine_id, m.nom AS machine, s.libelle, s.protocole, s.adresse, "
+        "s.espace, s.intervalle_ms, s.actif, "
+        "(SELECT COUNT(*) FROM machine_variables v WHERE v.source_id = s.id) AS nb_variables "
+        "FROM machine_sources s JOIN machines m ON m.id = s.machine_id"
+    )
+    args = []
+    if machine_id is not None:
+        sql += " WHERE s.machine_id = ?"
+        args.append(machine_id)
+    lignes = [dict(r) for r in conn_prod.execute(sql + " ORDER BY m.nom, s.libelle", args)]
+    if lignes:
+        with historique_db() as h:
+            col = {r["source_id"]: dict(r) for r in h.execute(
+                "SELECT source_id, collecteur, version, dernier_envoi, automate_ok, "
+                "nb_recus, nb_enregistres FROM collecteurs")}
+        for l in lignes:
+            l["collecteur"] = col.get(l["id"])
+    return lignes
+
+
+def variables_source(conn_prod, source_id):
+    lignes = [dict(r) for r in conn_prod.execute(
+        "SELECT id, nom, libelle, unite, role, type_valeur, bande_morte, enregistrer, "
+        "afficher, ordre, decimales, cible_variable_id FROM machine_variables "
+        "WHERE source_id = ? ORDER BY afficher DESC, ordre, nom", (source_id,))]
+    with historique_db() as h:
+        cour = {r["variable_id"]: (r["valeur"], r["ts_ms"]) for r in h.execute(
+            "SELECT variable_id, valeur, ts_ms FROM courant WHERE source_id = ?", (source_id,))}
+    for l in lignes:
+        l["valeur"], l["ts_ms"] = cour.get(l["id"], (None, None))
+        l["libelle_defaut"] = libelle_par_defaut(l["nom"])
+    return lignes
+
+
+def _texte(v, maxi):
+    if v is None:
+        return None
+    v = str(v).strip()
+    if len(v) > maxi:
+        raise ValueError(f"Texte trop long ({maxi} caractères au plus).")
+    return v or None
+
+
+def _verifier_variable(conn_prod, var_id, champs):
+    propres = {}
+    for k, v in champs.items():
+        if k not in CHAMPS_VARIABLE:
+            raise ValueError(f"Champ « {k} » non modifiable.")
+        if k == "libelle":
+            propres[k] = _texte(v, 120)
+        elif k == "unite":
+            propres[k] = _texte(v, 20)
+        elif k == "role":
+            if v not in ROLES:
+                raise ValueError("Rôle inconnu — " + ", ".join(ROLES) + ".")
+            propres[k] = v
+        elif k == "bande_morte":
+            f = float(v or 0)
+            if not math.isfinite(f) or f < 0:
+                raise ValueError("Bande morte invalide — nombre positif ou nul.")
+            propres[k] = f
+        elif k in ("enregistrer", "afficher"):
+            propres[k] = 1 if v else 0
+        elif k == "ordre":
+            propres[k] = int(v or 0)
+        elif k == "decimales":
+            if v in (None, ""):
+                propres[k] = None
+            else:
+                d = int(v)
+                if not 0 <= d <= 6:
+                    raise ValueError("Décimales : entre 0 et 6.")
+                propres[k] = d
+        elif k == "cible_variable_id":
+            if v in (None, "", 0):
+                propres[k] = None
+            else:
+                ok = conn_prod.execute(
+                    "SELECT 1 FROM machine_variables c JOIN machine_variables v "
+                    "ON v.source_id = c.source_id WHERE c.id = ? AND v.id = ? AND c.id != v.id",
+                    (int(v), var_id)).fetchone()
+                if not ok:
+                    raise ValueError("Objectif : une autre variable de la même source.")
+                propres[k] = int(v)
+    return propres
+
+
+def modifier_variable(conn_prod, var_id, champs):
+    """Met à jour les champs qualifiables d'une variable. Renvoie (avant, après)."""
+    avant = conn_prod.execute("SELECT * FROM machine_variables WHERE id = ?", (var_id,)).fetchone()
+    if not avant:
+        raise LookupError(f"Variable {var_id} inconnue.")
+    propres = _verifier_variable(conn_prod, var_id, champs)
+    if propres:
+        conn_prod.execute(
+            "UPDATE machine_variables SET " + ", ".join(f"{k} = ?" for k in propres) + " WHERE id = ?",
+            (*propres.values(), var_id))
+        conn_prod.commit()
+    apres = conn_prod.execute("SELECT * FROM machine_variables WHERE id = ?", (var_id,)).fetchone()
+    return dict(avant), dict(apres)
+
+
+def _verifier_source(champs):
+    propres = {}
+    for k, v in champs.items():
+        if k not in CHAMPS_SOURCE:
+            raise ValueError(f"Champ « {k} » non modifiable.")
+        if k == "libelle":
+            propres[k] = _texte(v, 80)
+            if not propres[k]:
+                raise ValueError("Libellé obligatoire.")
+        elif k == "adresse":
+            a = _texte(v, 200)
+            if not a or not a.startswith("opc.tcp://"):
+                raise ValueError("Adresse invalide — opc.tcp://hôte:port.")
+            propres[k] = a
+        elif k == "espace":
+            propres[k] = _texte(v, 200)
+        elif k == "intervalle_ms":
+            i = int(v)
+            if not 200 <= i <= 60_000:
+                raise ValueError("Intervalle de lecture : entre 200 ms et 60 s.")
+            propres[k] = i
+        elif k == "actif":
+            propres[k] = 1 if v else 0
+    return propres
+
+
+def modifier_source(conn_prod, source_id, champs):
+    avant = conn_prod.execute("SELECT * FROM machine_sources WHERE id = ?", (source_id,)).fetchone()
+    if not avant:
+        raise LookupError(f"Source {source_id} inconnue.")
+    propres = _verifier_source(champs)
+    if propres:
+        conn_prod.execute(
+            "UPDATE machine_sources SET " + ", ".join(f"{k} = ?" for k in propres) + " WHERE id = ?",
+            (*propres.values(), source_id))
+        conn_prod.commit()
+    apres = conn_prod.execute("SELECT * FROM machine_sources WHERE id = ?", (source_id,)).fetchone()
+    return dict(avant), dict(apres)
+
+
+def creer_source(conn_prod, machine_id, champs):
+    if not conn_prod.execute("SELECT 1 FROM machines WHERE id = ?", (machine_id,)).fetchone():
+        raise LookupError(f"Machine {machine_id} inconnue.")
+    propres = _verifier_source({"intervalle_ms": 1000, "actif": 1, **champs})
+    for k in ("libelle", "adresse"):
+        if not propres.get(k):
+            raise ValueError("Libellé et adresse obligatoires.")
+    # La contrainte UNIQUE laisse passer deux espaces NULL : on compare ici.
+    if conn_prod.execute(
+        "SELECT 1 FROM machine_sources WHERE machine_id = ? AND adresse = ? "
+        "AND COALESCE(espace, '') = COALESCE(?, '')",
+        (machine_id, propres["adresse"], propres.get("espace"))).fetchone():
+        raise ValueError("Cette machine a déjà une source à cette adresse.")
+    try:
+        cur = conn_prod.execute(
+            "INSERT INTO machine_sources (machine_id, libelle, protocole, adresse, espace, "
+            "intervalle_ms, actif) VALUES (?, ?, 'opcua', ?, ?, ?, ?)",
+            (machine_id, propres["libelle"], propres["adresse"], propres.get("espace"),
+             propres["intervalle_ms"], propres["actif"]))
+    except sqlite3.IntegrityError:
+        raise ValueError("Cette machine a déjà une source à cette adresse.")
+    conn_prod.commit()
+    return cur.lastrowid

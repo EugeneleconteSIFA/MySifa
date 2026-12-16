@@ -1925,6 +1925,16 @@ AIDE_MACHINE_IA_MODELE = os.getenv("AIDE_MACHINE_IA_MODELE", "claude-sonnet-5-5"
 # Dossier racine de la GED (explorateur de documents) qui reçoit les notices
 # et documents machine, un sous-dossier par machine.
 AIDE_MACHINE_GED_DOSSIER = os.getenv("AIDE_MACHINE_GED_DOSSIER", "Documentation machines")
+
+# Données machine en direct (OPC UA, docs/donnees-machine-opcua.md). Qui voit
+# la vue en direct dans /fabrication et MyProd › Production, et qui qualifie
+# les sources et variables dans Paramètres › Machines › Données automate.
+# Superadmin pendant la semaine d'essai : élargir le jeu suffit à ouvrir.
+ROLES_MACHINE_DIRECT = {ROLE_SUPERADMIN}
+ROLES_MACHINE_SIGNAUX_EDITION = {ROLE_SUPERADMIN}
+# Sans nouvelle du collecteur depuis ce délai, la vue dit « collecteur muet »
+# (le collecteur envoie au moins toutes les 20 s, même machine arrêtée).
+MACHINE_DIRECT_MUET_S = int(os.getenv("MACHINE_DIRECT_MUET_S", "60"))
 AIDE_MACHINE_GED_TOUTES = os.getenv("AIDE_MACHINE_GED_TOUTES", "Toutes machines")
 # Texte de documentation envoyé à l'IA par question (caractères). Au-delà, les
 # documents les plus proches de la question passent en premier.
