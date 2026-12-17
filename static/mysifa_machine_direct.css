@@ -126,3 +126,8 @@ div.md-seg-ligne{cursor:default}
 .md-decl-heure{font-variant-numeric:tabular-nums;font-weight:600}
 .md-decl-texte{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
 .md-decl-retirer{min-height:24px;padding:0 8px;font-size:11px}
+.md-dossiers{flex-basis:100%;display:flex;flex-direction:column;gap:4px;margin-top:4px}
+.md-dossier-ligne{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;border:1px solid var(--border);border-radius:8px}
+.md-dossier-no{font-size:13px;font-weight:700}
+.md-dossier-meta{font-size:12px;color:var(--muted)}
+.md-dossier-puces{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
