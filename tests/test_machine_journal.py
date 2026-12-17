@@ -139,8 +139,9 @@ def test_segments_et_vitesses():
     t = j["totaux"]
     assert (t["production_s"], t["marche_s"], t["arret_s"], t["calage_s"]) == (1100, 1090, 210, 300), t
     assert t["metres"] == 1816 and t["arrets_nb"] == 2 and t["a_qualifier"] == 1, t
-    # Effective : 1816 m ÷ (1100 + 210 + 300) s, calage compris.
-    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 68, t
+    # Effective : 1816 m ÷ (1100 s de production, micro-arrêts compris,
+    # + 200 s d'arrêts), calage exclu.
+    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 84, t
     assert [x["no_dossier"] for x in j["dossiers"]] == ["B", "A"], j["dossiers"]
     assert _nb_saisies() == avant + 3, "le journal n'écrit rien dans la saisie"
 
@@ -183,8 +184,8 @@ def test_dossier_en_cours():
     assert d["no_dossier"] == "B" and d["conducteur"] == OPERATEUR and d["actif"], d
     t = d["bilan"]["totaux"]
     assert (t["calage_s"], t["production_s"], t["metres"]) == (300, 300, 500), t
-    # 500 m en 10 min, du début du dossier à maintenant, calage compris.
-    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 50, t
+    # 500 m en 5 min de production : les 5 min de calage ne comptent pas.
+    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 100, t
 
 
 def test_declarations():

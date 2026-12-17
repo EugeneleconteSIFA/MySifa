@@ -282,7 +282,7 @@
     trou: { lib: "Sans données", cls: "md-seg-trou" },
   };
   var DEF_MARCHE = "Mètres produits ÷ temps où la machine tourne (micro-arrêts retirés).";
-  var DEF_EFFECTIVE = "Mètres produits ÷ temps écoulé entre le début et la fin de chaque passage du dossier, additionnés : production, arrêts et calage compris, nuit entre deux passages non. Seules les périodes sans données sont retirées.";
+  var DEF_EFFECTIVE = "Mètres produits ÷ temps de production et d'arrêts de chaque passage du dossier, additionnés. Calage, changement de dossier, nuit entre deux passages et périodes sans données non comptés.";
 
   function blocArrets(sid) {
     var b = { sid: sid, jour: aujourdhui(), data: null, erreur: null, ouverts: {}, charge: 0, chargement: false,
