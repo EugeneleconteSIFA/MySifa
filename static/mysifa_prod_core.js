@@ -15888,6 +15888,11 @@ function saisiesAvecDurees(baseRows){
 // relevé avant le début du calage. Même règle que gache_calage() côté serveur
 // (app/services/calage_cloture.py) : une saisie d'une autre catégorie coupe
 // la suite, un relevé manquant laisse les mètres vides.
+// Une saisie de calage faite alors que le dossier a déjà produit dans ce
+// passage (changement de contre-partie en cours de dossier, par exemple)
+// n'est pas un calage : la machine produisait, c'est de la production. Le
+// passage s'arrête à un autre dossier ou à la clôture du dossier ; une relève
+// (89 sans clôture puis 01 du même dossier) ne l'arrête pas.
 function saisiesMarquerFinsCalage(rows){
   const HORS = new Set(['alert_ack', 'stock_pf', 'stock_mp']);
   const chrono = rows.filter(r => !HORS.has(r.kind) && !HORS.has(r.operation_category)
@@ -15903,9 +15908,14 @@ function saisiesMarquerFinsCalage(rows){
     return v != null && v !== '' ? parseFloat(v) : null;
   };
   chrono.forEach(r=>{
-    const st = parMachine[r.machine||''] || (parMachine[r.machine||''] = {debut:null, ctrAvant:null, dernierCtr:null, derniere:null});
+    const st = parMachine[r.machine||''] || (parMachine[r.machine||''] = {debut:null, ctrAvant:null, dernierCtr:null, derniere:null,
+                                                                          dossier:null, produit:false});
     const cat = r.operation_category || '';
-    if(cat === 'calage'){
+    const dos = String(r.no_dossier || '').trim();
+    if(dos && dos !== st.dossier){ st.dossier = dos; st.produit = false; }
+    if(cat === 'calage' && st.produit){
+      // Calage en cours de dossier : compté en production, ne coupe rien.
+    } else if(cat === 'calage'){
       if(st.debut == null){ st.debut = r.date_operation; st.ctrAvant = st.dernierCtr; }
       st.derniere = r;
     } else if(cat === 'production' && st.debut != null){
@@ -15918,6 +15928,8 @@ function saisiesMarquerFinsCalage(rows){
     } else {
       st.debut = null;
     }
+    if(cat === 'production') st.produit = true;
+    if(r.operation_code === '89' && Number(r.fin_dossier) === 1){ st.dossier = null; st.produit = false; }
     const c = compteur(r);
     if(c != null) st.dernierCtr = c;
   });

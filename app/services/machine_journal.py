@@ -16,10 +16,13 @@ arrêt) :
 - production : la machine tourne ; les micro-arrêts (plus courts que
   `arret_duree_min_s`) y sont comptés à part, sans ligne à eux ;
 - arrêt : vitesse sous `arret_vitesse_max` au moins `arret_duree_min_s` ;
-- calage : après « 01 Démarrer un dossier » ou une opération de calage, tout
-  ce qui précède la première marche stable (`marche_stable_s` sans
-  interruption) — le calage se déduit du dossier ; un arrêt que le
-  conducteur a expliqué par un calage aussi ;
+- calage : au début du passage d'un nouveau dossier (« 01 Démarrer un
+  dossier » ou une opération de calage, sur un autre dossier que celui qui
+  tournait, ou sur le même après sa clôture), jusqu'à la première saisie de
+  production ; sans elle, jusqu'à la première marche stable
+  (`marche_stable_s` sans interruption). Reprendre le dossier qui tournait
+  (relève, lendemain) n'est pas un calage ; un changement de contre-partie
+  en cours de dossier non plus : ses arrêts restent des arrêts ;
 - sans données : le collecteur ne lisait pas l'automate.
 
 Passages d'un dossier : il court de « Démarrer un dossier » (ou d'un dossier
@@ -61,6 +64,9 @@ DECLARATION_MAX_H = 14
 DECLARATION_RECUL_H = 12
 TYPES_DECLARATION = ("arrivee", "depart", "dossier", "fin")
 TEXTE_MAX = 120
+# Un état qui ne dure pas plus que ça est un rebond de saisie, pas un
+# changement : la relève saisit 89, 87, 86 et 01 en quelques secondes.
+REBOND_S = 60
 # Recherche des passages d'un dossier.
 DOSSIER_RECUL_JOURS = 14
 COMMENTAIRE_MAX = 500
@@ -128,7 +134,17 @@ class Contexte:
     d'un dossier déclaré, jusqu'à « Fin de production », un départ ou un
     dossier terminé). Une arrivée reprend le dernier dossier s'il n'est pas
     clôturé. Sans rien pendant DECLARATION_MAX_H, le passage s'arrête et plus
-    personne n'est en poste."""
+    personne n'est en poste.
+
+    Les segments ne voient que les états qui durent plus de REBOND_S : la
+    relève (89, 87, 86 puis 01 du même dossier en quelques secondes) ne fait
+    qu'un changement de conducteur.
+
+    `debuts_calage` : instants où commence le passage d'un AUTRE dossier (ou
+    du même après sa clôture). Reprendre le dossier qui tournait — relève,
+    lendemain matin — n'est pas un calage, même par « Démarrer un dossier ».
+    `productions` : saisies de la catégorie production, qui terminent le
+    calage."""
 
     LIMITE_MS = DECLARATION_MAX_H * 3_600_000
 
@@ -137,8 +153,10 @@ class Contexte:
         evs += [(d["ts_ms"], 1, "declaration", d) for d in declarations]
         self.evs = sorted(evs, key=lambda e: (e[0], e[1]))
         self.changements = []            # [(ts, état valable à partir de ts)]
+        self.debuts_calage, self.productions = [], []
         e = _etat_vide()
         dernier = None
+        dossier_tournant, clos_tournant = "", False
         for ts, _, genre, x in self.evs:
             if dernier is not None and (e["actif"] or e["conducteur"]) and ts - dernier > self.LIMITE_MS:
                 e = dict(e, actif=False, conducteur="", conducteur_origine=None)
@@ -146,10 +164,32 @@ class Contexte:
             e = dict(e)
             self._appliquer(e, ts, genre, x)
             self.changements.append((ts, e))
+            ouvre = (x["code"] == MACHINE_CODE_DEBUT_DOSSIER or x["categorie"] in MACHINE_CATEGORIES_CALAGE) \
+                if genre == "saisie" else x["type"] == "dossier"
+            if ouvre and e["actif"] and e["dossier"] and (e["dossier"] != dossier_tournant or clos_tournant):
+                self.debuts_calage.append(ts)
+            if e["dossier"]:
+                dossier_tournant, clos_tournant = e["dossier"], e["clos"]
+            if genre == "saisie" and x["categorie"] == "production":
+                self.productions.append(ts)
             dernier = ts
         if dernier is not None and (e["actif"] or e["conducteur"]):
             self.changements.append((dernier + self.LIMITE_MS,
                                      dict(e, actif=False, conducteur="", conducteur_origine=None)))
+        # États durables : un changement suivi d'un autre en moins de
+        # REBOND_S est sauté.
+        sig, avant = [], self._cle(_etat_vide())
+        for ts, x in self.changements:
+            if self._cle(x) != avant:
+                sig.append((ts, x))
+                avant = self._cle(x)
+        garde = [c for i, c in enumerate(sig)
+                 if i == len(sig) - 1 or sig[i + 1][0] - c[0] >= REBOND_S * 1000]
+        self.stables, avant = [], self._cle(_etat_vide())
+        for ts, x in garde:
+            if self._cle(x) != avant:
+                self.stables.append((ts, x))
+                avant = self._cle(x)
 
     @staticmethod
     def _appliquer(e, ts, genre, x):
@@ -205,14 +245,18 @@ class Contexte:
 
     def bascules(self, debut_ms, fin_ms):
         """Instants de [debut, fin] où le dossier, son passage ou le conducteur
-        changent (une saisie qui ne change rien ne coupe pas un segment)."""
-        sortie, avant = [], self._cle(self.a(debut_ms))
-        for ts, e in self.changements:
-            if debut_ms < ts < fin_ms and self._cle(e) != avant:
-                sortie.append(ts)
-            if ts > debut_ms:
-                avant = self._cle(e)
-        return sortie
+        changent durablement (une saisie qui ne change rien, ou un rebond, ne
+        coupe pas un segment)."""
+        return [ts for ts, _ in self.stables if debut_ms < ts < fin_ms]
+
+    def stable(self, t_ms):
+        """État durable à t (celui qui sert aux segments)."""
+        r = _etat_vide()
+        for ts, e in self.stables:
+            if ts > t_ms:
+                break
+            r = e
+        return dict(r)
 
     def a(self, t_ms):
         r = _etat_vide()
@@ -230,8 +274,8 @@ class Contexte:
         for i in range(len(bornes) - 1):
             if bornes[i + 1] <= bornes[i]:
                 continue
-            etat = self.a(bornes[i])
-            apres = self.a(bornes[i + 1]) if i + 1 < len(bornes) - 1 or bornes[i + 1] < fin_ms else None
+            etat = self.stable(bornes[i])
+            apres = self.stable(bornes[i + 1]) if i + 1 < len(bornes) - 1 or bornes[i + 1] < fin_ms else None
             sortie.append({"debut": bornes[i], "fin": bornes[i + 1], "etat": etat,
                            "clos_fin": bool(apres and etat["actif"] and apres["clos"]
                                             and apres["dossier"] == etat["dossier"])})
@@ -339,15 +383,26 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
     # Saisies : dossier et conducteur en vigueur, cause saisie, débuts de calage.
     contexte, saisies, decls = _contexte(conn, src, source_id, a, z)
     interruptions = [(e["debut_ms"], e["f"]) for e in grands]
-    debuts_calage = [_ms(s["quand"]) for s in saisies
-                     if s["code"] == MACHINE_CODE_DEBUT_DOSSIER or s["categorie"] in MACHINE_CATEGORIES_CALAGE]
-    debuts_calage += [x["ts_ms"] for x in decls if x["type"] == "dossier"]
+    # Calage : du début du passage d'un nouveau dossier jusqu'à la première
+    # saisie de production (le conducteur sait quand il a fini de caler,
+    # même s'il a fait tourner la machine pour ses essais) ; sans saisie de
+    # production, jusqu'à la première marche stable.
+    debuts = sorted(set(contexte.debuts_calage))
     fenetres = []
-    for t0 in sorted(set(debuts_calage)):
+    for i, t0 in enumerate(debuts):
         if t0 >= z:
             continue
-        stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]))
-        fenetres.append((t0, stable if stable is not None else z))
+        suivant = debuts[i + 1] if i + 1 < len(debuts) else None
+        prod = next((t for t in contexte.productions if t > t0 and (suivant is None or t < suivant)), None)
+        if prod is not None:
+            fin_cal = prod
+        else:
+            stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]))
+            fin_cal = stable if stable is not None else z
+        if suivant is not None:
+            fin_cal = min(fin_cal, suivant)
+        if fin_cal > a:
+            fenetres.append((t0, fin_cal))
 
     # Coupe aux débuts de calage et aux changements de contexte (un segment
     # porte un seul passage de dossier, un seul conducteur), puis type calage
@@ -367,7 +422,8 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
                 m["ouvert"] = False
             morceaux.append(m)
     for m in morceaux:
-        if m["type"] != "trou" and any(f0 <= m["debut_ms"] and m["fin_ms"] <= f1 for f0, f1 in fenetres):
+        if m["type"] != "trou" and contexte.stable(m["debut_ms"])["actif"] \
+                and any(f0 <= m["debut_ms"] and m["fin_ms"] <= f1 for f0, f1 in fenetres):
             m["calage_dossier"] = True
 
     with ms.bruts_db() as b:
@@ -394,7 +450,7 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             continue
         v0, v1 = valeurs.get(d), valeurs.get(f)
         metres = round(v1 - v0) if v0 is not None and v1 is not None and v1 >= v0 else None
-        ctx = contexte.a(d)
+        ctx = contexte.stable(d)
         seg = {
             "type": m["type"], "debut_ms": d, "fin_ms": f, "duree_s": duree_s,
             "debut": _heure(d), "fin": None if m["ouvert"] else _heure(f),
@@ -424,8 +480,10 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
                                 "le": justif["quand"].strftime("%H:%M")}
             else:
                 seg["cause"] = None
-            cat = (justif or {}).get("categorie")
-            if (q is None and cat in MACHINE_CATEGORIES_CALAGE) or m.get("calage_dossier"):
+            # Un arrêt expliqué par un code de calage (changement de
+            # contre-partie…) hors du calage de début de dossier reste un
+            # arrêt : le dossier produisait.
+            if m.get("calage_dossier"):
                 seg["type"] = "calage"
         elif m.get("calage_dossier"):
             seg["type"] = "calage"

@@ -248,11 +248,22 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    - **Vitesse à 0 = arrêt**, sans exception. Segments : production (les
      micro-arrêts y restent, comptés à part), arrêt (au moins
      `arret_duree_min_s`), calage, sans données (collecteur muet).
-   - **Calage déduit du dossier** : après « 01 Démarrer un dossier » ou un
-     calage, tout ce qui précède la première marche sans interruption d'au
-     moins `marche_stable_s` (120 s, Paramètres, migration
-     `machine_sources_marche_stable`). Un arrêt expliqué par un code de
-     calage est aussi du calage.
+   - **Calage déduit du dossier** (corrigé le 17/12 sur les cas réels de la
+     Cohésio 2) : il commence au passage d'un NOUVEAU dossier (01 ou
+     opération de calage sur un autre dossier que celui qui tournait, ou sur
+     le même après sa clôture) et finit à la première saisie de production —
+     le conducteur sait quand il a fini de caler, même s'il a fait tourner la
+     machine pour ses essais. Sans saisie de production, première marche
+     stable de `marche_stable_s` (120 s, Paramètres). Reprendre le dossier qui
+     tournait (relève de 12:52 : 89, 87, 86, 01 du même dossier) n'est pas un
+     calage ; un changement de contre-partie en cours de dossier non plus :
+     son arrêt reste un arrêt, cause 59.
+   - **Rebonds** : un état de moins de 60 s (la relève saisit quatre lignes
+     en trois secondes) ne coupe pas les segments.
+   - Même correction dans la saisie de production (liste MyProd et
+     `calage_cloture.gache_calage`) : un calage saisi alors que le dossier a
+     déjà produit dans ce passage n'est plus compté en mètres de calage
+     (9933053 affichait 13 309 m : toute la production du matin depuis le 01).
    - **Cause d'un arrêt** : la saisie du conducteur l'explique (même
      rapprochement qu'à l'étape 5) ; une qualification donnée dans la vue (code
      des catégories d'arrêt et de calage + contexte libre, table

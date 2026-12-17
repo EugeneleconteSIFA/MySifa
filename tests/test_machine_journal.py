@@ -259,7 +259,8 @@ def test_passages_d_un_dossier():
         assert [x["no_dossier"] for x in j["dossiers"]] == ["D"], j["dossiers"]
         b = j["dossiers"][0]
         assert len(b["passages"]) == 2 and b["clos"] and not b["en_cours"], b
-        assert b["duree_s"] == 1200 and b["totaux"]["metres"] == 2000, b
+        # 89 puis 87 une seconde après : un seul changement, au départ.
+        assert b["duree_s"] == 1201 and b["totaux"]["metres"] == 2000, b
         assert b["totaux"]["vitesse_effective"] == 100 and b["totaux"]["vitesse_en_marche"] == 100, b["totaux"]
         nuit = [x for x in j["segments"] if x["debut_ms"] == _ms(601)][0]
         assert nuit["type"] == "arret" and nuit["dossier"] == "" and nuit["conducteur"] == "", nuit
@@ -274,6 +275,46 @@ def test_passages_d_un_dossier():
         # Une arrivée déclarée ne reprend pas un dossier clôturé.
         mj.declarer(conn, sid, "arrivee", "Essai", conducteur="915 - Matin", maintenant_ms=maintenant)
         assert not mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)["actif"]
+
+
+def test_releve_et_calage_reel():
+    """Cas réels du 17/12 sur la Cohésio 2 :
+    - relève à 12:52 (89 sans clôture, 87, 86, 01 du MÊME dossier en trois
+      secondes) : ni calage, ni miettes de segments, seulement le conducteur
+      qui change ;
+    - nouveau dossier à 14:14 : calage jusqu'au « 03 Production » saisi,
+      essais de marche de plus de 2 min compris ;
+    - « 59 Changement Contre-Partie » en cours de dossier : l'arrêt reste un
+      arrêt, avec sa cause."""
+    sid, machine = _source()
+    _saisie(machine, 0, "01 - Démarrer un dossier", "01", "personnel", "X")
+    _saisie(machine, 60, "03 - Production", "03", "production", "X")
+    _saisie(machine, 400, "59 - Changement Contre-Partie", "59", "calage", "X")
+    _saisie(machine, 520, "03 - Production", "03", "production", "X")
+    _saisie(machine, 1000, "89 - Fin de production", "89", "personnel", "X", fin=0)
+    _saisie(machine, 1001, "87 - Départ personnel", "87", "personnel", None)
+    _saisie(machine, 1002, "86 - Arrivée personnel", "86", "personnel", None, operateur="914 - Relève")
+    _saisie(machine, 1003, "01 - Démarrer un dossier", "01", "personnel", "X", operateur="914 - Relève")
+    _saisie(machine, 1500, "89 - Fin de production", "89", "personnel", "X", fin=1, operateur="914 - Relève")
+    _saisie(machine, 1600, "01 - Démarrer un dossier", "01", "personnel", "Y", operateur="914 - Relève")
+    _saisie(machine, 2400, "03 - Production", "03", "production", "Y", operateur="914 - Relève")
+    _envoyer(sid, [(0, V, 0), (60, V, 100), (400, V, 0), (500, V, 100), (1400, V, 0),
+                   # Essais de calage : 3 min de marche, arrêt, 4 min de marche, arrêt.
+                   (1700, V, 50), (1880, V, 0), (1950, V, 50), (2190, V, 0), (2400, V, 100),
+                   (0, CPT, 0.0), (2700, CPT, 100.0)])
+    with get_db() as conn:
+        j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(2700))
+    vus = [(x["type"], (x["debut_ms"] - T0) // 1000, (x["fin_ms"] - T0) // 1000, x["dossier"], x["conducteur"][:3])
+           for x in j["segments"]]
+    assert ("arret", 400, 500, "X", "913") in vus, vus
+    assert ("production", 500, 1002, "X", "913") in vus and ("production", 1002, 1400, "X", "914") in vus, vus
+    assert not [v for v in vus if v[3] == "X" and v[0] == "calage" and v[1] > 0], ("relève sans calage", vus)
+    assert not [v for v in vus if 1000 < v[1] < 1002], ("pas de miettes à la relève", vus)
+    calage = [v for v in vus if v[3] == "Y" and v[1] < 2400]
+    assert calage and all(v[0] == "calage" for v in calage), ("calage jusqu'au 03", vus)
+    assert ("production", 2400, 2700, "Y", "914") in vus, vus
+    arret59 = [x for x in j["segments"] if x["debut_ms"] == _ms(400)][0]
+    assert arret59["cause"]["code"] == "59", arret59
 
 
 def test_premiere_marche_stable():
