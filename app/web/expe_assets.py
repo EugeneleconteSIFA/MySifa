@@ -93,6 +93,68 @@ tr:hover .expe-trp-contact-acts,
 .expe-trp-empty{padding:24px;text-align:center;color:var(--muted);font-size:13px}
 .expe-trp-page-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .expe-trp-page-head .expe-trp-search{flex:1;min-width:200px;max-width:400px}
+/* Liste à gauche, fiche à droite (17/12/2026) */
+.expe-trp-split{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:16px;align-items:start;margin-bottom:16px}
+@media(max-width:1000px){.expe-trp-split{grid-template-columns:1fr}}
+.expe-trp-volet{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;
+  position:sticky;top:12px;max-height:calc(100vh - 120px)}
+@media(max-width:1000px){.expe-trp-volet{position:static;max-height:none}}
+.expe-trp-volet-head{display:flex;gap:8px;align-items:center}
+.expe-trp-volet-head .expe-trp-search{flex:1;min-width:0;background:var(--card)}
+.expe-trp-volet-head .btn{padding:9px 12px;white-space:nowrap}
+.expe-trp-filtres{display:flex;gap:6px;flex-wrap:wrap}
+.expe-trp-filtre{font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--bg);color:var(--text2);border:1px solid var(--border);cursor:pointer}
+.expe-trp-filtre:hover{border-color:var(--accent)}
+.expe-trp-filtre.active{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+.expe-trp-filtre-n{color:var(--muted);margin-left:5px;font-weight:500}
+.expe-trp-filtre.active .expe-trp-filtre-n{color:inherit}
+.expe-trp-lignes{display:flex;flex-direction:column;gap:2px;overflow:auto;min-height:0;margin:0 -4px;padding:0 4px}
+.expe-trp-li{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;padding:9px 10px;border-radius:10px;
+  border:1px solid transparent;background:var(--card);color:var(--text);cursor:pointer}
+.expe-trp-li:hover{background:var(--bg)}
+.expe-trp-li.sel{background:var(--accent-bg);border-color:var(--accent)}
+.expe-trp-li.inactif .expe-trp-li-txt,.expe-trp-li.inactif .expe-trp-li-dot{opacity:.55}
+.expe-trp-li-dot{width:10px;height:10px;border-radius:50%;flex:none}
+.expe-trp-li-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.expe-trp-li-nom{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.expe-trp-li-sub{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.expe-trp-li.sel .expe-trp-li-sub{color:var(--accent)}
+.expe-trp-detail{min-width:0;display:flex;flex-direction:column;gap:14px}
+.expe-trp-vide{background:var(--card);border:1px dashed var(--border);border-radius:12px;padding:48px 20px;text-align:center;color:var(--muted);font-size:13px}
+.expe-trp-fh{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.expe-trp-fh-pastille{width:40px;height:40px;border-radius:10px;flex:none;border:1px solid var(--border)}
+.expe-trp-fh-id{flex:1;min-width:200px}
+.expe-trp-fh-id h2{margin:0;font-size:19px;font-weight:800;color:var(--text)}
+.expe-trp-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.expe-trp-chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--bg);color:var(--text2);border:1px solid var(--border)}
+.expe-trp-chip.ac{background:var(--accent-bg);color:var(--accent);border-color:var(--accent)}
+.expe-trp-fh-note{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.expe-trp-fh-actions{display:flex;gap:8px;align-items:center}
+.expe-trp-btn-sec{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer}
+.expe-trp-btn-sec:hover{border-color:var(--accent);color:var(--accent)}
+.expe-trp-btn-petit{padding:5px 12px;font-size:12px}
+.expe-trp-btn-icone{padding:7px 9px;display:inline-flex;align-items:center}
+.expe-trp-detail>.expe-trp-tabs{margin-bottom:0}
+.expe-trp-fiche-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1280px){.expe-trp-fiche-grille{grid-template-columns:1fr}}
+.expe-trp-fc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;min-width:0}
+.expe-trp-fc.edition{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
+.expe-trp-fc-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-height:28px}
+.expe-trp-fc-head h3{flex:1;margin:0;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.expe-trp-fc .expe-trp-sec{margin-bottom:0}
+.expe-trp-fc .expe-trp-sec>.expe-trp-sec-title{display:none}
+.expe-trp-fc .expe-trp-field input,.expe-trp-fc .expe-trp-field select{background:var(--card)}
+.expe-trp-kv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:9px 14px;font-size:13px;margin:0;align-items:baseline}
+.expe-trp-kv dt{color:var(--muted)}
+.expe-trp-kv dd{margin:0;color:var(--text);overflow-wrap:anywhere}
+.expe-trp-kv a,.expe-trp-fc a{color:var(--accent);text-decoration:none}
+.expe-trp-kv a:hover,.expe-trp-fc a:hover{text-decoration:underline}
+.expe-trp-volet-head .btn-accent{color:white}
+.expe-trp-liste-v{display:flex;flex-direction:column;gap:3px}
+.expe-trp-muted{color:var(--muted)}
+.expe-trp-alerte{color:var(--warn);font-weight:600;cursor:help}
+.expe-trp-fc-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.expe-trp-panneau-onglet{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;min-width:0;overflow-x:auto}
 .expe-trp-svc{font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--bg);border:1px solid var(--border);color:var(--text2);white-space:nowrap}
 .expe-trp-portail{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--accent);text-decoration:none}
 .expe-trp-portail:hover{text-decoration:underline}
@@ -311,7 +373,12 @@ const T={
   tarifs_mat:null,
   tarifs_q:'',
   tarifs_offset:0,
-  tarifs_avert:[]
+  tarifs_avert:[],
+  // Fiche ouverte dans la page (liste à gauche, fiche à droite) plutôt qu'en
+  // fenêtre, et section de la fiche en cours de modification.
+  inline:false,
+  section:null,
+  typeFiltre:''
 };
 
 const TRP_PALETTE = [
@@ -555,34 +622,52 @@ function expeTrpReadTels(tr){
   return [];
 }
 
+// Le formulaire d'un transporteur existant, tiré de la liste : ouvrir la
+// fiche, annuler une section ou recharger après enregistrement repartent tous
+// de la même source.
+function expeTrpFormDepuis(tr){
+  const emails=expeTrpReadEmails(tr);
+  const tels=expeTrpReadTels(tr);
+  return {
+    nom:tr.nom||'',
+    taxe_carburant_pct:tr.taxe_carburant_pct!=null?String(tr.taxe_carburant_pct):'0',
+    contact_nom:tr.contact_nom||'',
+    contact_portail_url:expeTrpReadPortail(tr),
+    contact_emails:emails.length?emails:[''],
+    contact_tels:tels.length?tels:[{numero:'',service:''}],
+    contact_tel:tr.contact_tel||'',
+    zone_france:!!Number(tr.zone_france),
+    zone_france_hors_paris:!!Number(tr.zone_france_hors_paris),
+    zone_affretement:!!Number(tr.zone_affretement),
+    zone_messagerie:!!Number(tr.zone_messagerie),
+    palette_max:tr.palette_max!=null&&tr.palette_max!==''?String(tr.palette_max):'',
+    messagerie_grille_palettes_max:tr.messagerie_grille_palettes_max!=null?Number(tr.messagerie_grille_palettes_max):null,
+    actif:tr.actif==null?true:!!Number(tr.actif),
+    tarif_filename:tr.tarif_filename||'',
+    tarif_url:tr.tarif_url||'',
+    couleur:tr.couleur||'',
+    langue:(tr.langue||'fr')
+  };
+}
+
+// Sur l'onglet Transporteurs, en largeur d'ordinateur, la fiche s'ouvre dans
+// la page. Ailleurs (panneau latéral, retour aux devis, téléphone, création)
+// elle garde sa fenêtre.
+function expeTrpFicheEnPage(){
+  return S.expeTab==='transporteurs'&&!T.panelOpen&&!S._resumeDevisEnvoi&&!expeEnCartes();
+}
+
+function expeTrpFicheInline(){
+  return !!(T.modalOpen&&T.inline&&T.editId!=null&&S.expeTab==='transporteurs'&&!expeEnCartes());
+}
+
 function openTransporteurModal(id){
   const isEdit=id!=null&&id!=='';
   if(isEdit){
     const tr=(T.list||[]).find(x=>Number(x.id)===Number(id));
     if(!tr){showToast('Transporteur introuvable','danger');return;}
     T.editId=tr.id;
-    const emails=expeTrpReadEmails(tr);
-    const tels=expeTrpReadTels(tr);
-    T.form={
-      nom:tr.nom||'',
-      taxe_carburant_pct:tr.taxe_carburant_pct!=null?String(tr.taxe_carburant_pct):'0',
-      contact_nom:tr.contact_nom||'',
-      contact_portail_url:expeTrpReadPortail(tr),
-      contact_emails:emails.length?emails:[''],
-      contact_tels:tels.length?tels:[{numero:'',service:''}],
-      contact_tel:tr.contact_tel||'',
-      zone_france:!!Number(tr.zone_france),
-      zone_france_hors_paris:!!Number(tr.zone_france_hors_paris),
-      zone_affretement:!!Number(tr.zone_affretement),
-      zone_messagerie:!!Number(tr.zone_messagerie),
-      palette_max:tr.palette_max!=null&&tr.palette_max!==''?String(tr.palette_max):'',
-      messagerie_grille_palettes_max:tr.messagerie_grille_palettes_max!=null?Number(tr.messagerie_grille_palettes_max):null,
-      actif:tr.actif==null?true:!!Number(tr.actif),
-      tarif_filename:tr.tarif_filename||'',
-      tarif_url:tr.tarif_url||'',
-      couleur:tr.couleur||'',
-      langue:(tr.langue||'fr')
-    };
+    T.form=expeTrpFormDepuis(tr);
   }else{
     T.editId=null;
     T.form={
@@ -595,6 +680,8 @@ function openTransporteurModal(id){
   }
   T.tarifFile=null;
   T.modalTab='fiche';
+  T.section=null;
+  T.inline=isEdit&&expeTrpFicheEnPage();
   _tarifsReset();
   T.modalOpen=true;
   render();
@@ -602,6 +689,8 @@ function openTransporteurModal(id){
 
 function closeTransporteurModal(){
   T.modalOpen=false;
+  T.inline=false;
+  T.section=null;
   T.editId=null;
   T.tarifFile=null;
   T.modalTab='fiche';
@@ -1113,6 +1202,15 @@ async function saveTransporteur(){
       await uploadTarif(saved.id,T.tarifFile);
     }
     T.saving=false;
+    if(T.inline&&T.editId!=null){
+      const id=T.editId;
+      T.section=null;
+      await loadTransporteurs();
+      const tr=(T.list||[]).find(x=>Number(x.id)===Number(id));
+      if(tr)T.form=expeTrpFormDepuis(tr);
+      render();
+      return;
+    }
     // Si on revient sur le modal envoi devis, pre-cocher le nouveau transporteur.
     const wasFromDevis=!!S._resumeDevisEnvoi;
     const newTrpId=saved&&saved.id?Number(saved.id):null;
@@ -1476,13 +1574,9 @@ function expeTrpChampCapacite(f){
     h('label',{htmlFor:'expe-trp-capacite'},'Capacité max (palettes)'),inp,aide);
 }
 
-function renderExpeTransporteurModal(){
-  if(!T.modalOpen)return null;
-  const isEdit=T.editId!=null;
-  const f=T.form||{};
-  const overlay=h('div',{className:'expe-trp-modal-overlay'});
-  fermerSurFond(overlay,closeTransporteurModal);
-  const box=h('div',{className:'expe-trp-modal'});
+// Les sections du formulaire (identité, contact, zones, fichier tarif),
+// partagées par la fenêtre et par la fiche ouverte dans la page.
+function expeTrpSectionsForm(f,isEdit){
   const mkText=(label,key,opts)=>{
     const o=opts||{};
     const inp=h('input',{type:o.type||'text',value:f[key]!=null?String(f[key]):'',
@@ -1497,6 +1591,225 @@ function renderExpeTransporteurModal(){
     const row=h('label',{className:'expe-trp-check'},cb,h('span',null,label));
     return row;
   };
+  // Langue des emails. Le pack de traduction FR/EN existait déjà mais
+  // n'était jamais utilisé faute de savoir à qui écrire dans quelle langue :
+  // le mail partait bilingue, les deux versions empilées.
+  const langueSel=h('select',{style:{width:'100%',padding:'12px 16px',background:'var(--bg)',
+    border:'1px solid var(--border)',borderRadius:'10px',color:'var(--text)',fontSize:'14px'}});
+  [['fr','Français'],['en','English']].forEach(([v,l])=>{
+    const o=h('option',{value:v},l);
+    if((T.form.langue||'fr')===v)o.selected=true;
+    langueSel.appendChild(o);
+  });
+  langueSel.addEventListener('change',e=>{T.form.langue=e.target.value;});
+  const ident=h('div',{className:'expe-trp-sec'},
+    h('div',{className:'expe-trp-sec-title'},'Identité'),
+    mkText('Nom du transporteur *','nom'),
+    mkText('Taxe carburant %','taxe_carburant_pct',{type:'number',step:'0.1',min:'0'}),
+    h('div',{className:'expe-trp-field'},h('label',null,'Langue des emails'),langueSel)
+  );
+  const curColor=T.form.couleur||'';
+  const swatches=TRP_PALETTE.map(c=>{
+    const sw=document.createElement('div');
+    sw.className='trp-cpk-sw'+(c===curColor?' sel':'');
+    sw.style.background=c;
+    sw.title=c;
+    sw.addEventListener('click',()=>{
+      T.form.couleur=c;
+      render();
+    });
+    return sw;
+  });
+  const noColorBtn=document.createElement('div');
+  noColorBtn.className='trp-cpk-sw trp-cpk-none'+(!curColor?' sel':'');
+  noColorBtn.title='Aucune couleur';
+  noColorBtn.addEventListener('click',()=>{
+    T.form.couleur='';
+    render();
+  });
+  const cpkGrid=document.createElement('div');
+  cpkGrid.className='trp-cpk-grid';
+  cpkGrid.appendChild(noColorBtn);
+  swatches.forEach(sw=>cpkGrid.appendChild(sw));
+  const preview=curColor
+    ?trpTag(T.form.nom||'Aperçu',curColor)
+    :h('span',{style:{color:'var(--muted)',fontSize:'12px'}},'Aucune couleur sélectionnée');
+  const colorSec=h('div',{className:'expe-trp-field'},
+    h('label',null,'Couleur du transporteur'),
+    cpkGrid,
+    h('div',{style:{marginTop:'8px'}},preview)
+  );
+  ident.appendChild(colorSec);
+  // Portail (URL séparée)
+  const portailVal=T.form.contact_portail_url||'';
+  const portailInp=h('input',{type:'url',value:portailVal,placeholder:'https://…'});
+  portailInp.addEventListener('input',e=>{T.form.contact_portail_url=e.target.value;});
+  const portailRow=h('div',{className:'expe-trp-field expe-trp-portail-row'},
+    h('label',null,'Portail transporteur (URL)'),
+    h('div',{className:'expe-trp-portail-inp-wrap'},
+      portailInp,
+      portailVal?h('a',{className:'btn btn-ghost expe-trp-portail-open',href:portailVal,target:'_blank',rel:'noopener'},
+        iconEl('external',14),' Ouvrir'):null
+    )
+  );
+
+  // Liste d'emails dynamique
+  if(!Array.isArray(T.form.contact_emails))T.form.contact_emails=[''];
+  if(!T.form.contact_emails.length)T.form.contact_emails=[''];
+  const emailsList=h('div',{className:'expe-trp-emails-list'});
+  T.form.contact_emails.forEach((val,idx)=>{
+    const inp=h('input',{type:'email',value:val||'',placeholder:'nom@domaine.fr'});
+    inp.addEventListener('input',e=>{
+      const arr=(T.form.contact_emails||[]).slice();
+      arr[idx]=e.target.value;
+      T.form.contact_emails=arr;
+    });
+    const removeBtn=h('button',{type:'button',className:'expe-trp-email-rm',title:'Retirer cette adresse',
+      onClick:()=>{
+        const arr=(T.form.contact_emails||[]).slice();
+        arr.splice(idx,1);
+        T.form.contact_emails=arr.length?arr:[''];
+        render();
+      }},iconEl('x',12));
+    emailsList.appendChild(h('div',{className:'expe-trp-email-row'},inp,removeBtn));
+  });
+  const addEmailBtn=h('button',{type:'button',className:'btn btn-ghost expe-trp-email-add',
+    onClick:()=>{
+      const arr=(T.form.contact_emails||[]).slice();
+      arr.push('');
+      T.form.contact_emails=arr;
+      render();
+    }},iconEl('plus',12),' Ajouter une adresse');
+  const emailsField=h('div',{className:'expe-trp-field'},
+    h('label',null,'Adresses email'),
+    emailsList,
+    addEmailBtn
+  );
+
+  // Liste de téléphones dynamique : [{numero, service}]
+  if(!Array.isArray(T.form.contact_tels)){
+    // Migration legacy : si l'ancien champ contact_tel existe (string), on l'utilise
+    const legacy=(T.form.contact_tel||'').trim();
+    T.form.contact_tels=legacy?[{numero:legacy,service:''}]:[{numero:'',service:''}];
+  }
+  if(!T.form.contact_tels.length)T.form.contact_tels=[{numero:'',service:''}];
+  const telsList=h('div',{className:'expe-trp-tels-list'});
+  T.form.contact_tels.forEach((entry,idx)=>{
+    const numVal=(entry&&entry.numero)||'';
+    const svcVal=(entry&&entry.service)||'';
+    const numInp=h('input',{type:'tel',value:numVal,placeholder:'06.68.69.18.03',className:'expe-trp-tel-num'});
+    numInp.addEventListener('input',e=>{
+      const arr=(T.form.contact_tels||[]).slice();
+      const cur=Object.assign({},arr[idx]||{});
+      cur.numero=e.target.value;
+      arr[idx]=cur;
+      T.form.contact_tels=arr;
+    });
+    const svcInp=h('input',{type:'text',value:svcVal,placeholder:'Service ou nom (facultatif)',className:'expe-trp-tel-svc'});
+    svcInp.addEventListener('input',e=>{
+      const arr=(T.form.contact_tels||[]).slice();
+      const cur=Object.assign({},arr[idx]||{});
+      cur.service=e.target.value;
+      arr[idx]=cur;
+      T.form.contact_tels=arr;
+    });
+    const removeTelBtn=h('button',{type:'button',className:'expe-trp-tel-rm',title:'Retirer ce numéro',
+      onClick:()=>{
+        const arr=(T.form.contact_tels||[]).slice();
+        arr.splice(idx,1);
+        T.form.contact_tels=arr.length?arr:[{numero:'',service:''}];
+        render();
+      }},iconEl('x',12));
+    telsList.appendChild(h('div',{className:'expe-trp-tel-row'},numInp,svcInp,removeTelBtn));
+  });
+  const addTelBtn=h('button',{type:'button',className:'btn btn-ghost expe-trp-tel-add',
+    onClick:()=>{
+      const arr=(T.form.contact_tels||[]).slice();
+      arr.push({numero:'',service:''});
+      T.form.contact_tels=arr;
+      render();
+    }},iconEl('plus',12),' Ajouter un numéro');
+  const telsField=h('div',{className:'expe-trp-field'},
+    h('label',null,'Téléphones'),
+    telsList,
+    addTelBtn
+  );
+
+  const contact=h('div',{className:'expe-trp-sec'},
+    h('div',{className:'expe-trp-sec-title'},'Contact'),
+    mkText('Nom du contact','contact_nom'),
+    portailRow,
+    emailsField,
+    telsField
+  );
+  const zones=h('div',{className:'expe-trp-sec'},
+    h('div',{className:'expe-trp-sec-title'},'Zones desservies'),
+    h('div',{className:'expe-trp-checks'},
+      mkCheck('France','zone_france'),
+      mkCheck('France hors Paris','zone_france_hors_paris'),
+      mkCheck('Affrètement','zone_affretement'),
+      mkCheck('Messagerie / Ramasse','zone_messagerie')
+    ),
+    expeTrpChampCapacite(f)
+  );
+  let fichier;
+  if(isEdit){
+    const tarifSec=h('div',{className:'expe-trp-sec'},
+      h('div',{className:'expe-trp-sec-title'},'Fichier tarif source')
+    );
+    if(f.tarif_url){
+      const row=h('div',{className:'expe-trp-tarif-row'},
+        h('span',{style:{fontSize:'13px',color:'var(--text2)'}},iconEl('file',14),' ',escHtml(f.tarif_filename||'Fichier tarif')),
+        h('a',{className:'btn btn-ghost',href:expeTrpTarifUrl(T.editId),target:'_blank',rel:'noopener'},'Voir'),
+        h('button',{type:'button',className:'btn btn-danger',onClick:()=>deleteTarif(T.editId)},'Supprimer')
+      );
+      tarifSec.appendChild(row);
+    }
+    const drop=h('div',{className:'expe-trp-drop'+(T.uploadDrag?' drag':'')},
+      h('div',{style:{fontSize:'13px',color:'var(--text2)'}},iconEl('upload',20),' Déposer un fichier ou cliquer'),
+      h('div',{className:'expe-trp-drop-hint'},'Formats acceptés : PDF, Excel, image · max 10 Mo')
+    );
+    const fileInp=h('input',{type:'file',accept:'.pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp,.gif',style:{display:'none'}});
+    const onPick=async file=>{
+      if(!file)return;
+      if(T.editId!=null){await uploadTarif(T.editId,file);}
+      else{T.tarifFile=file;showToast('Fichier prêt — enregistrez pour envoyer.','info');render();}
+    };
+    fileInp.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];void onPick(file);});
+    drop.addEventListener('click',()=>fileInp.click());
+    drop.addEventListener('dragover',e=>{e.preventDefault();T.uploadDrag=true;render();});
+    drop.addEventListener('dragleave',()=>{T.uploadDrag=false;render();});
+    drop.addEventListener('drop',e=>{
+      e.preventDefault();T.uploadDrag=false;
+      const file=e.dataTransfer.files&&e.dataTransfer.files[0];
+      void onPick(file);
+    });
+    if(T.tarifFile){
+      drop.appendChild(h('div',{style:{marginTop:'8px',fontSize:'12px',color:'var(--accent)',fontWeight:'600'}},
+        'Sélectionné : '+escHtml(T.tarifFile.name)));
+    }
+    tarifSec.appendChild(drop);
+    tarifSec.appendChild(fileInp);
+    fichier=tarifSec;
+  }else{
+    fichier=h('div',{className:'expe-trp-sec'},
+      h('div',{className:'expe-trp-sec-title'},'Fichier tarif source'),
+      h('p',{className:'expe-trp-drop-hint'},'Après création, ouvrez la fiche pour déposer un fichier tarif.')
+    );
+  }
+  return {ident,contact,zones,fichier};
+}
+
+function renderExpeTransporteurModal(){
+  if(!T.modalOpen)return null;
+  // Fiche en page : pas de fenêtre. Si l'écran passe en cartes (téléphone),
+  // la même fiche reprend sa fenêtre ; sur un autre onglet, elle attend.
+  if(T.inline&&(expeTrpFicheInline()||S.expeTab!=='transporteurs'))return null;
+  const isEdit=T.editId!=null;
+  const f=T.form||{};
+  const overlay=h('div',{className:'expe-trp-modal-overlay'});
+  fermerSurFond(overlay,closeTransporteurModal);
+  const box=h('div',{className:'expe-trp-modal'});
   box.appendChild(h('h3',null,isEdit?'Modifier le transporteur':'Ajouter un transporteur'));
   if(isEdit){
     box.appendChild(h('div',{className:'expe-trp-tabs'},
@@ -1510,214 +1823,11 @@ function renderExpeTransporteurModal(){
   }else if(isEdit&&T.modalTab==='note'){
     box.appendChild(renderExpeTrpNoteOnglet());
   }else{
-    // Langue des emails. Le pack de traduction FR/EN existait déjà mais
-    // n'était jamais utilisé faute de savoir à qui écrire dans quelle langue :
-    // le mail partait bilingue, les deux versions empilées.
-    const langueSel=h('select',{style:{width:'100%',padding:'12px 16px',background:'var(--bg)',
-      border:'1px solid var(--border)',borderRadius:'10px',color:'var(--text)',fontSize:'14px'}});
-    [['fr','Français'],['en','English']].forEach(([v,l])=>{
-      const o=h('option',{value:v},l);
-      if((T.form.langue||'fr')===v)o.selected=true;
-      langueSel.appendChild(o);
-    });
-    langueSel.addEventListener('change',e=>{T.form.langue=e.target.value;});
-    const ident=h('div',{className:'expe-trp-sec'},
-      h('div',{className:'expe-trp-sec-title'},'Identité'),
-      mkText('Nom du transporteur *','nom'),
-      mkText('Taxe carburant %','taxe_carburant_pct',{type:'number',step:'0.1',min:'0'}),
-      h('div',{className:'expe-trp-field'},h('label',null,'Langue des emails'),langueSel)
-    );
-    const curColor=T.form.couleur||'';
-    const swatches=TRP_PALETTE.map(c=>{
-      const sw=document.createElement('div');
-      sw.className='trp-cpk-sw'+(c===curColor?' sel':'');
-      sw.style.background=c;
-      sw.title=c;
-      sw.addEventListener('click',()=>{
-        T.form.couleur=c;
-        render();
-      });
-      return sw;
-    });
-    const noColorBtn=document.createElement('div');
-    noColorBtn.className='trp-cpk-sw trp-cpk-none'+(!curColor?' sel':'');
-    noColorBtn.title='Aucune couleur';
-    noColorBtn.addEventListener('click',()=>{
-      T.form.couleur='';
-      render();
-    });
-    const cpkGrid=document.createElement('div');
-    cpkGrid.className='trp-cpk-grid';
-    cpkGrid.appendChild(noColorBtn);
-    swatches.forEach(sw=>cpkGrid.appendChild(sw));
-    const preview=curColor
-      ?trpTag(T.form.nom||'Aperçu',curColor)
-      :h('span',{style:{color:'var(--muted)',fontSize:'12px'}},'Aucune couleur sélectionnée');
-    const colorSec=h('div',{className:'expe-trp-field'},
-      h('label',null,'Couleur du transporteur'),
-      cpkGrid,
-      h('div',{style:{marginTop:'8px'}},preview)
-    );
-    ident.appendChild(colorSec);
-    // Portail (URL séparée)
-    const portailVal=T.form.contact_portail_url||'';
-    const portailInp=h('input',{type:'url',value:portailVal,placeholder:'https://…'});
-    portailInp.addEventListener('input',e=>{T.form.contact_portail_url=e.target.value;});
-    const portailRow=h('div',{className:'expe-trp-field expe-trp-portail-row'},
-      h('label',null,'Portail transporteur (URL)'),
-      h('div',{className:'expe-trp-portail-inp-wrap'},
-        portailInp,
-        portailVal?h('a',{className:'btn btn-ghost expe-trp-portail-open',href:portailVal,target:'_blank',rel:'noopener'},
-          iconEl('external',14),' Ouvrir'):null
-      )
-    );
-
-    // Liste d'emails dynamique
-    if(!Array.isArray(T.form.contact_emails))T.form.contact_emails=[''];
-    if(!T.form.contact_emails.length)T.form.contact_emails=[''];
-    const emailsList=h('div',{className:'expe-trp-emails-list'});
-    T.form.contact_emails.forEach((val,idx)=>{
-      const inp=h('input',{type:'email',value:val||'',placeholder:'nom@domaine.fr'});
-      inp.addEventListener('input',e=>{
-        const arr=(T.form.contact_emails||[]).slice();
-        arr[idx]=e.target.value;
-        T.form.contact_emails=arr;
-      });
-      const removeBtn=h('button',{type:'button',className:'expe-trp-email-rm',title:'Retirer cette adresse',
-        onClick:()=>{
-          const arr=(T.form.contact_emails||[]).slice();
-          arr.splice(idx,1);
-          T.form.contact_emails=arr.length?arr:[''];
-          render();
-        }},iconEl('x',12));
-      emailsList.appendChild(h('div',{className:'expe-trp-email-row'},inp,removeBtn));
-    });
-    const addEmailBtn=h('button',{type:'button',className:'btn btn-ghost expe-trp-email-add',
-      onClick:()=>{
-        const arr=(T.form.contact_emails||[]).slice();
-        arr.push('');
-        T.form.contact_emails=arr;
-        render();
-      }},iconEl('plus',12),' Ajouter une adresse');
-    const emailsField=h('div',{className:'expe-trp-field'},
-      h('label',null,'Adresses email'),
-      emailsList,
-      addEmailBtn
-    );
-
-    // Liste de téléphones dynamique : [{numero, service}]
-    if(!Array.isArray(T.form.contact_tels)){
-      // Migration legacy : si l'ancien champ contact_tel existe (string), on l'utilise
-      const legacy=(T.form.contact_tel||'').trim();
-      T.form.contact_tels=legacy?[{numero:legacy,service:''}]:[{numero:'',service:''}];
-    }
-    if(!T.form.contact_tels.length)T.form.contact_tels=[{numero:'',service:''}];
-    const telsList=h('div',{className:'expe-trp-tels-list'});
-    T.form.contact_tels.forEach((entry,idx)=>{
-      const numVal=(entry&&entry.numero)||'';
-      const svcVal=(entry&&entry.service)||'';
-      const numInp=h('input',{type:'tel',value:numVal,placeholder:'06.68.69.18.03',className:'expe-trp-tel-num'});
-      numInp.addEventListener('input',e=>{
-        const arr=(T.form.contact_tels||[]).slice();
-        const cur=Object.assign({},arr[idx]||{});
-        cur.numero=e.target.value;
-        arr[idx]=cur;
-        T.form.contact_tels=arr;
-      });
-      const svcInp=h('input',{type:'text',value:svcVal,placeholder:'Service ou nom (facultatif)',className:'expe-trp-tel-svc'});
-      svcInp.addEventListener('input',e=>{
-        const arr=(T.form.contact_tels||[]).slice();
-        const cur=Object.assign({},arr[idx]||{});
-        cur.service=e.target.value;
-        arr[idx]=cur;
-        T.form.contact_tels=arr;
-      });
-      const removeTelBtn=h('button',{type:'button',className:'expe-trp-tel-rm',title:'Retirer ce numéro',
-        onClick:()=>{
-          const arr=(T.form.contact_tels||[]).slice();
-          arr.splice(idx,1);
-          T.form.contact_tels=arr.length?arr:[{numero:'',service:''}];
-          render();
-        }},iconEl('x',12));
-      telsList.appendChild(h('div',{className:'expe-trp-tel-row'},numInp,svcInp,removeTelBtn));
-    });
-    const addTelBtn=h('button',{type:'button',className:'btn btn-ghost expe-trp-tel-add',
-      onClick:()=>{
-        const arr=(T.form.contact_tels||[]).slice();
-        arr.push({numero:'',service:''});
-        T.form.contact_tels=arr;
-        render();
-      }},iconEl('plus',12),' Ajouter un numéro');
-    const telsField=h('div',{className:'expe-trp-field'},
-      h('label',null,'Téléphones'),
-      telsList,
-      addTelBtn
-    );
-
-    const contact=h('div',{className:'expe-trp-sec'},
-      h('div',{className:'expe-trp-sec-title'},'Contact'),
-      mkText('Nom du contact','contact_nom'),
-      portailRow,
-      emailsField,
-      telsField
-    );
-    const zones=h('div',{className:'expe-trp-sec'},
-      h('div',{className:'expe-trp-sec-title'},'Zones desservies'),
-      h('div',{className:'expe-trp-checks'},
-        mkCheck('France','zone_france'),
-        mkCheck('France hors Paris','zone_france_hors_paris'),
-        mkCheck('Affrètement','zone_affretement'),
-        mkCheck('Messagerie / Ramasse','zone_messagerie')
-      ),
-      expeTrpChampCapacite(f)
-    );
-    box.appendChild(ident);
-    box.appendChild(contact);
-    box.appendChild(zones);
-    if(isEdit){
-      const tarifSec=h('div',{className:'expe-trp-sec'},
-        h('div',{className:'expe-trp-sec-title'},'Fichier tarif source')
-      );
-      if(f.tarif_url){
-        const row=h('div',{className:'expe-trp-tarif-row'},
-          h('span',{style:{fontSize:'13px',color:'var(--text2)'}},iconEl('file',14),' ',escHtml(f.tarif_filename||'Fichier tarif')),
-          h('a',{className:'btn btn-ghost',href:expeTrpTarifUrl(T.editId),target:'_blank',rel:'noopener'},'Voir'),
-          h('button',{type:'button',className:'btn btn-danger',onClick:()=>deleteTarif(T.editId)},'Supprimer')
-        );
-        tarifSec.appendChild(row);
-      }
-      const drop=h('div',{className:'expe-trp-drop'+(T.uploadDrag?' drag':'')},
-        h('div',{style:{fontSize:'13px',color:'var(--text2)'}},iconEl('upload',20),' Déposer un fichier ou cliquer'),
-        h('div',{className:'expe-trp-drop-hint'},'Formats acceptés : PDF, Excel, image · max 10 Mo')
-      );
-      const fileInp=h('input',{type:'file',accept:'.pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp,.gif',style:{display:'none'}});
-      const onPick=async file=>{
-        if(!file)return;
-        if(T.editId!=null){await uploadTarif(T.editId,file);}
-        else{T.tarifFile=file;showToast('Fichier prêt — enregistrez pour envoyer.','info');render();}
-      };
-      fileInp.addEventListener('change',e=>{const file=e.target.files&&e.target.files[0];void onPick(file);});
-      drop.addEventListener('click',()=>fileInp.click());
-      drop.addEventListener('dragover',e=>{e.preventDefault();T.uploadDrag=true;render();});
-      drop.addEventListener('dragleave',()=>{T.uploadDrag=false;render();});
-      drop.addEventListener('drop',e=>{
-        e.preventDefault();T.uploadDrag=false;
-        const file=e.dataTransfer.files&&e.dataTransfer.files[0];
-        void onPick(file);
-      });
-      if(T.tarifFile){
-        drop.appendChild(h('div',{style:{marginTop:'8px',fontSize:'12px',color:'var(--accent)',fontWeight:'600'}},
-          'Sélectionné : '+escHtml(T.tarifFile.name)));
-      }
-      tarifSec.appendChild(drop);
-      tarifSec.appendChild(fileInp);
-      box.appendChild(tarifSec);
-    }else{
-      box.appendChild(h('div',{className:'expe-trp-sec'},
-        h('div',{className:'expe-trp-sec-title'},'Fichier tarif source'),
-        h('p',{className:'expe-trp-drop-hint'},'Après création, ouvrez la fiche pour déposer un fichier tarif.')
-      ));
-    }
+    const sx=expeTrpSectionsForm(f,isEdit);
+    box.appendChild(sx.ident);
+    box.appendChild(sx.contact);
+    box.appendChild(sx.zones);
+    box.appendChild(sx.fichier);
   }
   const onFicheTab=!isEdit||T.modalTab==='fiche';
   box.appendChild(h('div',{className:'expe-trp-modal-actions'},
@@ -1729,10 +1839,225 @@ function renderExpeTransporteurModal(){
   return overlay;
 }
 
+// ─── Référentiel : liste à gauche, fiche ouverte à droite ───────────
+// Choix du 17/12/2026 (maquette « piste A ») : la fiche ne passe plus par une
+// fenêtre. Elle se lit sur place, et chaque section se modifie à part — un
+// numéro de téléphone ne demande plus de rouvrir tout le formulaire.
+
+const EXPE_TRP_FILTRES=[
+  {cle:'',lib:'Tous',test:()=>true},
+  {cle:'messagerie',lib:'Messagerie',test:tr=>!!Number(tr.zone_messagerie)&&!!Number(tr.actif)},
+  {cle:'affretement',lib:'Affrètement',test:tr=>!!Number(tr.zone_affretement)&&!!Number(tr.actif)},
+  {cle:'inactifs',lib:'Inactifs',test:tr=>!Number(tr.actif)}
+];
+
+function expeTrpTypes(tr){
+  const t=[];
+  if(Number(tr.zone_messagerie))t.push('Messagerie');
+  if(Number(tr.zone_affretement))t.push('Affrètement');
+  return t;
+}
+
+// Passer d'un transporteur à l'autre garde l'onglet ouvert (Tarifs, Suivi
+// qualité) : on compare des grilles, on ne recommence pas par la fiche.
+function expeTrpChoisir(id){
+  if(T.inline&&Number(T.editId)===Number(id))return;
+  if(T.section&&!confirm('Modifications non enregistrées. Les abandonner ?'))return;
+  const onglet=T.inline&&expeCanWrite()?(T.modalTab||'fiche'):'fiche';
+  openTransporteurModal(id);
+  if(onglet!=='fiche'&&T.modalOpen)setTransporteurModalTab(onglet);
+}
+
+function expeTrpVolet(){
+  const search=h('input',{
+    id:'expe-trp-page-search',
+    type:'search',
+    className:'expe-trp-search',
+    placeholder:'Rechercher…','aria-label':'Rechercher un transporteur',
+    value:T.filter||'',
+    onInput:e=>{T.filter=e.target.value;renderTransporteurs();}
+  });
+  search.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){T.filter='';renderTransporteurs();}
+  });
+  const tous=expeTrpFiltered();
+  const filtre=EXPE_TRP_FILTRES.find(x=>x.cle===T.typeFiltre)||EXPE_TRP_FILTRES[0];
+  const pastilles=h('div',{className:'expe-trp-filtres'},
+    ...EXPE_TRP_FILTRES.map(x=>h('button',{type:'button',
+      className:'expe-trp-filtre'+(x.cle===filtre.cle?' active':''),
+      onClick:()=>{T.typeFiltre=x.cle;renderTransporteurs();}},
+      x.lib,h('span',{className:'expe-trp-filtre-n'},String(tous.filter(x.test).length)))));
+  const rows=tous.filter(filtre.test);
+  let lignes;
+  if(T.loading&&!rows.length){
+    lignes=h('div',{className:'expe-trp-empty'},'Chargement…');
+  }else if(!rows.length){
+    const q=(T.filter||'').trim();
+    lignes=h('div',{className:'expe-trp-empty'},
+      q?'Aucun résultat pour « '+q+' »':(T.list.length?'Aucun transporteur dans ce filtre.':'Aucun transporteur enregistré.'));
+  }else{
+    const selId=expeTrpFicheInline()?Number(T.editId):null;
+    lignes=h('div',{className:'expe-trp-lignes'},...rows.map(tr=>{
+      const inactif=!Number(tr.actif);
+      const sous=expeTrpTypes(tr);
+      if(inactif)sous.push('Inactif');
+      const attrs={type:'button',
+        className:'expe-trp-li'+(Number(tr.id)===selId?' sel':'')+(inactif?' inactif':''),
+        onClick:()=>expeTrpChoisir(tr.id)};
+      if(Number(tr.id)===selId)attrs['aria-current']='true';
+      return h('button',attrs,
+        h('span',{className:'expe-trp-li-dot',style:{background:tr.couleur||'var(--border)'}}),
+        h('span',{className:'expe-trp-li-txt'},
+          h('span',{className:'expe-trp-li-nom'},tr.nom||'—'),
+          h('span',{className:'expe-trp-li-sub'},sous.join(' · ')||'Aucune zone')),
+        expeNoteBadge(tr));
+    }));
+  }
+  return h('aside',{className:'expe-trp-volet'},
+    h('div',{className:'expe-trp-volet-head'},
+      search,
+      expeCanWrite()?h('button',{type:'button',className:'btn btn-accent',title:'Ajouter un transporteur',
+        onClick:()=>openTransporteurModal(null)},iconEl('plus',14),' Ajouter'):null),
+    pastilles,
+    lignes);
+}
+
+function expeTrpLigneKv(lib,val){
+  return [h('dt',null,lib),h('dd',null,val==null||val===''?'—':val)];
+}
+
+// Une section de la fiche : lecture, ou formulaire avec ses deux boutons.
+// Une seule section se modifie à la fois — l'enregistrement envoie la fiche
+// entière, une deuxième section ouverte serait enregistrée sans qu'on le voie.
+function expeTrpCarteSection(titre,cle,lecture,form,tr){
+  const edition=cle&&T.section===cle;
+  const head=h('div',{className:'expe-trp-fc-head'},h('h3',null,titre),
+    cle&&expeCanWrite()&&!T.section?h('button',{type:'button',className:'btn expe-trp-btn-sec expe-trp-btn-petit',
+      onClick:()=>{T.form=expeTrpFormDepuis(tr);T.section=cle;render();}},'Modifier'):null);
+  if(!edition)return h('section',{className:'expe-trp-fc'},head,lecture);
+  return h('section',{className:'expe-trp-fc edition'},head,form,
+    h('div',{className:'expe-trp-fc-actions'},
+      h('button',{type:'button',className:'btn expe-trp-btn-sec',disabled:!!T.saving,
+        onClick:()=>{T.form=expeTrpFormDepuis(tr);T.section=null;render();}},'Annuler'),
+      h('button',{type:'button',className:'btn btn-accent',disabled:!!T.saving,onClick:()=>saveTransporteur()},
+        T.saving?'Enregistrement…':'Enregistrer')));
+}
+
+function expeTrpFicheLecture(tr){
+  const sx=expeTrpSectionsForm(T.form||{},true);
+  const taxe=tr.taxe_carburant_pct!=null?String(tr.taxe_carburant_pct).replace('.',',')+' %':'—';
+  const ident=h('dl',{className:'expe-trp-kv'},
+    ...expeTrpLigneKv('Nom',tr.nom||''),
+    ...expeTrpLigneKv('Taxe carburant',taxe),
+    ...expeTrpLigneKv('Langue des emails',(tr.langue||'fr')==='en'?'English':'Français'),
+    ...expeTrpLigneKv('Couleur',tr.couleur?trpTag(tr.nom||'',tr.couleur):'Aucune'));
+
+  const emails=expeTrpReadEmails(tr);
+  const tels=expeTrpReadTels(tr).filter(t=>t&&String(t.numero||'').trim());
+  const portail=expeTrpReadPortail(tr);
+  const contact=h('dl',{className:'expe-trp-kv'},
+    ...expeTrpLigneKv('Interlocuteur',tr.contact_nom||''),
+    ...expeTrpLigneKv('Emails',emails.length?h('div',{className:'expe-trp-liste-v'},
+      ...emails.map(e=>h('a',{href:'mailto:'+e},e))):''),
+    ...expeTrpLigneKv('Téléphones',tels.length?h('div',{className:'expe-trp-liste-v'},
+      ...tels.map(t=>h('span',null,h('a',{href:'tel:'+String(t.numero).replace(/[^0-9+]/g,'')},t.numero),
+        t.service?h('span',{className:'expe-trp-muted'},' · '+t.service):null))):''),
+    ...expeTrpLigneKv('Portail',portail?h('a',{href:portail,target:'_blank',rel:'noopener'},'Ouvrir le portail'):''));
+
+  const zonesLib=expeTrpZonesBadges(tr);
+  const cap=tr.palette_max!=null&&tr.palette_max!==''?Number(tr.palette_max):null;
+  const grille=tr.messagerie_grille_palettes_max!=null?Number(tr.messagerie_grille_palettes_max):null;
+  const acceptes=[];
+  if(Number(tr.accepte_poids))acceptes.push('Poids');
+  if(Number(tr.accepte_palette))acceptes.push('Palette');
+  let grilleVal='';
+  if(grille!=null){
+    const ecart=cap!=null&&cap>grille?(grille+1===cap?String(cap):(grille+1)+' à '+cap):'';
+    grilleVal=h('span',null,'jusqu\'à '+grille+' palette'+(grille>1?'s':''),
+      ecart?h('span',{className:'expe-trp-alerte',
+        title:'Le comparateur n\'a pas de prix messagerie pour '+ecart+' palettes.'},
+        ' · '+ecart+' sans prix'):null);
+  }
+  const zones=h('div',null,
+    h('div',{className:'expe-trp-chips',style:{margin:'0 0 12px'}},
+      ...(zonesLib.length?zonesLib.map(z=>h('span',{className:'expe-trp-chip'},z))
+        :[h('span',{className:'expe-trp-muted'},'Aucune zone')])),
+    h('dl',{className:'expe-trp-kv'},
+      ...expeTrpLigneKv('Capacité max',cap!=null?cap+' palette'+(cap>1?'s':''):'Sans limite'),
+      ...expeTrpLigneKv('Grille palettes',grilleVal),
+      ...expeTrpLigneKv('Tarifs acceptés',acceptes.join(' · '))));
+
+  let fichier;
+  if(expeCanWrite()){
+    fichier=sx.fichier;
+  }else{
+    fichier=tr.tarif_url
+      ?h('a',{href:expeTrpTarifUrl(tr.id),target:'_blank',rel:'noopener'},iconEl('file',14),' ',tr.tarif_filename||'Fichier tarif')
+      :h('span',{className:'expe-trp-muted'},'Aucun fichier.');
+  }
+  return h('div',{className:'expe-trp-fiche-grille'},
+    expeTrpCarteSection('Identité et tarification','ident',ident,sx.ident,tr),
+    expeTrpCarteSection('Contact','contact',contact,sx.contact,tr),
+    expeTrpCarteSection('Zones et capacité','zones',zones,sx.zones,tr),
+    expeTrpCarteSection('Fichier tarif source',null,fichier,null,tr));
+}
+
+function expeTrpFichePage(){
+  const tr=(T.list||[]).find(x=>Number(x.id)===Number(T.editId));
+  if(!tr)return h('div',{className:'expe-trp-vide'},'Transporteur introuvable.');
+  const actif=!!Number(tr.actif);
+  const chips=expeTrpTypes(tr).map(t=>h('span',{className:'expe-trp-chip ac'},t));
+  if(tr.taxe_carburant_pct!=null)chips.push(h('span',{className:'expe-trp-chip'},
+    'Carburant '+String(tr.taxe_carburant_pct).replace('.',',')+' %'));
+  if(tr.palette_max!=null&&tr.palette_max!=='')chips.push(h('span',{className:'expe-trp-chip'},'Max '+tr.palette_max+' pal.'));
+  if(!actif)chips.push(h('span',{className:'expe-trp-chip'},'Inactif'));
+  const nbAvis=Number(tr.note_nb_avis||0);
+  const tete=h('div',{className:'expe-trp-fh'},
+    h('span',{className:'expe-trp-fh-pastille',style:{background:tr.couleur||'var(--bg)'}}),
+    h('div',{className:'expe-trp-fh-id'},
+      h('h2',null,tr.nom||'—'),
+      h('div',{className:'expe-trp-chips'},...chips)),
+    h('div',{className:'expe-trp-fh-note'},expeNoteBadge(tr),
+      h('span',null,nbAvis?(nbAvis+' avis'):'note de départ')),
+    h('div',{className:'expe-trp-fh-actions'},
+      expeCanWrite()?h('button',{type:'button',className:'btn expe-trp-btn-sec',
+        onClick:()=>toggleActif(tr.id,actif?0:1)},actif?'Désactiver':'Réactiver'):null,
+      h('button',{type:'button',className:'btn expe-trp-btn-sec expe-trp-btn-icone',title:'Fermer la fiche',
+        'aria-label':'Fermer la fiche',
+        onClick:()=>{if(T.section&&!confirm('Modifications non enregistrées. Les abandonner ?'))return;closeTransporteurModal();}},
+        iconEl('x',16))));
+  const onglets=[['fiche','Fiche']];
+  if(expeCanWrite()){onglets.push(['tarifs','Tarifs']);onglets.push(['note','Suivi qualité']);}
+  const tab=onglets.some(o=>o[0]===T.modalTab)?T.modalTab:'fiche';
+  const barre=h('div',{className:'expe-trp-tabs',role:'tablist'},
+    ...onglets.map(([k,l])=>h('button',{type:'button',role:'tab','aria-selected':tab===k?'true':'false',
+      className:'expe-trp-tab'+(tab===k?' active':''),
+      onClick:()=>{
+        if(tab===k)return;
+        if(T.section&&!confirm('Modifications non enregistrées. Les abandonner ?'))return;
+        T.section=null;setTransporteurModalTab(k);
+      }},l)));
+  let contenu;
+  if(tab==='tarifs')contenu=h('div',{className:'expe-trp-panneau-onglet'},renderTarifsOnglet());
+  else if(tab==='note')contenu=h('div',{className:'expe-trp-panneau-onglet'},renderExpeTrpNoteOnglet());
+  else contenu=expeTrpFicheLecture(tr);
+  return h('div',{className:'expe-trp-detail'},tete,barre,contenu);
+}
+
 function renderExpeTransporteurs(){
   if(!T.pageLoaded&&!T.loading){
     T.pageLoaded=true;
     void loadTransporteurs();
+  }
+  if(!N.thematiquesChargees&&!N.thematiquesEnCours)void expeChargerThematiques();
+  if(!expeEnCartes()){
+    const droite=expeTrpFicheInline()?expeTrpFichePage()
+      :h('div',{className:'expe-trp-detail'},h('div',{className:'expe-trp-vide'},
+        'Choisir un transporteur dans la liste : sa fiche, ses tarifs et son suivi qualité s\'ouvrent ici.'));
+    return h('div',{className:'expe-trp-page'},
+      h('div',{className:'expe-trp-split'},expeTrpVolet(),droite),
+      renderExpeThematiquesSection()
+    );
   }
   const search=h('input',{
     id:'expe-trp-page-search',
@@ -1750,7 +2075,6 @@ function renderExpeTransporteurs(){
     h('button',{type:'button',className:'btn btn-ghost',onClick:openExpeTranspPanel},iconEl('layers',14),' Panneau latéral'),
     expeCanWrite()?h('button',{type:'button',className:'btn btn-accent',onClick:()=>openTransporteurModal(null)},iconEl('plus',14),' Ajouter'):null
   ];
-  if(!N.thematiquesChargees&&!N.thematiquesEnCours)void expeChargerThematiques();
   return h('div',{className:'expe-trp-page'},
     h('div',{className:'expe-trp-page-head'},...headKids),
     renderExpeTranspList(),

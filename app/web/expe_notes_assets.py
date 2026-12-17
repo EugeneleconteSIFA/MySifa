@@ -146,6 +146,13 @@ EXPE_ZONES_CSS = r"""
 .expe-zn-map-wrap .expe-carte-svg{width:100%;height:auto;max-height:620px;display:block}
 .expe-zn-zone--sel{stroke:var(--text)!important;stroke-width:2.4!important}
 .expe-zn-legende{font-size:11px;color:var(--muted);line-height:1.6;margin-top:8px}
+.expe-zn-cles{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px}
+.expe-zn-cle{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);cursor:default}
+.expe-zn-cle-n{color:var(--muted)}
+.expe-zn-cle-pastille{width:12px;height:12px;border-radius:3px;border:1px solid var(--border);flex:none}
+.expe-zn-map-wrap [data-region]{transition:opacity .15s}
+.expe-zn-map-wrap.expe-zn-focus [data-region]{opacity:.25}
+.expe-zn-map-wrap.expe-zn-focus [data-region].expe-zn-hl{opacity:1}
 .expe-zn-dest{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .expe-zn-dest-cp{font-size:22px;font-weight:800;color:var(--text);letter-spacing:-.4px}
 .expe-zn-dest-meta{font-size:12px;color:var(--muted)}
@@ -819,6 +826,48 @@ function expeZonesRelancer(){
   if(Z.region)void expeZonesInterroger({region:Z.region});
 }
 
+// Légende de la carte : les couleurs n'avaient pas de nom. Une ligne par
+// transporteur à prioriser sur au moins une région, tirée des mêmes données
+// que le coloriage (Z.carte), la couleur de repli comprise. Le survol d'une
+// ligne estompe les autres régions : on voit d'un coup d'œil où il passe en tête.
+function expeZonesCles(){
+  const carte=Z.carte||{};
+  const codes=Object.keys(carte);
+  if(!codes.length)return null;
+  const parTrp={};
+  codes.forEach(code=>{
+    const info=carte[code];
+    const id=String(info.transporteur_id);
+    if(!parTrp[id])parTrp[id]={nom:info.transporteur||'—',couleur:info.couleur||'var(--accent-bg)',codes:[]};
+    parTrp[id].codes.push(code);
+  });
+  const lignes=Object.values(parTrp).sort((a,b)=>b.codes.length-a.codes.length||a.nom.localeCompare(b.nom,'fr'));
+  const surligner=liste=>{
+    const host=document.getElementById('expe-zn-svg-host');
+    if(!host)return;
+    host.classList.toggle('expe-zn-focus',!!liste);
+    host.querySelectorAll('[data-region]').forEach(el=>{
+      const code=el.getAttribute('data-region');
+      const dedans=liste==='neutres'?!carte[code]:(!!liste&&liste.indexOf(code)!==-1);
+      el.classList.toggle('expe-zn-hl',!!liste&&dedans);
+    });
+  };
+  const cle=(couleur,nom,n,liste)=>{
+    const el=h('span',{className:'expe-zn-cle'},
+      h('span',{className:'expe-zn-cle-pastille',style:{background:couleur}}),
+      h('span',null,nom),
+      n!=null?h('span',{className:'expe-zn-cle-n'},n+' région'+(n>1?'s':'')):null);
+    el.addEventListener('mouseenter',()=>surligner(liste));
+    el.addEventListener('mouseleave',()=>surligner(null));
+    return el;
+  };
+  // Les régions neutres se lisent sur la carte au survol : au rendu, le SVG
+  // n'est pas encore posé dans son conteneur.
+  return h('div',{className:'expe-zn-cles'},
+    ...lignes.map(l=>cle(l.couleur,l.nom,l.codes.length,l.codes)),
+    cle('var(--card)','Aucun départ',null,'neutres'));
+}
+
 function expeZonesClicRegion(region){
   Z.saisie='';
   void expeZonesInterroger({region:region});
@@ -937,6 +986,7 @@ function renderExpeZones(){
     h('div',{className:'card-header'},h('h3',{className:'expe-mobile-hide-head'},'Carte des destinations')),
     h('div',{style:{padding:'12px 14px 16px'}},
       h('div',{className:'expe-zn-map-wrap',id:'expe-zn-svg-host'}),
+      expeZonesCles(),
       h('div',{className:'expe-zn-legende'},
         'Chaque région est coloriée de la couleur du transporteur à prioriser. '
         +'Une région neutre n\'a encore aucun départ enregistré. Cliquer sur une région '
