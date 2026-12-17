@@ -28,20 +28,29 @@ comme `erp_mirror.db`, ces fichiers ont leur propre version (`PRAGMA
 user_version`), appliquée à la première connexion.
 """
 
+import json
+import logging
 import math
 import os
 import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from config import (
+    FUSEAU_HORAIRE,
+    MACHINE_AVANT_ARRET_S,
     MACHINE_BRUTS_RETENTION_JOURS,
+    MACHINE_CATEGORIES_MARCHE,
     MACHINE_DIRECT_MUET_S,
+    MACHINE_RAPPROCHEMENT_MARGE_MIN,
     MACHINE_SIGNAUX_BRUTS_DB,
     MACHINE_SIGNAUX_DB,
 )
+
+journal = logging.getLogger(__name__)
 
 LOT_MAX = 5000                 # valeurs par envoi ; au-delà, le collecteur découpe
 AVANCE_TOLEREE_MS = 5 * 60_000  # horloge du poste en avance : tolérance
@@ -88,6 +97,28 @@ _SCHEMA_HIST = {
     # Battement du collecteur 1.1 : il dit si l'automate lui répond.
     2: [
         "ALTER TABLE collecteurs ADD COLUMN automate_ok INTEGER",
+    ],
+    # Étape 5 : arrêts et alarmes détectés à la réception, conservés
+    # indéfiniment. `avant` garde les valeurs des tuiles sur la minute qui
+    # précède un arrêt : la base brute est purgée à 90 jours, pas elle.
+    3: [
+        """CREATE TABLE IF NOT EXISTS evenements (
+               id          INTEGER PRIMARY KEY AUTOINCREMENT,
+               source_id   INTEGER NOT NULL,
+               type        TEXT    NOT NULL,
+               variable_id INTEGER NOT NULL,
+               debut_ms    INTEGER NOT NULL,
+               fin_ms      INTEGER,
+               debut_connu INTEGER NOT NULL DEFAULT 1,
+               avant       TEXT,
+               UNIQUE (source_id, type, variable_id, debut_ms)
+           )""",
+        "CREATE INDEX IF NOT EXISTS idx_evenements_source_debut ON evenements(source_id, debut_ms)",
+        """CREATE TABLE IF NOT EXISTS detection (
+               source_id  INTEGER PRIMARY KEY,
+               curseur_ms INTEGER NOT NULL,
+               etat       TEXT    NOT NULL
+           )""",
     ],
 }
 
@@ -349,6 +380,14 @@ def enregistrer_lot(conn_prod, source_id, valeurs, collecteur="", version="",
         )
         h.commit()
 
+    # Arrêts et alarmes. Une erreur ici ne fait jamais perdre un lot : les
+    # valeurs sont déjà rangées, seule la détection de ce lot manquerait.
+    try:
+        detecter(conn_prod, source_id,
+                 [(connues[nom][0], ts, v) for nom, ts, v, _ in propres])
+    except Exception:
+        journal.exception("Détection des arrêts : lot de la source %s ignoré.", source_id)
+
     return {
         "recus": len(valeurs),
         "enregistres": enregistres,
@@ -425,6 +464,27 @@ def _vrai(valeur):
     return str(valeur).strip().lower() in ("1", "true", "vrai")
 
 
+def _num(valeur):
+    if valeur is None or isinstance(valeur, str):
+        try:
+            return float(valeur) if valeur not in (None, "") else None
+        except ValueError:
+            return None
+    try:
+        f = float(valeur)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _en_marche(vitesse, seuil):
+    """La machine tourne si sa vitesse atteint le seuil d'arrêt de la source."""
+    f = _num(vitesse)
+    if f is None:
+        return False
+    return f >= (seuil if seuil is not None else 1)
+
+
 def _age_s(texte, maintenant):
     try:
         return max(0, int((maintenant - datetime.strptime(texte, "%Y-%m-%dT%H:%M:%S")).total_seconds()))
@@ -444,7 +504,7 @@ def etat_direct(conn_prod, machine_id=None, maintenant=None):
     """
     maintenant = maintenant or datetime.now()
     sql = (
-        "SELECT s.id, s.libelle, s.machine_id, s.actif, m.nom AS machine_nom "
+        "SELECT s.id, s.libelle, s.machine_id, s.actif, s.arret_vitesse_max, m.nom AS machine_nom "
         "FROM machine_sources s JOIN machines m ON m.id = s.machine_id WHERE s.actif = 1"
     )
     args = []
@@ -522,7 +582,7 @@ def etat_direct(conn_prod, machine_id=None, maintenant=None):
         elif vitesse is None or v_val is None:
             statut = "connecte"
         else:
-            statut = "production" if _vrai(v_val) and float(v_val) > 0 else "arret"
+            statut = "production" if _en_marche(v_val, s["arret_vitesse_max"]) else "arret"
 
         sortie.append({
             "source_id": s["id"], "source": s["libelle"],
@@ -548,7 +608,8 @@ def etat_direct(conn_prod, machine_id=None, maintenant=None):
 # listés : le nom automate d'une variable et sa source ne bougent jamais (ils
 # sont la clé de rapprochement avec ce que l'automate envoie).
 
-CHAMPS_SOURCE = {"libelle", "adresse", "espace", "intervalle_ms", "actif"}
+CHAMPS_SOURCE = {"libelle", "adresse", "espace", "intervalle_ms", "actif",
+                 "arret_vitesse_max", "arret_duree_min_s"}
 CHAMPS_VARIABLE = {"libelle", "unite", "role", "bande_morte", "enregistrer",
                    "afficher", "ordre", "decimales", "cible_variable_id"}
 
@@ -556,7 +617,7 @@ CHAMPS_VARIABLE = {"libelle", "unite", "role", "bande_morte", "enregistrer",
 def sources(conn_prod, machine_id=None):
     sql = (
         "SELECT s.id, s.machine_id, m.nom AS machine, s.libelle, s.protocole, s.adresse, "
-        "s.espace, s.intervalle_ms, s.actif, "
+        "s.espace, s.intervalle_ms, s.actif, s.arret_vitesse_max, s.arret_duree_min_s, "
         "(SELECT COUNT(*) FROM machine_variables v WHERE v.source_id = s.id) AS nb_variables "
         "FROM machine_sources s JOIN machines m ON m.id = s.machine_id"
     )
@@ -680,6 +741,16 @@ def _verifier_source(champs):
             propres[k] = i
         elif k == "actif":
             propres[k] = 1 if v else 0
+        elif k == "arret_vitesse_max":
+            f = float(v)
+            if not math.isfinite(f) or not 0 < f <= 1000:
+                raise ValueError("Vitesse d'arrêt : plus de 0, au plus 1 000.")
+            propres[k] = f
+        elif k == "arret_duree_min_s":
+            i = int(v)
+            if not 1 <= i <= 3600:
+                raise ValueError("Durée minimale d'un arrêt : entre 1 s et 1 h.")
+            propres[k] = i
     return propres
 
 
@@ -720,3 +791,343 @@ def creer_source(conn_prod, machine_id, champs):
         raise ValueError("Cette machine a déjà une source à cette adresse.")
     conn_prod.commit()
     return cur.lastrowid
+
+
+# ─── Arrêts et alarmes (étape 5) ─────────────────────────────────────
+# Détectés à la réception, dans l'ordre des horodatages, à partir de la
+# variable de rôle « vitesse » et des variables « alarme » / « avertissement ».
+# Une ligne d'`evenements` par arrêt (vitesse sous le seuil de la source) et
+# par alarme levée ; on ne fait que l'ouvrir puis la refermer.
+#
+# Un renvoi de tampon après coupure rejoue des valeurs déjà vues : l'état ne
+# change que sur une transition, donc rejouer une valeur identique ne crée
+# rien. Une valeur plus ancienne que le curseur de la source est ignorée.
+#
+# Ce qu'on ne voit pas : un arrêt qui commence et finit pendant que le
+# collecteur est coupé. Un arrêt dont on ne connaît pas le début (la première
+# valeur reçue est déjà un arrêt) est marqué `debut_connu = 0`.
+
+_TYPES_ALARME = ("alarme", "avertissement")
+# À la première détection d'une source, on rejoue ce que la base brute garde
+# déjà sur cette fenêtre : les arrêts survenus avant la mise en service de la
+# détection apparaissent aussi.
+RATTRAPAGE_H = 36
+
+
+def _parametres_arret(conn_prod, source_id):
+    r = conn_prod.execute(
+        "SELECT arret_vitesse_max, arret_duree_min_s FROM machine_sources WHERE id = ?",
+        (source_id,)).fetchone()
+    if not r:
+        return 1.0, 30
+    return float(r["arret_vitesse_max"]), int(r["arret_duree_min_s"])
+
+
+def _variables_suivies(conn_prod, source_id):
+    """(id de la variable vitesse ou None, {id: rôle} des alarmes)."""
+    vitesse = None
+    alarmes = {}
+    for r in conn_prod.execute(
+            "SELECT id, role FROM machine_variables WHERE source_id = ? "
+            "AND role IN ('vitesse', 'alarme', 'avertissement') ORDER BY ordre, id",
+            (source_id,)):
+        if r["role"] == "vitesse":
+            if vitesse is None:
+                vitesse = r["id"]
+        else:
+            alarmes[r["id"]] = r["role"]
+    return vitesse, alarmes
+
+
+def _ouvrir(h, source_id, type_, variable_id, debut_ms, debut_connu):
+    h.execute(
+        "INSERT OR IGNORE INTO evenements (source_id, type, variable_id, debut_ms, debut_connu) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (source_id, type_, variable_id, debut_ms, 1 if debut_connu else 0))
+    return h.execute(
+        "SELECT id FROM evenements WHERE source_id = ? AND type = ? AND variable_id = ? AND debut_ms = ?",
+        (source_id, type_, variable_id, debut_ms)).fetchone()[0]
+
+
+def _fermer(h, ev_id, fin_ms):
+    h.execute("UPDATE evenements SET fin_ms = ? WHERE id = ? AND fin_ms IS NULL", (fin_ms, ev_id))
+    r = h.execute("SELECT debut_ms FROM evenements WHERE id = ?", (ev_id,)).fetchone()
+    return r[0] if r else None
+
+
+def detecter(conn_prod, source_id, valeurs):
+    """Ouvre et ferme les arrêts et alarmes d'après un lot reçu.
+
+    `valeurs` : [(variable_id, ts_ms, valeur)], dans n'importe quel ordre.
+    Renvoie {"ouverts": n, "fermes": n}."""
+    vitesse_id, alarmes = _variables_suivies(conn_prod, source_id)
+    suivies = [(ts, vid, v) for vid, ts, v in valeurs if vid == vitesse_id or vid in alarmes]
+    if not suivies:
+        return {"ouverts": 0, "fermes": 0}
+    seuil, duree_min_s = _parametres_arret(conn_prod, source_id)
+
+    with historique_db() as h:
+        premiere = h.execute("SELECT 1 FROM detection WHERE source_id = ?",
+                             (source_id,)).fetchone() is None
+    if premiere:
+        depuis = min(ts for ts, _, _ in suivies) - RATTRAPAGE_H * 3_600_000
+        ids = [i for i in [vitesse_id, *alarmes] if i is not None]
+        with bruts_db() as b:
+            for vid in ids:
+                suivies.extend((r["ts_ms"], vid, r["valeur"]) for r in b.execute(
+                    "SELECT ts_ms, valeur FROM signaux WHERE variable_id = ? AND ts_ms >= ?",
+                    (vid, depuis)))
+    suivies.sort(key=lambda x: (x[0], x[1]))
+
+    ouverts = 0
+    arrets_fermes = []
+    with historique_db() as h:
+        r = h.execute("SELECT curseur_ms, etat FROM detection WHERE source_id = ?",
+                      (source_id,)).fetchone()
+        curseur = r["curseur_ms"] if r else None
+        etat = json.loads(r["etat"]) if r else {}
+        if etat.get("vitesse_id") != vitesse_id:
+            # Variable vitesse changée dans Paramètres : on repart sans a priori.
+            etat.update({"vitesse_id": vitesse_id, "en_arret": None, "arret_id": None})
+        actives = etat.setdefault("alarmes", {})      # {id: [actif, ev_id]}
+
+        for ts, vid, v in suivies:
+            if curseur is not None and ts < curseur:
+                continue
+            curseur = ts if curseur is None else max(curseur, ts)
+            if vid == vitesse_id:
+                if _num(v) is None:
+                    continue
+                arret = not _en_marche(v, seuil)
+                avant = etat.get("en_arret")
+                if arret and avant is not True:
+                    etat["arret_id"] = _ouvrir(h, source_id, "arret", vid, ts, avant is False)
+                    ouverts += 1
+                elif not arret and avant is True and etat.get("arret_id"):
+                    debut = _fermer(h, etat["arret_id"], ts)
+                    if debut is not None:
+                        arrets_fermes.append((etat["arret_id"], debut, ts))
+                    etat["arret_id"] = None
+                etat["en_arret"] = arret
+            else:
+                cle = str(vid)
+                actif = _vrai(v)
+                prec, ev_id = actives.get(cle, [None, None])
+                if actif and prec is not True:
+                    ev_id = _ouvrir(h, source_id, alarmes[vid], vid, ts, prec is False)
+                    ouverts += 1
+                elif not actif and prec is True and ev_id:
+                    _fermer(h, ev_id, ts)
+                    ev_id = None
+                actives[cle] = [actif, ev_id]
+
+        h.execute(
+            "INSERT INTO detection (source_id, curseur_ms, etat) VALUES (?, ?, ?) "
+            "ON CONFLICT(source_id) DO UPDATE SET curseur_ms = excluded.curseur_ms, "
+            "etat = excluded.etat",
+            (source_id, curseur, json.dumps(etat, separators=(",", ":"))))
+        h.commit()
+
+        # Mémoire avant arrêt, seulement pour les vrais arrêts : un micro-arrêt
+        # n'a pas de ligne à lui, il n'a pas besoin de sa minute d'avant.
+        for ev_id, debut, fin in arrets_fermes:
+            if (fin - debut) / 1000 >= duree_min_s:
+                memoire = memoire_avant(conn_prod, source_id, debut)
+                if memoire:
+                    h.execute("UPDATE evenements SET avant = ? WHERE id = ? AND avant IS NULL",
+                              (json.dumps(memoire, separators=(",", ":")), ev_id))
+        h.commit()
+    return {"ouverts": ouverts, "fermes": len(arrets_fermes)}
+
+
+def memoire_avant(conn_prod, source_id, debut_ms, fenetre_s=None):
+    """Valeurs des tuiles (et de la vitesse) sur la fenêtre qui précède
+    `debut_ms`, lues dans la base brute. Points en secondes relatives (≤ 0).
+    Renvoie [{"id": variable_id, "p": [[t, v], ...]}], ou [] si rien."""
+    fenetre_s = fenetre_s or MACHINE_AVANT_ARRET_S
+    ids = [r["id"] for r in conn_prod.execute(
+        "SELECT id FROM machine_variables WHERE source_id = ? AND enregistrer = 1 "
+        "AND (afficher = 1 OR role = 'vitesse') ORDER BY afficher DESC, ordre, id",
+        (source_id,))]
+    depart = debut_ms - fenetre_s * 1000
+    sortie = []
+    with bruts_db() as b:
+        for vid in ids:
+            points = []
+            prec = b.execute(
+                "SELECT ts_ms, valeur FROM signaux WHERE variable_id = ? AND ts_ms <= ? "
+                "ORDER BY ts_ms DESC LIMIT 1", (vid, depart)).fetchone()
+            if prec is not None and _num(prec["valeur"]) is not None:
+                points.append([-float(fenetre_s), _num(prec["valeur"])])
+            for r in b.execute(
+                    "SELECT ts_ms, valeur FROM signaux WHERE variable_id = ? AND ts_ms > ? "
+                    "AND ts_ms <= ? ORDER BY ts_ms", (vid, depart, debut_ms)):
+                f = _num(r["valeur"])
+                if f is not None:
+                    points.append([round((r["ts_ms"] - debut_ms) / 1000, 1), round(f, 3)])
+            if points:
+                sortie.append({"id": vid, "p": points})
+    return sortie
+
+
+def _tz():
+    return ZoneInfo(FUSEAU_HORAIRE)
+
+
+def _ms_local(ms):
+    """Horodatage ms UTC → datetime naïve à l'heure de Paris (comme la saisie)."""
+    return datetime.fromtimestamp(ms / 1000, _tz()).replace(tzinfo=None)
+
+
+def _saisies_machine(conn_prod, machine_nom, debut, fin):
+    """Saisies non annulées d'une machine entre deux datetimes naïves (Paris)."""
+    lignes = []
+    for r in conn_prod.execute(
+            "SELECT date_operation, operation, operation_code, operation_category, operateur "
+            "FROM production_data WHERE machine = ? AND COALESCE(est_annule, 0) = 0 "
+            "AND date_operation >= ? AND date_operation <= ? ORDER BY date_operation, id",
+            (machine_nom, debut.strftime("%Y-%m-%dT%H:%M:%S"), fin.strftime("%Y-%m-%dT%H:%M:%S"))):
+        try:
+            quand = datetime.strptime(str(r["date_operation"])[:19], "%Y-%m-%dT%H:%M:%S")
+        except ValueError:
+            continue
+        lignes.append({"quand": quand, "operation": r["operation"] or "",
+                       "code": r["operation_code"] or "",
+                       "categorie": (r["operation_category"] or "").strip().lower(),
+                       "operateur": r["operateur"] or ""})
+    return lignes
+
+
+def rapprocher(saisies, debut, fin, marge_min=None, ecart_max_min=480):
+    """La saisie qui explique un arrêt [debut, fin] (datetimes naïves Paris).
+
+    Candidates : l'opération en vigueur au début de l'arrêt (si elle date de
+    moins de `ecart_max_min`), puis celles saisies pendant l'arrêt ou dans la
+    marge qui suit. La première dont la catégorie n'est pas « marche »
+    (MACHINE_CATEGORIES_MARCHE) justifie l'arrêt. Renvoie (justifiante ou
+    None, en vigueur ou None)."""
+    marge = timedelta(minutes=MACHINE_RAPPROCHEMENT_MARGE_MIN if marge_min is None else marge_min)
+    en_vigueur = None
+    candidates = []
+    for s in saisies:
+        if s["quand"] <= debut:
+            en_vigueur = s
+        elif s["quand"] <= fin + marge:
+            candidates.append(s)
+    if en_vigueur and debut - en_vigueur["quand"] > timedelta(minutes=ecart_max_min):
+        en_vigueur = None
+    for s in ([en_vigueur] if en_vigueur else []) + candidates:
+        if s["categorie"] and s["categorie"] not in MACHINE_CATEGORIES_MARCHE:
+            return s, en_vigueur
+    return None, en_vigueur
+
+
+def _saisie_json(s):
+    if not s:
+        return None
+    return {"operation": s["operation"], "code": s["code"], "categorie": s["categorie"],
+            "operateur": s["operateur"], "heure": s["quand"].strftime("%H:%M")}
+
+
+def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
+    """Arrêts détectés un jour donné (heure de Paris), rapprochés de la saisie.
+
+    Arrêts d'au moins `arret_duree_min_s` (ou encore en cours) : une ligne
+    chacun, avec alarmes levées pendant l'arrêt ou la minute d'avant, saisie
+    qui l'explique et mémoire avant arrêt. Plus courts : micro-arrêts, en bloc.
+    Lecture seule."""
+    src = conn_prod.execute(
+        "SELECT s.id, s.libelle, s.arret_vitesse_max, s.arret_duree_min_s, m.nom AS machine "
+        "FROM machine_sources s JOIN machines m ON m.id = s.machine_id WHERE s.id = ?",
+        (source_id,)).fetchone()
+    if not src:
+        raise LookupError(f"Source {source_id} inconnue.")
+    try:
+        j0 = datetime.strptime(jour, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        raise ValueError("Jour invalide — format AAAA-MM-JJ.")
+    maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
+    tz = _tz()
+    debut_ms = int(j0.replace(tzinfo=tz).timestamp() * 1000)
+    fin_ms = int((j0 + timedelta(days=1)).replace(tzinfo=tz).timestamp() * 1000)
+    duree_min_s = int(src["arret_duree_min_s"])
+    avant_ms = MACHINE_AVANT_ARRET_S * 1000
+
+    libelles = {r["id"]: dict(r) for r in conn_prod.execute(
+        "SELECT id, nom, libelle, unite, decimales, role FROM machine_variables WHERE source_id = ?",
+        (source_id,))}
+
+    with historique_db() as h:
+        evs = [dict(r) for r in h.execute(
+            "SELECT id, type, variable_id, debut_ms, fin_ms, debut_connu, avant FROM evenements "
+            "WHERE source_id = ? AND debut_ms < ? AND (fin_ms IS NULL OR fin_ms > ?) "
+            "ORDER BY debut_ms",
+            (source_id, fin_ms, debut_ms - avant_ms))]
+    arrets = [e for e in evs if e["type"] == "arret" and e["debut_ms"] < fin_ms
+              and (e["fin_ms"] is None or e["fin_ms"] > debut_ms)]
+    alarmes = [e for e in evs if e["type"] in _TYPES_ALARME]
+
+    saisies = _saisies_machine(conn_prod, src["machine"],
+                               _ms_local(debut_ms) - timedelta(hours=9),
+                               _ms_local(fin_ms) + timedelta(hours=1))
+
+    lignes = []
+    micro_nb = micro_s = 0
+    total_s = 0
+    non_saisis = 0
+    variables_vues = set()
+    for a in arrets:
+        en_cours = a["fin_ms"] is None
+        fin = a["fin_ms"] if not en_cours else maintenant_ms
+        duree_s = max(0, int(round((fin - a["debut_ms"]) / 1000)))
+        if not en_cours and duree_s < duree_min_s:
+            micro_nb += 1
+            micro_s += duree_s
+            continue
+        total_s += duree_s
+        causes = []
+        for al in alarmes:
+            # Active à un moment de [minute d'avant, fin de l'arrêt].
+            if al["debut_ms"] <= fin and (al["fin_ms"] is None
+                                          or al["fin_ms"] >= a["debut_ms"] - avant_ms):
+                v = libelles.get(al["variable_id"], {})
+                lib = v.get("libelle") or libelle_par_defaut(v.get("nom") or "")
+                if lib and lib not in [c["libelle"] for c in causes]:
+                    causes.append({"libelle": lib, "role": al["type"],
+                                   "heure": _ms_local(al["debut_ms"]).strftime("%H:%M:%S")})
+        causes.sort(key=lambda c: c["role"] != "alarme")
+        justif, vigueur = rapprocher(saisies, _ms_local(a["debut_ms"]), _ms_local(fin))
+        if not justif:
+            non_saisis += 1
+        avant = json.loads(a["avant"]) if a["avant"] else None
+        for serie in avant or []:
+            variables_vues.add(serie["id"])
+        lignes.append({
+            "id": a["id"],
+            "debut": _ms_local(a["debut_ms"]).strftime("%H:%M:%S"),
+            "fin": None if en_cours else _ms_local(a["fin_ms"]).strftime("%H:%M:%S"),
+            "debut_ms": a["debut_ms"], "fin_ms": a["fin_ms"],
+            "duree_s": duree_s, "en_cours": en_cours,
+            "debut_connu": bool(a["debut_connu"]),
+            "causes": causes,
+            "saisie": _saisie_json(justif),
+            "en_vigueur": None if justif else _saisie_json(vigueur),
+            "avant": avant,
+        })
+
+    variables = {}
+    for vid in variables_vues:
+        v = libelles.get(vid)
+        if v:
+            variables[str(vid)] = {"libelle": v["libelle"] or libelle_par_defaut(v["nom"]),
+                                   "unite": v["unite"] or "", "decimales": v["decimales"],
+                                   "role": v["role"]}
+    return {
+        "source_id": source_id, "machine": src["machine"], "jour": jour,
+        "seuil_s": duree_min_s, "seuil_vitesse": src["arret_vitesse_max"],
+        "avant_s": MACHINE_AVANT_ARRET_S,
+        "arrets": lignes,
+        "total": {"nb": len(lignes), "duree_s": total_s, "non_saisis": non_saisis},
+        "micro": {"nb": micro_nb, "duree_s": micro_s},
+        "variables": variables,
+    }

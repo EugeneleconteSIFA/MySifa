@@ -185,5 +185,35 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      redémarrages du serveur pendant l'envoi, aucune valeur perdue (tampon).
    - `tests/test_machine_direct.py`.
 5. Événements : arrêts détectés et mémoire avant arrêt ; rapprochement avec la saisie.
+   **Codé le 17/12/2026** (`detecter`, `arrets_du_jour` dans
+   `app/services/machine_signaux.py`, `GET /api/machine/arrets`).
+   - Arrêt = vitesse sous `arret_vitesse_max` (1 m/min par défaut), aucune
+     dépendance à un code automate ou opérateur. À partir de
+     `arret_duree_min_s` (30 s, choix d'Eugène) l'arrêt a sa ligne ; en
+     dessous c'est un micro-arrêt, compté en bloc. Les deux seuils se règlent
+     par source dans Paramètres › Machines › Données automate (migration
+     `machine_sources_arrets`).
+   - Détection à la réception, dans l'ordre des horodatages ; table
+     `evenements` de `machine_signaux.db`, conservée indéfiniment. Un renvoi
+     de tampon ne crée rien en double. Les alarmes et avertissements sont
+     aussi des événements : ceux actifs dans la minute avant l'arrêt ou
+     pendant sont donnés comme cause.
+   - Mémoire avant arrêt : les valeurs des tuiles sur les
+     `MACHINE_AVANT_ARRET_S` (60 s) qui précèdent un arrêt, copiées dans
+     l'événement à sa fermeture, donc gardées après la purge des valeurs
+     brutes.
+   - Première détection d'une source : les 36 h déjà présentes dans la base
+     brute sont rejouées, pour retrouver les arrêts d'avant la mise en service.
+   - Rapprochement, en lecture seule : l'opération en vigueur au début de
+     l'arrêt (moins de 8 h), ou une saisie pendant l'arrêt ou dans les
+     `MACHINE_RAPPROCHEMENT_MARGE_MIN` (5 min) qui suivent. Toute catégorie
+     autre que `MACHINE_CATEGORIES_MARCHE` (production) justifie l'arrêt ;
+     sinon « non saisi ».
+   - Affichage : sous la carte En direct (/fabrication, MyProd › Production),
+     jour au choix, ligne dépliable sur la minute avant l'arrêt.
+   - Non vu : un arrêt qui commence et finit pendant une coupure du
+     collecteur. Pas encore fait : changements de rouleau, demande
+     d'explication à l'opérateur pour un arrêt non saisi.
+   - `tests/test_machine_arrets.py`.
 6. Agrégats, rétention, backup séparé.
 7. Cohésio 1 et partie presse quand ETI aura ouvert l'accès.
