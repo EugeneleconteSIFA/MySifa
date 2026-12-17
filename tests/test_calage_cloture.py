@@ -552,6 +552,40 @@ class TestCalageCloture(unittest.TestCase):
             self.assertEqual(self._ligne(s60)["commentaire"], "Plaque 1 → 2 · compteur 950 m — reglage")
 
 
+    def test_calage_en_cours_de_dossier_est_de_la_production(self):
+        """Changement de contre-partie après avoir produit : pas un calage.
+        Avant, le compteur de départ était celui du 01 et toute la production
+        du matin passait en gâche de calage (9933053, 17/12/2026)."""
+        from app.services import calage_cloture
+        from database import get_db
+
+        s01 = self._saisie("01", 0)
+        self._saisie("02", 1)
+        s03 = self._saisie("03", 20)
+        self._saisie("59", 200)
+        s03b = self._saisie("03", 215)
+        with get_db() as conn:
+            conn.execute("UPDATE production_data SET metrage_total_debut=10000 WHERE id=?", (s01,))
+            conn.execute("UPDATE production_data SET metrage_compteur=10300 WHERE id=?", (s03,))
+            conn.execute("UPDATE production_data SET metrage_compteur=23309 WHERE id=?", (s03b,))
+            conn.commit()
+            g = calage_cloture.gache_calage(conn, DOSSIER)
+        self.assertEqual(len(g["plages"]), 1, g)
+        self.assertEqual(g["metres"], 300.0)
+
+        # Le même dossier repris après un autre : nouveau passage, vrai calage.
+        self._saisie("89", 230)
+        self._saisie("01", 240, dossier="CAL-AUTRE")
+        self._saisie("03", 250, dossier="CAL-AUTRE")
+        self._saisie("01", 300)
+        self._saisie("59", 301)
+        s03c = self._saisie("03", 320)
+        with get_db() as conn:
+            conn.execute("UPDATE production_data SET metrage_compteur=24000 WHERE id=?", (s03c,))
+            conn.commit()
+            g = calage_cloture.gache_calage(conn, DOSSIER)
+        self.assertEqual(len(g["plages"]), 2, g)
+
     def test_coupure_de_nuit_hors_du_calage(self):
         """Calage commencé le soir, arrêté au 89 de fin de poste, repris le
         lendemain : la nuit ne compte pas (cas réel 9932939, 02-03/12/2026)."""

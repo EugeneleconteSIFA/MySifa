@@ -550,6 +550,35 @@ _SQL_COMPTEUR = """CASE
     ELSE metrage_compteur END"""
 
 
+def _deja_produit(conn, no_dossier: str, machine: str, debut_plage: str) -> bool:
+    """Le dossier a-t-il déjà produit sur la machine dans ce passage, avant
+    `debut_plage` ? On remonte les saisies de la machine : une saisie de
+    production du dossier → oui ; une saisie d'un autre dossier ou la
+    clôture du dossier (89 avec fin_dossier) → non. Les saisies sans dossier
+    (arrivée, départ) et la relève (89 sans clôture, 01 du même dossier) ne
+    coupent pas le passage."""
+    rows = conn.execute(
+        """SELECT no_dossier, operation_code, operation_category, fin_dossier FROM production_data
+            WHERE trim(machine) = trim(?) AND COALESCE(est_annule, 0) = 0
+              AND COALESCE(operation_category, '') NOT IN ('alert_ack', 'stock_pf', 'stock_mp')
+              AND date_operation < ?
+            ORDER BY date_operation DESC, id DESC LIMIT 500""",
+        (machine, debut_plage),
+    ).fetchall()
+    cible = (no_dossier or "").strip()
+    for r in rows:
+        dos = (r["no_dossier"] or "").strip()
+        if not dos:
+            continue
+        if dos != cible:
+            return False
+        if str(r["operation_code"] or "").strip() == CODE_FIN_DOS and r["fin_dossier"]:
+            return False
+        if _cat(r) == CAT_PRODUCTION:
+            return True
+    return False
+
+
 def gache_calage(conn, no_dossier: str) -> Dict[str, Any]:
     """Mètres passés au calage, mesurés au compteur.
 
@@ -557,6 +586,12 @@ def gache_calage(conn, no_dossier: str) -> Dict[str, Any]:
     relevé : compteur à ce moment − dernier compteur relevé avant le début de
     la plage de calage (le 01, ou la fin du dossier précédent). Un relevé
     manquant laisse la plage hors du total, jamais estimée.
+
+    Une plage de calage ouverte alors que le dossier a déjà produit dans ce
+    passage (changement de contre-partie en cours de dossier) n'est pas un
+    calage : la machine produisait (`_deja_produit`). Sans cette règle, le
+    compteur de départ était celui du 01 et toute la production du matin
+    passait en calage (9933053, 17/12/2026 : 13 309 m).
     """
     params_cpt = (CODE_DEBUT_DOS, CODE_FIN_DOS, CODE_ANNUL_DOS)
     prods = conn.execute(
@@ -584,6 +619,8 @@ def gache_calage(conn, no_dossier: str) -> Dict[str, Any]:
             debut_plage = r["date_operation"]
         if debut_plage is None:
             continue  # ce « Production » ne ferme pas un calage
+        if _deja_produit(conn, no_dossier, p["machine"], debut_plage):
+            continue  # calage en cours de dossier : de la production
         if p["metrage_compteur"] is None:
             sans_releve += 1
             continue
