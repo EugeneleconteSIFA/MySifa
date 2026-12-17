@@ -32,11 +32,11 @@ déclaré) le clôture ; sinon il reprend au passage suivant (relève, lendemain
 
 Vitesses (choix d'Eugène) :
 - vitesse en marche : mètres produits ÷ temps où la machine tourne ;
-- vitesse effective : celle du dossier, mètres produits ÷ temps écoulé entre
-  le début et la fin de chacun de ses passages, additionnés (production,
-  arrêts et calage compris ; la nuit entre deux passages non). Seules les
-  périodes sans données sont retirées : on ne sait pas ce qu'a fait la
-  machine.
+- vitesse effective : celle du dossier, mètres produits ÷ temps de
+  production et d'arrêts de ses passages, additionnés. Le calage n'y entre
+  pas (précision d'Eugène le 17/12), ni le changement de dossier, ni la
+  nuit entre deux passages, ni les périodes sans données : on ne sait pas
+  ce qu'a fait la machine.
 
 Étude : docs/donnees-machine-opcua.md.
 """
@@ -569,15 +569,17 @@ def totaux(segs):
         "calage_s": int(calage), "changement_s": int(changement), "sans_donnees_s": int(trou),
         "metres": metres,
         "vitesse_en_marche": round(metres / (marche / 60)) if metres is not None and marche >= 60 else None,
-        "vitesse_effective": round(metres / ((prod + arret + calage + changement) / 60))
-        if metres is not None and prod + arret + calage + changement >= 60 else None,
+        # Effective : arrêts compris, calage et changement de dossier non.
+        "vitesse_effective": round(metres / ((prod + arret) / 60))
+        if metres is not None and prod + arret >= 60 else None,
     }
 
 
 def bilan_dossier(conn, source_id, no_dossier, ancre_ms, maintenant_ms=None):
     """Bilan d'un dossier sur tous ses passages : ceux qui entourent `ancre_ms`
     et ne sont séparés par aucune clôture du dossier (14 jours en arrière au
-    plus). Vitesse effective = mètres ÷ temps de ces passages additionnés."""
+    plus). Vitesse effective = mètres ÷ temps de production et d'arrêts de ces
+    passages, calage exclu."""
     src = _source(conn, source_id)
     maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
     debut = ancre_ms - DOSSIER_RECUL_JOURS * 86_400_000

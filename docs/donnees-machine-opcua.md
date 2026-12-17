@@ -285,9 +285,10 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    - **Mètres** par segment d'après la variable de rôle « compteur » (m).
    - **Deux vitesses** : *en marche* = mètres ÷ temps où la machine tourne
      (micro-arrêts retirés). *Effective* = celle du dossier (précision
-     d'Eugène le 17/12) : mètres ÷ temps écoulé entre le début et la fin de
-     chacun de ses passages, additionnés — production, arrêts et calage
-     compris, nuit entre deux passages non, périodes sans données retirées.
+     d'Eugène le 17/12) : mètres ÷ temps de production et d'arrêts de
+     chacun de ses passages, additionnés. Le calage n'y entre pas (précision
+     du 17/12 au soir), ni le changement de dossier, ni la nuit entre deux
+     passages, ni les périodes sans données.
    - **Passages d'un dossier**, lus dans la saisie : de « 01 Démarrer un
      dossier » à « 89 Fin de production » ; fin_dossier = 1 clôture le
      dossier, 0 le laisse reprendre au passage suivant (relève, lendemain :
