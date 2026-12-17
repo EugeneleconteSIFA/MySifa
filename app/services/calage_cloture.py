@@ -212,8 +212,11 @@ def _analyser(conn, no_dossier: str, machine: str, maintenant: datetime,
     if not depuis:
         return vide
     rows = [r for r in _saisies_machine(conn, machine, depuis) if r["id"] != cloture_id]
+    # Un calage saisi après que le dossier a produit n'est pas son calage.
+    en_prod = calages_en_production(rows, conn)
     i_debut = next((i for i, r in enumerate(rows)
-                    if _meme_dossier(r, no_dossier) and _cat(r) == CAT_CALAGE), None)
+                    if _meme_dossier(r, no_dossier) and _cat(r) == CAT_CALAGE
+                    and r["id"] not in en_prod), None)
     i_fin = None
     if i_debut is not None:
         i_fin = next((i for i in range(i_debut + 1, len(rows))
@@ -224,7 +227,7 @@ def _analyser(conn, no_dossier: str, machine: str, maintenant: datetime,
     # saisie suivante de la machine, la dernière jusqu'à maintenant.
     calage = 0.0
     for i, r in enumerate(rows):
-        if not (_meme_dossier(r, no_dossier) and _cat(r) == CAT_CALAGE):
+        if not (_meme_dossier(r, no_dossier) and _cat(r) == CAT_CALAGE) or r["id"] in en_prod:
             continue
         a = _dt(r["date_operation"])
         b = _dt(rows[i + 1]["date_operation"]) if i + 1 < len(rows) else maintenant
@@ -565,6 +568,8 @@ def _deja_produit(conn, no_dossier: str, machine: str, debut_plage: str) -> bool
             ORDER BY date_operation DESC, id DESC LIMIT 500""",
         (machine, debut_plage),
     ).fetchall()
+    if not rows:
+        return None   # rien en base avant cette heure : pas d'avis
     cible = (no_dossier or "").strip()
     for r in rows:
         dos = (r["no_dossier"] or "").strip()
@@ -577,6 +582,68 @@ def _deja_produit(conn, no_dossier: str, machine: str, debut_plage: str) -> bool
         if _cat(r) == CAT_PRODUCTION:
             return True
     return False
+
+
+def _champ(r, cle):
+    try:
+        return r[cle]
+    except (KeyError, IndexError):
+        return None
+
+
+def calages_en_production(rows, conn=None) -> set:
+    """Ids des saisies de calage faites alors que le dossier avait déjà produit
+    dans ce passage (changement de contre-partie en cours de dossier…) : la
+    machine produisait, leur temps est de la production (règle d'Eugène,
+    17/12/2026). Même règle que `gache_calage` pour les mètres et que la liste
+    des saisies de MyProd.
+
+    Première lecture sur les saisies reçues, machine par machine. Une liste
+    qui ne contient qu'un dossier ne voit pas un autre dossier passé entre
+    deux passages : chaque candidate est confirmée en base (`_deja_produit`),
+    sauf si la base ne sait rien (saisies qui n'y sont pas)."""
+    from config import CODES_CALAGE
+    lignes = [r for r in rows if _champ(r, "date_operation")]
+    lignes.sort(key=lambda r: (str(_champ(r, "machine") or "").strip(), str(_champ(r, "date_operation")),
+                               int(_champ(r, "id") or 0)))
+    etat: Dict[str, Dict[str, Any]] = {}
+    candidates = []
+    for r in lignes:
+        st = etat.setdefault(str(_champ(r, "machine") or "").strip(), {"dossier": None, "produit": False})
+        dos = str(_champ(r, "no_dossier") or "").strip()
+        code = str(_champ(r, "operation_code") or "").strip()
+        cat = str(_champ(r, "operation_category") or "").strip().lower()
+        if dos and dos != st["dossier"]:
+            st.update(dossier=dos, produit=False)
+        if dos and st["produit"] and (cat == CAT_CALAGE or code in CODES_CALAGE):
+            candidates.append(r)
+        if dos and cat == CAT_PRODUCTION:
+            st["produit"] = True
+        if code == CODE_FIN_DOS and _champ(r, "fin_dossier"):
+            st.update(dossier=None, produit=False)
+    if not candidates:
+        return set()
+
+    def confirmer(c):
+        sortie = set()
+        for r in candidates:
+            try:
+                avis = _deja_produit(c, str(_champ(r, "no_dossier")), str(_champ(r, "machine") or ""),
+                                     str(_champ(r, "date_operation")))
+            except Exception:
+                avis = None
+            if avis is not False:
+                sortie.add(_champ(r, "id"))
+        return sortie
+
+    if conn is not None:
+        return confirmer(conn)
+    try:
+        from database import get_db
+        with get_db() as c:
+            return confirmer(c)
+    except Exception:
+        return {_champ(r, "id") for r in candidates}
 
 
 def gache_calage(conn, no_dossier: str) -> Dict[str, Any]:

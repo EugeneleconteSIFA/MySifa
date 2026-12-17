@@ -586,6 +586,33 @@ class TestCalageCloture(unittest.TestCase):
             g = calage_cloture.gache_calage(conn, DOSSIER)
         self.assertEqual(len(g["plages"]), 2, g)
 
+    def test_temps_de_calage_en_cours_de_dossier(self):
+        """Le temps du 59 en cours de dossier va en production partout :
+        vue d'ensemble MyProd (timings), Retour de prod (rapport_dossier) et
+        calage mesuré à la clôture. Le calage du début reste un calage."""
+        from app.services import calage_cloture, rapport_dossier
+        from app.services.timings import compute_dossier_times
+        from database import get_db
+
+        self._saisie("01", 0)
+        self._saisie("02", 1)
+        self._saisie("03", 21)
+        self._saisie("59", 200)
+        self._saisie("03", 215)
+        self._saisie("89", 300)
+        with get_db() as conn:
+            lignes = rapport_dossier._saisies(conn, DOSSIER)
+            t = rapport_dossier.temps_par_categorie(lignes)
+            a = calage_cloture._analyser(conn, DOSSIER, MACHINE_NOM, datetime.now())
+        cats = {c["categorie"]: c["minutes"] for c in t["categories"]}
+        self.assertEqual(cats.get("calage"), 20.0, cats)
+        self.assertEqual(cats.get("production"), 279.0, cats)
+        self.assertEqual(a["calage_min"], 20.0)
+        temps = compute_dossier_times(lignes)
+        # 20 min de calage, moins le délai de réaction rendu à la production.
+        self.assertEqual(sum(d["temps_calage_min"] + d["delai_reaction_min"] for d in temps), 20.0, temps)
+
+
     def test_coupure_de_nuit_hors_du_calage(self):
         """Calage commencé le soir, arrêté au 89 de fin de poste, repris le
         lendemain : la nuit ne compte pas (cas réel 9932939, 02-03/12/2026)."""

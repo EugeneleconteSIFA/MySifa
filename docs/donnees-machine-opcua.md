@@ -264,6 +264,9 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      `calage_cloture.gache_calage`) : un calage saisi alors que le dossier a
      déjà produit dans ce passage n'est plus compté en mètres de calage
      (9933053 affichait 13 309 m : toute la production du matin depuis le 01).
+     Le TEMPS de ces saisies va aussi en production (`calage_cloture.calages_en_production`,
+     lu par `timings`, `rapport_dossier.intervalles` et le calage mesuré à la
+     clôture) : vue d'ensemble MyProd, Retour de prod, Rentabilité.
    - **Cause d'un arrêt** : la saisie du conducteur l'explique (même
      rapprochement qu'à l'étape 5) ; une qualification donnée dans la vue (code
      des catégories d'arrêt et de calage + contexte libre, table
