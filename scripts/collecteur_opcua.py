@@ -13,6 +13,15 @@ Configuration (fichier .env passé par --env, ou variables d'environnement) :
     MYSIFA_MACHINE_SOURCE  id de la source (Paramètres, table machine_sources)
     MYSIFA_MACHINE_TAMPON  chemin du tampon local (défaut : dossier data/ à côté du .env)
 
+Copie facultative vers une seconde instance (v1 pendant le développement, quand
+la première est la prod) — l'automate n'est lu qu'une fois :
+    MYSIFA_MACHINE_COPIE_URL     https://v1.mysifa.com
+    MYSIFA_MACHINE_COPIE_CLE     clé API machine:write créée sur CETTE instance
+    MYSIFA_MACHINE_COPIE_SOURCE  id de la source sur cette instance
+La copie a son propre tampon (…_copie.db) et sa propre boucle d'envoi : une
+instance coupée, refusée ou en retard ne retient jamais l'autre. Les réglages
+(rythme, bandes mortes) viennent de la première instance seulement.
+
 Tout le reste (adresse de l'automate, rythme, bandes mortes) vient de MySifa
 (`GET /api/bridge/machine/config/{source}`), relu toutes les 5 minutes : un
 réglage fait dans Paramètres s'applique sans toucher au poste.
@@ -44,7 +53,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.1"
+VERSION = "1.2"
 LOT_DEFAUT = 2000
 ENVOI_S = 2.0
 RELIRE_CONFIG_S = 300
@@ -95,10 +104,30 @@ def lire_env(chemin):
                 k, v = ligne.split("=", 1)
                 vals[k.strip()] = v.strip().strip('"').strip("'")
     for k in ("MYSIFA_MACHINE_URL", "MYSIFA_MACHINE_CLE", "MYSIFA_MACHINE_SOURCE",
-              "MYSIFA_MACHINE_TAMPON"):
+              "MYSIFA_MACHINE_TAMPON", "MYSIFA_MACHINE_COPIE_URL", "MYSIFA_MACHINE_COPIE_CLE",
+              "MYSIFA_MACHINE_COPIE_SOURCE"):
         if os.environ.get(k):
             vals[k] = os.environ[k]
     return vals
+
+
+def copie_configuree(vals):
+    """(url, clé, source) de la copie, ou None. Une copie à moitié renseignée
+    est signalée et ignorée : elle ne doit jamais empêcher l'envoi principal."""
+    cles = ("MYSIFA_MACHINE_COPIE_URL", "MYSIFA_MACHINE_COPIE_CLE", "MYSIFA_MACHINE_COPIE_SOURCE")
+    presentes = [k for k in cles if vals.get(k)]
+    if not presentes:
+        return None
+    if len(presentes) < len(cles):
+        log.warning("Copie ignorée : %s manquant(s).",
+                    ", ".join(k for k in cles if not vals.get(k)))
+        return None
+    try:
+        source = int(vals["MYSIFA_MACHINE_COPIE_SOURCE"])
+    except ValueError:
+        log.warning("Copie ignorée : MYSIFA_MACHINE_COPIE_SOURCE n'est pas un nombre.")
+        return None
+    return vals["MYSIFA_MACHINE_COPIE_URL"], vals["MYSIFA_MACHINE_COPIE_CLE"], source
 
 
 def nom_poste():
@@ -254,7 +283,8 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None, etat=None):
                     if essai is not None:
                         essai.extend(chang)
                     else:
-                        tampon.ajouter(chang)
+                        for t in (tampon if isinstance(tampon, (list, tuple)) else [tampon]):
+                            t.ajouter(chang)
                     pas = max(0.2, cfg.get("intervalle_ms", 1000) / 1000)
                     try:
                         await asyncio.wait_for(arret.wait(), timeout=max(0, pas - (time.time() - debut)))
@@ -273,7 +303,10 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None, etat=None):
             attente = min(ATTENTE_MAX_S, attente * 2)
 
 
-async def boucle_envoi(api, source, tampon, etat, arret):
+async def boucle_envoi(api, source, tampon, etat, arret, nom="", etat_automate=None):
+    """`nom` : préfixe des messages (« copie v1.mysifa.com »). `etat_automate` :
+    dict qui porte `automate_ok` quand ce n'est pas `etat` (cas de la copie)."""
+    prefixe = f"[{nom}] " if nom else ""
     attente = ENVOI_S
     dernier_ok = 0.0
     while not arret.is_set():
@@ -282,7 +315,7 @@ async def boucle_envoi(api, source, tampon, etat, arret):
             valeurs = [{"n": n, "t": t, "v": json.loads(v)} for _, n, t, v in lot]
             try:
                 code, rep = await asyncio.to_thread(api.envoyer, source, valeurs,
-                                                    etat.get("automate_ok"))
+                                                    (etat_automate or etat).get("automate_ok"))
             except Exception as e:
                 code, rep = None, str(e)
             if code == 200:
@@ -292,7 +325,7 @@ async def boucle_envoi(api, source, tampon, etat, arret):
             elif code == 200:
                 await asyncio.to_thread(tampon.retirer_jusqua, lot[-1][0])
                 if rep and rep.get("nb_rejets"):
-                    log.warning("%d valeur(s) refusée(s) par MySifa : %s",
+                    log.warning("%s%d valeur(s) refusée(s) par MySifa : %s", prefixe,
                                 rep["nb_rejets"], rep.get("rejets", [])[:3])
                 etat["envoyes"] = etat.get("envoyes", 0) + len(lot)
                 attente = ENVOI_S
@@ -301,8 +334,8 @@ async def boucle_envoi(api, source, tampon, etat, arret):
             else:
                 if code == 413:
                     etat["lot_max"] = max(100, etat.get("lot_max", LOT_DEFAUT) // 2)
-                log.warning("Envoi refusé ou impossible (%s : %s). %d valeur(s) en tampon.",
-                            code, (rep or {}).get("detail", rep) if isinstance(rep, dict) else rep,
+                log.warning("%sEnvoi refusé ou impossible (%s : %s). %d valeur(s) en tampon.",
+                            prefixe, code, (rep or {}).get("detail", rep) if isinstance(rep, dict) else rep,
                             await asyncio.to_thread(tampon.taille))
                 attente = min(ATTENTE_MAX_S, max(ENVOI_S, attente * 2))
         try:
@@ -417,11 +450,38 @@ async def principal(args):
     log.info("Tampon local : %s (%d valeur(s) en attente).",
              vals.get("MYSIFA_MACHINE_TAMPON") or defaut, tampon.taille())
     etat = {"lot_max": min(LOT_DEFAUT, cfg.get("lot_max", LOT_DEFAUT))}
+    tampons = [tampon]
     taches = [
-        asyncio.create_task(boucle_lecture(cfg, filtre, tampon, arret, etat=etat)),
         asyncio.create_task(boucle_envoi(api, source, tampon, etat, arret)),
         asyncio.create_task(boucle_config(api, source, cfg, filtre, etat, arret)),
     ]
+    copie = copie_configuree(vals)
+    if copie:
+        # Clé ou source refusée par la copie : la couper tout de suite plutôt
+        # que de remplir un tampon qui ne partira jamais. Injoignable : garder,
+        # le tampon attendra son retour.
+        try:
+            code_c, rep_c = await asyncio.to_thread(Api(copie[0], copie[1]).config, copie[2])
+        except Exception:
+            code_c, rep_c = None, None
+        if code_c in (401, 403, 404):
+            log.error("Copie désactivée : %s refuse la source %s (%s : %s). "
+                      "L'envoi principal continue.", copie[0], copie[2], code_c,
+                      rep_c.get("detail") if isinstance(rep_c, dict) else rep_c)
+            copie = None
+    if copie:
+        url_c, cle_c, source_c = copie
+        tampon_c = Tampon(os.path.join(os.path.dirname(os.path.abspath(
+            vals.get("MYSIFA_MACHINE_TAMPON") or defaut)),
+            f"collecteur_opcua_source{source}_copie.db"))
+        tampons.append(tampon_c)
+        etat_c = {"lot_max": LOT_DEFAUT}
+        nom_c = "copie " + url_c.split("//", 1)[-1].rstrip("/")
+        log.info("Copie vers %s, source %s (%d valeur(s) en attente).", url_c, source_c,
+                 tampon_c.taille())
+        taches.append(asyncio.create_task(boucle_envoi(
+            Api(url_c, cle_c), source_c, tampon_c, etat_c, arret, nom=nom_c, etat_automate=etat)))
+    taches.insert(0, asyncio.create_task(boucle_lecture(cfg, filtre, tampons, arret, etat=etat)))
     if args.duree:
         await asyncio.sleep(args.duree)
         arret.set()

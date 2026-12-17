@@ -92,6 +92,14 @@ Automate .55 ──OPC UA, lecture seule──▶ Collecteur (PC du réseau SIFA
   interrogent l'état courant, comme le reste de MySifa.
 - Le collecteur tourne sur le poste toujours allumé qui fait déjà la synchro
   RVGI, en tâche planifiée qui redémarre seule.
+- **Copie vers v1 (collecteur 1.2, 17/12/2026).** Depuis la promotion, le
+  collecteur envoie à la prod. Pour développer sur des données réelles, il
+  peut aussi envoyer à une seconde instance (`MYSIFA_MACHINE_COPIE_URL`,
+  `_CLE`, `_SOURCE` dans le même `.env`). L'automate n'est lu qu'une fois ;
+  chaque instance a son tampon (`…_copie.db`) et sa boucle d'envoi, donc v1
+  coupée la nuit ou redéployée ne retarde jamais la prod. Une clé refusée par
+  la copie la désactive au démarrage, avec un message dans le journal. Les
+  réglages (rythme, bandes mortes) viennent de la prod seule.
 
 ## 4. Garanties « rien n'est écrasé »
 

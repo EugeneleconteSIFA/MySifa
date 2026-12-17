@@ -9,7 +9,9 @@ qu'on peut couper) remplacent les vrais. Ce test vérifie :
 - la bande morte réglée dans MySifa retient les petites variations ;
 - NaN part en null ;
 - MySifa coupé : les valeurs attendent dans le tampon local, puis arrivent
-  toutes, une seule fois, quand il revient ; le tampon se vide.
+  toutes, une seule fois, quand il revient ; le tampon se vide ;
+- la copie vers une seconde instance reçoit exactement les mêmes valeurs,
+  chacune avec son tampon : l'une coupée ne retient jamais l'autre.
 
 Besoin de `asyncua` (installé sur le poste collecteur, pas sur le VPS) :
 absent, le test s'annonce ignoré et sort en succès.
@@ -51,7 +53,8 @@ def port_libre():
 
 
 class FauxMySifa:
-    def __init__(self, adresse_opc):
+    def __init__(self, adresse_opc, cle="cle-test"):
+        self.cle = cle
         self.recus = []
         self.en_panne = False
         self.config = {
@@ -75,7 +78,7 @@ class FauxMySifa:
                 self.wfile.write(b)
 
             def do_GET(self):
-                if self.headers.get("X-Api-Key") != "cle-test":
+                if self.headers.get("X-Api-Key") != moi.cle:
                     return self._rep(401, {"detail": "Clé API invalide."})
                 self._rep(200, moi.config)
 
@@ -91,7 +94,7 @@ class FauxMySifa:
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
 
-async def scenario():
+async def scenario(cle_copie="cle-copie"):
     port_opc = port_libre()
     adresse = f"opc.tcp://127.0.0.1:{port_opc}"
     srv = Server()
@@ -109,11 +112,14 @@ async def scenario():
 
     async with srv:
         faux = FauxMySifa(adresse)
+        copie = FauxMySifa(adresse, cle="cle-copie")
         tmp = tempfile.mkdtemp(prefix="collecteur_")
         env = os.path.join(tmp, ".env")
         with open(env, "w") as f:
             f.write(f"MYSIFA_MACHINE_URL=http://127.0.0.1:{faux.port}\n"
-                    "MYSIFA_MACHINE_CLE=cle-test\nMYSIFA_MACHINE_SOURCE=7\n")
+                    "MYSIFA_MACHINE_CLE=cle-test\nMYSIFA_MACHINE_SOURCE=7\n"
+                    f"MYSIFA_MACHINE_COPIE_URL=http://127.0.0.1:{copie.port}\n"
+                    f"MYSIFA_MACHINE_COPIE_CLE={cle_copie}\nMYSIFA_MACHINE_COPIE_SOURCE=3\n")
         col.neutraliser_ecritures()
 
         # Lecture seule imposée côté client.
@@ -131,13 +137,15 @@ async def scenario():
         tache = asyncio.create_task(col.principal(args))
 
         await asyncio.sleep(1.5)
+        copie.en_panne = True                             # la copie seule coupée
         await vars_["iVitesse"].write_value(118)          # changement
         await vars_["rTension"].write_value(11.2)         # < bande morte : retenu
         await asyncio.sleep(1)
         await vars_["rTension"].write_value(12.0)         # > bande morte : envoyé
         await asyncio.sleep(1)
 
-        faux.en_panne = True                              # MySifa coupé
+        copie.en_panne = False
+        faux.en_panne = True                              # MySifa coupé, copie revenue
         for v in (119, 120, 121):
             await vars_["iVitesse"].write_value(v)
             await asyncio.sleep(0.5)
@@ -152,7 +160,9 @@ async def scenario():
         par_nom.setdefault(x["n"], []).append(x["v"])
     cles = [(x["n"], x["t"]) for x in faux.recus]
     tampon = col.Tampon(os.path.join(tmp, "collecteur_opcua_source7.db"))
-    return par_nom, cles, recus_pendant_panne, tampon.taille()
+    tampon_c = col.Tampon(os.path.join(tmp, "collecteur_opcua_source7_copie.db"))
+    cles_copie = [(x["n"], x["t"]) for x in copie.recus]
+    return par_nom, cles, recus_pendant_panne, tampon.taille() + tampon_c.taille(), cles_copie
 
 
 def test_filtre():
@@ -167,7 +177,7 @@ def test_filtre():
 
 
 def test_bout_en_bout():
-    par_nom, cles, pendant_panne, reste = asyncio.run(scenario())
+    par_nom, cles, pendant_panne, reste, cles_copie = asyncio.run(scenario())
     assert par_nom["iVitesse"] == [117, 118, 119, 120, 121], par_nom["iVitesse"]
     assert par_nom["rTension"] == [11.0, 12.0], par_nom["rTension"]
     assert par_nom["bPorteAlm"] == [False, True], par_nom["bPorteAlm"]
@@ -176,6 +186,23 @@ def test_bout_en_bout():
     assert len(cles) == len(set(cles)), "doublon envoyé"
     assert pendant_panne < len(cles), "rien n'a attendu dans le tampon"
     assert reste == 0, f"{reste} valeur(s) restées en tampon"
+    assert sorted(cles_copie) == sorted(cles), "la copie n'a pas reçu les mêmes valeurs"
+
+
+def test_copie_refusee_ne_bloque_pas():
+    """Clé de la copie refusée : copie coupée au démarrage, envoi principal intact."""
+    par_nom, cles, _, reste, cles_copie = asyncio.run(scenario(cle_copie="mauvaise"))
+    assert par_nom["iVitesse"] == [117, 118, 119, 120, 121], par_nom["iVitesse"]
+    assert cles_copie == [] and reste == 0
+
+
+def test_copie_incomplete_ignoree():
+    assert col.copie_configuree({}) is None
+    assert col.copie_configuree({"MYSIFA_MACHINE_COPIE_URL": "https://v1"}) is None
+    assert col.copie_configuree({"MYSIFA_MACHINE_COPIE_URL": "https://v1", "MYSIFA_MACHINE_COPIE_CLE": "k",
+                                 "MYSIFA_MACHINE_COPIE_SOURCE": "x"}) is None
+    assert col.copie_configuree({"MYSIFA_MACHINE_COPIE_URL": "https://v1", "MYSIFA_MACHINE_COPIE_CLE": "k",
+                                 "MYSIFA_MACHINE_COPIE_SOURCE": "1"}) == ("https://v1", "k", 1)
 
 
 if __name__ == "__main__":
