@@ -242,6 +242,7 @@
     production: { lib: "Production", cls: "md-seg-prod" },
     arret: { lib: "Arrêt", cls: "md-seg-arret" },
     calage: { lib: "Calage", cls: "md-seg-calage" },
+    changement: { lib: "Changement de dossier", cls: "md-seg-changement" },
     trou: { lib: "Sans données", cls: "md-seg-trou" },
   };
   var DEF_MARCHE = "Mètres produits ÷ temps où la machine tourne (micro-arrêts retirés).";
@@ -370,7 +371,9 @@
       t.arret_s ? "md-puce-warn" : "md-puce-muet",
       "Arrêts d'au moins " + seuil + " et micro-arrêts. Entre parenthèses : arrêts qui ont leur ligne."));
     if (t.calage_s) cible.appendChild(puce("Calage " + longueur(t.calage_s), "md-puce-calage",
-      "Après « Démarrer un dossier » ou un calage, tout ce qui précède la première marche stable."));
+      "Du début d'un nouveau dossier à la première marche stable (sans interruption, compteur qui avance) : essais de marche compris."));
+    if (t.changement_s) cible.appendChild(puce("Changement de dossier " + longueur(t.changement_s), "md-puce-calage",
+      "Entre la clôture d'un dossier et le début du suivant, conducteur en poste."));
     if (t.sans_donnees_s) cible.appendChild(puce("Sans données " + longueur(t.sans_donnees_s), "md-puce-muet",
       "Le collecteur ne lisait pas l'automate : ni production, ni arrêt."));
     if (t.metres != null) cible.appendChild(puce(nombre(t.metres, 0) + " m", "", "Mètres comptés par la machine en production."));
@@ -381,6 +384,18 @@
       }).join("\n") : "")));
     if (t.a_qualifier) cible.appendChild(puce(t.a_qualifier + " à qualifier", "md-puce-warn",
       "Arrêts sans cause : ni saisie du conducteur, ni qualification ici."));
+  }
+
+  // Compteurs de la machine sur les passages du dossier (calage compris).
+  function puceCompteurs(cible, c) {
+    if (!c) return;
+    if (c.metres != null) cible.appendChild(puce(nombre(c.metres, 0) + " m au compteur", "",
+      "Compteur de la machine depuis le début du dossier, calage compris" + (c.compteur_debut != null
+        ? " : " + nombre(c.compteur_debut, 0) + " m au début." : ".")));
+    if (c.levees != null) cible.appendChild(puce(nombre(c.levees, 0) + " levée" + (c.levees > 1 ? "s" : ""), "",
+      "Coupes automatiques de la tourelle depuis le début du dossier."));
+    if (c.bobines != null) cible.appendChild(puce(nombre(c.bobines, 0) + " bobines", "",
+      nombre(c.levees, 0) + " levées × " + c.fronts + " fronts (fiche technique)."));
   }
 
   var LIB_DECL = { arrivee: "Arrivée", depart: "Départ", dossier: "Dossier", fin: "Dossier terminé" };
@@ -446,6 +461,7 @@
     if (bl && bl.totaux) {
       var p = el("div", "md-arrets-resume");
       bilan(p, bl.totaux, longueur(d.seuil_s), bl);
+      puceCompteurs(p, bl.compteurs);
       z.appendChild(p);
     }
   }
@@ -598,6 +614,9 @@
           "Vitesse effective : " + DEF_EFFECTIVE + "\n" + x.passages.map(function (p) {
             return p.debut + " → " + (p.fin ? p.fin.slice(-5) : "en cours") + " (" + longueur(p.duree_s) + ")";
           }).join("\n")));
+        var c = x.compteurs;
+        if (c && c.levees != null) pz.appendChild(puce(nombre(c.levees, 0) + " levées", "", "Coupes automatiques de la tourelle sur le dossier."));
+        if (c && c.bobines != null) pz.appendChild(puce(nombre(c.bobines, 0) + " bobines", "", nombre(c.levees, 0) + " levées × " + c.fronts + " fronts (fiche technique)."));
         l.appendChild(pz);
         dz.appendChild(l);
       });
@@ -623,7 +642,8 @@
       var cle = s.dossier + "|" + s.conducteur;
       if (cle !== avant && (s.dossier || s.conducteur)) {
         b.liste.appendChild(el("div", "md-seg-dossier",
-          (s.dossier ? "Dossier " + s.dossier : "Sans dossier") + (s.conducteur ? " · " + s.conducteur : "")));
+          (s.dossier ? "Dossier " + s.dossier : s.type === "changement" ? "Changement de dossier" : "Sans dossier")
+          + (s.conducteur ? " · " + s.conducteur : "")));
       }
       avant = cle;
       b.liste.appendChild(ligneSegment(b, s, d));
@@ -648,7 +668,15 @@
     ligne.appendChild(el("span", "md-arret-duree", (s.fin_connue === false ? "≥ " : "") + longueur(s.duree_s)));
     var info = el("span", "md-arret-cause");
     var infos = [t.lib + " de " + s.debut + (s.en_cours ? " à maintenant" : " à " + s.fin)];
-    if (s.type === "production" || (s.type === "calage" && !s.evenement_id)) {
+    if (s.type === "calage" || s.type === "changement") {
+      var morceaux = [];
+      if (s.cause) morceaux.push(s.cause.libelle);
+      if (s.metres != null) morceaux.push(nombre(s.metres, 0) + " m");
+      if (s.essais && s.essais.nb) morceaux.push(s.essais.nb + " essai" + (s.essais.nb > 1 ? "s" : "") + " de marche · " + longueur(s.essais.marche_s));
+      info.appendChild(el("span", null, morceaux.join(" · ") || "—"));
+      if (s.cause) infos.push("Ouvert par " + s.cause.libelle + ", saisi par " + s.cause.par + " à " + s.cause.le);
+      if (s.type === "calage") infos.push("Calage jusqu'à la première marche stable : essais de marche et arrêts compris.");
+    } else if (s.type === "production") {
       var bouts = [];
       if (s.metres != null) bouts.push(nombre(s.metres, 0) + " m");
       if (s.vitesse != null) {

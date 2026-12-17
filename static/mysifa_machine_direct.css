@@ -131,3 +131,5 @@ div.md-seg-ligne{cursor:default}
 .md-dossier-no{font-size:13px;font-weight:700}
 .md-dossier-meta{font-size:12px;color:var(--muted)}
 .md-dossier-puces{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.md-seg-changement .md-seg-type{color:var(--accent)}
+.md-seg-changement{border-style:dashed}

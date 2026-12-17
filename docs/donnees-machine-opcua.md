@@ -251,10 +251,20 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    - **Calage déduit du dossier** (corrigé le 17/12 sur les cas réels de la
      Cohésio 2) : il commence au passage d'un NOUVEAU dossier (01 ou
      opération de calage sur un autre dossier que celui qui tournait, ou sur
-     le même après sa clôture) et finit à la première saisie de production —
-     le conducteur sait quand il a fini de caler, même s'il a fait tourner la
-     machine pour ses essais. Sans saisie de production, première marche
-     stable de `marche_stable_s` (120 s, Paramètres). Reprendre le dossier qui
+     le même après sa clôture) et dure tant que la machine n'est pas stable :
+     première marche sans interruption de `marche_stable_s` (120 s,
+     Paramètres) où le compteur avance. Une saisie de production n'y met pas
+     fin. Le calage d'un seul tenant fait UNE ligne du journal, avec la
+     saisie qui l'a ouvert, ses mètres et ses essais de marche.
+   - **Changement de dossier** : entre la clôture d'un dossier et le début
+     du suivant, conducteur en poste (ancien « sans dossier »).
+   - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
+     au début, mètres depuis le début calage compris, levées (compteur dont
+     l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
+     tourelle par levée) et bobines = levées × fronts de la fiche technique
+     (`coherence_fiche.nb_fronts`). Migration
+     `machine_variables_accumulateur_levees`, qui renomme aussi « festonneur »
+     en « accumulateur » (festoon = accumulateur de bande). Reprendre le dossier qui
      tournait (relève de 12:52 : 89, 87, 86, 01 du même dossier) n'est pas un
      calage ; un changement de contre-partie en cours de dossier non plus :
      son arrêt reste un arrêt, cause 59.
