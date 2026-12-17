@@ -46,6 +46,7 @@ JOUR = HIER.strftime("%Y-%m-%d")
 VITESSE = "iActualPressSpeed_mmi"
 ESTOP = "bEstopAlm"
 TENSION = "rActualFestoonTensionFeedback_mmi"
+GARDE = "bGuardOpenedTurretKnifeAreaAlm"
 
 
 def _source_c2():
@@ -81,7 +82,7 @@ def _saisie(machine, secondes, operation, code, categorie):
 
 
 # Scénario, en secondes après T0 :
-#   0    marche 100 m/min, tension 10
+#   0    marche 100 m/min, tension 10, protection couteau ouverte (retombe à 250)
 #   95   arrêt d'urgence levé
 #   100  vitesse 0          → arrêt 1 (100 s), saisi « Casse bande » à 130
 #   190  arrêt d'urgence retombé
@@ -90,9 +91,9 @@ def _saisie(machine, secondes, operation, code, categorie):
 #   310  vitesse 90
 #   400  vitesse 0          → arrêt 2 (60 s), aucune saisie : non saisi
 #   460  vitesse 110
-LOT_1 = [(0, VITESSE, 100), (0, ESTOP, False), (0, TENSION, 10.0),
+LOT_1 = [(0, VITESSE, 100), (0, ESTOP, False), (0, TENSION, 10.0), (0, GARDE, True),
          (40, TENSION, 11.5), (90, VITESSE, 60), (95, ESTOP, True), (100, VITESSE, 0)]
-LOT_2 = [(190, ESTOP, False), (200, VITESSE, 80), (300, VITESSE, 0), (310, VITESSE, 90)]
+LOT_2 = [(190, ESTOP, False), (200, VITESSE, 80), (250, GARDE, False), (300, VITESSE, 0), (310, VITESSE, 90)]
 LOT_3 = [(400, VITESSE, 0), (460, VITESSE, 110)]
 
 
@@ -117,7 +118,8 @@ def test_detection_et_rapprochement():
     assert [(e["debut_ms"] - T0, e["fin_ms"] - T0) for e in arrets] == [
         (100_000, 200_000), (300_000, 310_000), (400_000, 460_000)], arrets
     assert all(e["debut_connu"] == 1 for e in arrets)
-    assert [(e["debut_ms"] - T0, e["fin_ms"] - T0) for e in alarmes] == [(95_000, 190_000)], alarmes
+    assert [(e["debut_ms"] - T0, e["fin_ms"] - T0) for e in alarmes] == [
+        (0, 250_000), (95_000, 190_000)], alarmes
     # Mémoire avant arrêt : seulement pour les arrêts d'au moins 30 s.
     assert arrets[0]["avant"] and arrets[2]["avant"] and not arrets[1]["avant"]
 
@@ -134,7 +136,10 @@ def test_detection_et_rapprochement():
     assert r["total"] == {"nb": 2, "duree_s": 160, "non_saisis": 1}, r["total"]
     a1, a2 = r["arrets"]
     assert (a1["duree_s"], a1["en_cours"]) == (100, False)
-    assert [c["libelle"] for c in a1["causes"]] == ["Arrêt d'urgence"], a1["causes"]
+    # La cause levée juste avant l'arrêt passe devant celle déjà là depuis longtemps.
+    assert [(c["libelle"], c["deja_active"]) for c in a1["causes"]] == [
+        ("Arrêt d'urgence", False), ("Protection zone couteau de la tourelle ouverte", True)], a1["causes"]
+    assert not a1["veille"]
     assert a1["saisie"]["operation"] == "Casse bande" and a1["saisie"]["categorie"] == "arret"
     assert a2["saisie"] is None and a2["en_vigueur"]["operation"] == "Production", a2
     assert a2["causes"] == []

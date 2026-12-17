@@ -336,14 +336,16 @@
     var btn = el("button", "md-arret-ligne");
     btn.type = "button";
     btn.setAttribute("aria-expanded", ouvert ? "true" : "false");
-    var quand = (a.debut_connu ? "" : "≤ ") + a.debut.slice(0, 5) + " → " + (a.en_cours ? "en cours" : a.fin.slice(0, 5));
+    var quand = (a.debut_connu ? "" : "≤ ") + a.debut.slice(0, 5) + (a.veille ? " (veille)" : "")
+      + " → " + (a.en_cours ? "en cours" : a.fin.slice(0, 5));
     btn.appendChild(el("span", "md-arret-heure", quand));
     btn.appendChild(el("span", "md-arret-duree", longueur(a.duree_s)));
     var cause = el("span", "md-arret-cause");
     if (a.causes.length) {
       cause.appendChild(icone("alerte", 13));
       cause.appendChild(el("span", null, a.causes[0].libelle + (a.causes.length > 1 ? " +" + (a.causes.length - 1) : "")));
-      cause.classList.add(a.causes[0].role === "alarme" ? "md-cause-rouge" : "md-cause-orange");
+      cause.classList.add(a.causes[0].deja_active ? "md-cause-terne"
+        : (a.causes[0].role === "alarme" ? "md-cause-rouge" : "md-cause-orange"));
     } else {
       cause.appendChild(el("span", null, "—"));
     }
@@ -358,7 +360,10 @@
 
     var infos = [];
     infos.push((a.debut_connu ? "Début " : "Début inconnu, au plus tard ") + a.debut + (a.en_cours ? " · en cours" : " · fin " + a.fin));
-    a.causes.forEach(function (c) { infos.push((c.role === "alarme" ? "Alarme" : "Avertissement") + " " + c.heure + " : " + c.libelle); });
+    a.causes.forEach(function (c) {
+      infos.push((c.role === "alarme" ? "Alarme" : "Avertissement") + " " + c.heure + " : " + c.libelle
+        + (c.deja_active ? " (déjà active avant l'arrêt)" : ""));
+    });
     if (a.saisie) infos.push("Saisi " + a.saisie.heure + " : " + a.saisie.operation + (a.saisie.operateur ? " (" + a.saisie.operateur + ")" : ""));
     else if (a.en_vigueur) infos.push("Saisie en cours : " + a.en_vigueur.operation + " depuis " + a.en_vigueur.heure);
     else infos.push("Aucune saisie sur la machine à ce moment.");
