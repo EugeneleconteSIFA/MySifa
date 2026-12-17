@@ -140,7 +140,7 @@ tr:hover .expe-trp-contact-acts,
 .expe-trp-fc{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;min-width:0}
 .expe-trp-fc.edition{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-bg)}
 .expe-trp-fc-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;min-height:28px}
-.expe-trp-fc-head h3{flex:1;margin:0;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
+.expe-trp-fc-head h3{flex:1;margin:0;font-size:15px;font-weight:700;color:var(--text)}
 .expe-trp-fc .expe-trp-sec{margin-bottom:0}
 .expe-trp-fc .expe-trp-sec>.expe-trp-sec-title{display:none}
 .expe-trp-fc .expe-trp-field input,.expe-trp-fc .expe-trp-field select{background:var(--card)}
@@ -682,6 +682,7 @@ function openTransporteurModal(id){
   T.modalTab='fiche';
   T.section=null;
   T.inline=isEdit&&expeTrpFicheEnPage();
+  if(T.inline)expeTrpRetenir(T.editId);
   _tarifsReset();
   T.modalOpen=true;
   render();
@@ -1868,6 +1869,35 @@ function expeTrpChoisir(id){
   if(onglet!=='fiche'&&T.modalOpen)setTransporteurModalTab(onglet);
 }
 
+function expeTrpVisibles(){
+  const filtre=EXPE_TRP_FILTRES.find(x=>x.cle===T.typeFiltre)||EXPE_TRP_FILTRES[0];
+  return expeTrpFiltered().filter(filtre.test);
+}
+
+// La page s'ouvre toujours sur une fiche (retour du 17/12/2026) : la
+// dernière consultée sur ce poste, sinon la première de la liste. Posé dans
+// l'état sans render() : appelé pendant le rendu de l'onglet.
+const EXPE_TRP_DERNIER='mysifa.expe.transporteur';
+function expeTrpRetenir(id){try{localStorage.setItem(EXPE_TRP_DERNIER,String(id));}catch(e){}}
+function expeTrpOuvrirParDefaut(){
+  if(T.modalOpen||T.loading||!expeTrpFicheEnPage())return;
+  // L'adresse peut demander une fiche précise : elle passe d'abord.
+  if(typeof _expeUrlPrete!=='undefined'&&!_expeUrlPrete)return;
+  const rows=expeTrpVisibles();
+  if(!rows.length)return;
+  let dernier=null;
+  try{dernier=Number(localStorage.getItem(EXPE_TRP_DERNIER));}catch(e){}
+  const tr=rows.find(x=>Number(x.id)===dernier)||rows[0];
+  T.editId=tr.id;
+  T.form=expeTrpFormDepuis(tr);
+  T.tarifFile=null;
+  T.modalTab='fiche';
+  T.section=null;
+  T.inline=true;
+  _tarifsReset();
+  T.modalOpen=true;
+}
+
 function expeTrpVolet(){
   const search=h('input',{
     id:'expe-trp-page-search',
@@ -1887,7 +1917,7 @@ function expeTrpVolet(){
       className:'expe-trp-filtre'+(x.cle===filtre.cle?' active':''),
       onClick:()=>{T.typeFiltre=x.cle;renderTransporteurs();}},
       x.lib,h('span',{className:'expe-trp-filtre-n'},String(tous.filter(x.test).length)))));
-  const rows=tous.filter(filtre.test);
+  const rows=expeTrpVisibles();
   let lignes;
   if(T.loading&&!rows.length){
     lignes=h('div',{className:'expe-trp-empty'},'Chargement…');
@@ -2021,11 +2051,7 @@ function expeTrpFichePage(){
       h('span',null,nbAvis?(nbAvis+' avis'):'note de départ')),
     h('div',{className:'expe-trp-fh-actions'},
       expeCanWrite()?h('button',{type:'button',className:'btn expe-trp-btn-sec',
-        onClick:()=>toggleActif(tr.id,actif?0:1)},actif?'Désactiver':'Réactiver'):null,
-      h('button',{type:'button',className:'btn expe-trp-btn-sec expe-trp-btn-icone',title:'Fermer la fiche',
-        'aria-label':'Fermer la fiche',
-        onClick:()=>{if(T.section&&!confirm('Modifications non enregistrées. Les abandonner ?'))return;closeTransporteurModal();}},
-        iconEl('x',16))));
+        onClick:()=>toggleActif(tr.id,actif?0:1)},actif?'Désactiver':'Réactiver'):null));
   const onglets=[['fiche','Fiche']];
   if(expeCanWrite()){onglets.push(['tarifs','Tarifs']);onglets.push(['note','Suivi qualité']);}
   const tab=onglets.some(o=>o[0]===T.modalTab)?T.modalTab:'fiche';
@@ -2051,9 +2077,10 @@ function renderExpeTransporteurs(){
   }
   if(!N.thematiquesChargees&&!N.thematiquesEnCours)void expeChargerThematiques();
   if(!expeEnCartes()){
+    expeTrpOuvrirParDefaut();
     const droite=expeTrpFicheInline()?expeTrpFichePage()
       :h('div',{className:'expe-trp-detail'},h('div',{className:'expe-trp-vide'},
-        'Choisir un transporteur dans la liste : sa fiche, ses tarifs et son suivi qualité s\'ouvrent ici.'));
+        T.loading?'Chargement…':'Aucun transporteur dans cette liste.'));
     return h('div',{className:'expe-trp-page'},
       h('div',{className:'expe-trp-split'},expeTrpVolet(),droite),
       renderExpeThematiquesSection()
@@ -9359,7 +9386,7 @@ function renderExpe(){
     h('div',{className:'app'},
       sidebar,
       h('main',{className:'main'},
-        h('div',Object.assign({className:'container'},_moExpeEnter?{'data-page-enter':''}:{},(tab==='suivi_departs'||tab==='palettes_europe'||tab==='pilotage'||tab==='emails')?{style:{maxWidth:'1600px'}}:{}),
+        h('div',Object.assign({className:'container'},_moExpeEnter?{'data-page-enter':''}:{},(tab==='suivi_departs'||tab==='palettes_europe'||tab==='pilotage'||tab==='emails'||tab==='transporteurs')?{style:{maxWidth:'1600px'}}:{}),
           topbar,
           h('h1',null,'MyExpé'),
           !expeCanWrite()?h('div',{className:'readonly-notice',style:{marginBottom:'12px'}},iconEl('eye',13),' Lecture seule — consultation des départs, transporteurs et délais'):null,

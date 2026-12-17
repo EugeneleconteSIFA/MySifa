@@ -123,7 +123,9 @@ function _expeModale() {
     if (T.modalTab === 'tarifs' && T.tarifs_revalo) extra.revalo = 'ouverte';
     if (T.modalTab === 'note' && N.histFiltre && N.histFiltre !== 'tous') extra.avis_filtre = N.histFiltre;
     if (T.inline && T.section) extra.section = T.section;
-    return { cle: 'transporteur', id: T.editId != null ? T.editId : 'nouveau', extra };
+    // Fiche dans la page : une sélection, pas un endroit. La page en a
+    // toujours une d'ouverte ; l'empiler ferait revenir sur une page vide.
+    return { cle: 'transporteur', id: T.editId != null ? T.editId : 'nouveau', extra, surPlace: !!T.inline };
   }
   const cb = S.expeCarb;
   if (cb && cb.modal) return { cle: 'demande_taxe', id: 'envoi' };
@@ -193,7 +195,7 @@ function expeParams() {
   // Panneau latéral des transporteurs, ouvrable depuis tout onglet.
   if (typeof T !== 'undefined' && T.panelOpen) { p.panneau = 'transporteurs'; nav += '/panneau'; }
   const mo = _expeModale();
-  if (mo) { p[mo.cle] = String(mo.id); nav += '/' + mo.cle; if (mo.extra) Object.assign(p, mo.extra); }
+  if (mo) { p[mo.cle] = String(mo.id); if (!mo.surPlace) nav += '/' + mo.cle; if (mo.extra) Object.assign(p, mo.extra); }
   return { params: p, nav };
 }
 
@@ -447,6 +449,9 @@ function expeDemarrerUrl() {
   setTimeout(async () => {
     try { await expeObjetsUrl(u, false); } catch (e) {}
     _expeUrlPrete = true;
+    // Liste arrivée avant la fin de la lecture : ouvrir la fiche par défaut.
+    try { if (S.expeTab === 'transporteurs' && typeof T !== 'undefined' && !T.modalOpen && (T.list || []).length) render(); }
+    catch (e) { console.error('expe_url ouverture', e); }
     expeSyncUrl();
     expeUrlObserver();
   }, 0);
