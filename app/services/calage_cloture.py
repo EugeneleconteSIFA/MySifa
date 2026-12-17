@@ -553,6 +553,17 @@ _SQL_COMPTEUR = """CASE
     ELSE metrage_compteur END"""
 
 
+def _produit(code: str, cat: str) -> bool:
+    """Saisie où la machine produit : 03, 88, ou catégorie production — mais
+    jamais un début, une fin ou une annulation de dossier, que certaines
+    saisies rangent aussi en production."""
+    code = str(code or "").strip()
+    if code in (CODE_DEBUT_DOS, CODE_FIN_DOS, CODE_ANNUL_DOS):
+        return False
+    from config import CODE_REPRISE
+    return code in (CODE_PRODUCTION, CODE_REPRISE) or str(cat or "").strip().lower() == CAT_PRODUCTION
+
+
 def _deja_produit(conn, no_dossier: str, machine: str, debut_plage: str) -> bool:
     """Le dossier a-t-il déjà produit sur la machine dans ce passage, avant
     `debut_plage` ? On remonte les saisies de la machine : une saisie de
@@ -579,7 +590,7 @@ def _deja_produit(conn, no_dossier: str, machine: str, debut_plage: str) -> bool
             return False
         if str(r["operation_code"] or "").strip() == CODE_FIN_DOS and r["fin_dossier"]:
             return False
-        if _cat(r) == CAT_PRODUCTION:
+        if _produit(r["operation_code"], r["operation_category"]):
             return True
     return False
 
@@ -617,7 +628,7 @@ def calages_en_production(rows, conn=None) -> set:
             st.update(dossier=dos, produit=False)
         if dos and st["produit"] and (cat == CAT_CALAGE or code in CODES_CALAGE):
             candidates.append(r)
-        if dos and cat == CAT_PRODUCTION:
+        if dos and _produit(code, cat):
             st["produit"] = True
         if code == CODE_FIN_DOS and _champ(r, "fin_dossier"):
             st.update(dossier=None, produit=False)
