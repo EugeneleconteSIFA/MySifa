@@ -2,6 +2,8 @@
 Données machine côté utilisateurs : vue en direct et référentiel.
 
   GET   /api/machine/direct[?machine_id=]        état en direct (ROLES_MACHINE_DIRECT)
+  GET   /api/machine/arrets?source_id=&jour=      arrêts détectés d'un jour, rapprochés
+                                                 de la saisie (ROLES_MACHINE_DIRECT)
   GET   /api/machine/sources[?machine_id=]       sources et état du collecteur
   POST  /api/machine/sources                     nouvelle source (machine, adresse)
   PATCH /api/machine/sources/{id}                libellé, adresse, rythme, actif
@@ -54,6 +56,20 @@ def direct(request: Request, machine_id: Optional[int] = None):
     _lecture(request)
     with get_db() as conn:
         return {"sources": ms.etat_direct(conn, machine_id)}
+
+
+@router.get("/arrets")
+def arrets(request: Request, source_id: int, jour: Optional[str] = None):
+    _lecture(request)
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from config import FUSEAU_HORAIRE
+    jour = jour or datetime.now(ZoneInfo(FUSEAU_HORAIRE)).strftime("%Y-%m-%d")
+    try:
+        with get_db() as conn:
+            return ms.arrets_du_jour(conn, source_id, jour)
+    except (LookupError, ValueError) as e:
+        _erreur(e)
 
 
 @router.get("/sources")

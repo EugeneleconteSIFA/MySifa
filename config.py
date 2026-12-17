@@ -1935,6 +1935,16 @@ ROLES_MACHINE_SIGNAUX_EDITION = {ROLE_SUPERADMIN}
 # Sans nouvelle du collecteur depuis ce délai, la vue dit « collecteur muet »
 # (le collecteur envoie au moins toutes les 20 s, même machine arrêtée).
 MACHINE_DIRECT_MUET_S = int(os.getenv("MACHINE_DIRECT_MUET_S", "60"))
+# Arrêts détectés sur la vitesse automate (étape 5). Le seuil de vitesse et la
+# durée qui sépare un arrêt d'un micro-arrêt se règlent par source dans
+# Paramètres (machine_sources). Ici : la fenêtre gardée avant chaque arrêt, et
+# la marge de rapprochement avec la saisie opérateur (un arrêt saisi quelques
+# minutes après sa fin reste rapproché).
+MACHINE_AVANT_ARRET_S = int(os.getenv("MACHINE_AVANT_ARRET_S", "60"))
+MACHINE_RAPPROCHEMENT_MARGE_MIN = int(os.getenv("MACHINE_RAPPROCHEMENT_MARGE_MIN", "5"))
+# Catégories d'opération qui disent « la machine tourne » : elles ne justifient
+# pas un arrêt. Toute autre catégorie saisie pendant l'arrêt le justifie.
+MACHINE_CATEGORIES_MARCHE = ("production",)
 AIDE_MACHINE_GED_TOUTES = os.getenv("AIDE_MACHINE_GED_TOUTES", "Toutes machines")
 # Texte de documentation envoyé à l'IA par question (caractères). Au-delà, les
 # documents les plus proches de la question passent en premier.

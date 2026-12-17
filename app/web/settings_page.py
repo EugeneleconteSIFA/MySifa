@@ -9054,7 +9054,7 @@ async function unlinkBridge(mp_id) {
 <script src="/static/mysifa_timepicker.js?v=1.0"></script>
 <script src="/static/mysifa_fournisseur_picker.js?v=1.0"></script>
 <script src="/static/mysifa_postes_deroulement.js?v=2"></script>
-<script src="/static/settings_machine_signaux.js?v=1"></script>
+<script src="/static/settings_machine_signaux.js?v=2"></script>
 <script src="/static/mysifa_alert_form.js?v=2.4.25"></script>
 <script src="/static/mysifa_confirm.js?v=4"></script>
 <script src="/static/mysifa_maint_form.js?v=2.7.5-confirm"></script>

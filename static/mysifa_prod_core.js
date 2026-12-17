@@ -20781,7 +20781,9 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
     // Filtres haut de page pour les sous-onglets Production qui consomment fv.*
     // Reunions exceptee : une reunion porte sa propre periode analysee, celle
     // qu'elle a enregistree. Une barre de filtres au-dessus la contredirait.
-    if(S.page === 'production' && S.subPage !== 'reunions'){
+    // En direct non plus : la vue montre l'instant, et ses arrets ont leur
+    // propre choix du jour.
+    if(S.page === 'production' && S.subPage !== 'reunions' && S.subPage !== 'direct'){
       // Portrait telephone : la barre de filtres du bureau (deux
       // multi-selects, deux champs date, six chips de periode et les chips
       // de dossier) occupe trois ecrans avant le premier chiffre. Elle
