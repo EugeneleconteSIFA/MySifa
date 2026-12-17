@@ -156,7 +156,42 @@
     return c;
   }
 
-  function haut(s, cible) {
+  // Compteurs du dossier en cours dans la carte : le bilan du journal (relu
+  // toutes les 30 s), plus ce que les compteurs de l'automate ont avancé
+  // depuis (carte relue toutes les 3 s).
+  function compteursCarte(s, cible, d, muet) {
+    var x = d && d.dossier;
+    var bl = x && x.bilan;
+    var c = bl && bl.compteurs;
+    if (!x || !x.no_dossier || !c || (c.metres == null && c.levees == null)) return;
+    function vivant(valeur, releve, unite) {
+      if (valeur == null || !bl.en_cours || muet || releve == null) return valeur;
+      var t = (s.tuiles || []).filter(function (u) { return u.role === "compteur" && u.unite === unite; })[0];
+      if (!t || t.valeur == null || Number(t.valeur) < releve) return valeur;
+      return valeur + Number(t.valeur) - releve;
+    }
+    var metres = vivant(c.metres, c.releve_metres, "m");
+    var levees = vivant(c.levees, c.releve_levees, "levées");
+    var bloc = el("div", "md-carte-dossier");
+    bloc.appendChild(el("div", "md-carte-dossier-titre", "Dossier " + x.no_dossier + " · depuis le " + bl.debut
+      + (bl.en_cours ? "" : x.clos ? " · terminé" : " · interrompu")));
+    var g = el("div", "md-tuiles");
+    if (metres != null) {
+      var tm = tuile({ libelle: "Mètres du dossier", valeur: Math.round(metres), unite: "m", decimales: 0 }, muet);
+      if (c.compteur_debut != null) tm.title = "Compteur au début : " + nombre(c.compteur_debut, 0) + " m. Calage compris, tous les passages du dossier.";
+      g.appendChild(tm);
+    }
+    if (levees != null) g.appendChild(tuile({ libelle: "Levées", valeur: Math.round(levees), unite: "", decimales: 0 }, muet));
+    if (levees != null && c.fronts) {
+      var tb = tuile({ libelle: "Bobines", valeur: Math.round(levees) * c.fronts, unite: "", decimales: 0 }, muet);
+      tb.title = "Levées × " + c.fronts + " fronts (fiche technique).";
+      g.appendChild(tb);
+    }
+    bloc.appendChild(g);
+    cible.appendChild(bloc);
+  }
+
+  function haut(s, cible, d) {
     var st = STATUTS[s.statut] || STATUTS.jamais;
     var muet = s.statut === "collecteur_muet" || s.statut === "jamais";
     vider(cible);
@@ -185,6 +220,7 @@
       grille.appendChild(tuile(t, muet));
     });
     if (grille.childNodes.length) corps.appendChild(grille);
+    compteursCarte(s, corps, d, muet);
     cible.appendChild(corps);
 
     var al = el("div", "md-alarmes");
@@ -847,7 +883,7 @@
       c.el.appendChild(c.pied);
       E.cartes[s.source_id] = c;
     }
-    var st = haut(s, c.haut);
+    var st = haut(s, c.haut, c.arrets.data);
     pied(s, c.pied);
     c.el.setAttribute("aria-label", s.machine + " — " + st.lib);
     var b = c.arrets;

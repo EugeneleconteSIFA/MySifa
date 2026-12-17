@@ -321,6 +321,7 @@ def test_releve_et_calage_reel():
     y = [x for x in j["dossiers"] if x["no_dossier"] == "Y"][0]
     assert y["compteurs"]["metres"] == 300 and y["compteurs"]["compteur_debut"] == 1240, y["compteurs"]
     assert y["compteurs"]["levees"] == 6, y["compteurs"]
+    assert y["compteurs"]["releve_metres"] == 1540 and y["compteurs"]["releve_levees"] == 46, y["compteurs"]
     assert len(calage) == 1 and calage[0][1] == 1600, ("un seul bloc de calage", vus)
     arret59 = [x for x in j["segments"] if x["debut_ms"] == _ms(400)][0]
     assert arret59["cause"]["code"] == "59", arret59
