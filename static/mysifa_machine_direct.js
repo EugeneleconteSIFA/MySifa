@@ -234,8 +234,11 @@
   }
 
   function blocArrets(sid) {
-    var b = { sid: sid, jour: aujourdhui(), data: null, erreur: null, ouverts: {}, charge: 0, chargement: false };
+    var b = { sid: sid, jour: aujourdhui(), data: null, erreur: null, ouverts: {}, charge: 0, chargement: false,
+              choix: {}, message: null, envoi: false, confirmer: false, differe: false };
     b.el = el("div", "md-arrets");
+    b.saisie = el("div", "md-saisie");
+    b.el.appendChild(b.saisie);
     var tete = el("div", "md-arrets-tete");
     tete.appendChild(el("div", "md-arrets-titre", "Arrêts"));
     var nav = el("div", "md-arrets-nav");
@@ -270,6 +273,11 @@
     prec.addEventListener("click", function () { aller(decaler(b.jour, -1)); });
     suiv.addEventListener("click", function () { aller(decaler(b.jour, 1)); });
     date.addEventListener("change", function () { aller(date.value); });
+    // Un rechargement pendant qu'une liste de codes est ouverte la refermerait :
+    // le rendu attend qu'elle perde le focus.
+    b.el.addEventListener("focusout", function () {
+      setTimeout(function () { if (b.differe && !selectActif(b)) { b.differe = false; rendreArrets(b); } }, 0);
+    });
     rendreArrets(b);
     chargerArrets(b);
     return b;
@@ -302,7 +310,103 @@
     return p;
   }
 
+  function selectActif(b) {
+    var a = document.activeElement;
+    return !!(a && a.tagName === "SELECT" && b.el.contains(a));
+  }
+
+  async function poster(url, corps) {
+    var r = await fetch(url, { method: "POST", credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+    var j = null;
+    try { j = await r.json(); } catch (e) { j = null; }
+    if (!r.ok) {
+      var d = j && j.detail;
+      throw new Error(typeof d === "string" ? d : ("Enregistrement impossible (" + r.status + ")."));
+    }
+    return j;
+  }
+
+  async function valider(b, url, corps, succes) {
+    if (b.envoi) return;
+    b.envoi = true; b.message = null;
+    rendreArrets(b);
+    try {
+      var j = await poster(url, corps);
+      b.message = { ok: true, texte: succes(j) };
+    } catch (e) {
+      b.message = { ok: false, texte: e.message };
+    } finally {
+      b.envoi = false; b.confirmer = false;
+    }
+    rendreArrets(b);
+    chargerArrets(b);
+  }
+
+  function hm(dateOp) { return String(dateOp || "").slice(11, 16); }
+
+  function rendreSaisie(b, d) {
+    var z = b.saisie;
+    vider(z);
+    z.hidden = true;
+    if (!d || b.jour !== aujourdhui() || !("saisie" in d)) return;
+    z.hidden = false;
+    var tete = el("div", "md-saisie-tete");
+    tete.appendChild(el("div", "md-arrets-titre", "Saisie en cours"));
+    z.appendChild(tete);
+    var s = d.saisie;
+    if (!s) {
+      z.appendChild(el("div", "md-arrets-vide",
+        "Aucune saisie sur la machine depuis 8 h : pas de conducteur connu, rien à proposer."));
+      return;
+    }
+    var l1 = el("div", "md-saisie-ligne");
+    l1.appendChild(el("span", "md-saisie-op", s.operation));
+    l1.appendChild(el("span", "md-saisie-meta", "depuis " + s.heure + " (" + longueur(s.depuis_s) + ")"
+      + " · " + s.operateur + (s.no_dossier ? " · dossier " + s.no_dossier : "")));
+    z.appendChild(l1);
+    var l2 = el("div", "md-arrets-resume");
+    if (s.metres != null) l2.appendChild(puce(nombre(s.metres, 0) + " m", "",
+      "Mètres comptés par la machine depuis " + s.heure + "."));
+    if (s.vitesse_moyenne != null) l2.appendChild(puce(nombre(s.vitesse_moyenne, 0) + " m/min de moyenne", "",
+      "Mètres depuis " + s.heure + " divisés par le temps écoulé, arrêts compris."
+      + (s.vitesse_en_marche != null ? "\nEn marche seulement : " + nombre(s.vitesse_en_marche, 0) + " m/min." : "")));
+    l2.appendChild(puce(s.arrets_nb + " arrêt" + (s.arrets_nb > 1 ? "s" : "") + (s.arrets_nb ? " · " + longueur(s.arrets_s) : ""),
+      s.arrets_nb ? "md-puce-warn" : "md-puce-muet", "Arrêts d'au moins " + longueur(d.seuil_s) + " depuis " + s.heure + "."));
+    if (s.sans_donnees_s) l2.appendChild(puce("Sans données · " + longueur(s.sans_donnees_s), "md-puce-muet",
+      "Le collecteur ne lisait pas l'automate pendant ce temps."));
+    z.appendChild(l2);
+
+    var p = d.proposition;
+    if (p) {
+      var bx = el("div", "md-proposition");
+      bx.appendChild(el("div", "md-proposition-texte",
+        "La machine tourne sans interruption depuis " + p.heure.slice(0, 5) + " alors que « " + s.operation + " » est en cours."));
+      var act = el("button", "md-bouton" + (b.confirmer ? " md-bouton-confirmer" : ""));
+      act.type = "button";
+      act.disabled = b.envoi;
+      act.textContent = b.envoi ? "Enregistrement…"
+        : (b.confirmer ? "Confirmer : « " + p.operation + " » à " + p.heure.slice(0, 5) + ", au nom de " + s.operateur
+          : "Saisir « " + p.operation + " » à " + p.heure.slice(0, 5));
+      act.addEventListener("click", function () {
+        if (!b.confirmer) { b.confirmer = true; rendreArrets(b); return; }
+        valider(b, "/api/machine/saisie-assistee/reprise", { source_id: b.sid, debut_ms: p.debut_ms }, function (j) {
+          return "Saisie enregistrée : « " + j.ligne.operation + " » à " + hm(j.ligne.date_operation) + ".";
+        });
+      });
+      bx.appendChild(act);
+      if (b.confirmer && !b.envoi) {
+        var ann = el("button", "md-bouton md-bouton-discret", "Annuler");
+        ann.type = "button";
+        ann.addEventListener("click", function () { b.confirmer = false; rendreArrets(b); });
+        bx.appendChild(ann);
+      }
+      z.appendChild(bx);
+    }
+  }
+
   function rendreArrets(b) {
+    if (selectActif(b)) { b.differe = true; return; }
     var auj = aujourdhui();
     b.date.value = b.jour;
     b.date.max = auj;
@@ -312,6 +416,7 @@
     if (b.erreur && !b.data) { b.liste.appendChild(el("div", "md-arrets-vide", b.erreur)); return; }
     if (!b.data) { b.liste.appendChild(el("div", "md-arrets-vide", "Chargement…")); return; }
     var d = b.data;
+    rendreSaisie(b, d);
     var t = d.total || {}, m = d.micro || {};
     var seuil = longueur(d.seuil_s);
     b.resume.appendChild(puce(t.nb + " arrêt" + (t.nb > 1 ? "s" : "") + (t.nb ? " · " + longueur(t.duree_s) : ""), "",
@@ -327,6 +432,11 @@
         "Périodes où le collecteur ne lisait pas l'automate (poste éteint, réseau coupé). Non comptées dans les arrêts."));
     }
     if (b.erreur) b.resume.appendChild(puce("Mise à jour en échec", "md-puce-warn", b.erreur));
+    if (b.message) {
+      var msg = el("div", "md-message" + (b.message.ok ? " md-message-ok" : " md-message-err"), b.message.texte);
+      msg.setAttribute("role", "status");
+      b.resume.appendChild(msg);
+    }
 
     if (!d.arrets.length && !trous.length) {
       b.liste.appendChild(el("div", "md-arrets-vide",
@@ -401,12 +511,69 @@
       rendreArrets(b);
     });
     boite.appendChild(btn);
-    if (ouvert) boite.appendChild(detailArret(a, d));
+    if (ouvert) boite.appendChild(detailArret(b, a, d));
     return boite;
   }
 
-  function detailArret(a, d) {
+  function qualifier(b, a, d) {
+    var q = el("div", "md-qualifier");
+    q.appendChild(el("div", "md-detail-titre", "Qualifier l'arrêt"));
+    var v = a.en_vigueur;
+    if (!v) {
+      q.appendChild(el("div", "md-arrets-vide",
+        "Aucune saisie sur la machine au début de l'arrêt : conducteur inconnu, rien à écrire."));
+      return q;
+    }
+    var codes = d.codes_arret || [];
+    var ligne = el("div", "md-qualifier-ligne");
+    var sel = el("select", "md-qualifier-code");
+    sel.setAttribute("aria-label", "Cause de l'arrêt");
+    var vide = el("option", null, "Choisir la cause…");
+    vide.value = "";
+    sel.appendChild(vide);
+    codes.forEach(function (c) {
+      var o = el("option", null, c.code + " - " + c.libelle);
+      o.value = c.code;
+      sel.appendChild(o);
+    });
+    sel.value = b.choix[a.id] || "";
+    sel.disabled = b.envoi;
+    var ok = el("button", "md-bouton", b.envoi ? "Enregistrement…" : "Valider");
+    ok.type = "button";
+    ok.disabled = b.envoi || !sel.value;
+    sel.addEventListener("change", function () {
+      b.choix[a.id] = sel.value;
+      ok.disabled = b.envoi || !sel.value;
+      majApercu();
+    });
+    ok.addEventListener("click", function () {
+      if (!sel.value) return;
+      valider(b, "/api/machine/saisie-assistee/arret", { source_id: b.sid, evenement_id: a.id, code: sel.value }, function (j) {
+        delete b.choix[a.id];
+        return "Saisie enregistrée : " + j.lignes.map(function (l) {
+          return "« " + l.operation + " » à " + hm(l.date_operation);
+        }).join(", ") + ".";
+      });
+    });
+    ligne.appendChild(sel);
+    ligne.appendChild(ok);
+    q.appendChild(ligne);
+    var apercu = el("div", "md-qualifier-apercu");
+    function majApercu() {
+      var c = codes.filter(function (x) { return x.code === sel.value; })[0];
+      var quoi = c ? "« " + c.code + " - " + c.libelle + " »" : "la cause choisie";
+      apercu.textContent = "Écrit au nom de " + v.operateur + (v.no_dossier ? ", dossier " + v.no_dossier : "")
+        + " : " + quoi + " à " + a.debut
+        + (a.en_cours || a.fin_connue === false ? "." : ", puis la reprise à " + a.fin + ".");
+    }
+    majApercu();
+    q.appendChild(apercu);
+    return q;
+  }
+
+  function detailArret(b, a, d) {
     var z = el("div", "md-arret-detail");
+    if (!a.saisie) z.appendChild(qualifier(b, a, d));
     if (!a.avant || !a.avant.length) {
       z.appendChild(el("div", "md-arrets-vide", a.en_cours
         ? "La minute avant l'arrêt sera visible quand il sera terminé."
