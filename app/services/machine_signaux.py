@@ -129,6 +129,18 @@ _SCHEMA_HIST = {
     4: [
         "ALTER TABLE evenements ADD COLUMN fin_connue INTEGER NOT NULL DEFAULT 1",
     ],
+    # Journal automatique : cause et contexte d'un arrêt donnés dans la vue En
+    # direct. Ils restent ici tant que le journal n'écrit pas dans la saisie.
+    5: [
+        """CREATE TABLE IF NOT EXISTS qualifications (
+               evenement_id INTEGER PRIMARY KEY,
+               code         TEXT NOT NULL,
+               libelle      TEXT,
+               commentaire  TEXT,
+               par          TEXT,
+               le           TEXT
+           )""",
+    ],
 }
 
 _schemas_ok = set()

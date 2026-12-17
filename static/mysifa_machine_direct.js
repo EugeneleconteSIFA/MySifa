@@ -10,14 +10,16 @@
  *   MySifaMachineDirect.vue({machine})  élément durable (un seul, réutilisé
  *       d'un rendu à l'autre) ; `machine` : nom de la machine à mettre en tête.
  *
- * Sous chaque carte : les arrêts du jour détectés sur la vitesse (au moins
- * `arret_duree_min_s`, réglé par source dans Paramètres), la cause lue sur
- * l'automate, la saisie opérateur qui l'explique, et au clic la minute qui
- * précède l'arrêt. Les plus courts sont comptés en bloc (micro-arrêts). Ce
- * bloc garde son DOM d'un rafraîchissement à l'autre (jour choisi, ligne
- * ouverte) et se relit toutes les 30 s quand il montre aujourd'hui.
+ * Sous chaque carte : le dossier en cours (temps de production, d'arrêt, de
+ * calage, mètres, vitesse en marche et vitesse effective) puis le journal de
+ * marche du jour, découpé par la machine elle-même : production, arrêt,
+ * calage, sans données. Un arrêt se qualifie (cause + contexte) au clic ; la
+ * qualification reste dans la base machine, rien n'est écrit dans la saisie.
+ * Ce bloc garde son DOM d'un rafraîchissement à l'autre (jour choisi, ligne
+ * ouverte, brouillon) et se relit toutes les 30 s quand il montre aujourd'hui.
  *
- * API : GET /api/machine/direct, GET /api/machine/arrets
+ * API : GET /api/machine/direct, GET /api/machine/journal,
+ * POST /api/machine/journal/qualifier
  * (app/routers/machine_direct.py).
  * Tout le texte venant de l'automate ou de Paramètres passe par textContent.
  * Étude : docs/donnees-machine-opcua.md.
@@ -233,14 +235,23 @@
     return Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
   }
 
+  var TYPES_SEG = {
+    production: { lib: "Production", cls: "md-seg-prod" },
+    arret: { lib: "Arrêt", cls: "md-seg-arret" },
+    calage: { lib: "Calage", cls: "md-seg-calage" },
+    trou: { lib: "Sans données", cls: "md-seg-trou" },
+  };
+  var DEF_MARCHE = "Mètres produits ÷ temps où la machine tourne (micro-arrêts retirés).";
+  var DEF_EFFECTIVE = "Mètres produits ÷ (production + arrêts) : ce que la machine sort réellement, arrêts compris. Le calage n'y entre pas.";
+
   function blocArrets(sid) {
     var b = { sid: sid, jour: aujourdhui(), data: null, erreur: null, ouverts: {}, charge: 0, chargement: false,
-              choix: {}, message: null, envoi: false, confirmer: false, differe: false };
+              brouillons: {}, message: null, envoi: false, differe: false };
     b.el = el("div", "md-arrets");
-    b.saisie = el("div", "md-saisie");
-    b.el.appendChild(b.saisie);
+    b.dossier = el("div", "md-saisie");
+    b.el.appendChild(b.dossier);
     var tete = el("div", "md-arrets-tete");
-    tete.appendChild(el("div", "md-arrets-titre", "Arrêts"));
+    tete.appendChild(el("div", "md-arrets-titre", "Journal de marche"));
     var nav = el("div", "md-arrets-nav");
     var prec = el("button", "md-nav-btn");
     prec.type = "button";
@@ -273,10 +284,10 @@
     prec.addEventListener("click", function () { aller(decaler(b.jour, -1)); });
     suiv.addEventListener("click", function () { aller(decaler(b.jour, 1)); });
     date.addEventListener("change", function () { aller(date.value); });
-    // Un rechargement pendant qu'une liste de codes est ouverte la refermerait :
-    // le rendu attend qu'elle perde le focus.
+    // Un rechargement pendant une saisie (liste de codes ouverte, commentaire
+    // en cours) la perdrait : le rendu attend que le focus quitte le champ.
     b.el.addEventListener("focusout", function () {
-      setTimeout(function () { if (b.differe && !selectActif(b)) { b.differe = false; rendreArrets(b); } }, 0);
+      setTimeout(function () { if (b.differe && !champActif(b)) { b.differe = false; rendreArrets(b); } }, 0);
     });
     rendreArrets(b);
     chargerArrets(b);
@@ -288,15 +299,15 @@
     b.chargement = true;
     var jour = b.jour;
     try {
-      var r = await fetch("/api/machine/arrets?source_id=" + encodeURIComponent(b.sid) + "&jour=" + encodeURIComponent(jour),
+      var r = await fetch("/api/machine/journal?source_id=" + encodeURIComponent(b.sid) + "&jour=" + encodeURIComponent(jour),
         { credentials: "include", cache: "no-store" });
       var j = null;
       try { j = await r.json(); } catch (e) { j = null; }
       if (jour !== b.jour) return;          // jour changé pendant la lecture
-      if (!r.ok) b.erreur = (j && j.detail) || ("Lecture des arrêts impossible (" + r.status + ").");
+      if (!r.ok) b.erreur = (j && j.detail) || ("Lecture du journal impossible (" + r.status + ").");
       else { b.data = j; b.erreur = null; }
     } catch (e) {
-      if (jour === b.jour) b.erreur = "Arrêts illisibles pour le moment — nouvel essai dans 30 s.";
+      if (jour === b.jour) b.erreur = "Journal illisible pour le moment — nouvel essai dans 30 s.";
     } finally {
       b.chargement = false;
       b.charge = Date.now();
@@ -310,9 +321,10 @@
     return p;
   }
 
-  function selectActif(b) {
+  function champActif(b) {
     var a = document.activeElement;
-    return !!(a && a.tagName === "SELECT" && b.el.contains(a));
+    return !!(a && (a.tagName === "SELECT" || a.tagName === "INPUT" || a.tagName === "TEXTAREA")
+      && a.type !== "date" && b.el.contains(a));
   }
 
   async function poster(url, corps) {
@@ -327,272 +339,242 @@
     return j;
   }
 
-  async function valider(b, url, corps, succes) {
+  async function enregistrer(b, seg, code, commentaire) {
     if (b.envoi) return;
     b.envoi = true; b.message = null;
     rendreArrets(b);
     try {
-      var j = await poster(url, corps);
-      b.message = { ok: true, texte: succes(j) };
+      await poster("/api/machine/journal/qualifier",
+        { source_id: b.sid, evenement_id: seg.evenement_id, code: code, commentaire: commentaire });
+      delete b.brouillons[seg.evenement_id];
+      b.message = { ok: true, texte: code ? "Arrêt de " + seg.debut.slice(0, 5) + " qualifié." : "Qualification retirée." };
     } catch (e) {
       b.message = { ok: false, texte: e.message };
     } finally {
-      b.envoi = false; b.confirmer = false;
+      b.envoi = false;
     }
     rendreArrets(b);
     chargerArrets(b);
   }
 
-  function hm(dateOp) { return String(dateOp || "").slice(11, 16); }
+  // Pastilles d'un bilan (jour ou dossier).
+  function bilan(cible, t, seuil) {
+    if (!t) return;
+    cible.appendChild(puce("Production " + longueur(t.production_s), "md-puce-prod",
+      "Temps où la machine tourne, micro-arrêts compris (" + longueur(t.micro_s) + ")."));
+    cible.appendChild(puce("Arrêts " + longueur(t.arret_s) + (t.arrets_nb ? " (" + t.arrets_nb + ")" : ""),
+      t.arret_s ? "md-puce-warn" : "md-puce-muet",
+      "Arrêts d'au moins " + seuil + " et micro-arrêts. Entre parenthèses : arrêts qui ont leur ligne."));
+    if (t.calage_s) cible.appendChild(puce("Calage " + longueur(t.calage_s), "md-puce-calage",
+      "Après « Démarrer un dossier » ou un calage, tout ce qui précède la première marche stable."));
+    if (t.sans_donnees_s) cible.appendChild(puce("Sans données " + longueur(t.sans_donnees_s), "md-puce-muet",
+      "Le collecteur ne lisait pas l'automate : ni production, ni arrêt."));
+    if (t.metres != null) cible.appendChild(puce(nombre(t.metres, 0) + " m", "", "Mètres comptés par la machine en production."));
+    if (t.vitesse_en_marche != null) cible.appendChild(puce("En marche " + nombre(t.vitesse_en_marche, 0) + " m/min", "", "Vitesse en marche : " + DEF_MARCHE));
+    if (t.vitesse_effective != null) cible.appendChild(puce("Effective " + nombre(t.vitesse_effective, 0) + " m/min", "md-puce-fort", "Vitesse effective : " + DEF_EFFECTIVE));
+    if (t.a_qualifier) cible.appendChild(puce(t.a_qualifier + " à qualifier", "md-puce-warn",
+      "Arrêts sans cause : ni saisie du conducteur, ni qualification ici."));
+  }
 
-  function rendreSaisie(b, d) {
-    var z = b.saisie;
+  function rendreDossier(b, d) {
+    var z = b.dossier;
     vider(z);
     z.hidden = true;
-    if (!d || b.jour !== aujourdhui() || !("saisie" in d)) return;
+    if (!d || b.jour !== aujourdhui()) return;
     z.hidden = false;
-    var tete = el("div", "md-saisie-tete");
-    tete.appendChild(el("div", "md-arrets-titre", "Saisie en cours"));
-    z.appendChild(tete);
-    var s = d.saisie;
+    z.appendChild(el("div", "md-arrets-titre", "Dossier en cours"));
+    var s = d.dossier;
     if (!s) {
-      z.appendChild(el("div", "md-arrets-vide",
-        "Aucune saisie sur la machine depuis 8 h : pas de conducteur connu, rien à proposer."));
+      z.appendChild(el("div", "md-arrets-vide", "Aucune saisie sur la machine depuis 8 h : dossier et conducteur inconnus."));
       return;
     }
     var l1 = el("div", "md-saisie-ligne");
-    l1.appendChild(el("span", "md-saisie-op", s.operation));
-    l1.appendChild(el("span", "md-saisie-meta", "depuis " + s.heure + " (" + longueur(s.depuis_s) + ")"
-      + " · " + s.operateur + (s.no_dossier ? " · dossier " + s.no_dossier : "")));
+    l1.appendChild(el("span", "md-saisie-op", s.no_dossier ? "Dossier " + s.no_dossier : "Sans dossier"));
+    l1.appendChild(el("span", "md-saisie-meta", s.conducteur
+      + (s.debut ? (s.demarre ? " · démarré le " : " · saisi depuis le ") + s.debut : "")
+      + " · saisie en cours : " + s.operation));
     z.appendChild(l1);
-    var l2 = el("div", "md-arrets-resume");
-    if (s.metres != null) l2.appendChild(puce(nombre(s.metres, 0) + " m", "",
-      "Mètres comptés par la machine depuis " + s.heure + "."));
-    if (s.vitesse_moyenne != null) l2.appendChild(puce(nombre(s.vitesse_moyenne, 0) + " m/min de moyenne", "",
-      "Mètres depuis " + s.heure + " divisés par le temps écoulé, arrêts compris."
-      + (s.vitesse_en_marche != null ? "\nEn marche seulement : " + nombre(s.vitesse_en_marche, 0) + " m/min." : "")));
-    l2.appendChild(puce(s.arrets_nb + " arrêt" + (s.arrets_nb > 1 ? "s" : "") + (s.arrets_nb ? " · " + longueur(s.arrets_s) : ""),
-      s.arrets_nb ? "md-puce-warn" : "md-puce-muet", "Arrêts d'au moins " + longueur(d.seuil_s) + " depuis " + s.heure + "."));
-    if (s.sans_donnees_s) l2.appendChild(puce("Sans données · " + longueur(s.sans_donnees_s), "md-puce-muet",
-      "Le collecteur ne lisait pas l'automate pendant ce temps."));
-    z.appendChild(l2);
-
-    var p = d.proposition;
-    if (p) {
-      var bx = el("div", "md-proposition");
-      bx.appendChild(el("div", "md-proposition-texte",
-        "La machine tourne sans interruption depuis " + p.heure.slice(0, 5) + " alors que « " + s.operation + " » est en cours."));
-      var act = el("button", "md-bouton" + (b.confirmer ? " md-bouton-confirmer" : ""));
-      act.type = "button";
-      act.disabled = b.envoi;
-      act.textContent = b.envoi ? "Enregistrement…"
-        : (b.confirmer ? "Confirmer : « " + p.operation + " » à " + p.heure.slice(0, 5) + ", au nom de " + s.operateur
-          : "Saisir « " + p.operation + " » à " + p.heure.slice(0, 5));
-      act.addEventListener("click", function () {
-        if (!b.confirmer) { b.confirmer = true; rendreArrets(b); return; }
-        valider(b, "/api/machine/saisie-assistee/reprise", { source_id: b.sid, debut_ms: p.debut_ms }, function (j) {
-          return "Saisie enregistrée : « " + j.ligne.operation + " » à " + hm(j.ligne.date_operation) + ".";
-        });
-      });
-      bx.appendChild(act);
-      if (b.confirmer && !b.envoi) {
-        var ann = el("button", "md-bouton md-bouton-discret", "Annuler");
-        ann.type = "button";
-        ann.addEventListener("click", function () { b.confirmer = false; rendreArrets(b); });
-        bx.appendChild(ann);
-      }
-      z.appendChild(bx);
-    }
+    if (s.donnees_depuis) z.appendChild(el("div", "md-qualifier-apercu",
+      "Données machine depuis le " + s.donnees_depuis + " seulement : le début du dossier n'est pas compté."));
+    var p = el("div", "md-arrets-resume");
+    bilan(p, s.totaux, longueur(d.seuil_s));
+    z.appendChild(p);
   }
 
   function rendreArrets(b) {
-    if (selectActif(b)) { b.differe = true; return; }
+    if (champActif(b)) { b.differe = true; return; }
     var auj = aujourdhui();
     b.date.value = b.jour;
     b.date.max = auj;
     b.suiv.disabled = b.jour >= auj;
     vider(b.resume);
     vider(b.liste);
-    if (b.erreur && !b.data) { b.liste.appendChild(el("div", "md-arrets-vide", b.erreur)); return; }
-    if (!b.data) { b.liste.appendChild(el("div", "md-arrets-vide", "Chargement…")); return; }
+    if (b.erreur && !b.data) { rendreDossier(b, null); b.liste.appendChild(el("div", "md-arrets-vide", b.erreur)); return; }
+    if (!b.data) { rendreDossier(b, null); b.liste.appendChild(el("div", "md-arrets-vide", "Chargement…")); return; }
     var d = b.data;
-    rendreSaisie(b, d);
-    var t = d.total || {}, m = d.micro || {};
-    var seuil = longueur(d.seuil_s);
-    b.resume.appendChild(puce(t.nb + " arrêt" + (t.nb > 1 ? "s" : "") + (t.nb ? " · " + longueur(t.duree_s) : ""), "",
-      "Arrêts d'au moins " + seuil + " (réglable dans Paramètres › Machines › Données automate)."));
-    if (t.non_saisis) b.resume.appendChild(puce(t.non_saisis + " non saisi" + (t.non_saisis > 1 ? "s" : ""), "md-puce-warn",
-      "Aucune opération d'arrêt saisie pendant l'arrêt ou dans les " + "minutes qui suivent."));
-    if (m.nb) b.resume.appendChild(puce(m.nb + " micro-arrêt" + (m.nb > 1 ? "s" : "") + " · " + longueur(m.duree_s), "md-puce-muet",
-      "Arrêts de moins de " + seuil + ", comptés en bloc."));
-    var trous = d.trous || [];
-    if (trous.length) {
-      var tt = trous.reduce(function (x, y) { return x + y.duree_s; }, 0);
-      b.resume.appendChild(puce("Sans données · " + longueur(tt), "md-puce-muet",
-        "Périodes où le collecteur ne lisait pas l'automate (poste éteint, réseau coupé). Non comptées dans les arrêts."));
-    }
+    rendreDossier(b, d);
+    bilan(b.resume, d.totaux, longueur(d.seuil_s));
     if (b.erreur) b.resume.appendChild(puce("Mise à jour en échec", "md-puce-warn", b.erreur));
     if (b.message) {
       var msg = el("div", "md-message" + (b.message.ok ? " md-message-ok" : " md-message-err"), b.message.texte);
       msg.setAttribute("role", "status");
       b.resume.appendChild(msg);
     }
-
-    if (!d.arrets.length && !trous.length) {
-      b.liste.appendChild(el("div", "md-arrets-vide",
-        b.jour === auj ? "Aucun arrêt d'au moins " + seuil + " aujourd'hui." : "Aucun arrêt d'au moins " + seuil + " ce jour-là."));
+    if (!d.segments.length) {
+      b.liste.appendChild(el("div", "md-arrets-vide", "Aucune donnée machine ce jour-là."));
       return;
     }
-    var lignes = d.arrets.map(function (a) { return { ms: a.debut_ms, a: a }; })
-      .concat(trous.map(function (t) { return { ms: t.debut_ms, t: t }; }));
-    lignes.sort(function (x, y) { return y.ms - x.ms; });
-    lignes.forEach(function (l) { b.liste.appendChild(l.a ? ligneArret(b, l.a, d) : ligneTrou(l.t)); });
+    // Plus récent en haut ; un intertitre à chaque changement de dossier.
+    var avant = null;
+    d.segments.slice().reverse().forEach(function (s) {
+      var cle = s.dossier + "|" + s.conducteur;
+      if (cle !== avant && (s.dossier || s.conducteur)) {
+        b.liste.appendChild(el("div", "md-seg-dossier",
+          (s.dossier ? "Dossier " + s.dossier : "Sans dossier") + (s.conducteur ? " · " + s.conducteur : "")));
+      }
+      avant = cle;
+      b.liste.appendChild(ligneSegment(b, s, d));
+    });
   }
 
-  function ligneTrou(t) {
-    var boite = el("div", "md-arret md-arret-trou");
-    var ligne = el("div", "md-arret-ligne");
-    ligne.appendChild(el("span", "md-arret-heure", t.debut.slice(0, 5) + (t.veille ? " (veille)" : "")
-      + " → " + (t.en_cours ? "maintenant" : t.fin.slice(0, 5))));
-    ligne.appendChild(el("span", "md-arret-duree", longueur(t.duree_s)));
-    ligne.appendChild(el("span", "md-arret-cause", "Pas de données du collecteur"));
-    ligne.title = "Le collecteur ne lisait pas l'automate de " + t.debut + (t.en_cours ? " à maintenant" : " à " + t.fin)
-      + ". On ne sait pas si la machine tournait : cette période n'est pas comptée.";
-    boite.appendChild(ligne);
-    return boite;
-  }
-
-  function ligneArret(b, a, d) {
-    var ouvert = !!b.ouverts[a.id];
-    var boite = el("div", "md-arret" + (a.en_cours ? " md-arret-encours" : ""));
-    var btn = el("button", "md-arret-ligne");
-    btn.type = "button";
-    btn.setAttribute("aria-expanded", ouvert ? "true" : "false");
-    var fin = a.fin_connue === false
-      ? (a.en_cours ? "sans données" : a.fin.slice(0, 5))
-      : (a.en_cours ? "en cours" : a.fin.slice(0, 5));
-    var quand = (a.debut_connu ? "" : "≤ ") + a.debut.slice(0, 5) + (a.veille ? " (veille)" : "") + " → " + fin;
-    btn.appendChild(el("span", "md-arret-heure", quand));
-    btn.appendChild(el("span", "md-arret-duree", (a.fin_connue === false ? "≥ " : "") + longueur(a.duree_s)));
-    var cause = el("span", "md-arret-cause");
-    if (a.causes.length) {
-      cause.appendChild(icone("alerte", 13));
-      cause.appendChild(el("span", null, a.causes[0].libelle + (a.causes.length > 1 ? " +" + (a.causes.length - 1) : "")));
-      cause.classList.add(a.causes[0].deja_active ? "md-cause-terne"
-        : (a.causes[0].role === "alarme" ? "md-cause-rouge" : "md-cause-orange"));
+  function ligneSegment(b, s, d) {
+    var t = TYPES_SEG[s.type] || TYPES_SEG.trou;
+    var qualifiable = !!s.evenement_id && (s.type === "arret" || s.type === "calage");
+    var ouvert = qualifiable && !!b.ouverts[s.evenement_id];
+    var boite = el("div", "md-arret md-seg " + t.cls + (s.en_cours ? " md-seg-encours" : ""));
+    var ligne = el(qualifiable ? "button" : "div", "md-arret-ligne md-seg-ligne");
+    if (qualifiable) {
+      ligne.type = "button";
+      ligne.setAttribute("aria-expanded", ouvert ? "true" : "false");
+    }
+    ligne.appendChild(el("span", "md-seg-type", t.lib));
+    var fin = s.en_cours ? (s.fin_connue === false ? "sans données" : "en cours") : s.fin.slice(0, 5);
+    ligne.appendChild(el("span", "md-arret-heure", (s.debut_connu === false ? "≤ " : "") + s.debut.slice(0, 5) + " → " + fin));
+    ligne.appendChild(el("span", "md-arret-duree", (s.fin_connue === false ? "≥ " : "") + longueur(s.duree_s)));
+    var info = el("span", "md-arret-cause");
+    var infos = [t.lib + " de " + s.debut + (s.en_cours ? " à maintenant" : " à " + s.fin)];
+    if (s.type === "production" || (s.type === "calage" && !s.evenement_id)) {
+      var bouts = [];
+      if (s.metres != null) bouts.push(nombre(s.metres, 0) + " m");
+      if (s.vitesse != null) {
+        bouts.push(nombre(s.vitesse, 0) + " m/min");
+        infos.push("Vitesse en marche : " + DEF_MARCHE);
+      }
+      if (s.micro && s.micro.nb) bouts.push(s.micro.nb + " micro-arrêt" + (s.micro.nb > 1 ? "s" : "") + " · " + longueur(s.micro.duree_s));
+      info.appendChild(el("span", null, bouts.join(" · ") || "—"));
+    } else if (s.type === "trou") {
+      info.appendChild(el("span", null, "Le collecteur ne lisait pas l'automate"));
+      infos.push("Ni production ni arrêt : on ne sait pas ce qu'a fait la machine.");
+    } else if (s.cause) {
+      info.appendChild(el("span", null, s.cause.libelle + (s.cause.commentaire ? " — " + s.cause.commentaire : "")));
+      infos.push(s.cause.origine === "saisie" ? "Saisi par " + s.cause.par + " à " + s.cause.le
+        : "Qualifié par " + s.cause.par + " le " + String(s.cause.le || "").replace("T", " à ").slice(0, 19));
     } else {
-      cause.appendChild(el("span", null, "—"));
+      var aq = el("span", "md-arret-saisie md-saisie-non", "À qualifier");
+      info.appendChild(aq);
     }
-    btn.appendChild(cause);
-    var saisie = a.saisie
-      ? el("span", "md-arret-saisie md-saisie-ok", a.saisie.operation)
-      : el("span", "md-arret-saisie md-saisie-non", "Non saisi");
-    btn.appendChild(saisie);
-    var ch = icone("chevron", 14);
-    ch.setAttribute("class", "md-arret-chevron");
-    btn.appendChild(ch);
-
-    var infos = [];
-    infos.push((a.debut_connu ? "Début " : "Début inconnu, au plus tard ") + a.debut
-      + (a.fin_connue === false
-        ? " · plus de données du collecteur après " + a.fin_vue + " : fin réelle inconnue"
-        : (a.en_cours ? " · en cours" : " · fin " + a.fin)));
-    a.causes.forEach(function (c) {
-      infos.push((c.role === "alarme" ? "Alarme" : "Avertissement") + " " + c.heure + " : " + c.libelle
-        + (c.deja_active ? " (déjà active avant l'arrêt)" : ""));
-    });
-    if (a.saisie) infos.push("Saisi " + a.saisie.heure + " : " + a.saisie.operation + (a.saisie.operateur ? " (" + a.saisie.operateur + ")" : ""));
-    else if (a.en_vigueur) infos.push("Saisie en cours : " + a.en_vigueur.operation + " depuis " + a.en_vigueur.heure);
-    else infos.push("Aucune saisie sur la machine à ce moment.");
-    btn.title = infos.join("\n");
-
-    btn.addEventListener("click", function () {
-      if (b.ouverts[a.id]) delete b.ouverts[a.id]; else b.ouverts[a.id] = true;
-      rendreArrets(b);
-    });
-    boite.appendChild(btn);
-    if (ouvert) boite.appendChild(detailArret(b, a, d));
+    var detail = (d.arrets || {})[String(s.evenement_id)];
+    if (detail && detail.causes && detail.causes.length) {
+      detail.causes.forEach(function (c) {
+        infos.push((c.role === "alarme" ? "Alarme" : "Avertissement") + " " + c.heure + " : " + c.libelle
+          + (c.deja_active ? " (déjà active avant l'arrêt)" : ""));
+      });
+    }
+    ligne.appendChild(info);
+    if (qualifiable) {
+      var ch = icone("chevron", 14);
+      ch.setAttribute("class", "md-arret-chevron");
+      ligne.appendChild(ch);
+      ligne.addEventListener("click", function () {
+        if (b.ouverts[s.evenement_id]) delete b.ouverts[s.evenement_id]; else b.ouverts[s.evenement_id] = true;
+        rendreArrets(b);
+      });
+    }
+    ligne.title = infos.join("\n");
+    boite.appendChild(ligne);
+    if (ouvert) boite.appendChild(detailArret(b, s, d, detail));
     return boite;
   }
 
-  function qualifier(b, a, d) {
+  function formulaire(b, s, d) {
     var q = el("div", "md-qualifier");
-    q.appendChild(el("div", "md-detail-titre", "Qualifier l'arrêt"));
-    var v = a.en_vigueur;
-    if (!v) {
-      q.appendChild(el("div", "md-arrets-vide",
-        "Aucune saisie sur la machine au début de l'arrêt : conducteur inconnu, rien à écrire."));
-      return q;
+    q.appendChild(el("div", "md-detail-titre", "Cause et contexte"));
+    if (s.cause && s.cause.origine === "saisie") {
+      q.appendChild(el("div", "md-qualifier-apercu", "Saisi par " + s.cause.par + " à " + s.cause.le + " : « " + s.cause.libelle
+        + " ». Une qualification ici la remplace dans le journal, pas dans la saisie."));
     }
-    var codes = d.codes_arret || [];
+    var br = b.brouillons[s.evenement_id] || {
+      code: s.cause && s.cause.origine === "qualifie" ? s.cause.code : "",
+      commentaire: s.cause && s.cause.origine === "qualifie" ? s.cause.commentaire : "",
+    };
+    // Le brouillon n'est retenu qu'une fois touché : sinon le formulaire suit
+    // la qualification enregistrée.
+    function retenir() { b.brouillons[s.evenement_id] = br; }
     var ligne = el("div", "md-qualifier-ligne");
     var sel = el("select", "md-qualifier-code");
     sel.setAttribute("aria-label", "Cause de l'arrêt");
     var vide = el("option", null, "Choisir la cause…");
     vide.value = "";
     sel.appendChild(vide);
-    codes.forEach(function (c) {
+    (d.codes_arret || []).forEach(function (c) {
       var o = el("option", null, c.code + " - " + c.libelle);
       o.value = c.code;
       sel.appendChild(o);
     });
-    sel.value = b.choix[a.id] || "";
-    sel.disabled = b.envoi;
-    var ok = el("button", "md-bouton", b.envoi ? "Enregistrement…" : "Valider");
+    sel.value = br.code;
+    var com = el("input", "md-qualifier-com");
+    com.type = "text";
+    com.maxLength = 500;
+    com.placeholder = "Contexte (facultatif) : ce qui s'est passé, ce qui a été fait";
+    com.setAttribute("aria-label", "Contexte de l'arrêt");
+    com.value = br.commentaire || "";
+    var ok = el("button", "md-bouton", b.envoi ? "Enregistrement…" : "Enregistrer");
     ok.type = "button";
-    ok.disabled = b.envoi || !sel.value;
-    sel.addEventListener("change", function () {
-      b.choix[a.id] = sel.value;
-      ok.disabled = b.envoi || !sel.value;
-      majApercu();
-    });
-    ok.addEventListener("click", function () {
-      if (!sel.value) return;
-      valider(b, "/api/machine/saisie-assistee/arret", { source_id: b.sid, evenement_id: a.id, code: sel.value }, function (j) {
-        delete b.choix[a.id];
-        return "Saisie enregistrée : " + j.lignes.map(function (l) {
-          return "« " + l.operation + " » à " + hm(l.date_operation);
-        }).join(", ") + ".";
-      });
-    });
+    function maj() { ok.disabled = b.envoi || !sel.value; }
+    sel.addEventListener("change", function () { br.code = sel.value; retenir(); maj(); });
+    com.addEventListener("input", function () { br.commentaire = com.value; retenir(); });
+    com.addEventListener("keydown", function (e) { if (e.key === "Enter" && sel.value) { e.preventDefault(); ok.click(); } });
+    ok.addEventListener("click", function () { if (sel.value) enregistrer(b, s, sel.value, com.value); });
+    maj();
+    sel.disabled = com.disabled = b.envoi;
     ligne.appendChild(sel);
+    ligne.appendChild(com);
     ligne.appendChild(ok);
-    q.appendChild(ligne);
-    var apercu = el("div", "md-qualifier-apercu");
-    function majApercu() {
-      var c = codes.filter(function (x) { return x.code === sel.value; })[0];
-      var quoi = c ? "« " + c.code + " - " + c.libelle + " »" : "la cause choisie";
-      apercu.textContent = "Écrit au nom de " + v.operateur + (v.no_dossier ? ", dossier " + v.no_dossier : "")
-        + " : " + quoi + " à " + a.debut
-        + (a.en_cours || a.fin_connue === false ? "." : ", puis la reprise à " + a.fin + ".");
+    if (s.cause && s.cause.origine === "qualifie") {
+      var ret = el("button", "md-bouton md-bouton-discret", "Retirer");
+      ret.type = "button";
+      ret.disabled = b.envoi;
+      ret.title = "Retirer cette qualification" + (s.type === "arret" ? " : la saisie du conducteur, s'il y en a une, reprend la main." : ".");
+      ret.addEventListener("click", function () { enregistrer(b, s, "", ""); });
+      ligne.appendChild(ret);
     }
-    majApercu();
-    q.appendChild(apercu);
+    q.appendChild(ligne);
+    q.appendChild(el("div", "md-qualifier-apercu",
+      "Gardé dans le journal de la machine : rien n'est écrit dans la saisie de production."));
     return q;
   }
 
-  function detailArret(b, a, d) {
+  function detailArret(b, s, d, detail) {
     var z = el("div", "md-arret-detail");
-    if (!a.saisie) z.appendChild(qualifier(b, a, d));
-    if (!a.avant || !a.avant.length) {
-      z.appendChild(el("div", "md-arrets-vide", a.en_cours
+    z.appendChild(formulaire(b, s, d));
+    var avant = detail && detail.avant;
+    if (!avant || !avant.length) {
+      z.appendChild(el("div", "md-arrets-vide", s.en_cours
         ? "La minute avant l'arrêt sera visible quand il sera terminé."
         : "Pas de valeurs enregistrées dans la minute avant cet arrêt."));
       return z;
     }
     z.appendChild(el("div", "md-detail-titre", "Minute avant l'arrêt"));
     var g = el("div", "md-sparks");
-    a.avant.forEach(function (serie) {
+    avant.forEach(function (serie) {
       var v = (d.variables || {})[String(serie.id)];
       if (!v) return;
       var c = el("div", "md-spark");
-      var lib = el("div", "md-spark-lib", v.libelle);
-      c.appendChild(lib);
+      c.appendChild(el("div", "md-spark-lib", v.libelle));
       var pts = serie.p;
-      var debut = pts[0][1], fin = pts[pts.length - 1][1];
       var dec = v.decimales;
       var val = el("div", "md-spark-val");
-      val.appendChild(el("span", null, nombre(debut, dec) + " → " + nombre(fin, dec)));
+      val.appendChild(el("span", null, nombre(pts[0][1], dec) + " → " + nombre(pts[pts.length - 1][1], dec)));
       if (v.unite) val.appendChild(el("span", "md-tuile-unite", " " + v.unite));
       c.appendChild(val);
       c.appendChild(courbe(pts, d.avant_s || 60));

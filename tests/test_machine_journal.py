@@ -1,0 +1,232 @@
+"""
+Journal automatique de marche (app/services/machine_journal.py).
+
+- la vitesse découpe la journée en production / arrêt ; les micro-arrêts
+  restent dans la production, comptés à part ;
+- après « Démarrer un dossier », tout ce qui précède la première marche
+  stable est du calage ;
+- mètres par segment d'après le compteur ; vitesse en marche (temps de
+  marche seul) et vitesse effective (arrêts compris, calage exclu) ;
+- la cause d'un arrêt vient de la saisie du conducteur, et une qualification
+  donnée dans la vue En direct (code + commentaire) la remplace ;
+- dossier en cours depuis son « Démarrer un dossier » ;
+- rien n'est écrit dans la saisie de production ; routes réservées.
+
+Lancer : python3 tests/test_machine_journal.py
+"""
+import os
+import tempfile
+
+_TMP = tempfile.mkdtemp(prefix="mysifa_machine_journal_")
+os.environ["MACHINE_SIGNAUX_DB"] = os.path.join(_TMP, "hist.db")
+os.environ["MACHINE_SIGNAUX_BRUTS_DB"] = os.path.join(_TMP, "bruts.db")
+
+import _base_temporaire  # noqa: E402,F401  — base jetable, avant tout le reste
+
+import sys  # noqa: E402
+from datetime import datetime, timedelta  # noqa: E402
+from pathlib import Path  # noqa: E402
+from zoneinfo import ZoneInfo  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import database  # noqa: E402,F401  — migrations jouées sur la base jetable
+from database import get_db  # noqa: E402
+from app.services import machine_journal as mj  # noqa: E402
+from app.services import machine_signaux as ms  # noqa: E402
+from config import FUSEAU_HORAIRE  # noqa: E402
+
+TZ = ZoneInfo(FUSEAU_HORAIRE)
+HIER = (datetime.now(TZ) - timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+T0 = int(HIER.timestamp() * 1000)
+JOUR = HIER.strftime("%Y-%m-%d")
+V, CPT = "iVitesse", "rCompteurTotal"
+OPERATEUR = "913 - Conducteur test"
+_N = 0
+
+
+def _ms(s):
+    return T0 + int(s * 1000)
+
+
+def _heure(s):
+    return datetime.fromtimestamp(_ms(s) / 1000, TZ).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _source():
+    global _N
+    _N += 1
+    with get_db() as conn:
+        conn.execute("INSERT INTO machines (nom, code, actif) VALUES (?, ?, 1)",
+                     (f"Machine journal {_N}", f"JRN{_N}"))
+        conn.commit()
+        m = conn.execute("SELECT id, nom FROM machines WHERE code = ?", (f"JRN{_N}",)).fetchone()
+        sid = ms.creer_source(conn, m["id"], {"libelle": "Essai journal", "adresse": "opc.tcp://10.0.0.6:4840"})
+        ms.declarer_variables(conn, sid, {V: 0, CPT: 0.0})
+        ids = {r["nom"]: r["id"] for r in conn.execute(
+            "SELECT id, nom FROM machine_variables WHERE source_id = ?", (sid,))}
+        ms.modifier_variable(conn, ids[V], {"role": "vitesse"})
+        ms.modifier_variable(conn, ids[CPT], {"role": "compteur", "unite": "m"})
+        return sid, m["nom"]
+
+
+def _envoyer(sid, points):
+    with get_db() as conn:
+        ms.enregistrer_lot(conn, sid, [{"n": n, "t": _ms(s), "v": v} for s, n, v in points],
+                           "POSTE-TEST", "1.3", maintenant_ms=T0 + 3_600_000, automate_ok=True)
+
+
+def _saisie(machine, s, operation, code, categorie, dossier):
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO production_data (operateur, date_operation, operation, operation_code, "
+            "operation_category, machine, no_dossier, data) VALUES (?, ?, ?, ?, ?, ?, ?, '{}')",
+            (OPERATEUR, _heure(s), operation, code, categorie, machine, dossier))
+        conn.commit()
+
+
+def _nb_saisies():
+    with get_db() as conn:
+        return conn.execute("SELECT COUNT(*) FROM production_data").fetchone()[0]
+
+
+# Secondes après T0 :
+#   0      marche 100 m/min (dossier A en production depuis -100)
+#   300    arrêt 100 s, rien de saisi              → à qualifier
+#   500    micro-arrêt 10 s
+#   700    arrêt 100 s, « 53 Casse bande » à 710    → cause saisie
+#   1000   « 01 Démarrer un dossier » B, arrêt 200 s, 60 s à 50 m/min, arrêt 40 s
+#   1300   marche stable                            → fin du calage
+def _scenario():
+    sid, machine = _source()
+    _saisie(machine, -100, "03 - Production", "03", "production", "A")
+    _saisie(machine, 710, "53 - Casse bande", "53", "arret", "A")
+    _saisie(machine, 1000, "01 - Démarrer un dossier", "01", "personnel", "B")
+    _envoyer(sid, [(0, V, 100), (0, CPT, 1000.0), (300, V, 0), (300, CPT, 1500.0), (400, V, 100),
+                   (500, V, 0), (510, V, 100), (700, V, 0), (700, CPT, 1983.0), (800, V, 100),
+                   (1000, V, 0), (1000, CPT, 2316.0), (1200, V, 50), (1260, V, 0), (1260, CPT, 2366.0), (1300, V, 100),
+                   (1300, CPT, 2366.0), (1600, CPT, 2866.0)])
+    return sid, machine
+
+
+def test_segments_et_vitesses():
+    avant = _nb_saisies()
+    sid, machine = _scenario()
+    with get_db() as conn:
+        j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(1600))
+    vus = [(s["type"], (s["debut_ms"] - T0) // 1000, (s["fin_ms"] - T0) // 1000, s["metres"]) for s in j["segments"]]
+    assert vus == [
+        ("production", 0, 300, 500),
+        ("arret", 300, 400, 0),
+        ("production", 400, 700, 483),
+        ("arret", 700, 800, 0),
+        ("production", 800, 1000, 333),
+        ("calage", 1000, 1200, 0),
+        ("calage", 1200, 1260, 50),
+        ("calage", 1260, 1300, 0),
+        ("production", 1300, 1600, 500),
+    ], vus
+    seg = j["segments"]
+    assert seg[2]["micro"] == {"nb": 1, "duree_s": 10}, seg[2]
+    assert seg[0]["vitesse"] == 100 and seg[2]["vitesse"] == 100, (seg[0], seg[2])
+    assert seg[1]["cause"] is None
+    assert seg[3]["cause"]["code"] == "53" and seg[3]["cause"]["origine"] == "saisie", seg[3]
+    assert seg[4]["dossier"] == "A" and seg[8]["dossier"] == "B" and seg[8]["conducteur"] == OPERATEUR
+    assert seg[8]["en_cours"], "dernier segment : en cours"
+    t = j["totaux"]
+    assert (t["production_s"], t["marche_s"], t["arret_s"], t["calage_s"]) == (1100, 1090, 210, 300), t
+    assert t["metres"] == 1816 and t["arrets_nb"] == 2 and t["a_qualifier"] == 1, t
+    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 84, t
+    assert _nb_saisies() == avant + 3, "le journal n'écrit rien dans la saisie"
+
+
+def test_qualification():
+    sid, _ = _scenario()
+    with get_db() as conn:
+        seg = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(1600))["segments"]
+        a_qualifier, saisi = seg[1]["evenement_id"], seg[3]["evenement_id"]
+        avant = _nb_saisies()
+        for code, com in (("03", ""), ("", "un commentaire seul")):
+            try:
+                mj.qualifier(conn, sid, a_qualifier, code, com, "Validateur")
+            except ValueError:
+                continue
+            raise AssertionError(f"{code!r} / {com!r} accepté")
+        mj.qualifier(conn, sid, a_qualifier, "51", "  bande  mal   tendue ", "Validateur")
+        mj.qualifier(conn, sid, saisi, "50", "", "Validateur")
+        j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(1600))
+        c1, c3 = j["segments"][1]["cause"], j["segments"][3]["cause"]
+        assert c1["code"] == "51" and c1["commentaire"] == "bande mal tendue" and c1["origine"] == "qualifie", c1
+        assert c3["code"] == "50", "la qualification remplace la saisie"
+        assert j["totaux"]["a_qualifier"] == 0
+        mj.qualifier(conn, sid, saisi, "", "", "Validateur")
+        c3 = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(1600))["segments"][3]["cause"]
+        assert c3["code"] == "53" and c3["origine"] == "saisie", "qualification retirée : la saisie revient"
+        try:
+            mj.qualifier(conn, sid, 999999, "51", "", "Validateur")
+        except LookupError:
+            pass
+        else:
+            raise AssertionError("arrêt inconnu accepté")
+    assert _nb_saisies() == avant
+
+
+def test_dossier_en_cours():
+    sid, _ = _scenario()
+    with get_db() as conn:
+        d = mj.dossier_en_cours(conn, sid, maintenant_ms=_ms(1600))
+    assert d["no_dossier"] == "B" and d["conducteur"] == OPERATEUR and d["demarre"], d
+    t = d["totaux"]
+    assert (t["calage_s"], t["production_s"], t["metres"]) == (300, 300, 500), t
+    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 100, t
+
+
+def test_premiere_marche_stable():
+    f = mj.premiere_marche_stable
+    assert f([], 0, 100_000, 120) is None
+    assert f([], 0, 130_000, 120) == 0
+    assert f([(0, 50_000)], 0, 200_000, 120) == 50_000
+    assert f([(10_000, 20_000), (100_000, 110_000)], 0, 300_000, 60) == 20_000
+    assert f([(10_000, 20_000), (100_000, 300_000)], 0, 300_000, 120) is None
+
+
+def test_api():
+    from fastapi.testclient import TestClient
+    import main
+    from app.services.auth_service import create_session
+
+    sid, _ = _scenario()
+    with get_db() as conn:
+        for email, role in (("sa-journal@local", "superadmin"), ("fab-journal@local", "fabrication")):
+            conn.execute("INSERT OR IGNORE INTO users (email, nom, password_hash, role, actif, created_at) "
+                         "VALUES (?, ?, 'x', ?, 1, '2026-01-01')", (email, "Nom " + role, role))
+        conn.commit()
+        sa_id = conn.execute("SELECT id FROM users WHERE email='sa-journal@local'").fetchone()[0]
+        fab_id = conn.execute("SELECT id FROM users WHERE email='fab-journal@local'").fetchone()[0]
+    cl_sa, cl_fab = TestClient(main.app), TestClient(main.app)
+    cl_sa.cookies.set("sifa_token", create_session(sa_id))
+    cl_fab.cookies.set("sifa_token", create_session(fab_id))
+
+    assert cl_fab.get(f"/api/machine/journal?source_id={sid}&jour={JOUR}").status_code == 403
+    r = cl_sa.get(f"/api/machine/journal?source_id={sid}&jour={JOUR}")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["segments"] and d["codes_arret"] and d["dossier"] is None, "jour passé : pas de dossier en cours"
+    arret = next(s for s in d["segments"] if s["type"] == "arret" and not s["cause"])
+    assert str(arret["evenement_id"]) in d["arrets"]
+    corps = {"source_id": sid, "evenement_id": arret["evenement_id"], "code": "51", "commentaire": "essai"}
+    assert cl_fab.post("/api/machine/journal/qualifier", json=corps).status_code == 403
+    r = cl_sa.post("/api/machine/journal/qualifier", json=corps)
+    assert r.status_code == 200 and r.json()["qualification"]["par"] == "Nom superadmin", r.text
+    assert cl_sa.post("/api/machine/journal/qualifier", json={**corps, "code": "zz"}).status_code == 400
+    assert cl_sa.post("/api/machine/journal/qualifier", json={**corps, "evenement_id": 999999}).status_code == 404
+    assert cl_sa.get(f"/api/machine/journal?source_id={sid}&jour=hier").status_code == 400
+    assert cl_sa.get(f"/api/machine/journal?source_id={sid}").status_code == 200
+
+
+if __name__ == "__main__":
+    for nom, fn in list(globals().items()):
+        if nom.startswith("test_") and callable(fn):
+            fn()
+            print("ok ", nom)
+    print("Tous les cas passent.")
