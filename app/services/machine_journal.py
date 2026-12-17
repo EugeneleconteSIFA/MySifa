@@ -641,8 +641,12 @@ def compteurs_dossier(conn, source_id, no_dossier, passages, machine=""):
     rend ce passage inconnu plutôt que faux."""
     metres_id = _variable(conn, source_id, "compteur", "m")
     levees_id = _variable(conn, source_id, "compteur", "levées")
+    # releve_* : valeur du compteur à la fin du dernier passage. La carte en
+    # direct y ajoute ce que le compteur a avancé depuis, sans relire le
+    # journal toutes les 3 s.
     sortie = {"compteur_debut": None, "metres": None, "levees": None,
-              "fronts": None, "fronts_source": None, "bobines": None}
+              "fronts": None, "fronts_source": None, "bobines": None,
+              "releve_metres": None, "releve_levees": None}
     if not passages:
         return sortie
     with ms.bruts_db() as b:
@@ -661,6 +665,10 @@ def compteurs_dossier(conn, source_id, no_dossier, passages, machine=""):
             sortie["compteur_debut"] = int(round(v)) if v is not None else None
         sortie["metres"] = somme(metres_id)
         sortie["levees"] = somme(levees_id)
+        fin = passages[-1][1]
+        for cle, vid in (("releve_metres", metres_id), ("releve_levees", levees_id)):
+            if vid is not None and sortie[cle.replace("releve_", "")] is not None:
+                sortie[cle] = _releve(b, vid, fin)
     if sortie["levees"] is not None:
         try:
             from app.services.coherence_fiche import nb_fronts
