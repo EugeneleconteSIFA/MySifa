@@ -1946,14 +1946,11 @@ MACHINE_RAPPROCHEMENT_MARGE_MIN = int(os.getenv("MACHINE_RAPPROCHEMENT_MARGE_MIN
 # MACHINE_TROU_S sans rien de lui : période sans données, l'arrêt en cours
 # s'arrête à la dernière lecture au lieu de s'allonger à l'aveugle.
 MACHINE_TROU_S = int(os.getenv("MACHINE_TROU_S", "120"))
-# Saisie assistée par l'automate : la machine propose, une personne valide,
-# la ligne est écrite au nom du conducteur de la saisie en vigueur. Codes du
-# référentiel des opérations (Paramètres › Opérations) qu'elle propose :
+# Journal automatique de marche (vue En direct) : après « Démarrer un
+# dossier » ou une opération de calage, tout ce qui précède la première marche
+# stable est du calage. Catégories du référentiel des opérations proposées
+# pour qualifier un arrêt :
 MACHINE_CODE_DEBUT_DOSSIER = os.getenv("MACHINE_CODE_DEBUT_DOSSIER", "01")
-MACHINE_CODE_PRODUCTION = os.getenv("MACHINE_CODE_PRODUCTION", "03")
-MACHINE_CODE_REPRISE = os.getenv("MACHINE_CODE_REPRISE", "88")
-# Après un calage (ou un début de dossier) la machine qui tourne passe en
-# production ; après ces catégories-là, elle reprend.
 MACHINE_CATEGORIES_CALAGE = ("calage",)
 MACHINE_CATEGORIES_ARRET = ("arret", "appro", "nettoyage", "technique", "pause")
 # Catégories d'opération qui disent « la machine tourne » : elles ne justifient

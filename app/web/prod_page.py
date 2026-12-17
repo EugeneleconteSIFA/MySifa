@@ -107,7 +107,7 @@ __ARRIVEE_PLANNING__
 <link rel="stylesheet" href="/static/mysifa_mobile.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_prod_mobile.css?v=__V_LABEL__-mpm7">
 <link rel="stylesheet" href="/static/mysifa_retour_prod.css?v=__V_LABEL__-reu14">
-<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=7">
+<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=8">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_reunions.css?v=__V_LABEL__-reu19">
 <link rel="stylesheet" href="/static/mysifa_print_modal.css?v=__V_LABEL__">
@@ -129,7 +129,7 @@ __ARRIVEE_PLANNING__
 <!-- Historique des pesées par front : avant le Retour de prod, qui en pose les boutons. -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <script src="/static/mysifa_retour_prod.js?v=__V_LABEL__-reu20"></script>
-<script src="/static/mysifa_machine_direct.js?v=5"></script>
+<script src="/static/mysifa_machine_direct.js?v=6"></script>
 <!-- Points de production : monte par l'onglet Reunions de MyProd. Charge
      AVANT le coeur, qui le cherche sur window au moment du rendu. -->
 <script src="/static/mysifa_reunions.js?v=__V_LABEL__-reu19"></script>

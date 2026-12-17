@@ -234,40 +234,41 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      collecteur. Pas encore fait : changements de rouleau, demande
      d'explication à l'opérateur pour un arrêt non saisi.
    - `tests/test_machine_arrets.py`.
-5 bis. Saisie assistée par l'automate. **Codé le 17/12/2026**
-   (`app/services/saisie_assistee.py`, `POST /api/machine/saisie-assistee/…`).
-   But d'Eugène : remplacer au maximum la saisie de production pour que le
-   conducteur se concentre sur le qualitatif. Ses choix :
-   - **La machine propose, une personne valide.** Rien n'entre dans
-     `production_data` sans un clic de validation. C'est la seule écriture
-     dans la saisie de tout le chantier ; les lignes portent `est_manuel = 1`,
-     le compte du validateur dans `modifie_par` et ce que l'automate a vu dans
-     `modifie_note`.
-   - **Au nom du conducteur en poste** : celui de la saisie en vigueur au
-     moment concerné (moins de 8 h), sur son dossier. Sans saisie en vigueur,
-     pas de conducteur connu, rien ne s'écrit.
+5 bis. Journal automatique de marche. **Codé le 17/12/2026**
+   (`app/services/machine_journal.py`, `GET /api/machine/journal`,
+   `POST /api/machine/journal/qualifier`).
+   But d'Eugène : les passages arrêt / production et le métrage se saisissent
+   seuls ; le conducteur ne donne que le qualitatif (cause et contexte d'un
+   arrêt, son dossier, son arrivée, son départ). Ses choix :
+   - **Dans notre coin d'abord** : tant que ce n'est pas éprouvé, le journal
+     vit dans la base des données machine. La saisie de production est lue
+     (dossier et conducteur en vigueur, cause saisie), jamais écrite. Une
+     première version du même jour écrivait dans la saisie sur validation ;
+     elle a été retirée avant d'avoir servi (aucune ligne en prod).
+   - **Vitesse à 0 = arrêt**, sans exception. Segments : production (les
+     micro-arrêts y restent, comptés à part), arrêt (au moins
+     `arret_duree_min_s`), calage, sans données (collecteur muet).
    - **Calage déduit du dossier** : après « 01 Démarrer un dossier » ou un
-     calage, la première marche sans interruption d'au moins
-     `marche_stable_s` (120 s, Paramètres, migration
-     `machine_sources_marche_stable`) fait proposer « 03 Production » à
-     l'heure où la machine est repartie ; après un arrêt saisi, « 88 Reprise
-     production ». Les micro-arrêts n'interrompent pas la marche, un trou de
-     données si.
-   - **Arrêt non saisi** : depuis la ligne dépliée, choisir la cause (codes
-     des catégories d'arrêt et de calage du référentiel des opérations) →
-     ligne d'arrêt à l'heure de début, puis « 88 Reprise production » à
-     l'heure de fin s'il est fini et que sa fin est connue.
-   - **Saisie en cours** au-dessus de la liste des arrêts : depuis quand,
-     mètres comptés (variable de rôle « compteur » en m), vitesse moyenne
-     arrêts compris (en marche seule dans l'infobulle), arrêts depuis.
-   - Affichage dans la vue En direct seulement, superadmin pendant l'essai.
-     Codes proposés en configuration (`MACHINE_CODE_*`,
-     `MACHINE_CATEGORIES_CALAGE`, `MACHINE_CATEGORIES_ARRET`).
-   - Chaque validation revérifie la proposition au moment d'écrire : une
-     saisie faite entre-temps par le conducteur l'emporte (409), une double
-     validation ne crée rien.
-   - Sur v1, la saisie du jour n'existe pas (copie de la nuit) : pour essayer,
-     faire d'abord une saisie dans MyProd de v1 sur la Cohésio 2.
-   - `tests/test_saisie_assistee.py`.
+     calage, tout ce qui précède la première marche sans interruption d'au
+     moins `marche_stable_s` (120 s, Paramètres, migration
+     `machine_sources_marche_stable`). Un arrêt expliqué par un code de
+     calage est aussi du calage.
+   - **Cause d'un arrêt** : la saisie du conducteur l'explique (même
+     rapprochement qu'à l'étape 5) ; une qualification donnée dans la vue (code
+     des catégories d'arrêt et de calage + contexte libre, table
+     `qualifications` de la base historique, schéma 5) la remplace dans le
+     journal. La retirer rend la main à la saisie.
+   - **Mètres** par segment d'après la variable de rôle « compteur » (m).
+   - **Deux vitesses** : *en marche* = mètres ÷ temps où la machine tourne
+     (micro-arrêts retirés) ; *effective* = mètres ÷ (production + arrêts).
+     Le calage et les périodes sans données n'entrent dans aucune.
+   - **Dossier en cours** au-dessus du journal : depuis son « Démarrer un
+     dossier » (7 jours au plus), mêmes totaux et vitesses.
+   - Vue En direct seulement, superadmin pendant l'essai.
+   - Reste à faire : arrivée / départ et choix du dossier depuis la vue (pour
+     l'instant lus dans la saisie), puis écriture dans la saisie une fois le
+     journal validé (la saisie du conducteur requalifiera la ligne de
+     l'automate, sans doublon).
+   - `tests/test_machine_journal.py`.
 6. Agrégats, rétention, backup séparé.
 7. Cohésio 1 et partie presse quand ETI aura ouvert l'accès.

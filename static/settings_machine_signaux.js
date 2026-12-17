@@ -116,8 +116,8 @@
       'aria-label': "Durée minimale d'un arrêt, en secondes" });
     var mSt = champ('number', s.marche_stable_s, { min: '10', max: '3600', step: '1',
       'aria-label': 'Durée de marche stable, en secondes' });
-    mSt.title = 'Saisie assistée : après un calage ou un arrêt, la machine qui tourne sans interruption '
-      + 'pendant cette durée fait proposer la production (ou la reprise) à l\'heure où elle est repartie.';
+    mSt.title = 'Journal de marche : après « Démarrer un dossier » ou un calage, tout ce qui précède '
+      + 'la première marche sans interruption de cette durée est compté en calage.';
     vMax.title = "En dessous de cette vitesse, la machine est à l'arrêt (unité de la variable vitesse).";
     dMin.title = 'Un arrêt plus court est un micro-arrêt : compté en bloc, sans ligne à lui.';
     [['Libellé', lib], ['Adresse', adr], ['Nœud des variables', esp], ['Lecture (ms)', itv],
