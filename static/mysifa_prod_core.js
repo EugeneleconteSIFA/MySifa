@@ -15929,7 +15929,9 @@ function saisiesMarquerFinsCalage(rows){
       st.debut = null;
     }
     if(cat === 'production') st.produit = true;
-    if(r.operation_code === '89' && Number(r.fin_dossier) === 1){ st.dossier = null; st.produit = false; }
+    // 89 : clôture, sauf relève déclarée (fin_dossier = 0) ; sans valeur
+    // (saisies anciennes), clôture.
+    if(r.operation_code === '89' && !(r.fin_dossier === 0 || r.fin_dossier === '0' || r.fin_dossier === false)){ st.dossier = null; st.produit = false; }
     const c = compteur(r);
     if(c != null) st.dernierCtr = c;
   });

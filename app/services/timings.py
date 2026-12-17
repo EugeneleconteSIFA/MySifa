@@ -28,6 +28,13 @@ def compute_dossier_times(rows):
     total déplacé dans `delai_reaction_min`.
     """
     delai_reaction = max(0.0, float(getattr(_cfg, "PROD_DELAI_REACTION_CALAGE_MIN", 0) or 0))
+    # Calage saisi alors que le dossier avait déjà produit (changement de
+    # contre-partie en cours de dossier) : compté en production.
+    try:
+        from app.services.calage_cloture import calages_en_production
+        en_prod = calages_en_production(rows)
+    except Exception:
+        en_prod = set()
     # Grouper par opérateur + jour, trier
     by_op_day = defaultdict(list)
     for r in rows:
@@ -113,7 +120,9 @@ def compute_dossier_times(rows):
                 continue
 
             cat = str(r.get("operation_category") or "")
-            if code in CODES_CALAGE:
+            if r.get("id") in en_prod:
+                acc["temps_prod_min"] += delta_min
+            elif code in CODES_CALAGE:
                 # Calage suivi directement d'une production du même dossier :
                 # le délai de réaction appartient à la production.
                 rendu = 0.0

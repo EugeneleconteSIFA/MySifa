@@ -296,6 +296,12 @@ def intervalles(saisies: List[Dict[str, Any]],
     """
     d_deb, d_fin = _dt(debut), _dt(fin)
     fins = {_txt(c) for c in (codes_fin or ()) if _txt(c)}
+    # Calage saisi alors que le dossier avait déjà produit : de la production.
+    try:
+        from app.services.calage_cloture import calages_en_production
+        en_prod = calages_en_production(saisies)
+    except Exception:
+        en_prod = set()
     out: List[Dict[str, Any]] = []
     par_operateur: Dict[str, List[Dict[str, Any]]] = {}
     for s in saisies:
@@ -334,7 +340,8 @@ def intervalles(saisies: List[Dict[str, Any]],
                 "debut_brut": debut_iv, "fin_brut": fin_iv,
                 "minutes_brutes": brutes,
                 "bornee": minutes < brutes,
-                "categorie": _txt(ligne.get("operation_category")).lower() or "autre",
+                "categorie": "production" if ligne.get("id") in en_prod
+                else (_txt(ligne.get("operation_category")).lower() or "autre"),
                 "code": _txt(ligne.get("operation_code")),
                 "operation": _txt(ligne.get("operation")),
                 "douteuse": brutes > ECART_MAX_MIN,
