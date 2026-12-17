@@ -275,7 +275,11 @@ def config_collecteur(conn, source_id):
             (source_id,),
         )
     ]
-    return {**s, "variables": variables, "lot_max": LOT_MAX}
+    # `marqueur_lecture` : ce MySifa comprend le marqueur du collecteur 1.3.
+    # Un MySifa plus ancien le rangerait comme une variable : le collecteur
+    # ne le lui envoie pas.
+    return {**s, "variables": variables, "lot_max": LOT_MAX,
+            "marqueur_lecture": MARQUEUR_LECTURE}
 
 
 # ─── Réception d'un lot ──────────────────────────────────────────────

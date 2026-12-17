@@ -189,6 +189,10 @@ class Api:
 # ─── 2. Tampon local ─────────────────────────────────────────────────
 
 class Tampon:
+    # Le MySifa de ce tampon comprend-il le marqueur de lecture ? Réglé
+    # d'après sa configuration (`marqueur_lecture`), relu toutes les 5 min.
+    marqueur = False
+
     def __init__(self, chemin):
         os.makedirs(os.path.dirname(os.path.abspath(chemin)), exist_ok=True)
         self.c = sqlite3.connect(chemin, timeout=10, check_same_thread=False)
@@ -287,14 +291,15 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None, etat=None):
                     valeurs = await client.read_values(noeuds)
                     ts = int(time.time() * 1000)
                     chang = filtre.filtrer(noms, valeurs, ts)
+                    vie = []
                     if essai is None and ts - derniere_vie >= VIE_S * 1000:
-                        chang.append((MARQUEUR_LECTURE, ts, 1))
+                        vie = [(MARQUEUR_LECTURE, ts, 1)]
                         derniere_vie = ts
                     if essai is not None:
                         essai.extend(chang)
                     else:
                         for t in (tampon if isinstance(tampon, (list, tuple)) else [tampon]):
-                            t.ajouter(chang)
+                            t.ajouter(chang + vie if t.marqueur else chang)
                     pas = max(0.2, cfg.get("intervalle_ms", 1000) / 1000)
                     try:
                         await asyncio.wait_for(arret.wait(), timeout=max(0, pas - (time.time() - debut)))
@@ -354,7 +359,11 @@ async def boucle_envoi(api, source, tampon, etat, arret, nom="", etat_automate=N
             pass
 
 
-async def boucle_config(api, source, cfg, filtre, etat, arret):
+def accepte_marqueur(config):
+    return isinstance(config, dict) and config.get("marqueur_lecture") == MARQUEUR_LECTURE
+
+
+async def boucle_config(api, source, cfg, filtre, etat, arret, tampon=None):
     while not arret.is_set():
         try:
             await asyncio.wait_for(arret.wait(), timeout=RELIRE_CONFIG_S)
@@ -371,6 +380,25 @@ async def boucle_config(api, source, cfg, filtre, etat, arret):
             if (c["adresse"], c.get("espace")) != (cfg["adresse"], cfg.get("espace")):
                 log.warning("Adresse de l'automate changée dans MySifa : redémarrer le collecteur.")
             cfg["intervalle_ms"] = c.get("intervalle_ms", cfg.get("intervalle_ms", 1000))
+            if tampon is not None:
+                tampon.marqueur = accepte_marqueur(c)
+
+
+async def boucle_marqueur(api, source, tampon, arret):
+    """Copie : relit seulement si son MySifa comprend le marqueur (il peut
+    être mis à jour, ou injoignable au démarrage du collecteur)."""
+    while not arret.is_set():
+        try:
+            await asyncio.wait_for(arret.wait(), timeout=RELIRE_CONFIG_S)
+            return
+        except asyncio.TimeoutError:
+            pass
+        try:
+            code, c = await asyncio.to_thread(api.config, source)
+        except Exception:
+            continue
+        if code == 200:
+            tampon.marqueur = accepte_marqueur(c)
 
 
 def configurer_journal(dossier):
@@ -457,13 +485,14 @@ async def principal(args):
         base = os.path.join(base, "data")
     defaut = os.path.join(base, f"collecteur_opcua_source{source}.db")
     tampon = Tampon(vals.get("MYSIFA_MACHINE_TAMPON") or defaut)
+    tampon.marqueur = accepte_marqueur(cfg)
     log.info("Tampon local : %s (%d valeur(s) en attente).",
              vals.get("MYSIFA_MACHINE_TAMPON") or defaut, tampon.taille())
     etat = {"lot_max": min(LOT_DEFAUT, cfg.get("lot_max", LOT_DEFAUT))}
     tampons = [tampon]
     taches = [
         asyncio.create_task(boucle_envoi(api, source, tampon, etat, arret)),
-        asyncio.create_task(boucle_config(api, source, cfg, filtre, etat, arret)),
+        asyncio.create_task(boucle_config(api, source, cfg, filtre, etat, arret, tampon)),
     ]
     copie = copie_configuree(vals)
     if copie:
@@ -484,13 +513,16 @@ async def principal(args):
         tampon_c = Tampon(os.path.join(os.path.dirname(os.path.abspath(
             vals.get("MYSIFA_MACHINE_TAMPON") or defaut)),
             f"collecteur_opcua_source{source}_copie.db"))
+        tampon_c.marqueur = accepte_marqueur(rep_c)
         tampons.append(tampon_c)
         etat_c = {"lot_max": LOT_DEFAUT}
         nom_c = "copie " + url_c.split("//", 1)[-1].rstrip("/")
         log.info("Copie vers %s, source %s (%d valeur(s) en attente).", url_c, source_c,
                  tampon_c.taille())
+        api_c = Api(url_c, cle_c)
         taches.append(asyncio.create_task(boucle_envoi(
-            Api(url_c, cle_c), source_c, tampon_c, etat_c, arret, nom=nom_c, etat_automate=etat)))
+            api_c, source_c, tampon_c, etat_c, arret, nom=nom_c, etat_automate=etat)))
+        taches.append(asyncio.create_task(boucle_marqueur(api_c, source_c, tampon_c, arret)))
     taches.insert(0, asyncio.create_task(boucle_lecture(cfg, filtre, tampons, arret, etat=etat)))
     if args.duree:
         await asyncio.sleep(args.duree)
