@@ -142,9 +142,7 @@ class Contexte:
 
     `debuts_calage` : instants où commence le passage d'un AUTRE dossier (ou
     du même après sa clôture). Reprendre le dossier qui tournait — relève,
-    lendemain matin — n'est pas un calage, même par « Démarrer un dossier ».
-    `productions` : saisies de la catégorie production, qui terminent le
-    calage."""
+    lendemain matin — n'est pas un calage, même par « Démarrer un dossier »."""
 
     LIMITE_MS = DECLARATION_MAX_H * 3_600_000
 
@@ -153,7 +151,7 @@ class Contexte:
         evs += [(d["ts_ms"], 1, "declaration", d) for d in declarations]
         self.evs = sorted(evs, key=lambda e: (e[0], e[1]))
         self.changements = []            # [(ts, état valable à partir de ts)]
-        self.debuts_calage, self.productions = [], []
+        self.debuts_calage = []
         e = _etat_vide()
         dernier = None
         dossier_tournant, clos_tournant = "", False
@@ -170,8 +168,6 @@ class Contexte:
                 self.debuts_calage.append(ts)
             if e["dossier"]:
                 dossier_tournant, clos_tournant = e["dossier"], e["clos"]
-            if genre == "saisie" and x["categorie"] == "production":
-                self.productions.append(ts)
             dernier = ts
         if dernier is not None and (e["actif"] or e["conducteur"]):
             self.changements.append((dernier + self.LIMITE_MS,
@@ -301,17 +297,23 @@ def codes_arret(conn):
     return sortie
 
 
-def premiere_marche_stable(interruptions, depuis_ms, jusqua_ms, stable_s):
+def premiere_marche_stable(interruptions, depuis_ms, jusqua_ms, stable_s, avance=None):
     """Début de la première période sans interruption d'au moins `stable_s`
-    après `depuis_ms`, ou None. `interruptions` : [(debut, fin)] triées."""
+    après `depuis_ms`, ou None. `interruptions` : [(debut, fin)] triées.
+    `avance(debut, fin)` : la marche produit-elle ? Un essai où la vitesse
+    n'est pas nulle mais où le compteur ne bouge pas n'est pas une marche
+    stable."""
+    def stable(t0, t1):
+        return t1 - t0 >= stable_s * 1000 and (avance is None or avance(t0, t1))
+
     t = depuis_ms
     for debut, fin in interruptions:
         if fin <= t:
             continue
-        if debut > t and debut - t >= stable_s * 1000:
+        if debut > t and stable(t, debut):
             return t
         t = max(t, fin)
-    if jusqua_ms - t >= stable_s * 1000:
+    if stable(t, jusqua_ms):
         return t
     return None
 
@@ -383,26 +385,34 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
     # Saisies : dossier et conducteur en vigueur, cause saisie, débuts de calage.
     contexte, saisies, decls = _contexte(conn, src, source_id, a, z)
     interruptions = [(e["debut_ms"], e["f"]) for e in grands]
+    compteur_id = _variable(conn, source_id, "compteur", "m")
     # Calage : du début du passage d'un nouveau dossier jusqu'à la première
-    # saisie de production (le conducteur sait quand il a fini de caler,
-    # même s'il a fait tourner la machine pour ses essais) ; sans saisie de
-    # production, jusqu'à la première marche stable.
-    debuts = sorted(set(contexte.debuts_calage))
-    fenetres = []
-    for i, t0 in enumerate(debuts):
-        if t0 >= z:
-            continue
-        suivant = debuts[i + 1] if i + 1 < len(debuts) else None
-        prod = next((t for t in contexte.productions if t > t0 and (suivant is None or t < suivant)), None)
-        if prod is not None:
-            fin_cal = prod
-        else:
-            stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]))
+    # marche stable — `marche_stable_s` sans interruption, compteur qui
+    # avance. Tant que la machine ne tient pas, c'est du calage : essais de
+    # marche et arrêts compris, même après une saisie de production.
+    with ms.bruts_db() as b0:
+        def avance(t0, t1):
+            if compteur_id is None:
+                return True
+            v = [b0.execute("SELECT valeur FROM signaux WHERE variable_id = ? AND ts_ms <= ? "
+                            "ORDER BY ts_ms DESC LIMIT 1", (compteur_id, t)).fetchone() for t in (t0, t1)]
+            if not v[0] or not v[1]:
+                return True
+            x0, x1 = ms._num(v[0]["valeur"]), ms._num(v[1]["valeur"])
+            return x0 is None or x1 is None or x1 > x0
+
+        debuts = sorted(set(contexte.debuts_calage))
+        fenetres = []
+        for i, t0 in enumerate(debuts):
+            if t0 >= z:
+                continue
+            suivant = debuts[i + 1] if i + 1 < len(debuts) else None
+            stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]), avance)
             fin_cal = stable if stable is not None else z
-        if suivant is not None:
-            fin_cal = min(fin_cal, suivant)
-        if fin_cal > a:
-            fenetres.append((t0, fin_cal))
+            if suivant is not None:
+                fin_cal = min(fin_cal, suivant)
+            if fin_cal > a:
+                fenetres.append((t0, fin_cal))
 
     # Coupe aux débuts de calage et aux changements de contexte (un segment
     # porte un seul passage de dossier, un seul conducteur), puis type calage
@@ -427,8 +437,6 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             m["calage_dossier"] = True
 
     with ms.bruts_db() as b:
-        compteur_id = _variable(conn, source_id, "compteur", "m")
-
         def compteur(t):
             if compteur_id is None:
                 return None
@@ -487,12 +495,49 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
                 seg["type"] = "calage"
         elif m.get("calage_dossier"):
             seg["type"] = "calage"
+        # Entre la clôture d'un dossier et le suivant, le conducteur en
+        # poste : changement de dossier, pas un arrêt sans dossier.
+        if seg["type"] != "trou" and not ctx["actif"] and ctx["clos"] and ctx["conducteur"]:
+            seg["type"] = "changement"
         sortie.append(seg)
+    return _regrouper(sortie, saisies, decls)
+
+
+def _regrouper(segs, saisies, decls):
+    """Un calage (ou un changement de dossier) d'un seul tenant fait une seule
+    ligne : ses essais de marche et ses arrêts en sont le détail."""
+    sortie = []
+    for seg in segs:
+        p = sortie[-1] if sortie else None
+        groupe = seg["type"] in ("calage", "changement")
+        if groupe:
+            essai = {"nb": 1 if seg.get("micro") is not None else 0,
+                     "marche_s": seg["duree_s"] if seg.get("micro") is not None else 0}
+            seg = dict(seg, essais=essai, evenement_id=None, micro=None, vitesse=None)
+        if groupe and p and p["type"] == seg["type"] and p["fin_ms"] == seg["debut_ms"] \
+                and p["dossier"] == seg["dossier"] and p["conducteur"] == seg["conducteur"]:
+            p.update(fin_ms=seg["fin_ms"], fin=seg["fin"], en_cours=seg["en_cours"],
+                     fin_connue=seg["fin_connue"], duree_s=p["duree_s"] + seg["duree_s"])
+            p["metres"] = None if p["metres"] is None or seg["metres"] is None else p["metres"] + seg["metres"]
+            p["essais"] = {"nb": p["essais"]["nb"] + seg["essais"]["nb"],
+                           "marche_s": p["essais"]["marche_s"] + seg["essais"]["marche_s"]}
+            p["cause"] = p.get("cause") or seg.get("cause")
+            continue
+        sortie.append(seg)
+    # Cause d'un calage : la saisie ou la déclaration qui l'a ouvert.
+    for seg in sortie:
+        if seg["type"] != "calage":
+            continue
+        ouvre = [x for x in saisies if _ms(x["quand"]) <= seg["debut_ms"] and x.get("no_dossier") == seg["dossier"]]
+        if ouvre:
+            x = ouvre[-1]
+            seg["cause"] = {"code": x["code"], "libelle": x["operation"], "commentaire": "",
+                            "origine": "saisie", "par": x["operateur"], "le": x["quand"].strftime("%H:%M")}
     return sortie
 
 
 def totaux(segs):
-    prod = arret = calage = trou = micro = 0.0
+    prod = arret = calage = trou = micro = changement = 0.0
     metres_prod = 0
     metres_connus = True
     nb_arrets = a_qualifier = 0
@@ -512,6 +557,8 @@ def totaux(segs):
                 a_qualifier += 1
         elif s["type"] == "calage":
             calage += d
+        elif s["type"] == "changement":
+            changement += d
         else:
             trou += d
     marche = prod - micro
@@ -519,11 +566,11 @@ def totaux(segs):
     return {
         "production_s": int(prod), "marche_s": int(marche), "micro_s": int(micro),
         "arret_s": int(arret + micro), "arrets_nb": nb_arrets, "a_qualifier": a_qualifier,
-        "calage_s": int(calage), "sans_donnees_s": int(trou),
+        "calage_s": int(calage), "changement_s": int(changement), "sans_donnees_s": int(trou),
         "metres": metres,
         "vitesse_en_marche": round(metres / (marche / 60)) if metres is not None and marche >= 60 else None,
-        "vitesse_effective": round(metres / ((prod + arret + calage) / 60))
-        if metres is not None and prod + arret + calage >= 60 else None,
+        "vitesse_effective": round(metres / ((prod + arret + calage + changement) / 60))
+        if metres is not None and prod + arret + calage + changement >= 60 else None,
     }
 
 
@@ -570,7 +617,63 @@ def bilan_dossier(conn, source_id, no_dossier, ancre_ms, maintenant_ms=None):
         "donnees_depuis": None if not segs or segs[0]["debut_ms"] <= run[0]["debut"] + 1000
         else ms._ms_local(segs[0]["debut_ms"]).strftime("%d/%m %H:%M"),
         "totaux": t,
+        "compteurs": compteurs_dossier(conn, source_id, no_dossier,
+                                       [(p["debut"], min(p["fin"], maintenant_ms)) for p in run],
+                                       src["machine"]),
     }
+
+
+def _releve(b, variable_id, t):
+    """Valeur d'un compteur à t (dernière lue avant, sinon première après)."""
+    r = b.execute("SELECT valeur FROM signaux WHERE variable_id = ? AND ts_ms <= ? "
+                  "ORDER BY ts_ms DESC LIMIT 1", (variable_id, t)).fetchone()
+    if not r:
+        r = b.execute("SELECT valeur FROM signaux WHERE variable_id = ? AND ts_ms > ? "
+                      "ORDER BY ts_ms LIMIT 1", (variable_id, t)).fetchone()
+    return ms._num(r["valeur"]) if r else None
+
+
+def compteurs_dossier(conn, source_id, no_dossier, passages, machine=""):
+    """Compteurs de la machine sur les passages du dossier, calage compris :
+    compteur au début, mètres, levées (compteur de l'automate dont l'unité est
+    « levées », réglée dans Paramètres) et bobines = levées × nombre de
+    fronts de la fiche technique. Un compteur remis à zéro pendant un passage
+    rend ce passage inconnu plutôt que faux."""
+    metres_id = _variable(conn, source_id, "compteur", "m")
+    levees_id = _variable(conn, source_id, "compteur", "levées")
+    sortie = {"compteur_debut": None, "metres": None, "levees": None,
+              "fronts": None, "fronts_source": None, "bobines": None}
+    if not passages:
+        return sortie
+    with ms.bruts_db() as b:
+        def somme(vid):
+            if vid is None:
+                return None
+            total = 0
+            for d, f in passages:
+                v0, v1 = _releve(b, vid, d), _releve(b, vid, f)
+                if v0 is None or v1 is None or v1 < v0:
+                    return None
+                total += v1 - v0
+            return int(round(total))
+        if metres_id is not None:
+            v = _releve(b, metres_id, passages[0][0])
+            sortie["compteur_debut"] = int(round(v)) if v is not None else None
+        sortie["metres"] = somme(metres_id)
+        sortie["levees"] = somme(levees_id)
+    if sortie["levees"] is not None:
+        try:
+            from app.services.coherence_fiche import nb_fronts
+            from app.services.outils_demarrage import fiche_du_dossier
+            fiche = fiche_du_dossier(conn, no_dossier, machine)
+            f = nb_fronts(fiche) if fiche else {"valeur": None}
+            if f.get("valeur"):
+                sortie["fronts"] = int(f["valeur"])
+                sortie["fronts_source"] = f.get("champ")
+                sortie["bobines"] = sortie["levees"] * sortie["fronts"]
+        except Exception:
+            pass
+    return sortie
 
 
 def dossier_en_cours(conn, source_id, maintenant_ms=None):

@@ -42,7 +42,7 @@ TZ = ZoneInfo(FUSEAU_HORAIRE)
 HIER = (datetime.now(TZ) - timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
 T0 = int(HIER.timestamp() * 1000)
 JOUR = HIER.strftime("%Y-%m-%d")
-V, CPT = "iVitesse", "rCompteurTotal"
+V, CPT, LEV = "iVitesse", "rCompteurTotal", "iCoupesAuto"
 OPERATEUR = "913 - Conducteur test"
 _N = 0
 
@@ -64,11 +64,12 @@ def _source():
         conn.commit()
         m = conn.execute("SELECT id, nom FROM machines WHERE code = ?", (f"JRN{_N}",)).fetchone()
         sid = ms.creer_source(conn, m["id"], {"libelle": "Essai journal", "adresse": "opc.tcp://10.0.0.6:4840"})
-        ms.declarer_variables(conn, sid, {V: 0, CPT: 0.0})
+        ms.declarer_variables(conn, sid, {V: 0, CPT: 0.0, LEV: 0})
         ids = {r["nom"]: r["id"] for r in conn.execute(
             "SELECT id, nom FROM machine_variables WHERE source_id = ?", (sid,))}
         ms.modifier_variable(conn, ids[V], {"role": "vitesse"})
         ms.modifier_variable(conn, ids[CPT], {"role": "compteur", "unite": "m"})
+        ms.modifier_variable(conn, ids[LEV], {"role": "compteur", "unite": "levées"})
         return sid, m["nom"]
 
 
@@ -123,9 +124,7 @@ def test_segments_et_vitesses():
         ("production", 400, 700, 483),
         ("arret", 700, 800, 0),
         ("production", 800, 1000, 333),
-        ("calage", 1000, 1200, 0),
-        ("calage", 1200, 1260, 50),
-        ("calage", 1260, 1300, 0),
+        ("calage", 1000, 1300, 50),
         ("production", 1300, 1600, 500),
     ], vus
     seg = j["segments"]
@@ -133,8 +132,10 @@ def test_segments_et_vitesses():
     assert seg[0]["vitesse"] == 100 and seg[2]["vitesse"] == 100, (seg[0], seg[2])
     assert seg[1]["cause"] is None
     assert seg[3]["cause"]["code"] == "53" and seg[3]["cause"]["origine"] == "saisie", seg[3]
-    assert seg[4]["dossier"] == "A" and seg[8]["dossier"] == "B" and seg[8]["conducteur"] == OPERATEUR
-    assert seg[8]["en_cours"], "dernier segment : en cours"
+    assert seg[4]["dossier"] == "A" and seg[6]["dossier"] == "B" and seg[6]["conducteur"] == OPERATEUR
+    assert seg[6]["en_cours"], "dernier segment : en cours"
+    # Un seul bloc de calage, ouvert par le 01, ses essais en détail.
+    assert seg[5]["cause"]["code"] == "01" and seg[5]["essais"] == {"nb": 1, "marche_s": 60}, seg[5]
     t = j["totaux"]
     assert (t["production_s"], t["marche_s"], t["arret_s"], t["calage_s"]) == (1100, 1090, 210, 300), t
     assert t["metres"] == 1816 and t["arrets_nb"] == 2 and t["a_qualifier"] == 1, t
@@ -301,7 +302,9 @@ def test_releve_et_calage_reel():
     _envoyer(sid, [(0, V, 0), (60, V, 100), (400, V, 0), (500, V, 100), (1400, V, 0),
                    # Essais de calage : 3 min de marche, arrêt, 4 min de marche, arrêt.
                    (1700, V, 50), (1880, V, 0), (1950, V, 50), (2190, V, 0), (2400, V, 100),
-                   (0, CPT, 0.0), (2700, CPT, 100.0)])
+                   # Compteur : avance en production, immobile pendant les essais.
+                   (0, CPT, 0.0), (400, CPT, 340.0), (1400, CPT, 1240.0), (2400, CPT, 1240.0),
+                   (2700, CPT, 1540.0), (1600, LEV, 40), (2700, LEV, 46)])
     with get_db() as conn:
         j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(2700))
     vus = [(x["type"], (x["debut_ms"] - T0) // 1000, (x["fin_ms"] - T0) // 1000, x["dossier"], x["conducteur"][:3])
@@ -313,6 +316,12 @@ def test_releve_et_calage_reel():
     calage = [v for v in vus if v[3] == "Y" and v[1] < 2400]
     assert calage and all(v[0] == "calage" for v in calage), ("calage jusqu'au 03", vus)
     assert ("production", 2400, 2700, "Y", "914") in vus, vus
+    assert ("changement", 1500, 1600, "", "914") in vus, ("entre deux dossiers", vus)
+    # Compteur du dossier Y depuis son début (calage compris) : 1240 → 1540.
+    y = [x for x in j["dossiers"] if x["no_dossier"] == "Y"][0]
+    assert y["compteurs"]["metres"] == 300 and y["compteurs"]["compteur_debut"] == 1240, y["compteurs"]
+    assert y["compteurs"]["levees"] == 6, y["compteurs"]
+    assert len(calage) == 1 and calage[0][1] == 1600, ("un seul bloc de calage", vus)
     arret59 = [x for x in j["segments"] if x["debut_ms"] == _ms(400)][0]
     assert arret59["cause"]["code"] == "59", arret59
 
