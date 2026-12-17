@@ -141,6 +141,21 @@ _SCHEMA_HIST = {
                le           TEXT
            )""",
     ],
+    # Arrivée, départ et dossier déclarés par le conducteur dans la vue En
+    # direct : même règle, ici tant que le journal n'écrit pas dans la saisie.
+    6: [
+        """CREATE TABLE IF NOT EXISTS declarations (
+               id          INTEGER PRIMARY KEY AUTOINCREMENT,
+               source_id   INTEGER NOT NULL,
+               type        TEXT NOT NULL,
+               ts_ms       INTEGER NOT NULL,
+               conducteur  TEXT,
+               no_dossier  TEXT,
+               par         TEXT,
+               le          TEXT
+           )""",
+        "CREATE INDEX IF NOT EXISTS idx_declarations_source_ts ON declarations(source_id, ts_ms)",
+    ],
 }
 
 _schemas_ok = set()

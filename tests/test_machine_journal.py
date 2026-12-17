@@ -10,6 +10,8 @@ Journal automatique de marche (app/services/machine_journal.py).
 - la cause d'un arrêt vient de la saisie du conducteur, et une qualification
   donnée dans la vue En direct (code + commentaire) la remplace ;
 - dossier en cours depuis son « Démarrer un dossier » ;
+- arrivée, départ et dossier déclarés dans la vue : la plus récente
+  information l'emporte sur la saisie ;
 - rien n'est écrit dans la saisie de production ; routes réservées.
 
 Lancer : python3 tests/test_machine_journal.py
@@ -181,6 +183,57 @@ def test_dossier_en_cours():
     assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 100, t
 
 
+def test_declarations():
+    """Arrivée, dossier et départ déclarés : la plus récente information
+    l'emporte sur la saisie, le dossier déclaré ouvre un calage, rien n'est
+    écrit dans la saisie."""
+    sid, _ = _scenario()
+    maintenant = _ms(1600)
+    avant = _nb_saisies()
+    heure = lambda s: datetime.fromtimestamp(_ms(s) / 1000, TZ).strftime("%H:%M")
+    with get_db() as conn:
+        for kw, msg in (({"genre": "arrivee"}, "conducteur"), ({"genre": "dossier"}, "dossier"),
+                        ({"genre": "pause"}, "inconnue"),
+                        ({"genre": "arrivee", "conducteur": "X", "heure": "25:00"}, "invalide")):
+            try:
+                mj.declarer(conn, sid, par="Essai", maintenant_ms=maintenant, **kw)
+            except ValueError as e:
+                assert msg in str(e), e
+            else:
+                raise AssertionError(kw)
+        # 12:00 → 10:00 = 600 s avant T0+1600 ; la déclaration se fait à la minute.
+        a = mj.declarer(conn, sid, "arrivee", "Essai", conducteur="914 - Relève", heure=heure(420),
+                        maintenant_ms=maintenant)
+        dz = mj.declarer(conn, sid, "dossier", "Essai", no_dossier="C", heure=heure(1260), maintenant_ms=maintenant)
+        d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
+        assert d["no_dossier"] == "C" and d["dossier_origine"] == "declaration", d
+        assert d["conducteur"] == OPERATEUR, "la saisie 01 de 1000 s est plus récente que l'arrivée"
+        assert d["totaux"]["calage_s"] == 40, ("un dossier déclaré ouvre un calage", d["totaux"])
+        seg = mj.journal(conn, sid, JOUR, maintenant_ms=maintenant)
+        decls = seg["declarations"]
+        assert [x["type"] for x in decls] == ["arrivee", "dossier"], decls
+        prod = [x for x in seg["segments"] if (x["debut_ms"] - T0) // 1000 >= 420][0]
+        assert prod["conducteur"] == "914 - Relève", prod
+        mj.declarer(conn, sid, "depart", "Essai", maintenant_ms=maintenant)
+        d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
+        assert d["conducteur"] == "" and d["no_dossier"] == "C", d
+        try:
+            mj.declarer(conn, sid, "depart", "Essai", maintenant_ms=maintenant)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("départ sans conducteur accepté")
+        mj.retirer_declaration(sid, dz["id"])
+        assert mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)["no_dossier"] == "B"
+        try:
+            mj.retirer_declaration(sid, a["id"] + 99999)
+        except LookupError:
+            pass
+        else:
+            raise AssertionError("retrait d'une déclaration inconnue accepté")
+    assert _nb_saisies() == avant
+
+
 def test_premiere_marche_stable():
     f = mj.premiere_marche_stable
     assert f([], 0, 100_000, 120) is None
@@ -221,6 +274,16 @@ def test_api():
     assert cl_sa.post("/api/machine/journal/qualifier", json={**corps, "code": "zz"}).status_code == 400
     assert cl_sa.post("/api/machine/journal/qualifier", json={**corps, "evenement_id": 999999}).status_code == 404
     assert cl_sa.get(f"/api/machine/journal?source_id={sid}&jour=hier").status_code == 400
+    corps = {"source_id": sid, "type": "arrivee", "conducteur": "915 - Essai API"}
+    assert cl_fab.post("/api/machine/journal/declarer", json=corps).status_code == 403
+    r = cl_sa.post("/api/machine/journal/declarer", json=corps)
+    assert r.status_code == 200, r.text
+    ident = r.json()["declaration"]["id"]
+    assert cl_sa.post("/api/machine/journal/declarer", json={**corps, "conducteur": ""}).status_code == 400
+    d = cl_sa.get(f"/api/machine/journal?source_id={sid}").json()
+    assert d["dossier"]["conducteur"] == "915 - Essai API" and d["suggestions"] is not None, d["dossier"]
+    assert cl_sa.post("/api/machine/journal/declaration/retirer", json={"source_id": sid, "id": ident}).status_code == 200
+    assert cl_sa.post("/api/machine/journal/declaration/retirer", json={"source_id": sid, "id": ident}).status_code == 404
     assert cl_sa.get(f"/api/machine/journal?source_id={sid}").status_code == 200
 
 

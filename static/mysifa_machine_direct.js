@@ -10,7 +10,10 @@
  *   MySifaMachineDirect.vue({machine})  élément durable (un seul, réutilisé
  *       d'un rendu à l'autre) ; `machine` : nom de la machine à mettre en tête.
  *
- * Sous chaque carte : le dossier en cours (temps de production, d'arrêt, de
+ * Sous chaque carte : le poste en cours — conducteur et dossier, que le
+ * conducteur déclare ici (arrivée, départ, changement de dossier) ou que la
+ * saisie de production donne, la plus récente information l'emportant — avec
+ * le bilan du dossier (temps de production, d'arrêt, de
  * calage, mètres, vitesse en marche et vitesse effective) puis le journal de
  * marche du jour, découpé par la machine elle-même : production, arrêt,
  * calage, sans données. Un arrêt se qualifie (cause + contexte) au clic ; la
@@ -19,7 +22,7 @@
  * ouverte, brouillon) et se relit toutes les 30 s quand il montre aujourd'hui.
  *
  * API : GET /api/machine/direct, GET /api/machine/journal,
- * POST /api/machine/journal/qualifier
+ * POST /api/machine/journal/qualifier, /declarer, /declaration/retirer
  * (app/routers/machine_direct.py).
  * Tout le texte venant de l'automate ou de Paramètres passe par textContent.
  * Étude : docs/donnees-machine-opcua.md.
@@ -353,7 +356,7 @@
     } finally {
       b.envoi = false;
     }
-    rendreArrets(b);
+    rendreArrets(b, true);
     chargerArrets(b);
   }
 
@@ -376,33 +379,179 @@
       "Arrêts sans cause : ni saisie du conducteur, ni qualification ici."));
   }
 
+  var LIB_DECL = { arrivee: "Arrivée", depart: "Départ", dossier: "Dossier" };
+
   function rendreDossier(b, d) {
     var z = b.dossier;
     vider(z);
     z.hidden = true;
     if (!d || b.jour !== aujourdhui()) return;
     z.hidden = false;
-    z.appendChild(el("div", "md-arrets-titre", "Dossier en cours"));
-    var s = d.dossier;
-    if (!s) {
-      z.appendChild(el("div", "md-arrets-vide", "Aucune saisie sur la machine depuis 8 h : dossier et conducteur inconnus."));
-      return;
-    }
+    var s = d.dossier || {};
+    var tete = el("div", "md-poste-tete");
+    tete.appendChild(el("div", "md-arrets-titre", "Poste en cours"));
+    var actions = el("div", "md-poste-actions");
+    [["arrivee", "Arrivée"], ["depart", "Départ"], ["dossier", "Changer de dossier"]].forEach(function (x) {
+      var bt = el("button", "md-bouton md-bouton-discret" + (b.poste === x[0] ? " md-bouton-actif" : ""), x[1]);
+      bt.type = "button";
+      bt.disabled = b.envoi || (x[0] === "depart" && !s.conducteur);
+      if (x[0] === "depart" && !s.conducteur) bt.title = "Aucun conducteur en poste.";
+      bt.addEventListener("click", function () {
+        b.poste = b.poste === x[0] ? null : x[0];
+        b.posteBrouillon = { texte: "", heure: "" };
+        rendreArrets(b);
+        var champ = b.dossier.querySelector(".md-poste-form input[type=text]");
+        if (champ) champ.focus();
+      });
+      actions.appendChild(bt);
+    });
+    tete.appendChild(actions);
+    z.appendChild(tete);
+
     var l1 = el("div", "md-saisie-ligne");
-    l1.appendChild(el("span", "md-saisie-op", s.no_dossier ? "Dossier " + s.no_dossier : "Sans dossier"));
-    l1.appendChild(el("span", "md-saisie-meta", s.conducteur
-      + (s.debut ? (s.demarre ? " · démarré le " : " · saisi depuis le ") + s.debut : "")
-      + " · saisie en cours : " + s.operation));
+    l1.appendChild(el("span", "md-saisie-op", s.no_dossier ? "Dossier " + s.no_dossier : "Aucun dossier"));
+    var meta = [];
+    if (s.no_dossier && s.debut) meta.push((s.dossier_origine === "declaration" ? "déclaré le " : s.demarre ? "démarré le " : "saisi depuis le ") + s.debut);
+    meta.push(s.conducteur ? s.conducteur + (s.conducteur_depuis ? " depuis " + s.conducteur_depuis : "") : "aucun conducteur en poste");
+    var m = el("span", "md-saisie-meta", meta.join(" · "));
+    m.title = "Dossier " + (s.dossier_origine === "declaration" ? "déclaré ici" : s.dossier_origine === "saisie" ? "lu dans la saisie de production" : "inconnu")
+      + ", conducteur " + (s.conducteur_origine === "declaration" ? "déclaré ici" : s.conducteur_origine === "saisie" ? "lu dans la saisie de production" : "inconnu")
+      + ". La plus récente des deux l'emporte." + (s.operation ? "\nDernière saisie : " + s.operation : "");
+    l1.appendChild(m);
     z.appendChild(l1);
+    if (b.poste) z.appendChild(formulairePoste(b, d));
     if (s.donnees_depuis) z.appendChild(el("div", "md-qualifier-apercu",
       "Données machine depuis le " + s.donnees_depuis + " seulement : le début du dossier n'est pas compté."));
-    var p = el("div", "md-arrets-resume");
-    bilan(p, s.totaux, longueur(d.seuil_s));
-    z.appendChild(p);
+    if (s.totaux) {
+      var p = el("div", "md-arrets-resume");
+      bilan(p, s.totaux, longueur(d.seuil_s));
+      z.appendChild(p);
+    }
   }
 
-  function rendreArrets(b) {
-    if (champActif(b)) { b.differe = true; return; }
+  function formulairePoste(b, d) {
+    var genre = b.poste;
+    var s = d.dossier || {};
+    var br = b.posteBrouillon || (b.posteBrouillon = { texte: "", heure: "" });
+    var f = el("div", "md-qualifier-ligne md-poste-form");
+    var champ = null;
+    if (genre === "depart") {
+      f.appendChild(el("span", "md-saisie-meta", "Départ de " + s.conducteur));
+    } else {
+      champ = el("input", "md-qualifier-com");
+      champ.type = "text";
+      champ.maxLength = 120;
+      var liste = el("datalist");
+      liste.id = "md-poste-" + b.sid + "-" + genre;
+      var sug = d.suggestions || {};
+      if (genre === "arrivee") {
+        champ.placeholder = "Conducteur qui arrive";
+        (sug.conducteurs || []).forEach(function (n) { var o = el("option"); o.value = n; liste.appendChild(o); });
+      } else {
+        champ.placeholder = "Numéro de dossier";
+        (sug.dossiers || []).forEach(function (x) {
+          var o = el("option"); o.value = x.no_dossier;
+          o.label = (x.statut === "en_cours" ? "En cours · " : "") + (x.libelle || "");
+          liste.appendChild(o);
+        });
+      }
+      champ.setAttribute("list", liste.id);
+      champ.setAttribute("aria-label", champ.placeholder);
+      champ.value = br.texte;
+      champ.addEventListener("input", function () { br.texte = champ.value; maj(); });
+      f.appendChild(champ);
+      f.appendChild(liste);
+    }
+    var h = el("input", "md-poste-heure");
+    h.type = "time";
+    h.value = br.heure;
+    h.setAttribute("aria-label", "Heure (vide : maintenant)");
+    h.title = "Vide : maintenant. Sinon une heure d'aujourd'hui, 12 h en arrière au plus.";
+    h.addEventListener("input", function () { br.heure = h.value; });
+    f.appendChild(h);
+    var ok = el("button", "md-bouton", b.envoi ? "Enregistrement…" : "Enregistrer");
+    ok.type = "button";
+    function maj() { ok.disabled = b.envoi || (champ && !champ.value.trim()); }
+    maj();
+    ok.addEventListener("click", function () {
+      var corps = { source_id: b.sid, type: genre, heure: h.value || "" };
+      if (genre === "arrivee") corps.conducteur = champ.value;
+      if (genre === "dossier") corps.no_dossier = champ.value;
+      declarer(b, corps);
+    });
+    if (champ) champ.addEventListener("keydown", function (e) { if (e.key === "Enter" && !ok.disabled) { e.preventDefault(); ok.click(); } });
+    var non = el("button", "md-bouton md-bouton-discret", "Annuler");
+    non.type = "button";
+    non.addEventListener("click", function () { b.poste = null; rendreArrets(b); });
+    f.appendChild(ok);
+    f.appendChild(non);
+    var z = el("div", "md-poste-bloc");
+    z.appendChild(f);
+    z.appendChild(el("div", "md-qualifier-apercu",
+      "Gardé dans le journal de la machine : rien n'est écrit dans la saisie de production."));
+    return z;
+  }
+
+  async function declarer(b, corps) {
+    if (b.envoi) return;
+    b.envoi = true; b.message = null;
+    if (document.activeElement && b.el.contains(document.activeElement)) document.activeElement.blur();
+    rendreArrets(b);
+    try {
+      var j = await poster("/api/machine/journal/declarer", corps);
+      var x = j.declaration;
+      b.poste = null;
+      b.message = { ok: true, texte: LIB_DECL[x.type] + " enregistré" + (x.type === "arrivee" ? "e" : "") + " à " + x.heure.slice(0, 5) + "." };
+    } catch (e) {
+      b.message = { ok: false, texte: e.message };
+    } finally {
+      b.envoi = false;
+    }
+    rendreArrets(b, true);
+    chargerArrets(b);
+  }
+
+  async function retirer(b, x) {
+    if (b.envoi) return;
+    b.envoi = true; b.message = null;
+    try {
+      await poster("/api/machine/journal/declaration/retirer", { source_id: b.sid, id: x.id });
+      b.message = { ok: true, texte: LIB_DECL[x.type] + " de " + x.heure.slice(0, 5) + " retiré" + (x.type === "arrivee" ? "e" : "") + "." };
+    } catch (e) {
+      b.message = { ok: false, texte: e.message };
+    } finally {
+      b.envoi = false;
+      b.retrait = null;
+    }
+    rendreArrets(b, true);
+    chargerArrets(b);
+  }
+
+  function ligneDeclaration(b, x) {
+    var r = el("div", "md-decl");
+    r.appendChild(el("span", "md-decl-heure", x.heure.slice(0, 5)));
+    var txt = LIB_DECL[x.type] + " · " + (x.type === "dossier" ? x.no_dossier : x.conducteur || "");
+    r.appendChild(el("span", "md-decl-texte", txt));
+    r.title = LIB_DECL[x.type] + " déclaré" + (x.type === "arrivee" ? "e" : "") + " par " + (x.par || "?")
+      + " le " + String(x.le || "").replace("T", " à ").slice(0, 19);
+    if (b.jour === aujourdhui()) {
+      var conf = b.retrait === x.id;
+      var bt = el("button", "md-bouton md-bouton-discret md-decl-retirer", conf ? "Confirmer le retrait" : "Retirer");
+      bt.type = "button";
+      bt.disabled = b.envoi;
+      bt.addEventListener("click", function () {
+        if (conf) retirer(b, x);
+        else { b.retrait = x.id; rendreArrets(b); }
+      });
+      r.appendChild(bt);
+    }
+    return r;
+  }
+
+  // `force` : après un enregistrement, le formulaire doit se refermer même si
+  // un champ garde le focus.
+  function rendreArrets(b, force) {
+    if (!force && champActif(b)) { b.differe = true; return; }
     var auj = aujourdhui();
     b.date.value = b.jour;
     b.date.max = auj;
@@ -420,12 +569,16 @@
       msg.setAttribute("role", "status");
       b.resume.appendChild(msg);
     }
-    if (!d.segments.length) {
+    if (!d.segments.length && !(d.declarations || []).length) {
       b.liste.appendChild(el("div", "md-arrets-vide", "Aucune donnée machine ce jour-là."));
       return;
     }
     // Plus récent en haut ; un intertitre à chaque changement de dossier.
+    // Une déclaration se place sous le segment qu'elle ouvre (le plus
+    // récent est en haut).
     var avant = null;
+    var decls = (d.declarations || []).slice().sort(function (x, y) { return y.ts_ms - x.ts_ms || y.id - x.id; });
+    var k = 0;
     d.segments.slice().reverse().forEach(function (s) {
       var cle = s.dossier + "|" + s.conducteur;
       if (cle !== avant && (s.dossier || s.conducteur)) {
@@ -434,7 +587,9 @@
       }
       avant = cle;
       b.liste.appendChild(ligneSegment(b, s, d));
+      while (k < decls.length && decls[k].ts_ms >= s.debut_ms) b.liste.appendChild(ligneDeclaration(b, decls[k++]));
     });
+    while (k < decls.length) b.liste.appendChild(ligneDeclaration(b, decls[k++]));
   }
 
   function ligneSegment(b, s, d) {

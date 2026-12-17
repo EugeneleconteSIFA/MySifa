@@ -265,10 +265,18 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    - **Dossier en cours** au-dessus du journal : depuis son « Démarrer un
      dossier » (7 jours au plus), mêmes totaux et vitesses.
    - Vue En direct seulement, superadmin pendant l'essai.
-   - Reste à faire : arrivée / départ et choix du dossier depuis la vue (pour
-     l'instant lus dans la saisie), puis écriture dans la saisie une fois le
-     journal validé (la saisie du conducteur requalifiera la ligne de
-     l'automate, sans doublon).
+   - **Poste en cours** : le conducteur déclare dans la vue son arrivée, son
+     départ et le dossier sur lequel il est (à l'heure qu'il est, ou à une
+     heure d'aujourd'hui de moins de 12 h). Table `declarations` de la base
+     historique (schéma 6), retirables en cas d'erreur, journal d'audit. La
+     plus récente information l'emporte, qu'elle vienne d'une déclaration ou
+     d'une saisie de production ; une arrivée ou un dossier déclarés valent
+     14 h au plus, un départ efface le conducteur. Un dossier déclaré ouvre un
+     calage comme « Démarrer un dossier ». Suggestions : comptes de
+     fabrication et opérateurs vus sur la machine, dossiers en cours et en
+     attente au planning.
+   - Reste à faire : écriture dans la saisie une fois le journal validé (la
+     saisie du conducteur requalifiera la ligne de l'automate, sans doublon).
    - `tests/test_machine_journal.py`.
 6. Agrégats, rétention, backup séparé.
 7. Cohésio 1 et partie presse quand ETI aura ouvert l'accès.
