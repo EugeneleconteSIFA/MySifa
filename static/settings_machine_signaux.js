@@ -114,10 +114,14 @@
       'aria-label': "Vitesse en dessous de laquelle la machine est à l'arrêt" });
     var dMin = champ('number', s.arret_duree_min_s, { min: '1', max: '3600', step: '1',
       'aria-label': "Durée minimale d'un arrêt, en secondes" });
+    var mSt = champ('number', s.marche_stable_s, { min: '10', max: '3600', step: '1',
+      'aria-label': 'Durée de marche stable, en secondes' });
+    mSt.title = 'Saisie assistée : après un calage ou un arrêt, la machine qui tourne sans interruption '
+      + 'pendant cette durée fait proposer la production (ou la reprise) à l\'heure où elle est repartie.';
     vMax.title = "En dessous de cette vitesse, la machine est à l'arrêt (unité de la variable vitesse).";
     dMin.title = 'Un arrêt plus court est un micro-arrêt : compté en bloc, sans ligne à lui.';
     [['Libellé', lib], ['Adresse', adr], ['Nœud des variables', esp], ['Lecture (ms)', itv],
-     ['Arrêt sous (vitesse)', vMax], ['Arrêt dès (s)', dMin]].forEach(function (p) {
+     ['Arrêt sous (vitesse)', vMax], ['Arrêt dès (s)', dMin], ['Marche stable (s)', mSt]].forEach(function (p) {
       var b = el('label', 'msig-bloc'); b.appendChild(el('span', 'msig-lib', p[0])); b.appendChild(p[1]); ligne.appendChild(b);
     });
     var ba = el('label', 'msig-coche'); ba.appendChild(act); ba.appendChild(el('span', null, 'Active')); ligne.appendChild(ba);
@@ -126,7 +130,8 @@
     btn.addEventListener('click', function () {
       enregistrerSource(s.id, { libelle: lib.value, adresse: adr.value, espace: esp.value,
         intervalle_ms: Number(itv.value), actif: act.checked,
-        arret_vitesse_max: Number(vMax.value), arret_duree_min_s: Number(dMin.value) });
+        arret_vitesse_max: Number(vMax.value), arret_duree_min_s: Number(dMin.value),
+        marche_stable_s: Number(mSt.value) });
     });
     c.appendChild(ligne);
     c.appendChild(btn);

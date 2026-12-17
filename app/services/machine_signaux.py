@@ -626,7 +626,7 @@ def etat_direct(conn_prod, machine_id=None, maintenant=None):
 # sont la clé de rapprochement avec ce que l'automate envoie).
 
 CHAMPS_SOURCE = {"libelle", "adresse", "espace", "intervalle_ms", "actif",
-                 "arret_vitesse_max", "arret_duree_min_s"}
+                 "arret_vitesse_max", "arret_duree_min_s", "marche_stable_s"}
 CHAMPS_VARIABLE = {"libelle", "unite", "role", "bande_morte", "enregistrer",
                    "afficher", "ordre", "decimales", "cible_variable_id"}
 
@@ -635,6 +635,7 @@ def sources(conn_prod, machine_id=None):
     sql = (
         "SELECT s.id, s.machine_id, m.nom AS machine, s.libelle, s.protocole, s.adresse, "
         "s.espace, s.intervalle_ms, s.actif, s.arret_vitesse_max, s.arret_duree_min_s, "
+        "s.marche_stable_s, "
         "(SELECT COUNT(*) FROM machine_variables v WHERE v.source_id = s.id) AS nb_variables "
         "FROM machine_sources s JOIN machines m ON m.id = s.machine_id"
     )
@@ -767,6 +768,11 @@ def _verifier_source(champs):
             i = int(v)
             if not 1 <= i <= 3600:
                 raise ValueError("Durée minimale d'un arrêt : entre 1 s et 1 h.")
+            propres[k] = i
+        elif k == "marche_stable_s":
+            i = int(v)
+            if not 10 <= i <= 3600:
+                raise ValueError("Marche stable : entre 10 s et 1 h.")
             propres[k] = i
     return propres
 
@@ -1035,18 +1041,20 @@ def _saisies_machine(conn_prod, machine_nom, debut, fin):
     """Saisies non annulées d'une machine entre deux datetimes naïves (Paris)."""
     lignes = []
     for r in conn_prod.execute(
-            "SELECT date_operation, operation, operation_code, operation_category, operateur "
-            "FROM production_data WHERE machine = ? AND COALESCE(est_annule, 0) = 0 "
+            "SELECT id, date_operation, operation, operation_code, operation_category, operateur, "
+            "no_dossier, client, designation FROM production_data WHERE machine = ? AND COALESCE(est_annule, 0) = 0 "
             "AND date_operation >= ? AND date_operation <= ? ORDER BY date_operation, id",
             (machine_nom, debut.strftime("%Y-%m-%dT%H:%M:%S"), fin.strftime("%Y-%m-%dT%H:%M:%S"))):
         try:
             quand = datetime.strptime(str(r["date_operation"])[:19], "%Y-%m-%dT%H:%M:%S")
         except ValueError:
             continue
-        lignes.append({"quand": quand, "operation": r["operation"] or "",
+        lignes.append({"id": r["id"], "quand": quand, "operation": r["operation"] or "",
                        "code": r["operation_code"] or "",
                        "categorie": (r["operation_category"] or "").strip().lower(),
-                       "operateur": r["operateur"] or ""})
+                       "operateur": r["operateur"] or "",
+                       "no_dossier": r["no_dossier"] or "",
+                       "client": r["client"], "designation": r["designation"]})
     return lignes
 
 
@@ -1078,7 +1086,8 @@ def _saisie_json(s):
     if not s:
         return None
     return {"operation": s["operation"], "code": s["code"], "categorie": s["categorie"],
-            "operateur": s["operateur"], "heure": s["quand"].strftime("%H:%M")}
+            "operateur": s["operateur"], "no_dossier": s.get("no_dossier") or "",
+            "heure": s["quand"].strftime("%H:%M")}
 
 
 def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):

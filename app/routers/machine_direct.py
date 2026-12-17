@@ -4,6 +4,9 @@ Données machine côté utilisateurs : vue en direct et référentiel.
   GET   /api/machine/direct[?machine_id=]        état en direct (ROLES_MACHINE_DIRECT)
   GET   /api/machine/arrets?source_id=&jour=      arrêts détectés d'un jour, rapprochés
                                                  de la saisie (ROLES_MACHINE_DIRECT)
+                                                 + aujourd'hui : saisie en cours, proposition
+  POST  /api/machine/saisie-assistee/arret       arrêt détecté → ligne d'arrêt (+ reprise)
+  POST  /api/machine/saisie-assistee/reprise     machine repartie → production ou reprise
   GET   /api/machine/sources[?machine_id=]       sources et état du collecteur
   POST  /api/machine/sources                     nouvelle source (machine, adresse)
   PATCH /api/machine/sources/{id}                libellé, adresse, rythme, actif
@@ -12,8 +15,9 @@ Données machine côté utilisateurs : vue en direct et référentiel.
 
 Édition : ROLES_MACHINE_SIGNAUX_EDITION (config.py). La réception des valeurs
 envoyées par le collecteur est ailleurs : `app/routers/machine_signaux.py`
-(clé API). Rien ici n'écrit dans les bases de valeurs, ni dans la saisie de
-production.
+(clé API). Rien ici n'écrit dans les bases de valeurs. La saisie de
+production n'est écrite que par les deux routes de saisie assistée, sur
+validation explicite d'une personne (`app/services/saisie_assistee.py`).
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.services import machine_signaux as ms
+from app.services import saisie_assistee as sa
 from app.services.audit_service import log_action
 from app.services.auth_service import effective_role, get_current_user
 from config import ROLES_MACHINE_DIRECT, ROLES_MACHINE_SIGNAUX_EDITION
@@ -64,12 +69,72 @@ def arrets(request: Request, source_id: int, jour: Optional[str] = None):
     from datetime import datetime
     from zoneinfo import ZoneInfo
     from config import FUSEAU_HORAIRE
-    jour = jour or datetime.now(ZoneInfo(FUSEAU_HORAIRE)).strftime("%Y-%m-%d")
+    aujourdhui = datetime.now(ZoneInfo(FUSEAU_HORAIRE)).strftime("%Y-%m-%d")
+    jour = jour or aujourdhui
     try:
         with get_db() as conn:
-            return ms.arrets_du_jour(conn, source_id, jour)
+            r = ms.arrets_du_jour(conn, source_id, jour)
+            r["codes_arret"] = sa.codes_arret(conn)
+            if jour == aujourdhui:
+                r.update(sa.etat_saisie(conn, source_id))
+            return r
     except (LookupError, ValueError) as e:
         _erreur(e)
+
+
+def _nom(user: dict) -> str:
+    return (user.get("nom") or user.get("email") or "").strip()
+
+
+class ArretIn(BaseModel):
+    source_id: int
+    evenement_id: int
+    code: str
+
+
+@router.post("/saisie-assistee/arret")
+def saisie_arret(body: ArretIn, request: Request):
+    user = _lecture(request)
+    try:
+        with get_db() as conn:
+            ids = sa.valider_arret(conn, body.source_id, body.evenement_id, body.code, _nom(user),
+                                   compte=user.get("email"))
+            lignes = [dict(r) for r in conn.execute(
+                f"SELECT id, date_operation, operation, operateur, no_dossier, machine "
+                f"FROM production_data WHERE id IN ({','.join('?' * len(ids))}) ORDER BY id", ids)]
+    except sa.Conflit as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except (LookupError, ValueError) as e:
+        _erreur(e)
+    log_action(user=user, action="CREATE", module="machine_signaux",
+               objet=f"Saisie assistée · arrêt {lignes[0]['date_operation'][11:16]} · {lignes[0]['machine']}",
+               detail={"lignes": lignes, "evenement_id": body.evenement_id}, request=request)
+    return {"ids": ids, "lignes": lignes}
+
+
+class RepriseIn(BaseModel):
+    source_id: int
+    debut_ms: int
+
+
+@router.post("/saisie-assistee/reprise")
+def saisie_reprise(body: RepriseIn, request: Request):
+    user = _lecture(request)
+    try:
+        with get_db() as conn:
+            new_id = sa.valider_reprise(conn, body.source_id, body.debut_ms, _nom(user),
+                                        compte=user.get("email"))
+            ligne = dict(conn.execute(
+                "SELECT id, date_operation, operation, operateur, no_dossier, machine "
+                "FROM production_data WHERE id = ?", (new_id,)).fetchone())
+    except sa.Conflit as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except (LookupError, ValueError) as e:
+        _erreur(e)
+    log_action(user=user, action="CREATE", module="machine_signaux",
+               objet=f"Saisie assistée · {ligne['operation']} {ligne['date_operation'][11:16]} · {ligne['machine']}",
+               detail={"ligne": ligne}, request=request)
+    return {"id": new_id, "ligne": ligne}
 
 
 @router.get("/sources")
