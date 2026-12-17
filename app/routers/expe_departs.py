@@ -2440,7 +2440,27 @@ def list_transporteurs(request: Request):
             """SELECT * FROM expe_transporteurs
                ORDER BY actif DESC, nom ASC"""
         ).fetchall()
-    return [_serialize_transporteur_row(r) for r in rows]
+        # Jusqu'où va la grille messagerie à la palette de chacun. Sert à
+        # choisir le type d'envoi d'un départ (messagerie tant qu'une grille
+        # couvre ce nombre de palettes) et à signaler, dans la fiche, une
+        # capacité plus haute que la grille : au-delà, aucun prix.
+        # Le mètre plancher n'y entre pas : une grille au MP (Coquelle) va
+        # jusqu'au camion complet, et ferait passer tout départ en messagerie.
+        grilles = {
+            r[0]: r[1]
+            for r in conn.execute(
+                """SELECT transporteur_id, MAX(tranche_max) FROM expe_tarifs
+                   WHERE actif=1 AND type_envoi='messagerie'
+                     AND base_calcul='palette' AND tranche_max IS NOT NULL
+                   GROUP BY transporteur_id"""
+            ).fetchall()
+        }
+    out = []
+    for r in rows:
+        d = _serialize_transporteur_row(r)
+        d["messagerie_grille_palettes_max"] = grilles.get(d.get("id"))
+        out.append(d)
+    return out
 
 
 @router.post("/transporteurs")
