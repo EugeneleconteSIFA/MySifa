@@ -4861,7 +4861,8 @@ function duplicateEntry(id){
 }
 async function submitDuplicate(){
   const d=getFormData(false);
-  if(!d.numero_of)return alert("Numero d'OF requis");
+  if(!d.numero_of){ showToast("Numéro d'OF requis.","danger"); return; }
+  if(!await confirmerRefEnAttente(d.ref_produit)) return;
   await api(`/machines/${MID}/entries`,{method:"POST",body:JSON.stringify({reference:d.numero_of,...d})});
   closeM();load();
 }
@@ -5833,6 +5834,7 @@ async function submitAddFromOf(){
   if(!_addOfFile || !_addOfParsed) return;
   const d=getFormData(false);
   if(!d.numero_of){ showToast("Numéro d'OF requis.","danger"); return; }
+  if(!await confirmerRefEnAttente(d.ref_produit)) return;
   let addRes=null;
   try{
     addRes=await api(`/machines/${MID}/entries`,{method:"POST",body:JSON.stringify({reference:d.numero_of,...d})});
@@ -5873,9 +5875,71 @@ async function lierOfAuDossier(prefill,nouvelId){
   }
 }
 
+/* Réf produit déjà en attente.
+
+   À la création d'un dossier, on regarde si la même réf produit a déjà un
+   dossier en attente, sur cette machine ou une autre. Rien n'est bloqué :
+   la fenêtre informe, le planificateur crée quand même ou revient au
+   formulaire. Comme la fenêtre du gel, elle vit hors de #mroot pour ne pas
+   effacer le formulaire en cours. Une erreur de lecture laisse passer. */
+let _refAttResolve=null;
+function fermerRefAttente(continuer){
+  const root=document.getElementById("refattroot"); if(root) root.remove();
+  document.removeEventListener("keydown",_refAttTouche,true);
+  const r=_refAttResolve; _refAttResolve=null; if(r) r(!!continuer);
+}
+function _refAttTouche(ev){
+  if(ev.key==="Escape"){ ev.preventDefault(); ev.stopPropagation(); fermerRefAttente(false); }
+}
+function _refAttDate(s){
+  const m=String(s||"").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m?`${m[3]}/${m[2]}/${m[1]}`:"";
+}
+async function confirmerRefEnAttente(refProduit,exclureId){
+  const ref=String(refProduit||"").trim();
+  if(!ref) return true;
+  let lst=[];
+  try{
+    const q=`/dossiers-attente-ref?ref=${encodeURIComponent(ref)}`+(exclureId?`&exclure_id=${encodeURIComponent(exclureId)}`:"");
+    const d=await api(q);
+    lst=(d&&Array.isArray(d.dossiers))?d.dossiers:[];
+  }catch(_){ return true; }
+  if(!lst.length) return true;
+  return new Promise(resolve=>{
+    _refAttResolve=resolve;
+    const vieux=document.getElementById("refattroot"); if(vieux) vieux.remove();
+    const lignes=lst.map(x=>{
+      const ici=Number(x.machine_id)===Number(MID);
+      const det=[x.client,
+        x.machine_nom?(x.machine_nom+(ici?" (cette machine)":"")):"",
+        x.date_livraison?"livraison "+_refAttDate(x.date_livraison):""].filter(Boolean).join(" · ");
+      return `<li style="margin:0 0 8px;line-height:1.45">
+        <span style="font-family:var(--mono);font-weight:700;color:var(--text)">${escHtml(x.numero_of||("Dossier "+x.id))}</span>
+        <span style="color:var(--muted)"> · ${escHtml(det)}</span></li>`;
+    }).join("");
+    const n=lst.length;
+    const el=document.createElement("div");
+    el.id="refattroot";
+    el.innerHTML=`<div class="mo" style="z-index:1200" onclick="if(event.target===this)fermerRefAttente(false)">
+      <div class="md" style="width:560px">
+        <h3 style="margin:0 0 6px;font-size:18px;font-family:var(--mono);color:var(--text)">Réf produit déjà en attente</h3>
+        <p style="margin:0 0 14px;font-size:13px;color:var(--muted)">${n>1?n+" dossiers en attente portent":"Un dossier en attente porte"} la réf <strong style="color:var(--text)">${escHtml(ref)}</strong>.</p>
+        <ul style="margin:0 0 18px;padding-left:18px;font-size:13px;color:var(--text)">${lignes}</ul>
+        <div class="md-acts" style="display:flex;align-items:center;justify-content:flex-end;gap:10px">
+          <button class="btn-s" onclick="fermerRefAttente(false)">Revenir au formulaire</button>
+          <button class="btn-p" id="refatt-ok" onclick="fermerRefAttente(true)">Créer quand même</button>
+        </div>
+      </div></div>`;
+    document.body.appendChild(el);
+    document.addEventListener("keydown",_refAttTouche,true);
+    setTimeout(()=>{document.getElementById("refatt-ok")?.focus();},30);
+  });
+}
+
 async function submitAdd(){
   const d=getFormData(false);
   if(!d.numero_of){ showToast("Numéro d'OF requis.","danger"); return; }
+  if(!await confirmerRefEnAttente(d.ref_produit)) return;
   const prefill=_addPrefill;
   try{
     const res=await api(`/machines/${MID}/entries`,{method:"POST",body:JSON.stringify({reference:d.numero_of,...d})});
@@ -7209,6 +7273,7 @@ function openInsert(afterId){
 async function submitInsert(afterId){
   const d=getFormData(false);
   if(!d.numero_of){ showToast("Numéro d'OF requis.","danger"); return; }
+  if(!await confirmerRefEnAttente(d.ref_produit)) return;
   try{
     await api(`/machines/${MID}/insert-after/${afterId}`,{method:"POST",body:JSON.stringify({reference:d.numero_of,...d})});
     closeM();load();

@@ -2189,6 +2189,61 @@ def search_across_machines(
     return items
 
 
+def _cle_ref_produit(val: Any) -> str:
+    """Réf produit comparable : sans casse, accents, espaces ni ponctuation."""
+    return "".join(ch for ch in _norm_search(val) if ch.isalnum())
+
+
+@router.get("/dossiers-attente-ref")
+def dossiers_attente_meme_ref(
+    request: Request,
+    ref: str = "",
+    exclure_id: Optional[int] = None,
+):
+    """Dossiers en attente, toutes machines, portant la même réf produit.
+
+    Sert à prévenir le planificateur à la création d'un dossier : la création
+    n'est pas bloquée, l'information est montrée avant d'enregistrer.
+    """
+    require_planning_view(request)
+    cle = _cle_ref_produit(ref)
+    if not cle:
+        return {"dossiers": []}
+    with get_db() as conn:
+        pe_cols = _ensure_planning_entry_columns(conn)
+        col_norm = "pe.ref_produit_norm" if "ref_produit_norm" in pe_cols else "NULL"
+        rows = conn.execute(
+            f"""
+            SELECT pe.id, pe.machine_id, m.nom AS machine_nom, pe.reference,
+                   pe.numero_of, pe.client, pe.ref_produit, {col_norm} AS ref_norm,
+                   pe.date_livraison, pe.duree_heures
+            FROM planning_entries pe
+            LEFT JOIN machines m ON m.id = pe.machine_id
+            WHERE COALESCE(pe.statut, 'attente') = 'attente'
+              AND (COALESCE(TRIM(pe.ref_produit), '') <> ''
+                   OR COALESCE(TRIM({col_norm}), '') <> '')
+            ORDER BY m.nom, pe.position, pe.id
+            """
+        ).fetchall()
+    out = []
+    for r in rows:
+        if exclure_id is not None and int(r["id"]) == int(exclure_id):
+            continue
+        if cle not in (_cle_ref_produit(r["ref_produit"]), _cle_ref_produit(r["ref_norm"])):
+            continue
+        out.append({
+            "id": int(r["id"]),
+            "machine_id": int(r["machine_id"]) if r["machine_id"] is not None else None,
+            "machine_nom": r["machine_nom"] or "",
+            "numero_of": r["numero_of"] or r["reference"] or "",
+            "client": r["client"] or "",
+            "ref_produit": r["ref_produit"] or r["ref_norm"] or "",
+            "date_livraison": r["date_livraison"] or "",
+            "duree_heures": r["duree_heures"],
+        })
+    return {"dossiers": out}
+
+
 @router.get("/summary")
 def planning_summary(request: Request):
     """Diagnostic : total dossiers planning + répartition par machine (vérif local vs VPS)."""
