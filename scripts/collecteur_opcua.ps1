@@ -22,6 +22,11 @@
         MYSIFA_MACHINE_CLE=<cle API, portee machine:write>
         MYSIFA_MACHINE_SOURCE=<id de la source>
     Le reste (adresse de l'automate, rythme, bandes mortes) vient de MySifa.
+    Copie facultative vers une seconde instance (v1 quand la premiere est la prod) :
+        MYSIFA_MACHINE_COPIE_URL=https://v1.mysifa.com
+        MYSIFA_MACHINE_COPIE_CLE=<cle API creee sur cette instance>
+        MYSIFA_MACHINE_COPIE_SOURCE=<id de la source sur cette instance>
+    L'automate n'est lu qu'une fois ; chaque instance a son tampon. Relancer la tache.
 
 .EXAMPLE
     .\scripts\collecteur_opcua.ps1 -Essai
