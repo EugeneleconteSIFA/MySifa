@@ -53,7 +53,7 @@ def port_libre():
 
 
 class FauxMySifa:
-    def __init__(self, adresse_opc, cle="cle-test"):
+    def __init__(self, adresse_opc, cle="cle-test", marqueur=True):
         self.cle = cle
         self.recus = []
         self.en_panne = False
@@ -63,6 +63,8 @@ class FauxMySifa:
             "lot_max": 5000,
             "variables": [{"nom": "rTension", "bande_morte": 0.5, "enregistrer": 1}],
         }
+        if marqueur:                     # MySifa assez récent pour le marqueur
+            self.config["marqueur_lecture"] = col.MARQUEUR_LECTURE
         moi = self
 
         class H(BaseHTTPRequestHandler):
@@ -112,7 +114,8 @@ async def scenario(cle_copie="cle-copie"):
 
     async with srv:
         faux = FauxMySifa(adresse)
-        copie = FauxMySifa(adresse, cle="cle-copie")
+        # La copie joue un MySifa plus ancien, qui ne connaît pas le marqueur.
+        copie = FauxMySifa(adresse, cle="cle-copie", marqueur=False)
         tmp = tempfile.mkdtemp(prefix="collecteur_")
         env = os.path.join(tmp, ".env")
         with open(env, "w") as f:
@@ -162,6 +165,7 @@ async def scenario(cle_copie="cle-copie"):
     tampon = col.Tampon(os.path.join(tmp, "collecteur_opcua_source7.db"))
     tampon_c = col.Tampon(os.path.join(tmp, "collecteur_opcua_source7_copie.db"))
     cles_copie = [(x["n"], x["t"]) for x in copie.recus]
+    assert not any(n == col.MARQUEUR_LECTURE for n, _ in cles_copie), "marqueur envoyé à un ancien MySifa"
     return par_nom, cles, recus_pendant_panne, tampon.taille() + tampon_c.taille(), cles_copie
 
 
@@ -188,7 +192,8 @@ def test_bout_en_bout():
     assert len(cles) == len(set(cles)), "doublon envoyé"
     assert pendant_panne < len(cles), "rien n'a attendu dans le tampon"
     assert reste == 0, f"{reste} valeur(s) restées en tampon"
-    assert sorted(cles_copie) == sorted(cles), "la copie n'a pas reçu les mêmes valeurs"
+    assert sorted(cles_copie) == sorted(c for c in cles if c[0] != col.MARQUEUR_LECTURE), \
+        "la copie n'a pas reçu les mêmes valeurs"
 
 
 def test_copie_refusee_ne_bloque_pas():
