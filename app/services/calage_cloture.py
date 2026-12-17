@@ -553,6 +553,14 @@ _SQL_COMPTEUR = """CASE
     ELSE metrage_compteur END"""
 
 
+def _clot(code, fin_dossier) -> bool:
+    """Un 89 clôt le passage, sauf relève déclarée (fin_dossier = 0). Les
+    saisies anciennes n'ont pas la valeur : elles clôturent."""
+    if str(code or "").strip() != CODE_FIN_DOS:
+        return False
+    return str(fin_dossier).strip() not in ("0", "False", "false")
+
+
 def _produit(code: str, cat: str) -> bool:
     """Saisie où la machine produit : 03, 88, ou catégorie production — mais
     jamais un début, une fin ou une annulation de dossier, que certaines
@@ -588,7 +596,7 @@ def _deja_produit(conn, no_dossier: str, machine: str, debut_plage: str) -> bool
             continue
         if dos != cible:
             return False
-        if str(r["operation_code"] or "").strip() == CODE_FIN_DOS and r["fin_dossier"]:
+        if _clot(r["operation_code"], r["fin_dossier"]):
             return False
         if _produit(r["operation_code"], r["operation_category"]):
             return True
@@ -630,7 +638,7 @@ def calages_en_production(rows, conn=None) -> set:
             candidates.append(r)
         if dos and _produit(code, cat):
             st["produit"] = True
-        if code == CODE_FIN_DOS and _champ(r, "fin_dossier"):
+        if _clot(code, _champ(r, "fin_dossier")):
             st.update(dossier=None, produit=False)
     if not candidates:
         return set()
