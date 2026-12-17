@@ -7,6 +7,8 @@ Données machine côté utilisateurs : vue en direct et référentiel.
   GET   /api/machine/journal?source_id=&jour=     journal automatique production / arrêt /
                                                  calage d'un jour (+ aujourd'hui : dossier en cours)
   POST  /api/machine/journal/qualifier           cause et contexte d'un arrêt (base machine)
+  POST  /api/machine/journal/declarer            arrivée, départ ou dossier du conducteur
+  POST  /api/machine/journal/declaration/retirer déclaration faite par erreur
   GET   /api/machine/sources[?machine_id=]       sources et état du collecteur
   POST  /api/machine/sources                     nouvelle source (machine, adresse)
   PATCH /api/machine/sources/{id}                libellé, adresse, rythme, actif
@@ -98,6 +100,7 @@ def journal(request: Request, source_id: int, jour: Optional[str] = None):
             r["avant_s"] = detail["avant_s"]
             r["codes_arret"] = mj.codes_arret(conn)
             r["dossier"] = mj.dossier_en_cours(conn, source_id) if jour == aujourdhui else None
+            r["suggestions"] = mj.suggestions(conn, source_id) if jour == aujourdhui else None
             return r
     except (LookupError, ValueError) as e:
         _erreur(e)
@@ -123,6 +126,45 @@ def qualifier(body: QualifIn, request: Request):
                objet=f"Arrêt détecté n° {body.evenement_id}",
                detail={"qualification": q}, request=request)
     return {"qualification": q}
+
+
+class DeclarationIn(BaseModel):
+    source_id: int
+    type: str
+    conducteur: str = ""
+    no_dossier: str = ""
+    heure: str = ""
+
+
+@router.post("/journal/declarer")
+def declarer(body: DeclarationIn, request: Request):
+    user = _lecture(request)
+    try:
+        with get_db() as conn:
+            d = mj.declarer(conn, body.source_id, body.type, (user.get("nom") or user.get("email") or "").strip(),
+                            conducteur=body.conducteur, no_dossier=body.no_dossier, heure=body.heure)
+    except (LookupError, ValueError) as e:
+        _erreur(e)
+    log_action(user=user, action="CREATE", module="machine_signaux",
+               objet=f"Déclaration {d['type']} n° {d['id']}", detail={"declaration": d}, request=request)
+    return {"declaration": d}
+
+
+class RetraitIn(BaseModel):
+    source_id: int
+    id: int
+
+
+@router.post("/journal/declaration/retirer")
+def retirer_declaration(body: RetraitIn, request: Request):
+    user = _lecture(request)
+    try:
+        d = mj.retirer_declaration(body.source_id, body.id)
+    except LookupError as e:
+        _erreur(e)
+    log_action(user=user, action="DELETE", module="machine_signaux",
+               objet=f"Déclaration {d['type']} n° {d['id']}", detail={"declaration": d}, request=request)
+    return {"retiree": d}
 
 
 @router.get("/sources")

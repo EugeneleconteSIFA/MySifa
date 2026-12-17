@@ -45,6 +45,12 @@ from config import (
 
 # Une saisie plus vieille ne dit plus qui est en poste (comme le rapprochement).
 ECART_MAX_MIN = 480
+# Une arrivée ou un dossier déclarés sans suite ne valent plus au-delà.
+DECLARATION_MAX_H = 14
+# Une déclaration se fait à l'heure qu'il est, ou à une heure passée de moins de :
+DECLARATION_RECUL_H = 12
+TYPES_DECLARATION = ("arrivee", "depart", "dossier")
+TEXTE_MAX = 120
 # Recherche du début du dossier en cours.
 DOSSIER_RECUL_JOURS = 7
 COMMENTAIRE_MAX = 500
@@ -89,6 +95,50 @@ def _muet_depuis(source_id, maintenant_ms):
             and maintenant_ms - etat["dernier_vu"] > MACHINE_TROU_S * 1000:
         return etat["dernier_vu"]
     return None
+
+
+def _declarations(source_id, debut_ms, fin_ms):
+    with ms.historique_db() as h:
+        return [dict(r) for r in h.execute(
+            "SELECT id, type, ts_ms, conducteur, no_dossier, par, le FROM declarations "
+            "WHERE source_id = ? AND ts_ms >= ? AND ts_ms < ? ORDER BY ts_ms, id",
+            (source_id, debut_ms, fin_ms))]
+
+
+class Contexte:
+    """Dossier et conducteur à un instant, d'après les saisies de production
+    et les déclarations faites dans la vue : la plus récente l'emporte. Une
+    saisie de plus de 8 h ne dit plus qui est en poste ; une arrivée ou un
+    dossier déclarés valent 14 h au plus, un départ efface le conducteur."""
+
+    def __init__(self, saisies, declarations):
+        evs = [(_ms(s["quand"]), 0, "saisie", s) for s in saisies]
+        evs += [(d["ts_ms"], 1, "declaration", d) for d in declarations]
+        self.evs = sorted(evs, key=lambda e: (e[0], e[1]))
+
+    def a(self, t_ms):
+        r = {"conducteur": "", "dossier": "", "conducteur_ms": None, "dossier_ms": None,
+             "conducteur_origine": None, "dossier_origine": None, "operation": ""}
+        for ts, _, genre, e in self.evs:
+            if ts > t_ms:
+                break
+            if genre == "saisie":
+                r["operation"] = e["operation"]
+                if e["operateur"]:
+                    r.update(conducteur=e["operateur"], conducteur_ms=ts, conducteur_origine="saisie")
+                if e["no_dossier"]:
+                    r.update(dossier=e["no_dossier"], dossier_ms=ts, dossier_origine="saisie")
+            elif e["type"] == "arrivee":
+                r.update(conducteur=e["conducteur"], conducteur_ms=ts, conducteur_origine="declaration")
+            elif e["type"] == "depart":
+                r.update(conducteur="", conducteur_ms=ts, conducteur_origine="declaration")
+            elif e["type"] == "dossier":
+                r.update(dossier=e["no_dossier"], dossier_ms=ts, dossier_origine="declaration")
+        for cle in ("conducteur", "dossier"):
+            limite = ECART_MAX_MIN * 60_000 if r[cle + "_origine"] == "saisie" else DECLARATION_MAX_H * 3_600_000
+            if r[cle] and t_ms - r[cle + "_ms"] > limite:
+                r[cle] = ""
+        return r
 
 
 def codes_arret(conn):
@@ -183,18 +233,23 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
     # Saisies : dossier et conducteur en vigueur, cause saisie, débuts de calage.
     saisies = ms._saisies_machine(conn, src["machine"], ms._ms_local(a) - timedelta(minutes=ECART_MAX_MIN),
                                   ms._ms_local(z) + timedelta(minutes=ms.MACHINE_RAPPROCHEMENT_MARGE_MIN))
+    decls = _declarations(source_id, a - DECLARATION_MAX_H * 3_600_000, z)
+    contexte = Contexte(saisies, decls)
     interruptions = [(e["debut_ms"], e["f"]) for e in grands]
+    debuts_calage = [_ms(s["quand"]) for s in saisies
+                     if s["code"] == MACHINE_CODE_DEBUT_DOSSIER or s["categorie"] in MACHINE_CATEGORIES_CALAGE]
+    debuts_calage += [x["ts_ms"] for x in decls if x["type"] == "dossier"]
     fenetres = []
-    for s in saisies:
-        if s["code"] == MACHINE_CODE_DEBUT_DOSSIER or s["categorie"] in MACHINE_CATEGORIES_CALAGE:
-            t0 = _ms(s["quand"])
-            if t0 >= z:
-                continue
-            stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]))
-            fenetres.append((t0, stable if stable is not None else z))
+    for t0 in sorted(set(debuts_calage)):
+        if t0 >= z:
+            continue
+        stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]))
+        fenetres.append((t0, stable if stable is not None else z))
 
-    # Coupe aux débuts de calage, puis type calage sur ce qui tombe dedans.
-    coupes = sorted({c for f in fenetres for c in f if a < c < z})
+    # Coupe aux débuts de calage et aux déclarations (un segment porte un seul
+    # dossier, un seul conducteur), puis type calage sur ce qui tombe dedans.
+    coupes = sorted({c for f in fenetres for c in f if a < c < z}
+                    | {x["ts_ms"] for x in decls if a < x["ts_ms"] < z})
     morceaux = []
     for sg in segs:
         bornes = [sg["debut_ms"]] + [c for c in coupes if sg["debut_ms"] < c < sg["fin_ms"]] + [sg["fin_ms"]]
@@ -235,20 +290,15 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             continue
         v0, v1 = valeurs.get(d), valeurs.get(f)
         metres = round(v1 - v0) if v0 is not None and v1 is not None and v1 >= v0 else None
-        en_vigueur = None
-        for s in saisies:
-            if _ms(s["quand"]) <= d:
-                en_vigueur = s
-        if en_vigueur and ms._ms_local(d) - en_vigueur["quand"] > timedelta(minutes=ECART_MAX_MIN):
-            en_vigueur = None
+        ctx = contexte.a(d)
         seg = {
             "type": m["type"], "debut_ms": d, "fin_ms": f, "duree_s": duree_s,
             "debut": _heure(d), "fin": None if m["ouvert"] else _heure(f),
             "en_cours": m["ouvert"], "debut_connu": m.get("debut_connu", True),
             "fin_connue": m.get("fin_connue", True),
             "metres": metres,
-            "dossier": en_vigueur["no_dossier"] if en_vigueur else "",
-            "conducteur": en_vigueur["operateur"] if en_vigueur else "",
+            "dossier": ctx["dossier"],
+            "conducteur": ctx["conducteur"],
             "evenement_id": m.get("evenement_id"),
         }
         if m["type"] == "production":
@@ -316,41 +366,74 @@ def totaux(segs):
 
 
 def dossier_en_cours(conn, source_id, maintenant_ms=None):
-    """Dossier de la saisie en vigueur, depuis son « Démarrer un dossier »."""
+    """Poste en cours : conducteur et dossier, déclarés dans la vue ou lus
+    dans la saisie, avec le bilan du dossier depuis son début (sa
+    déclaration, sinon son « Démarrer un dossier »)."""
     src = _source(conn, source_id)
     maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
     now = ms._ms_local(maintenant_ms)
-    lignes = ms._saisies_machine(conn, src["machine"], now - timedelta(minutes=ECART_MAX_MIN), now)
-    if not lignes:
-        return None
-    s = lignes[-1]
-    if not s["no_dossier"]:
-        return {"no_dossier": "", "conducteur": s["operateur"], "operation": s["operation"],
-                "debut": None, "totaux": None}
-    r = conn.execute(
-        "SELECT MAX(date_operation) FROM production_data WHERE machine = ? AND no_dossier = ? "
-        "AND operation_code = ? AND COALESCE(est_annule, 0) = 0 AND date_operation <= ? "
-        "AND date_operation >= ?",
-        (src["machine"], s["no_dossier"], MACHINE_CODE_DEBUT_DOSSIER, now.strftime("%Y-%m-%dT%H:%M:%S"),
-         (now - timedelta(days=DOSSIER_RECUL_JOURS)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
-    debut_txt = r[0] if r and r[0] else None
-    demarre = bool(debut_txt)
-    if not debut_txt:
-        r = conn.execute(
-            "SELECT MIN(date_operation) FROM production_data WHERE machine = ? AND no_dossier = ? "
-            "AND COALESCE(est_annule, 0) = 0 AND date_operation <= ? AND date_operation >= ?",
-            (src["machine"], s["no_dossier"], now.strftime("%Y-%m-%dT%H:%M:%S"),
-             (now - timedelta(days=DOSSIER_RECUL_JOURS)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
-        debut_txt = r[0]
-    debut = datetime.strptime(str(debut_txt)[:19], "%Y-%m-%dT%H:%M:%S")
-    segs = segments(conn, source_id, _ms(debut), maintenant_ms, maintenant_ms)
-    return {
-        "no_dossier": s["no_dossier"], "conducteur": s["operateur"], "operation": s["operation"],
-        "debut": debut.strftime("%d/%m %H:%M"), "demarre": demarre,
-        "donnees_depuis": None if not segs or segs[0]["debut_ms"] <= _ms(debut) + 1000
-        else ms._ms_local(segs[0]["debut_ms"]).strftime("%d/%m %H:%M"),
-        "totaux": totaux(segs),
+    saisies = ms._saisies_machine(conn, src["machine"], now - timedelta(minutes=ECART_MAX_MIN), now)
+    decls = _declarations(source_id, maintenant_ms - DECLARATION_MAX_H * 3_600_000, maintenant_ms + 1)
+    ctx = Contexte(saisies, decls).a(maintenant_ms)
+    sortie = {
+        "no_dossier": ctx["dossier"], "dossier_origine": ctx["dossier_origine"] if ctx["dossier"] else None,
+        "conducteur": ctx["conducteur"], "conducteur_origine": ctx["conducteur_origine"] if ctx["conducteur"] else None,
+        "conducteur_depuis": _heure(ctx["conducteur_ms"])[:5] if ctx["conducteur"] else None,
+        "operation": ctx["operation"], "debut": None, "demarre": False, "donnees_depuis": None, "totaux": None,
     }
+    if not ctx["dossier"]:
+        return sortie
+    if ctx["dossier_origine"] == "declaration":
+        debut = ms._ms_local(ctx["dossier_ms"])
+        sortie["demarre"] = True
+    else:
+        r = conn.execute(
+            "SELECT MAX(date_operation) FROM production_data WHERE machine = ? AND no_dossier = ? "
+            "AND operation_code = ? AND COALESCE(est_annule, 0) = 0 AND date_operation <= ? "
+            "AND date_operation >= ?",
+            (src["machine"], ctx["dossier"], MACHINE_CODE_DEBUT_DOSSIER, now.strftime("%Y-%m-%dT%H:%M:%S"),
+             (now - timedelta(days=DOSSIER_RECUL_JOURS)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
+        debut_txt = r[0] if r and r[0] else None
+        sortie["demarre"] = bool(debut_txt)
+        if not debut_txt:
+            r = conn.execute(
+                "SELECT MIN(date_operation) FROM production_data WHERE machine = ? AND no_dossier = ? "
+                "AND COALESCE(est_annule, 0) = 0 AND date_operation <= ? AND date_operation >= ?",
+                (src["machine"], ctx["dossier"], now.strftime("%Y-%m-%dT%H:%M:%S"),
+                 (now - timedelta(days=DOSSIER_RECUL_JOURS)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
+            debut_txt = r[0]
+        debut = datetime.strptime(str(debut_txt)[:19], "%Y-%m-%dT%H:%M:%S")
+    segs = segments(conn, source_id, _ms(debut), maintenant_ms, maintenant_ms)
+    sortie.update(
+        debut=debut.strftime("%d/%m %H:%M"),
+        donnees_depuis=None if not segs or segs[0]["debut_ms"] <= _ms(debut) + 1000
+        else ms._ms_local(segs[0]["debut_ms"]).strftime("%d/%m %H:%M"),
+        totaux=totaux(segs),
+    )
+    return sortie
+
+
+def suggestions(conn, source_id):
+    """Conducteurs et dossiers proposés à la déclaration : comptes de
+    fabrication actifs et opérateurs vus sur la machine depuis 30 jours ;
+    dossiers en cours et en attente au planning de la machine."""
+    src = conn.execute("SELECT s.machine_id, m.nom FROM machine_sources s JOIN machines m ON m.id = s.machine_id "
+                       "WHERE s.id = ?", (source_id,)).fetchone()
+    if not src:
+        raise LookupError(f"Source {source_id} inconnue.")
+    noms = {(r[0] or "").strip() for r in conn.execute(
+        "SELECT COALESCE(NULLIF(operateur_lie, ''), nom) FROM users WHERE role = 'fabrication' AND actif = 1")}
+    depuis = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%S")
+    noms |= {(r[0] or "").strip() for r in conn.execute(
+        "SELECT DISTINCT operateur FROM production_data WHERE machine = ? AND date_operation >= ?",
+        (src["nom"], depuis))}
+    dossiers = [{"no_dossier": r["reference"], "libelle": " · ".join(x for x in (r["client"], r["description"]) if x),
+                 "statut": r["statut"]}
+                for r in conn.execute(
+                    "SELECT reference, client, description, statut FROM planning_entries WHERE machine_id = ? "
+                    "AND statut IN ('en_cours', 'attente') ORDER BY statut = 'en_cours' DESC, position LIMIT 20",
+                    (src["machine_id"],))]
+    return {"conducteurs": sorted(n for n in noms if n), "dossiers": dossiers}
 
 
 def journal(conn, source_id, jour, maintenant_ms=None):
@@ -359,8 +442,10 @@ def journal(conn, source_id, jour, maintenant_ms=None):
         j0 = datetime.strptime(jour, "%Y-%m-%d")
     except (TypeError, ValueError):
         raise ValueError("Jour invalide — format AAAA-MM-JJ.")
-    segs = segments(conn, source_id, _ms(j0), _ms(j0 + timedelta(days=1)), maintenant_ms)
-    return {"segments": segs, "totaux": totaux(segs)}
+    debut, fin = _ms(j0), _ms(j0 + timedelta(days=1))
+    segs = segments(conn, source_id, debut, fin, maintenant_ms)
+    decls = [{**x, "heure": _heure(x["ts_ms"])} for x in _declarations(source_id, debut, fin)]
+    return {"segments": segs, "totaux": totaux(segs), "declarations": decls}
 
 
 # ─── Qualification d'un arrêt ────────────────────────────────────────
@@ -394,3 +479,67 @@ def qualifier(conn, source_id, evenement_id, code, commentaire, par):
             "le = excluded.le", (evenement_id, code, libelle, commentaire or None, par, le))
         h.commit()
     return {"code": code, "libelle": libelle, "commentaire": commentaire, "par": par, "le": le}
+
+
+# ─── Déclarations du conducteur ──────────────────────────────────────
+
+def _instant(heure, maintenant_ms):
+    """« HH:MM » aujourd'hui (Paris) → ms ; vide → maintenant, à la minute
+    (une arrivée et un dossier déclarés coup sur coup tombent ensemble)."""
+    if not heure:
+        return maintenant_ms - maintenant_ms % 60_000
+    try:
+        h = datetime.strptime(str(heure).strip(), "%H:%M")
+    except ValueError:
+        raise ValueError("Heure invalide — format HH:MM.")
+    now = ms._ms_local(maintenant_ms)
+    t = _ms(now.replace(hour=h.hour, minute=h.minute, second=0, microsecond=0))
+    if t > maintenant_ms + 60_000:
+        raise ValueError("Heure dans le futur.")
+    if maintenant_ms - t > DECLARATION_RECUL_H * 3_600_000:
+        raise ValueError(f"Heure trop ancienne — {DECLARATION_RECUL_H} h au plus.")
+    return t
+
+
+def declarer(conn, source_id, genre, par, conducteur="", no_dossier="", heure="", maintenant_ms=None):
+    """Arrivée, départ ou dossier déclarés depuis la vue En direct. Gardés dans
+    la base des données machine : la saisie de production n'est pas écrite."""
+    src = _source(conn, source_id)
+    if genre not in TYPES_DECLARATION:
+        raise ValueError("Déclaration inconnue — arrivée, départ ou dossier.")
+    maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
+    t = _instant(heure, maintenant_ms)
+    conducteur = " ".join(str(conducteur or "").split())[:TEXTE_MAX]
+    no_dossier = " ".join(str(no_dossier or "").split())[:TEXTE_MAX]
+    if genre == "arrivee" and not conducteur:
+        raise ValueError("Indiquer le conducteur qui arrive.")
+    if genre == "dossier" and not no_dossier:
+        raise ValueError("Indiquer le numéro de dossier.")
+    if genre == "depart":
+        now = ms._ms_local(t)
+        saisies = ms._saisies_machine(conn, src["machine"], now - timedelta(minutes=ECART_MAX_MIN), now)
+        ctx = Contexte(saisies, _declarations(source_id, t - DECLARATION_MAX_H * 3_600_000, t + 1)).a(t)
+        if not ctx["conducteur"]:
+            raise ValueError("Aucun conducteur en poste à cette heure.")
+        conducteur = ctx["conducteur"]
+    le = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    with ms.historique_db() as h:
+        cur = h.execute(
+            "INSERT INTO declarations (source_id, type, ts_ms, conducteur, no_dossier, par, le) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (source_id, genre, t, conducteur or None, no_dossier or None, par, le))
+        h.commit()
+        ident = cur.lastrowid
+    return {"id": ident, "type": genre, "ts_ms": t, "heure": _heure(t), "conducteur": conducteur,
+            "no_dossier": no_dossier, "par": par, "le": le}
+
+
+def retirer_declaration(source_id, declaration_id):
+    with ms.historique_db() as h:
+        r = h.execute("SELECT id, type, ts_ms, conducteur, no_dossier FROM declarations "
+                      "WHERE id = ? AND source_id = ?", (declaration_id, source_id)).fetchone()
+        if not r:
+            raise LookupError("Déclaration introuvable.")
+        h.execute("DELETE FROM declarations WHERE id = ?", (declaration_id,))
+        h.commit()
+    return dict(r)

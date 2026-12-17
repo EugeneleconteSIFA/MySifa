@@ -1469,7 +1469,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <link rel="stylesheet" href="/static/mysifa_dock.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_aide_machine.css?v=1">
-<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=8">
+<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=9">
 <link rel="stylesheet" href="/static/mysifa_maint_saisie.css?v=5">
 <link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
@@ -1505,7 +1505,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
 <script src="/static/mysifa_aide_machine.js?v=1"></script>
-<script src="/static/mysifa_machine_direct.js?v=6"></script>
+<script src="/static/mysifa_machine_direct.js?v=7"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=8"></script>
 <script>
