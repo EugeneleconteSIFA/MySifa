@@ -1069,7 +1069,8 @@ def _saisies_machine(conn_prod, machine_nom, debut, fin):
     lignes = []
     for r in conn_prod.execute(
             "SELECT id, date_operation, operation, operation_code, operation_category, operateur, "
-            "no_dossier, client, designation FROM production_data WHERE machine = ? AND COALESCE(est_annule, 0) = 0 "
+            "no_dossier, client, designation, fin_dossier FROM production_data "
+            "WHERE machine = ? AND COALESCE(est_annule, 0) = 0 "
             "AND date_operation >= ? AND date_operation <= ? ORDER BY date_operation, id",
             (machine_nom, debut.strftime("%Y-%m-%dT%H:%M:%S"), fin.strftime("%Y-%m-%dT%H:%M:%S"))):
         try:
@@ -1081,7 +1082,8 @@ def _saisies_machine(conn_prod, machine_nom, debut, fin):
                        "categorie": (r["operation_category"] or "").strip().lower(),
                        "operateur": r["operateur"] or "",
                        "no_dossier": r["no_dossier"] or "",
-                       "client": r["client"], "designation": r["designation"]})
+                       "client": r["client"], "designation": r["designation"],
+                       "fin_dossier": bool(r["fin_dossier"])})
     return lignes
 
 

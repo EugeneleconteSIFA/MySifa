@@ -1951,6 +1951,12 @@ MACHINE_TROU_S = int(os.getenv("MACHINE_TROU_S", "120"))
 # stable est du calage. Catégories du référentiel des opérations proposées
 # pour qualifier un arrêt :
 MACHINE_CODE_DEBUT_DOSSIER = os.getenv("MACHINE_CODE_DEBUT_DOSSIER", "01")
+# Bornes d'un passage de dossier dans la saisie : il court de « Démarrer un
+# dossier » à « Fin de production » (fin_dossier = 1 : dossier clôturé, sinon
+# reprise plus tard) ; un départ du personnel l'interrompt aussi.
+MACHINE_CODE_FIN_PRODUCTION = os.getenv("MACHINE_CODE_FIN_PRODUCTION", "89")
+MACHINE_CODE_ARRIVEE = os.getenv("MACHINE_CODE_ARRIVEE", "86")
+MACHINE_CODE_DEPART = os.getenv("MACHINE_CODE_DEPART", "87")
 MACHINE_CATEGORIES_CALAGE = ("calage",)
 MACHINE_CATEGORIES_ARRET = ("arret", "appro", "nettoyage", "technique", "pause")
 # Catégories d'opération qui disent « la machine tourne » : elles ne justifient

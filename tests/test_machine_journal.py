@@ -78,12 +78,12 @@ def _envoyer(sid, points):
                            "POSTE-TEST", "1.3", maintenant_ms=T0 + 3_600_000, automate_ok=True)
 
 
-def _saisie(machine, s, operation, code, categorie, dossier):
+def _saisie(machine, s, operation, code, categorie, dossier, fin=None, operateur=OPERATEUR):
     with get_db() as conn:
         conn.execute(
             "INSERT INTO production_data (operateur, date_operation, operation, operation_code, "
-            "operation_category, machine, no_dossier, data) VALUES (?, ?, ?, ?, ?, ?, ?, '{}')",
-            (OPERATEUR, _heure(s), operation, code, categorie, machine, dossier))
+            "operation_category, machine, no_dossier, fin_dossier, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '{}')",
+            (operateur, _heure(s), operation, code, categorie, machine, dossier, fin))
         conn.commit()
 
 
@@ -138,7 +138,9 @@ def test_segments_et_vitesses():
     t = j["totaux"]
     assert (t["production_s"], t["marche_s"], t["arret_s"], t["calage_s"]) == (1100, 1090, 210, 300), t
     assert t["metres"] == 1816 and t["arrets_nb"] == 2 and t["a_qualifier"] == 1, t
-    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 84, t
+    # Effective : 1816 m ÷ (1100 + 210 + 300) s, calage compris.
+    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 68, t
+    assert [x["no_dossier"] for x in j["dossiers"]] == ["B", "A"], j["dossiers"]
     assert _nb_saisies() == avant + 3, "le journal n'écrit rien dans la saisie"
 
 
@@ -177,10 +179,11 @@ def test_dossier_en_cours():
     sid, _ = _scenario()
     with get_db() as conn:
         d = mj.dossier_en_cours(conn, sid, maintenant_ms=_ms(1600))
-    assert d["no_dossier"] == "B" and d["conducteur"] == OPERATEUR and d["demarre"], d
-    t = d["totaux"]
+    assert d["no_dossier"] == "B" and d["conducteur"] == OPERATEUR and d["actif"], d
+    t = d["bilan"]["totaux"]
     assert (t["calage_s"], t["production_s"], t["metres"]) == (300, 300, 500), t
-    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 100, t
+    # 500 m en 10 min, du début du dossier à maintenant, calage compris.
+    assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 50, t
 
 
 def test_declarations():
@@ -208,7 +211,7 @@ def test_declarations():
         d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
         assert d["no_dossier"] == "C" and d["dossier_origine"] == "declaration", d
         assert d["conducteur"] == OPERATEUR, "la saisie 01 de 1000 s est plus récente que l'arrivée"
-        assert d["totaux"]["calage_s"] == 40, ("un dossier déclaré ouvre un calage", d["totaux"])
+        assert d["bilan"]["totaux"]["calage_s"] == 40, ("un dossier déclaré ouvre un calage", d["bilan"])
         seg = mj.journal(conn, sid, JOUR, maintenant_ms=maintenant)
         decls = seg["declarations"]
         assert [x["type"] for x in decls] == ["arrivee", "dossier"], decls
@@ -216,7 +219,10 @@ def test_declarations():
         assert prod["conducteur"] == "914 - Relève", prod
         mj.declarer(conn, sid, "depart", "Essai", maintenant_ms=maintenant)
         d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
-        assert d["conducteur"] == "" and d["no_dossier"] == "C", d
+        assert d["conducteur"] == "" and d["no_dossier"] == "C" and not d["actif"], "le départ interrompt le dossier"
+        mj.declarer(conn, sid, "fin", "Essai", maintenant_ms=maintenant)
+        d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
+        assert d["clos"] and d["bilan"]["clos"], d
         try:
             mj.declarer(conn, sid, "depart", "Essai", maintenant_ms=maintenant)
         except ValueError:
@@ -232,6 +238,42 @@ def test_declarations():
         else:
             raise AssertionError("retrait d'une déclaration inconnue accepté")
     assert _nb_saisies() == avant
+
+
+def test_passages_d_un_dossier():
+    """Vitesse effective d'un dossier sur deux passages (relève, nuit entre
+    les deux non comptée) ; « Fin de production » sans clôture le laisse
+    reprendre, avec clôture le termine ; un départ saisi retire le conducteur."""
+    sid, machine = _source()
+    _saisie(machine, 0, "01 - Démarrer un dossier", "01", "personnel", "D")
+    _saisie(machine, 600, "89 - Fin de production", "89", "personnel", "D", fin=0)
+    _saisie(machine, 601, "87 - Départ personnel", "87", "personnel", None)
+    _saisie(machine, 3000, "86 - Arrivée personnel", "86", "personnel", None, operateur="914 - Relève")
+    _saisie(machine, 3000, "01 - Démarrer un dossier", "01", "personnel", "D", operateur="914 - Relève")
+    _saisie(machine, 3600, "89 - Fin de production", "89", "personnel", "D", fin=1, operateur="914 - Relève")
+    _envoyer(sid, [(0, V, 100), (0, CPT, 0.0), (600, V, 0), (600, CPT, 1000.0),
+                   (3000, V, 100), (3600, V, 0), (3600, CPT, 2000.0), (3700, CPT, 2000.0)])
+    with get_db() as conn:
+        maintenant = _ms(3700)
+        j = mj.journal(conn, sid, JOUR, maintenant_ms=maintenant)
+        assert [x["no_dossier"] for x in j["dossiers"]] == ["D"], j["dossiers"]
+        b = j["dossiers"][0]
+        assert len(b["passages"]) == 2 and b["clos"] and not b["en_cours"], b
+        assert b["duree_s"] == 1200 and b["totaux"]["metres"] == 2000, b
+        assert b["totaux"]["vitesse_effective"] == 100 and b["totaux"]["vitesse_en_marche"] == 100, b["totaux"]
+        nuit = [x for x in j["segments"] if x["debut_ms"] == _ms(601)][0]
+        assert nuit["type"] == "arret" and nuit["dossier"] == "" and nuit["conducteur"] == "", nuit
+        d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
+        assert d["no_dossier"] == "D" and d["clos"] and not d["actif"] and d["conducteur"] == "914 - Relève", d
+        try:
+            mj.declarer(conn, sid, "fin", "Essai", maintenant_ms=maintenant)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("dossier déjà clôturé terminé une seconde fois")
+        # Une arrivée déclarée ne reprend pas un dossier clôturé.
+        mj.declarer(conn, sid, "arrivee", "Essai", conducteur="915 - Matin", maintenant_ms=maintenant)
+        assert not mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)["actif"]
 
 
 def test_premiere_marche_stable():

@@ -260,18 +260,28 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      journal. La retirer rend la main à la saisie.
    - **Mètres** par segment d'après la variable de rôle « compteur » (m).
    - **Deux vitesses** : *en marche* = mètres ÷ temps où la machine tourne
-     (micro-arrêts retirés) ; *effective* = mètres ÷ (production + arrêts).
-     Le calage et les périodes sans données n'entrent dans aucune.
-   - **Dossier en cours** au-dessus du journal : depuis son « Démarrer un
-     dossier » (7 jours au plus), mêmes totaux et vitesses.
+     (micro-arrêts retirés). *Effective* = celle du dossier (précision
+     d'Eugène le 17/12) : mètres ÷ temps écoulé entre le début et la fin de
+     chacun de ses passages, additionnés — production, arrêts et calage
+     compris, nuit entre deux passages non, périodes sans données retirées.
+   - **Passages d'un dossier**, lus dans la saisie : de « 01 Démarrer un
+     dossier » à « 89 Fin de production » ; fin_dossier = 1 clôture le
+     dossier, 0 le laisse reprendre au passage suivant (relève, lendemain :
+     9932781 a fait quatre passages du 14 au 16/12). « 87 Départ personnel »
+     interrompt aussi, « 86 Arrivée personnel » reprend un dossier non
+     clôturé. Codes en configuration (`MACHINE_CODE_FIN_PRODUCTION`,
+     `_ARRIVEE`, `_DEPART`). Hors passage, un segment n'a pas de dossier.
+   - **Dossier en cours** au-dessus du journal, et sous le résumé du jour la
+     liste des dossiers passés ce jour-là : chacun sur tous ses passages
+     (14 jours en arrière au plus, jusqu'à la clôture précédente).
    - Vue En direct seulement, superadmin pendant l'essai.
    - **Poste en cours** : le conducteur déclare dans la vue son arrivée, son
      départ et le dossier sur lequel il est (à l'heure qu'il est, ou à une
      heure d'aujourd'hui de moins de 12 h). Table `declarations` de la base
      historique (schéma 6), retirables en cas d'erreur, journal d'audit. La
      plus récente information l'emporte, qu'elle vienne d'une déclaration ou
-     d'une saisie de production ; une arrivée ou un dossier déclarés valent
-     14 h au plus, un départ efface le conducteur. Un dossier déclaré ouvre un
+     d'une saisie de production ; sans rien pendant 14 h, plus personne n'est
+     en poste. « Dossier terminé » se déclare aussi (clôture). Un dossier déclaré ouvre un
      calage comme « Démarrer un dossier ». Suggestions : comptes de
      fabrication et opérateurs vus sur la machine, dossiers en cours et en
      attente au planning.

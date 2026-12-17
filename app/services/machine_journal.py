@@ -22,10 +22,18 @@ arrêt) :
   conducteur a expliqué par un calage aussi ;
 - sans données : le collecteur ne lisait pas l'automate.
 
+Passages d'un dossier : il court de « Démarrer un dossier » (ou d'un dossier
+déclaré) à « Fin de production », à un départ du personnel ou à un autre
+dossier. « Fin de production » avec fin_dossier = 1 (ou « Dossier terminé »
+déclaré) le clôture ; sinon il reprend au passage suivant (relève, lendemain).
+
 Vitesses (choix d'Eugène) :
 - vitesse en marche : mètres produits ÷ temps où la machine tourne ;
-- vitesse effective : mètres produits ÷ (production + arrêts), arrêts compris.
-Le calage et les périodes sans données n'entrent dans aucune des deux.
+- vitesse effective : celle du dossier, mètres produits ÷ temps écoulé entre
+  le début et la fin de chacun de ses passages, additionnés (production,
+  arrêts et calage compris ; la nuit entre deux passages non). Seules les
+  périodes sans données sont retirées : on ne sait pas ce qu'a fait la
+  machine.
 
 Étude : docs/donnees-machine-opcua.md.
 """
@@ -39,20 +47,22 @@ from app.services import machine_signaux as ms
 from config import (
     MACHINE_CATEGORIES_ARRET,
     MACHINE_CATEGORIES_CALAGE,
+    MACHINE_CODE_ARRIVEE,
     MACHINE_CODE_DEBUT_DOSSIER,
+    MACHINE_CODE_DEPART,
+    MACHINE_CODE_FIN_PRODUCTION,
     MACHINE_TROU_S,
 )
 
-# Une saisie plus vieille ne dit plus qui est en poste (comme le rapprochement).
-ECART_MAX_MIN = 480
-# Une arrivée ou un dossier déclarés sans suite ne valent plus au-delà.
+# Sans aucune saisie ni déclaration pendant ce temps, plus personne n'est en
+# poste et le passage du dossier s'arrête (départ oublié).
 DECLARATION_MAX_H = 14
 # Une déclaration se fait à l'heure qu'il est, ou à une heure passée de moins de :
 DECLARATION_RECUL_H = 12
-TYPES_DECLARATION = ("arrivee", "depart", "dossier")
+TYPES_DECLARATION = ("arrivee", "depart", "dossier", "fin")
 TEXTE_MAX = 120
-# Recherche du début du dossier en cours.
-DOSSIER_RECUL_JOURS = 7
+# Recherche des passages d'un dossier.
+DOSSIER_RECUL_JOURS = 14
 COMMENTAIRE_MAX = 500
 
 
@@ -105,40 +115,136 @@ def _declarations(source_id, debut_ms, fin_ms):
             (source_id, debut_ms, fin_ms))]
 
 
+def _etat_vide():
+    return {"dossier": "", "actif": False, "clos": False, "conducteur": "", "operation": "",
+            "dossier_origine": None, "conducteur_origine": None, "conducteur_ms": None}
+
+
 class Contexte:
-    """Dossier et conducteur à un instant, d'après les saisies de production
-    et les déclarations faites dans la vue : la plus récente l'emporte. Une
-    saisie de plus de 8 h ne dit plus qui est en poste ; une arrivée ou un
-    dossier déclarés valent 14 h au plus, un départ efface le conducteur."""
+    """Dossier et conducteur dans le temps, d'après les saisies de production
+    et les déclarations faites dans la vue : la plus récente l'emporte.
+
+    `actif` : un passage du dossier est en cours (de « Démarrer un dossier » ou
+    d'un dossier déclaré, jusqu'à « Fin de production », un départ ou un
+    dossier terminé). Une arrivée reprend le dernier dossier s'il n'est pas
+    clôturé. Sans rien pendant DECLARATION_MAX_H, le passage s'arrête et plus
+    personne n'est en poste."""
+
+    LIMITE_MS = DECLARATION_MAX_H * 3_600_000
 
     def __init__(self, saisies, declarations):
         evs = [(_ms(s["quand"]), 0, "saisie", s) for s in saisies]
         evs += [(d["ts_ms"], 1, "declaration", d) for d in declarations]
         self.evs = sorted(evs, key=lambda e: (e[0], e[1]))
+        self.changements = []            # [(ts, état valable à partir de ts)]
+        e = _etat_vide()
+        dernier = None
+        for ts, _, genre, x in self.evs:
+            if dernier is not None and (e["actif"] or e["conducteur"]) and ts - dernier > self.LIMITE_MS:
+                e = dict(e, actif=False, conducteur="", conducteur_origine=None)
+                self.changements.append((dernier + self.LIMITE_MS, e))
+            e = dict(e)
+            self._appliquer(e, ts, genre, x)
+            self.changements.append((ts, e))
+            dernier = ts
+        if dernier is not None and (e["actif"] or e["conducteur"]):
+            self.changements.append((dernier + self.LIMITE_MS,
+                                     dict(e, actif=False, conducteur="", conducteur_origine=None)))
+
+    @staticmethod
+    def _appliquer(e, ts, genre, x):
+        def conducteur(nom, origine):
+            e.update(conducteur=nom, conducteur_origine=origine if nom else None, conducteur_ms=ts if nom else None)
+
+        def dossier(no, origine):
+            if no != e["dossier"]:
+                e.update(dossier=no, clos=False)
+            e.update(dossier_origine=origine, actif=True, clos=False)
+
+        def reprendre():
+            if e["dossier"] and not e["clos"]:
+                e["actif"] = True
+
+        if genre == "saisie":
+            code = x["code"]
+            e["operation"] = x["operation"]
+            if code == MACHINE_CODE_ARRIVEE:
+                if x["operateur"]:
+                    conducteur(x["operateur"], "saisie")
+                reprendre()
+            elif code == MACHINE_CODE_DEPART:
+                conducteur("", None)
+                e["actif"] = False
+            elif code == MACHINE_CODE_FIN_PRODUCTION:
+                if x["no_dossier"] and x["no_dossier"] != e["dossier"]:
+                    e.update(dossier=x["no_dossier"], dossier_origine="saisie")
+                e["actif"] = False
+                if x.get("fin_dossier"):
+                    e["clos"] = True
+            else:
+                if x["operateur"]:
+                    conducteur(x["operateur"], "saisie")
+                if x["no_dossier"]:
+                    dossier(x["no_dossier"], "saisie")
+                else:
+                    reprendre()
+        elif x["type"] == "arrivee":
+            conducteur(x["conducteur"], "declaration")
+            reprendre()
+        elif x["type"] == "depart":
+            conducteur("", None)
+            e["actif"] = False
+        elif x["type"] == "dossier":
+            dossier(x["no_dossier"], "declaration")
+        elif x["type"] == "fin":
+            e.update(actif=False, clos=True)
+
+    @staticmethod
+    def _cle(e):
+        return (e["dossier"], e["actif"], e["clos"], e["conducteur"])
+
+    def bascules(self, debut_ms, fin_ms):
+        """Instants de [debut, fin] où le dossier, son passage ou le conducteur
+        changent (une saisie qui ne change rien ne coupe pas un segment)."""
+        sortie, avant = [], self._cle(self.a(debut_ms))
+        for ts, e in self.changements:
+            if debut_ms < ts < fin_ms and self._cle(e) != avant:
+                sortie.append(ts)
+            if ts > debut_ms:
+                avant = self._cle(e)
+        return sortie
 
     def a(self, t_ms):
-        r = {"conducteur": "", "dossier": "", "conducteur_ms": None, "dossier_ms": None,
-             "conducteur_origine": None, "dossier_origine": None, "operation": ""}
-        for ts, _, genre, e in self.evs:
+        r = _etat_vide()
+        for ts, e in self.changements:
             if ts > t_ms:
                 break
-            if genre == "saisie":
-                r["operation"] = e["operation"]
-                if e["operateur"]:
-                    r.update(conducteur=e["operateur"], conducteur_ms=ts, conducteur_origine="saisie")
-                if e["no_dossier"]:
-                    r.update(dossier=e["no_dossier"], dossier_ms=ts, dossier_origine="saisie")
-            elif e["type"] == "arrivee":
-                r.update(conducteur=e["conducteur"], conducteur_ms=ts, conducteur_origine="declaration")
-            elif e["type"] == "depart":
-                r.update(conducteur="", conducteur_ms=ts, conducteur_origine="declaration")
-            elif e["type"] == "dossier":
-                r.update(dossier=e["no_dossier"], dossier_ms=ts, dossier_origine="declaration")
-        for cle in ("conducteur", "dossier"):
-            limite = ECART_MAX_MIN * 60_000 if r[cle + "_origine"] == "saisie" else DECLARATION_MAX_H * 3_600_000
-            if r[cle] and t_ms - r[cle + "_ms"] > limite:
-                r[cle] = ""
-        return r
+            r = e
+        return dict(r)
+
+    def morceaux(self, debut_ms, fin_ms):
+        """[{debut, fin, etat, clos_fin}] couvrant [debut, fin] ; `clos_fin` :
+        le passage s'achève par la clôture de son dossier."""
+        bornes = [debut_ms] + self.bascules(debut_ms, fin_ms) + [fin_ms]
+        sortie = []
+        for i in range(len(bornes) - 1):
+            if bornes[i + 1] <= bornes[i]:
+                continue
+            etat = self.a(bornes[i])
+            apres = self.a(bornes[i + 1]) if i + 1 < len(bornes) - 1 or bornes[i + 1] < fin_ms else None
+            sortie.append({"debut": bornes[i], "fin": bornes[i + 1], "etat": etat,
+                           "clos_fin": bool(apres and etat["actif"] and apres["clos"]
+                                            and apres["dossier"] == etat["dossier"])})
+        return sortie
+
+
+def _contexte(conn, src, source_id, debut_ms, fin_ms):
+    """Contexte et saisies utiles à [debut, fin] (14 h d'historique avant)."""
+    avant = debut_ms - Contexte.LIMITE_MS - 3_600_000
+    saisies = ms._saisies_machine(conn, src["machine"], ms._ms_local(avant),
+                                  ms._ms_local(fin_ms) + timedelta(minutes=ms.MACHINE_RAPPROCHEMENT_MARGE_MIN))
+    decls = _declarations(source_id, avant, fin_ms + 1)
+    return Contexte(saisies, decls), saisies, decls
 
 
 def codes_arret(conn):
@@ -231,10 +337,7 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
         segs.append({"type": "production", "debut_ms": t, "fin_ms": z, "ouvert": z >= maintenant_ms})
 
     # Saisies : dossier et conducteur en vigueur, cause saisie, débuts de calage.
-    saisies = ms._saisies_machine(conn, src["machine"], ms._ms_local(a) - timedelta(minutes=ECART_MAX_MIN),
-                                  ms._ms_local(z) + timedelta(minutes=ms.MACHINE_RAPPROCHEMENT_MARGE_MIN))
-    decls = _declarations(source_id, a - DECLARATION_MAX_H * 3_600_000, z)
-    contexte = Contexte(saisies, decls)
+    contexte, saisies, decls = _contexte(conn, src, source_id, a, z)
     interruptions = [(e["debut_ms"], e["f"]) for e in grands]
     debuts_calage = [_ms(s["quand"]) for s in saisies
                      if s["code"] == MACHINE_CODE_DEBUT_DOSSIER or s["categorie"] in MACHINE_CATEGORIES_CALAGE]
@@ -246,10 +349,11 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
         stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]))
         fenetres.append((t0, stable if stable is not None else z))
 
-    # Coupe aux débuts de calage et aux déclarations (un segment porte un seul
-    # dossier, un seul conducteur), puis type calage sur ce qui tombe dedans.
+    # Coupe aux débuts de calage et aux changements de contexte (un segment
+    # porte un seul passage de dossier, un seul conducteur), puis type calage
+    # sur ce qui tombe dedans.
     coupes = sorted({c for f in fenetres for c in f if a < c < z}
-                    | {x["ts_ms"] for x in decls if a < x["ts_ms"] < z})
+                    | set(contexte.bascules(a, z)))
     morceaux = []
     for sg in segs:
         bornes = [sg["debut_ms"]] + [c for c in coupes if sg["debut_ms"] < c < sg["fin_ms"]] + [sg["fin_ms"]]
@@ -297,7 +401,7 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             "en_cours": m["ouvert"], "debut_connu": m.get("debut_connu", True),
             "fin_connue": m.get("fin_connue", True),
             "metres": metres,
-            "dossier": ctx["dossier"],
+            "dossier": ctx["dossier"] if ctx["actif"] else "",
             "conducteur": ctx["conducteur"],
             "evenement_id": m.get("evenement_id"),
         }
@@ -360,56 +464,72 @@ def totaux(segs):
         "calage_s": int(calage), "sans_donnees_s": int(trou),
         "metres": metres,
         "vitesse_en_marche": round(metres / (marche / 60)) if metres is not None and marche >= 60 else None,
-        "vitesse_effective": round(metres / ((prod + arret) / 60))
-        if metres is not None and prod + arret >= 60 else None,
+        "vitesse_effective": round(metres / ((prod + arret + calage) / 60))
+        if metres is not None and prod + arret + calage >= 60 else None,
+    }
+
+
+def bilan_dossier(conn, source_id, no_dossier, ancre_ms, maintenant_ms=None):
+    """Bilan d'un dossier sur tous ses passages : ceux qui entourent `ancre_ms`
+    et ne sont séparés par aucune clôture du dossier (14 jours en arrière au
+    plus). Vitesse effective = mètres ÷ temps de ces passages additionnés."""
+    src = _source(conn, source_id)
+    maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
+    debut = ancre_ms - DOSSIER_RECUL_JOURS * 86_400_000
+    ctx, _, _ = _contexte(conn, src, source_id, debut, maintenant_ms)
+    siens = [m for m in ctx.morceaux(debut, maintenant_ms)
+             if m["etat"]["actif"] and m["etat"]["dossier"] == no_dossier]
+    # Morceaux contigus = un même passage.
+    passages = []
+    for m in siens:
+        if passages and passages[-1]["fin"] == m["debut"] and not passages[-1]["clos_fin"]:
+            passages[-1].update(fin=m["fin"], clos_fin=m["clos_fin"])
+        else:
+            passages.append(dict(m))
+    if not passages:
+        return None
+    k = max([i for i, p in enumerate(passages) if p["debut"] <= ancre_ms] or [0])
+    g = k
+    while g > 0 and not passages[g - 1]["clos_fin"]:
+        g -= 1
+    d = k
+    while d < len(passages) - 1 and not passages[d]["clos_fin"]:
+        d += 1
+    run = passages[g:d + 1]
+    segs = []
+    for p in run:
+        segs += segments(conn, source_id, p["debut"], p["fin"], maintenant_ms)
+    en_cours = run[-1]["fin"] >= maintenant_ms
+    t = totaux(segs)
+    return {
+        "no_dossier": no_dossier,
+        "passages": [{"debut": ms._ms_local(p["debut"]).strftime("%d/%m %H:%M"),
+                      "fin": None if p["fin"] >= maintenant_ms else ms._ms_local(p["fin"]).strftime("%d/%m %H:%M"),
+                      "duree_s": int((p["fin"] - p["debut"]) / 1000)} for p in run],
+        "debut": ms._ms_local(run[0]["debut"]).strftime("%d/%m %H:%M"),
+        "en_cours": en_cours, "clos": run[-1]["clos_fin"],
+        "duree_s": int(sum(p["fin"] - p["debut"] for p in run) / 1000),
+        "donnees_depuis": None if not segs or segs[0]["debut_ms"] <= run[0]["debut"] + 1000
+        else ms._ms_local(segs[0]["debut_ms"]).strftime("%d/%m %H:%M"),
+        "totaux": t,
     }
 
 
 def dossier_en_cours(conn, source_id, maintenant_ms=None):
     """Poste en cours : conducteur et dossier, déclarés dans la vue ou lus
-    dans la saisie, avec le bilan du dossier depuis son début (sa
-    déclaration, sinon son « Démarrer un dossier »)."""
+    dans la saisie, avec le bilan du dossier sur tous ses passages."""
     src = _source(conn, source_id)
     maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
-    now = ms._ms_local(maintenant_ms)
-    saisies = ms._saisies_machine(conn, src["machine"], now - timedelta(minutes=ECART_MAX_MIN), now)
-    decls = _declarations(source_id, maintenant_ms - DECLARATION_MAX_H * 3_600_000, maintenant_ms + 1)
-    ctx = Contexte(saisies, decls).a(maintenant_ms)
+    ctx = _contexte(conn, src, source_id, maintenant_ms, maintenant_ms)[0].a(maintenant_ms)
     sortie = {
-        "no_dossier": ctx["dossier"], "dossier_origine": ctx["dossier_origine"] if ctx["dossier"] else None,
-        "conducteur": ctx["conducteur"], "conducteur_origine": ctx["conducteur_origine"] if ctx["conducteur"] else None,
+        "no_dossier": ctx["dossier"], "actif": ctx["actif"], "clos": ctx["clos"],
+        "dossier_origine": ctx["dossier_origine"] if ctx["dossier"] else None,
+        "conducteur": ctx["conducteur"], "conducteur_origine": ctx["conducteur_origine"],
         "conducteur_depuis": _heure(ctx["conducteur_ms"])[:5] if ctx["conducteur"] else None,
-        "operation": ctx["operation"], "debut": None, "demarre": False, "donnees_depuis": None, "totaux": None,
+        "operation": ctx["operation"], "bilan": None,
     }
-    if not ctx["dossier"]:
-        return sortie
-    if ctx["dossier_origine"] == "declaration":
-        debut = ms._ms_local(ctx["dossier_ms"])
-        sortie["demarre"] = True
-    else:
-        r = conn.execute(
-            "SELECT MAX(date_operation) FROM production_data WHERE machine = ? AND no_dossier = ? "
-            "AND operation_code = ? AND COALESCE(est_annule, 0) = 0 AND date_operation <= ? "
-            "AND date_operation >= ?",
-            (src["machine"], ctx["dossier"], MACHINE_CODE_DEBUT_DOSSIER, now.strftime("%Y-%m-%dT%H:%M:%S"),
-             (now - timedelta(days=DOSSIER_RECUL_JOURS)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
-        debut_txt = r[0] if r and r[0] else None
-        sortie["demarre"] = bool(debut_txt)
-        if not debut_txt:
-            r = conn.execute(
-                "SELECT MIN(date_operation) FROM production_data WHERE machine = ? AND no_dossier = ? "
-                "AND COALESCE(est_annule, 0) = 0 AND date_operation <= ? AND date_operation >= ?",
-                (src["machine"], ctx["dossier"], now.strftime("%Y-%m-%dT%H:%M:%S"),
-                 (now - timedelta(days=DOSSIER_RECUL_JOURS)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
-            debut_txt = r[0]
-        debut = datetime.strptime(str(debut_txt)[:19], "%Y-%m-%dT%H:%M:%S")
-    segs = segments(conn, source_id, _ms(debut), maintenant_ms, maintenant_ms)
-    sortie.update(
-        debut=debut.strftime("%d/%m %H:%M"),
-        donnees_depuis=None if not segs or segs[0]["debut_ms"] <= _ms(debut) + 1000
-        else ms._ms_local(segs[0]["debut_ms"]).strftime("%d/%m %H:%M"),
-        totaux=totaux(segs),
-    )
+    if ctx["dossier"]:
+        sortie["bilan"] = bilan_dossier(conn, source_id, ctx["dossier"], maintenant_ms, maintenant_ms)
     return sortie
 
 
@@ -445,7 +565,15 @@ def journal(conn, source_id, jour, maintenant_ms=None):
     debut, fin = _ms(j0), _ms(j0 + timedelta(days=1))
     segs = segments(conn, source_id, debut, fin, maintenant_ms)
     decls = [{**x, "heure": _heure(x["ts_ms"])} for x in _declarations(source_id, debut, fin)]
-    return {"segments": segs, "totaux": totaux(segs), "declarations": decls}
+    # Dossiers passés ce jour-là, chacun sur tous ses passages.
+    dossiers, vus = [], set()
+    for sg in reversed(segs):
+        if sg["dossier"] and sg["dossier"] not in vus:
+            vus.add(sg["dossier"])
+            b = bilan_dossier(conn, source_id, sg["dossier"], sg["debut_ms"], maintenant_ms)
+            if b:
+                dossiers.append(b)
+    return {"segments": segs, "totaux": totaux(segs), "declarations": decls, "dossiers": dossiers}
 
 
 # ─── Qualification d'un arrêt ────────────────────────────────────────
@@ -515,13 +643,16 @@ def declarer(conn, source_id, genre, par, conducteur="", no_dossier="", heure=""
         raise ValueError("Indiquer le conducteur qui arrive.")
     if genre == "dossier" and not no_dossier:
         raise ValueError("Indiquer le numéro de dossier.")
-    if genre == "depart":
-        now = ms._ms_local(t)
-        saisies = ms._saisies_machine(conn, src["machine"], now - timedelta(minutes=ECART_MAX_MIN), now)
-        ctx = Contexte(saisies, _declarations(source_id, t - DECLARATION_MAX_H * 3_600_000, t + 1)).a(t)
-        if not ctx["conducteur"]:
-            raise ValueError("Aucun conducteur en poste à cette heure.")
-        conducteur = ctx["conducteur"]
+    if genre in ("depart", "fin"):
+        ctx = _contexte(conn, src, source_id, t, t)[0].a(t)
+        if genre == "depart":
+            if not ctx["conducteur"]:
+                raise ValueError("Aucun conducteur en poste à cette heure.")
+            conducteur = ctx["conducteur"]
+        else:
+            if not ctx["dossier"] or ctx["clos"]:
+                raise ValueError("Aucun dossier à terminer à cette heure.")
+            no_dossier = ctx["dossier"]
     le = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
     with ms.historique_db() as h:
         cur = h.execute(

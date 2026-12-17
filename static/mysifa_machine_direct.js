@@ -245,7 +245,7 @@
     trou: { lib: "Sans données", cls: "md-seg-trou" },
   };
   var DEF_MARCHE = "Mètres produits ÷ temps où la machine tourne (micro-arrêts retirés).";
-  var DEF_EFFECTIVE = "Mètres produits ÷ (production + arrêts) : ce que la machine sort réellement, arrêts compris. Le calage n'y entre pas.";
+  var DEF_EFFECTIVE = "Mètres produits ÷ temps écoulé entre le début et la fin de chaque passage du dossier, additionnés : production, arrêts et calage compris, nuit entre deux passages non. Seules les périodes sans données sont retirées.";
 
   function blocArrets(sid) {
     var b = { sid: sid, jour: aujourdhui(), data: null, erreur: null, ouverts: {}, charge: 0, chargement: false,
@@ -361,7 +361,8 @@
   }
 
   // Pastilles d'un bilan (jour ou dossier).
-  function bilan(cible, t, seuil) {
+  // `dossier` : bilan d'un dossier (la vitesse effective n'a de sens que là).
+  function bilan(cible, t, seuil, dossier) {
     if (!t) return;
     cible.appendChild(puce("Production " + longueur(t.production_s), "md-puce-prod",
       "Temps où la machine tourne, micro-arrêts compris (" + longueur(t.micro_s) + ")."));
@@ -374,12 +375,27 @@
       "Le collecteur ne lisait pas l'automate : ni production, ni arrêt."));
     if (t.metres != null) cible.appendChild(puce(nombre(t.metres, 0) + " m", "", "Mètres comptés par la machine en production."));
     if (t.vitesse_en_marche != null) cible.appendChild(puce("En marche " + nombre(t.vitesse_en_marche, 0) + " m/min", "", "Vitesse en marche : " + DEF_MARCHE));
-    if (t.vitesse_effective != null) cible.appendChild(puce("Effective " + nombre(t.vitesse_effective, 0) + " m/min", "md-puce-fort", "Vitesse effective : " + DEF_EFFECTIVE));
+    if (dossier && t.vitesse_effective != null) cible.appendChild(puce("Effective " + nombre(t.vitesse_effective, 0) + " m/min", "md-puce-fort",
+      "Vitesse effective : " + DEF_EFFECTIVE + (dossier.passages ? "\n" + dossier.passages.map(function (x) {
+        return x.debut + " → " + (x.fin ? x.fin.slice(-5) : "en cours") + " (" + longueur(x.duree_s) + ")";
+      }).join("\n") : "")));
     if (t.a_qualifier) cible.appendChild(puce(t.a_qualifier + " à qualifier", "md-puce-warn",
       "Arrêts sans cause : ni saisie du conducteur, ni qualification ici."));
   }
 
-  var LIB_DECL = { arrivee: "Arrivée", depart: "Départ", dossier: "Dossier" };
+  var LIB_DECL = { arrivee: "Arrivée", depart: "Départ", dossier: "Dossier", fin: "Dossier terminé" };
+  var FEM_DECL = { arrivee: true };
+
+  // État d'un dossier en quelques mots.
+  function etatDossier(x) {
+    if (x.en_cours) return "en cours";
+    return x.clos ? "terminé" : "interrompu";
+  }
+
+  function texteBilan(x) {
+    var n = x.passages.length;
+    return n + " passage" + (n > 1 ? "s" : "") + " depuis le " + x.debut + " · " + longueur(x.duree_s);
+  }
 
   function rendreDossier(b, d) {
     var z = b.dossier;
@@ -391,11 +407,14 @@
     var tete = el("div", "md-poste-tete");
     tete.appendChild(el("div", "md-arrets-titre", "Poste en cours"));
     var actions = el("div", "md-poste-actions");
-    [["arrivee", "Arrivée"], ["depart", "Départ"], ["dossier", "Changer de dossier"]].forEach(function (x) {
+    [["arrivee", "Arrivée"], ["depart", "Départ"], ["dossier", "Changer de dossier"], ["fin", "Dossier terminé"]].forEach(function (x) {
       var bt = el("button", "md-bouton md-bouton-discret" + (b.poste === x[0] ? " md-bouton-actif" : ""), x[1]);
       bt.type = "button";
-      bt.disabled = b.envoi || (x[0] === "depart" && !s.conducteur);
-      if (x[0] === "depart" && !s.conducteur) bt.title = "Aucun conducteur en poste.";
+      var bloque = (x[0] === "depart" && !s.conducteur) ? "Aucun conducteur en poste."
+        : (x[0] === "fin" && (!s.no_dossier || s.clos)) ? "Aucun dossier à terminer." : "";
+      bt.disabled = b.envoi || !!bloque;
+      bt.title = bloque || (x[0] === "fin" ? "Le dossier est clôturé : un prochain passage du même numéro repartira de zéro."
+        : x[0] === "depart" ? "Interrompt le dossier en cours ; l'arrivée suivante le reprend." : "");
       bt.addEventListener("click", function () {
         b.poste = b.poste === x[0] ? null : x[0];
         b.posteBrouillon = { texte: "", heure: "" };
@@ -411,7 +430,9 @@
     var l1 = el("div", "md-saisie-ligne");
     l1.appendChild(el("span", "md-saisie-op", s.no_dossier ? "Dossier " + s.no_dossier : "Aucun dossier"));
     var meta = [];
-    if (s.no_dossier && s.debut) meta.push((s.dossier_origine === "declaration" ? "déclaré le " : s.demarre ? "démarré le " : "saisi depuis le ") + s.debut);
+    var bl = s.bilan;
+    if (s.no_dossier) meta.push(s.actif ? "en cours" : s.clos ? "terminé" : "interrompu");
+    if (bl) meta.push(texteBilan(bl));
     meta.push(s.conducteur ? s.conducteur + (s.conducteur_depuis ? " depuis " + s.conducteur_depuis : "") : "aucun conducteur en poste");
     var m = el("span", "md-saisie-meta", meta.join(" · "));
     m.title = "Dossier " + (s.dossier_origine === "declaration" ? "déclaré ici" : s.dossier_origine === "saisie" ? "lu dans la saisie de production" : "inconnu")
@@ -420,11 +441,11 @@
     l1.appendChild(m);
     z.appendChild(l1);
     if (b.poste) z.appendChild(formulairePoste(b, d));
-    if (s.donnees_depuis) z.appendChild(el("div", "md-qualifier-apercu",
-      "Données machine depuis le " + s.donnees_depuis + " seulement : le début du dossier n'est pas compté."));
-    if (s.totaux) {
+    if (bl && bl.donnees_depuis) z.appendChild(el("div", "md-qualifier-apercu",
+      "Données machine depuis le " + bl.donnees_depuis + " seulement : le début du dossier n'est pas compté."));
+    if (bl && bl.totaux) {
       var p = el("div", "md-arrets-resume");
-      bilan(p, s.totaux, longueur(d.seuil_s));
+      bilan(p, bl.totaux, longueur(d.seuil_s), bl);
       z.appendChild(p);
     }
   }
@@ -435,8 +456,8 @@
     var br = b.posteBrouillon || (b.posteBrouillon = { texte: "", heure: "" });
     var f = el("div", "md-qualifier-ligne md-poste-form");
     var champ = null;
-    if (genre === "depart") {
-      f.appendChild(el("span", "md-saisie-meta", "Départ de " + s.conducteur));
+    if (genre === "depart" || genre === "fin") {
+      f.appendChild(el("span", "md-saisie-meta", genre === "depart" ? "Départ de " + s.conducteur : "Terminer le dossier " + s.no_dossier));
     } else {
       champ = el("input", "md-qualifier-com");
       champ.type = "text";
@@ -501,7 +522,7 @@
       var j = await poster("/api/machine/journal/declarer", corps);
       var x = j.declaration;
       b.poste = null;
-      b.message = { ok: true, texte: LIB_DECL[x.type] + " enregistré" + (x.type === "arrivee" ? "e" : "") + " à " + x.heure.slice(0, 5) + "." };
+      b.message = { ok: true, texte: LIB_DECL[x.type] + " enregistré" + (FEM_DECL[x.type] ? "e" : "") + " à " + x.heure.slice(0, 5) + "." };
     } catch (e) {
       b.message = { ok: false, texte: e.message };
     } finally {
@@ -516,7 +537,7 @@
     b.envoi = true; b.message = null;
     try {
       await poster("/api/machine/journal/declaration/retirer", { source_id: b.sid, id: x.id });
-      b.message = { ok: true, texte: LIB_DECL[x.type] + " de " + x.heure.slice(0, 5) + " retiré" + (x.type === "arrivee" ? "e" : "") + "." };
+      b.message = { ok: true, texte: LIB_DECL[x.type] + " de " + x.heure.slice(0, 5) + " retiré" + (FEM_DECL[x.type] ? "e" : "") + "." };
     } catch (e) {
       b.message = { ok: false, texte: e.message };
     } finally {
@@ -530,9 +551,9 @@
   function ligneDeclaration(b, x) {
     var r = el("div", "md-decl");
     r.appendChild(el("span", "md-decl-heure", x.heure.slice(0, 5)));
-    var txt = LIB_DECL[x.type] + " · " + (x.type === "dossier" ? x.no_dossier : x.conducteur || "");
+    var txt = LIB_DECL[x.type] + " · " + (x.type === "dossier" || x.type === "fin" ? x.no_dossier : x.conducteur || "");
     r.appendChild(el("span", "md-decl-texte", txt));
-    r.title = LIB_DECL[x.type] + " déclaré" + (x.type === "arrivee" ? "e" : "") + " par " + (x.par || "?")
+    r.title = LIB_DECL[x.type] + " déclaré" + (FEM_DECL[x.type] ? "e" : "") + " par " + (x.par || "?")
       + " le " + String(x.le || "").replace("T", " à ").slice(0, 19);
     if (b.jour === aujourdhui()) {
       var conf = b.retrait === x.id;
@@ -563,6 +584,25 @@
     var d = b.data;
     rendreDossier(b, d);
     bilan(b.resume, d.totaux, longueur(d.seuil_s));
+    if ((d.dossiers || []).length) {
+      var dz = el("div", "md-dossiers");
+      d.dossiers.forEach(function (x) {
+        var l = el("div", "md-dossier-ligne");
+        l.appendChild(el("span", "md-dossier-no", "Dossier " + x.no_dossier));
+        l.appendChild(el("span", "md-dossier-meta", etatDossier(x) + " · " + texteBilan(x)));
+        var pz = el("span", "md-dossier-puces");
+        var t = x.totaux;
+        if (t.metres != null) pz.appendChild(puce(nombre(t.metres, 0) + " m", "", "Mètres comptés en production sur tous les passages du dossier."));
+        if (t.vitesse_en_marche != null) pz.appendChild(puce("En marche " + nombre(t.vitesse_en_marche, 0), "", "Vitesse en marche (m/min) : " + DEF_MARCHE));
+        if (t.vitesse_effective != null) pz.appendChild(puce("Effective " + nombre(t.vitesse_effective, 0) + " m/min", "md-puce-fort",
+          "Vitesse effective : " + DEF_EFFECTIVE + "\n" + x.passages.map(function (p) {
+            return p.debut + " → " + (p.fin ? p.fin.slice(-5) : "en cours") + " (" + longueur(p.duree_s) + ")";
+          }).join("\n")));
+        l.appendChild(pz);
+        dz.appendChild(l);
+      });
+      b.resume.appendChild(dz);
+    }
     if (b.erreur) b.resume.appendChild(puce("Mise à jour en échec", "md-puce-warn", b.erreur));
     if (b.message) {
       var msg = el("div", "md-message" + (b.message.ok ? " md-message-ok" : " md-message-err"), b.message.texte);
