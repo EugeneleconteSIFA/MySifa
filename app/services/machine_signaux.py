@@ -1080,11 +1080,14 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
         en_cours = a["fin_ms"] is None
         fin = a["fin_ms"] if not en_cours else maintenant_ms
         duree_s = max(0, int(round((fin - a["debut_ms"]) / 1000)))
+        # Les totaux du jour ne comptent que la part de l'arrêt dans ce jour
+        # (un arrêt de la nuit commence la veille).
+        dans_jour = max(0, int(round((min(fin, fin_ms) - max(a["debut_ms"], debut_ms)) / 1000)))
         if not en_cours and duree_s < duree_min_s:
             micro_nb += 1
-            micro_s += duree_s
+            micro_s += dans_jour
             continue
-        total_s += duree_s
+        total_s += dans_jour
         causes = []
         for al in alarmes:
             # Active à un moment de [minute d'avant, fin de l'arrêt].
@@ -1094,8 +1097,15 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
                 lib = v.get("libelle") or libelle_par_defaut(v.get("nom") or "")
                 if lib and lib not in [c["libelle"] for c in causes]:
                     causes.append({"libelle": lib, "role": al["type"],
-                                   "heure": _ms_local(al["debut_ms"]).strftime("%H:%M:%S")})
-        causes.sort(key=lambda c: c["role"] != "alarme")
+                                   "heure": _ms_local(al["debut_ms"]).strftime("%H:%M:%S"),
+                                   "debut_ms": al["debut_ms"],
+                                   # Levée bien avant l'arrêt : présente, pas déclencheuse.
+                                   "deja_active": al["debut_ms"] < a["debut_ms"] - avant_ms})
+        # D'abord ce qui s'est levé juste avant ou pendant l'arrêt, dans l'ordre
+        # d'apparition, alarmes avant avertissements ; puis ce qui était déjà là.
+        causes.sort(key=lambda c: (c["deja_active"], c["role"] != "alarme", c["debut_ms"]))
+        for c in causes:
+            del c["debut_ms"]
         justif, vigueur = rapprocher(saisies, _ms_local(a["debut_ms"]), _ms_local(fin))
         if not justif:
             non_saisis += 1
@@ -1109,6 +1119,7 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
             "debut_ms": a["debut_ms"], "fin_ms": a["fin_ms"],
             "duree_s": duree_s, "en_cours": en_cours,
             "debut_connu": bool(a["debut_connu"]),
+            "veille": a["debut_ms"] < debut_ms,
             "causes": causes,
             "saisie": _saisie_json(justif),
             "en_vigueur": None if justif else _saisie_json(vigueur),

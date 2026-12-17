@@ -79,3 +79,4 @@
 .md-spark-svg{display:block;width:100%;height:28px;color:var(--accent);margin-top:2px}
 @media (max-width:600px){.md-arret-ligne{grid-template-columns:auto auto minmax(0,1fr) auto;row-gap:4px}.md-arret-cause{grid-column:1/-1;order:5}}
 .perf-eco .md-arret-chevron,.reduce-anim .md-arret-chevron{transition:none}
+.md-cause-terne{color:var(--muted)}
