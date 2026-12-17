@@ -56,7 +56,7 @@
 .md-puce-muet{color:var(--muted)}
 .md-arrets-liste{display:flex;flex-direction:column;gap:4px;max-height:360px;overflow-y:auto}
 .md-arrets-vide{font-size:13px;color:var(--muted);padding:6px 2px}
-.md-arret{border:1px solid var(--border);border-radius:10px;background:var(--bg);overflow:hidden}
+.md-arret{flex-shrink:0;border:1px solid var(--border);border-radius:10px;background:var(--bg);overflow:hidden}
 .md-arret-encours{border-color:var(--warn)}
 .md-arret-ligne{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto auto;align-items:center;gap:10px;width:100%;padding:8px 10px;background:none;border:0;color:var(--text);font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .md-arret-heure{font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -1469,7 +1469,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <link rel="stylesheet" href="/static/mysifa_dock.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_pesees.css?v=6">
 <link rel="stylesheet" href="/static/mysifa_aide_machine.css?v=1">
-<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=4">
+<link rel="stylesheet" href="/static/mysifa_machine_direct.css?v=5">
 <link rel="stylesheet" href="/static/mysifa_maint_saisie.css?v=5">
 <link rel="stylesheet" href="/static/mysifa_poids_colle.css?v=3">
 <link rel="stylesheet" href="/static/mysifa_postit.css?v=12">
