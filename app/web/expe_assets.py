@@ -109,7 +109,7 @@ tr:hover .expe-trp-contact-acts,
 .expe-trp-field label{display:block;font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;
   letter-spacing:.5px;margin-bottom:6px}
 .expe-trp-field input[type="text"],.expe-trp-field input[type="email"],.expe-trp-field input[type="tel"],
-.expe-trp-field input[type="number"]{width:100%;padding:12px 16px;background:var(--bg);border:1px solid var(--border);
+.expe-trp-field input[type="number"]{width:100%;padding:12px 16px;background:var(--card);border:1px solid var(--border);
   border-radius:10px;color:var(--text);font-size:14px;font-family:inherit;outline:none}
 .expe-trp-field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 12%,transparent)}
 .expe-trp-checks{display:flex;flex-direction:column;gap:8px}
@@ -380,8 +380,8 @@ function expeTrpZonesBadges(tr){
   const z=[];
   if(tr.zone_france)z.push('France');
   if(tr.zone_france_hors_paris)z.push('Hors Paris');
-  if(tr.zone_affretement)z.push('Affrètement >6 pal.');
-  if(tr.zone_messagerie)z.push('Messagerie <6 pal.');
+  if(tr.zone_affretement)z.push('Affrètement');
+  if(tr.zone_messagerie)z.push('Messagerie');
   return z;
 }
 
@@ -575,6 +575,8 @@ function openTransporteurModal(id){
       zone_france_hors_paris:!!Number(tr.zone_france_hors_paris),
       zone_affretement:!!Number(tr.zone_affretement),
       zone_messagerie:!!Number(tr.zone_messagerie),
+      palette_max:tr.palette_max!=null&&tr.palette_max!==''?String(tr.palette_max):'',
+      messagerie_grille_palettes_max:tr.messagerie_grille_palettes_max!=null?Number(tr.messagerie_grille_palettes_max):null,
       actif:tr.actif==null?true:!!Number(tr.actif),
       tarif_filename:tr.tarif_filename||'',
       tarif_url:tr.tarif_url||'',
@@ -587,6 +589,7 @@ function openTransporteurModal(id){
       nom:'',taxe_carburant_pct:'0',contact_nom:'',
       contact_portail_url:'',contact_emails:[''],contact_tels:[{numero:'',service:''}],contact_tel:'',
       zone_france:true,zone_france_hors_paris:false,zone_affretement:false,zone_messagerie:false,
+      palette_max:'',messagerie_grille_palettes_max:null,
       actif:true,tarif_filename:'',tarif_url:'',couleur:'',langue:'fr'
     };
   }
@@ -1052,6 +1055,15 @@ function renderTarifsOnglet(){
   return h('div',null,...kids);
 }
 
+// Capacité saisie dans la fiche : vide = sans limite (null), un entier >= 1
+// sinon. Toute autre saisie rend undefined, que l'enregistrement refuse.
+function expeTrpCapaciteSaisie(){
+  const v=String(T.form.palette_max==null?'':T.form.palette_max).trim().replace(',','.');
+  if(!v)return null;
+  const n=Number(v);
+  return Number.isInteger(n)&&n>=1?n:undefined;
+}
+
 function expeTrpBodyFromForm(){
   const emails=(T.form.contact_emails||[])
     .map(e=>(e||'').trim())
@@ -1070,6 +1082,7 @@ function expeTrpBodyFromForm(){
     zone_france_hors_paris:T.form.zone_france_hors_paris?1:0,
     zone_affretement:T.form.zone_affretement?1:0,
     zone_messagerie:T.form.zone_messagerie?1:0,
+    palette_max:expeTrpCapaciteSaisie(),
     couleur:T.form.couleur||null,
     langue:T.form.langue||'fr',
     actif:T.form.actif?1:0
@@ -1080,6 +1093,7 @@ async function saveTransporteur(){
   if(T.saving)return;
   const body=expeTrpBodyFromForm();
   if(!body.nom){showToast('Nom du transporteur obligatoire','danger');return;}
+  if(body.palette_max===undefined){showToast('Capacité invalide — nombre entier de palettes, 1 ou plus, ou vide pour sans limite.','danger');return;}
   T.saving=true;
   render();
   try{
@@ -1440,6 +1454,28 @@ function renderExpeTranspPanel(){
   return overlay;
 }
 
+// Capacité du transporteur, en palettes : au-delà, le comparateur le déclare
+// « capacité dépassée ». Vide = sans limite. Quand elle dépasse la grille
+// messagerie à la palette, la fiche le dit : entre les deux, aucun prix.
+function expeTrpChampCapacite(f){
+  const grille=f.messagerie_grille_palettes_max;
+  const aide=h('div',{className:'expe-trp-drop-hint'});
+  const majAide=()=>{
+    const n=expeTrpCapaciteSaisie();
+    aide.textContent=(grille!=null&&n!=null&&n!==undefined&&n>grille)
+      ?'La grille messagerie à la palette s\'arrête à '+grille+' palette'+(grille>1?'s':'')
+        +' : de '+(grille+1)+' à '+n+', le comparateur n\'aura pas de prix.'
+      :'';
+    aide.style.display=aide.textContent?'':'none';
+  };
+  const inp=h('input',{type:'number',id:'expe-trp-capacite',min:'1',step:'1',
+    value:f.palette_max!=null?String(f.palette_max):'',placeholder:'Sans limite'});
+  inp.addEventListener('input',e=>{T.form.palette_max=e.target.value;majAide();});
+  majAide();
+  return h('div',{className:'expe-trp-field',style:{marginTop:'12px'}},
+    h('label',{htmlFor:'expe-trp-capacite'},'Capacité max (palettes)'),inp,aide);
+}
+
 function renderExpeTransporteurModal(){
   if(!T.modalOpen)return null;
   const isEdit=T.editId!=null;
@@ -1630,9 +1666,10 @@ function renderExpeTransporteurModal(){
       h('div',{className:'expe-trp-checks'},
         mkCheck('France','zone_france'),
         mkCheck('France hors Paris','zone_france_hors_paris'),
-        mkCheck('Affrètement (> 6 palettes)','zone_affretement'),
-        mkCheck('Messagerie / Ramasse (< 6 palettes)','zone_messagerie')
-      )
+        mkCheck('Affrètement','zone_affretement'),
+        mkCheck('Messagerie / Ramasse','zone_messagerie')
+      ),
+      expeTrpChampCapacite(f)
     );
     box.appendChild(ident);
     box.appendChild(contact);
@@ -1961,13 +1998,38 @@ function renderExpeComparateurTarifs(){
   return wrap;
 }
 
-function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
+// Type d'envoi proposé pour un nombre de palettes. Plus de seuil écrit dans
+// le code : la messagerie reste proposée tant qu'un transporteur actif de
+// messagerie a une grille à la palette qui couvre ce nombre, dans la limite
+// de sa capacité. Les grilles qui montent, le seuil monte avec elles.
+// Liste des transporteurs pas encore chargée : rien à comparer, on garde le
+// type demandé (messagerie par défaut) plutôt que de deviner un camion.
+function expeSeuilPalettesMessagerie(){
+  let seuil=0;
+  for(const tr of (T.list||[])){
+    if(!Number(tr.actif)||!Number(tr.zone_messagerie))continue;
+    let cap=tr.messagerie_grille_palettes_max!=null?Number(tr.messagerie_grille_palettes_max):0;
+    if(tr.palette_max!=null&&tr.palette_max!=='')cap=Math.min(cap,Number(tr.palette_max));
+    if(cap>seuil)seuil=cap;
+  }
+  return seuil;
+}
+function expeTypeEnvoiPourPalettes(nb,defaut){
+  const n=Number(nb)||0;
+  const repli=defaut||'messagerie';
+  if(n<=0||!(T.list||[]).length)return repli;
+  return n>expeSeuilPalettesMessagerie()?'affretement':repli;
+}
+
+async function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
+  try{ if(!T.list.length&&!T.loading)await loadTransporteurs(); }catch(_e){}
+  const typeEnvoi=expeTypeEnvoiPourPalettes(nb_palette);
   S.comparateur_form={
     poids_total_kg:poids,
     nb_palette:nb_palette,
     code_postal_destination:cp,
     pays_destination:EXPE_CMP_PAYS_DEFAUT,
-    type_envoi:nb_palette>=6?'affretement':'messagerie',
+    type_envoi:typeEnvoi,
     _source_depart_id:departId
   };
   set({expeTab:'comparateur'});
@@ -1980,7 +2042,7 @@ function ouvrirComparateurDepuisDepart(departId,poids,nb_palette,cp){
       if(fPoids)fPoids.value=poids||'';
       if(fPal)fPal.value=nb_palette||'';
       if(fCp)fCp.value=cp||'';
-      if(fType)fType.value=nb_palette>=6?'affretement':'messagerie';
+      if(fType)fType.value=typeEnvoi;
       const fPays=document.getElementById('cmp-pays');
       if(fPays)fPays.value=EXPE_CMP_PAYS_DEFAUT;
       if(typeof lancerComparateur==='function')void lancerComparateur();
@@ -2069,6 +2131,8 @@ async function chargerProspects(){
 // demande pour l'envoyer : deux gestes pour une seule intention.
 async function ouvrirModalNouvelleDemande(departPreRempli){
   const d=departPreRempli||{};
+  // La liste sert à proposer le type d'envoi : chargée avant le formulaire.
+  if(d.nb_palette){ try{ if(!T.list.length&&!T.loading)await loadTransporteurs(); }catch(_e){} }
   set({expeDevisModal:{type:'nouvelle',step:1,departId:d.id||null,checks:{},form:{
     client:d.client||'',
     poids_total_kg:d.poids_total_kg!=null?String(d.poids_total_kg):'',
@@ -2076,7 +2140,7 @@ async function ouvrirModalNouvelleDemande(departPreRempli){
     code_postal_destination:d.code_postal_destination||'',
     pays_destination:d.pays_destination||EXPE_DEVIS_PAYS_DEFAUT,
     adresse_livraison:d.adresse_livraison||'',
-    type_envoi:(d.nb_palette||0)>=6?'affretement':(d.type_envoi||'messagerie'),
+    type_envoi:expeTypeEnvoiPourPalettes(d.nb_palette,d.type_envoi||'messagerie'),
     type_palette:'',
     contraintes:'',
     piece_jointe_file:null
@@ -4264,8 +4328,8 @@ const EXPE_ZONE_COLORS = {
 const EXPE_ZONE_LABELS = {
   france: 'France',
   france_hors_paris: 'France hors Paris',
-  affretement: 'Affrètement (> 6 pal.)',
-  messagerie: 'Messagerie / Ramasse (< 6 pal.)'
+  affretement: 'Affrètement',
+  messagerie: 'Messagerie / Ramasse'
 };
 
 const C = {
