@@ -116,11 +116,13 @@ function _expeModale() {
   if (typeof N !== 'undefined' && N.avis && N.avis.depart_id) return { cle: 'avis', id: N.avis.depart_id + ':' + (N.avis.sens || 'appreciation') };
   if (S.expePilModal && S.expePilModal.cle) return { cle: 'transport', id: S.expePilModal.cle };
   if (S.expeEmModal && S.expeEmModal.id != null) return { cle: 'email', id: S.expeEmModal.id };
-  if (typeof T !== 'undefined' && T.modalOpen) {
+  // Fiche ouverte dans la page : elle n'appartient qu'à l'onglet Transporteurs.
+  if (typeof T !== 'undefined' && T.modalOpen && (!T.inline || S.expeTab === 'transporteurs')) {
     const extra = {};
     if (T.modalTab && T.modalTab !== 'fiche') extra.transporteur_onglet = T.modalTab;
     if (T.modalTab === 'tarifs' && T.tarifs_revalo) extra.revalo = 'ouverte';
     if (T.modalTab === 'note' && N.histFiltre && N.histFiltre !== 'tous') extra.avis_filtre = N.histFiltre;
+    if (T.inline && T.section) extra.section = T.section;
     return { cle: 'transporteur', id: T.editId != null ? T.editId : 'nouveau', extra };
   }
   const cb = S.expeCarb;
@@ -158,6 +160,7 @@ function expeParams() {
     // Section repliable, mémorisée par le navigateur : l'adresse la porte
     // aussi, pour qu'un lien l'ouvre.
     if (typeof expeThSectionOuverte === 'function' && expeThSectionOuverte()) p.thematiques = 'ouvertes';
+    if (typeof T !== 'undefined' && T.typeFiltre) p.filtre = T.typeFiltre;
   } else if (tab === 'comparateur') {
     const f = S.comparateur_form;
     if (f && f.code_postal_destination) {
@@ -233,6 +236,10 @@ function expeLireFiltres(u, complet) {
   } else if (tab === 'devis') {
     const f = ou('filtre', 'ouverte');
     if (f !== undefined && ['ouverte', 'historique', 'toutes', 'corbeille'].indexOf(f) !== -1) S.devis_filtre = f;
+  } else if (tab === 'transporteurs') {
+    const f = ou('filtre', '');
+    if (f !== undefined && typeof T !== 'undefined' && typeof EXPE_TRP_FILTRES !== 'undefined'
+        && EXPE_TRP_FILTRES.some(x => x.cle === f)) T.typeFiltre = f;
   } else if (tab === 'zones') {
     const e = ou('envoi', 'affretement');
     if (e !== undefined && typeof Z !== 'undefined') {
@@ -342,6 +349,8 @@ const _EXPE_REOUVRIR = {
     if (o === 'tarifs' && u.get('revalo', null) === 'ouverte' && T.modalOpen) expeRevaloOuvrir();
     const af = u.get('avis_filtre', null);
     if (af) N.histFiltre = af;
+    const sec = u.get('section', null, ['ident', 'contact', 'zones']);
+    if (sec && T.inline && (!o || o === 'fiche') && expeCanWrite()) T.section = sec;
     render();
   },
   demande_taxe: async () => { await _expeAttendre(() => S.expeCarb && S.expeCarb.list); expeCarbOuvrirDemande(); },
