@@ -1942,6 +1942,10 @@ MACHINE_DIRECT_MUET_S = int(os.getenv("MACHINE_DIRECT_MUET_S", "60"))
 # minutes après sa fin reste rapproché).
 MACHINE_AVANT_ARRET_S = int(os.getenv("MACHINE_AVANT_ARRET_S", "60"))
 MACHINE_RAPPROCHEMENT_MARGE_MIN = int(os.getenv("MACHINE_RAPPROCHEMENT_MARGE_MIN", "5"))
+# Collecteur 1.3 : un marqueur « je lis l'automate » toutes les 30 s. Plus de
+# MACHINE_TROU_S sans rien de lui : période sans données, l'arrêt en cours
+# s'arrête à la dernière lecture au lieu de s'allonger à l'aveugle.
+MACHINE_TROU_S = int(os.getenv("MACHINE_TROU_S", "120"))
 # Catégories d'opération qui disent « la machine tourne » : elles ne justifient
 # pas un arrêt. Toute autre catégorie saisie pendant l'arrêt le justifie.
 MACHINE_CATEGORIES_MARCHE = ("production",)

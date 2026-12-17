@@ -183,6 +183,8 @@ def test_bout_en_bout():
     assert par_nom["bPorteAlm"] == [False, True], par_nom["bPorteAlm"]
     assert par_nom["rTotal"] == [None], par_nom["rTotal"]
     assert par_nom["bCouteauPB_mmi"] == [False], par_nom["bCouteauPB_mmi"]
+    # Marqueur « je lis » (1.3) : dès la première lecture, puis toutes les 30 s.
+    assert par_nom.get(col.MARQUEUR_LECTURE), "aucun marqueur de lecture envoyé"
     assert len(cles) == len(set(cles)), "doublon envoyé"
     assert pendant_panne < len(cles), "rien n'a attendu dans le tampon"
     assert reste == 0, f"{reste} valeur(s) restées en tampon"

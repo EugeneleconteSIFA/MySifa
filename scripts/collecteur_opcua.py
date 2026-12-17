@@ -53,7 +53,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.2"
+VERSION = "1.3"
 LOT_DEFAUT = 2000
 ENVOI_S = 2.0
 RELIRE_CONFIG_S = 300
@@ -64,6 +64,12 @@ ATTENTE_MAX_S = 60
 # l'automate répond. Sans lui, « à l'arrêt » et « collecteur coupé » se
 # confondraient.
 BATTEMENT_S = 20
+# Marqueur « je lis l'automate », mis dans le tampon comme une valeur : il
+# repart avec elles après une coupure du VPS. Son absence prolongée dit à
+# MySifa que personne ne lisait (poste éteint, automate injoignable), et un
+# arrêt n'y est plus prolongé à l'aveugle.
+MARQUEUR_LECTURE = "__lecture"
+VIE_S = 30
 
 log = logging.getLogger("collecteur")
 
@@ -275,11 +281,15 @@ async def boucle_lecture(cfg, filtre, tampon, arret, essai=None, etat=None):
                 filtre.derniers.clear()          # nouvelle session : photo complète
                 etat["automate_ok"] = True
                 attente = 1
+                derniere_vie = 0
                 while not arret.is_set():
                     debut = time.time()
                     valeurs = await client.read_values(noeuds)
                     ts = int(time.time() * 1000)
                     chang = filtre.filtrer(noms, valeurs, ts)
+                    if essai is None and ts - derniere_vie >= VIE_S * 1000:
+                        chang.append((MARQUEUR_LECTURE, ts, 1))
+                        derniere_vie = ts
                     if essai is not None:
                         essai.extend(chang)
                     else:

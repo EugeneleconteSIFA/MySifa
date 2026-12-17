@@ -12,6 +12,8 @@ Données machine (OPC UA) : arrêts détectés et rapprochement avec la saisie
 - le rapprochement trouve la saisie qui explique l'arrêt, et dit « non saisi »
   quand seule une opération de production était en cours ;
 - l'état en direct suit le seuil de la source ;
+- un trou de données (collecteur muet) coupe l'arrêt en cours au lieu de
+  l'allonger, et n'entre pas dans les totaux ;
 - la route est fermée aux rôles sans accès, et rien n'écrit dans la saisie.
 
 Lancer : python3 tests/test_machine_arrets.py
@@ -202,6 +204,58 @@ def test_rattrapage_premiere_detection():
     _envoyer(sid, [(600, VITESSE, 96)])
     arrets = [e for e in _evenements(sid) if e["type"] == "arret"]
     assert [(e["debut_ms"] - T0, e["fin_ms"] - T0) for e in arrets] == [(60_000, 180_000)], arrets
+
+
+def test_trou_de_donnees():
+    """Collecteur 1.3 : marqueur « je lis » toutes les 30 s. Plus de
+    MACHINE_TROU_S sans rien : l'arrêt en cours s'arrête à la dernière
+    lecture (fin inconnue) et la période devient un trou, hors totaux."""
+    with get_db() as conn:
+        m = conn.execute("SELECT id FROM machines WHERE COALESCE(code, '') <> 'C2' "
+                         "ORDER BY id DESC LIMIT 1").fetchone()
+        sid = ms.creer_source(conn, m["id"], {"libelle": "Essai trou",
+                                               "adresse": "opc.tcp://10.0.0.8:4840"})
+        ms.declarer_variables(conn, sid, {VITESSE: 0})
+        vid = conn.execute("SELECT id FROM machine_variables WHERE source_id = ? AND nom = ?",
+                           (sid, VITESSE)).fetchone()[0]
+        ms.modifier_variable(conn, vid, {"role": "vitesse"})
+    L = ms.MARQUEUR_LECTURE
+    # Ancien collecteur, sans marqueur : 800 s sans valeur ne font pas de trou.
+    _envoyer(sid, [(-1000, VITESSE, 100), (-900, VITESSE, 0)])
+    _envoyer(sid, [(-100, VITESSE, 0.5), (0, VITESSE, 100)])
+    # Collecteur 1.3 : arrêt à 60, dernière lecture à 90, plus rien jusqu'à 600.
+    _envoyer(sid, [(0, L, 1), (30, L, 1), (60, VITESSE, 0), (60, L, 1), (90, L, 1)])
+    _envoyer(sid, [(600, L, 1), (600, VITESSE, 0)])
+    # Tampon rejoué après une coupure du VPS : les marqueurs couvrent, pas de trou.
+    _envoyer(sid, [(630, L, 1), (660, L, 1), (690, L, 1), (700, VITESSE, 100), (720, L, 1)])
+    # Arrêt en cours au moment où le collecteur se tait.
+    _envoyer(sid, [(750, VITESSE, 0), (750, L, 1), (780, L, 1)])
+
+    evs = _evenements(sid)
+    vues = [(e["type"], e["debut_ms"] - T0, None if e["fin_ms"] is None else e["fin_ms"] - T0,
+             e["debut_connu"], e["fin_connue"]) for e in evs]
+    assert vues == [
+        ("arret", -900_000, 0, 1, 1),
+        ("arret", 60_000, 90_000, 1, 0),          # coupé par le trou, fin inconnue
+        ("trou", 90_000, 600_000, 1, 1),
+        ("arret", 600_000, 700_000, 0, 1),        # début inconnu : « ≤ 600 »
+        ("arret", 750_000, None, 1, 1),
+    ], vues
+    # Rejouer le même lot ne recrée rien.
+    _envoyer(sid, [(600, L, 1), (600, VITESSE, 0)])
+    assert len(_evenements(sid)) == len(evs)
+
+    with get_db() as conn:
+        r = ms.arrets_du_jour(conn, sid, JOUR, maintenant_ms=T0 + 1_000_000)
+    par_debut = {a["debut_ms"] - T0: a for a in r["arrets"]}
+    assert par_debut[60_000]["fin_connue"] is False and par_debut[60_000]["duree_s"] == 30
+    assert par_debut[600_000]["debut_connu"] is False
+    en_cours = par_debut[750_000]
+    assert en_cours["en_cours"] and not en_cours["fin_connue"] and en_cours["duree_s"] == 30, en_cours
+    assert [(t["debut_ms"] - T0, t["en_cours"]) for t in r["trous"]] == [
+        (90_000, False), (780_000, True)], r["trous"]
+    # Les trous ne comptent pas dans la durée d'arrêt du jour.
+    assert r["total"]["duree_s"] == 900 + 30 + 100 + 30, r["total"]
 
 
 def test_rapprocher_regles():

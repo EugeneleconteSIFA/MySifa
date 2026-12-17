@@ -48,10 +48,14 @@ from config import (
     MACHINE_RAPPROCHEMENT_MARGE_MIN,
     MACHINE_SIGNAUX_BRUTS_DB,
     MACHINE_SIGNAUX_DB,
+    MACHINE_TROU_S,
 )
 
 journal = logging.getLogger(__name__)
 
+# Nom réservé : le collecteur 1.3 l'envoie toutes les 30 s tant qu'il lit
+# l'automate. Jamais rangé comme variable, il sert à repérer les trous.
+MARQUEUR_LECTURE = "__lecture"
 LOT_MAX = 5000                 # valeurs par envoi ; au-delà, le collecteur découpe
 AVANCE_TOLEREE_MS = 5 * 60_000  # horloge du poste en avance : tolérance
 TEXTE_MAX = 200
@@ -119,6 +123,11 @@ _SCHEMA_HIST = {
                curseur_ms INTEGER NOT NULL,
                etat       TEXT    NOT NULL
            )""",
+    ],
+    # Trous de données : un arrêt coupé par un trou a une fin inconnue (il a
+    # duré AU MOINS jusque-là). Le trou lui-même est un événement « trou ».
+    4: [
+        "ALTER TABLE evenements ADD COLUMN fin_connue INTEGER NOT NULL DEFAULT 1",
     ],
 }
 
@@ -298,6 +307,7 @@ def enregistrer_lot(conn_prod, source_id, valeurs, collecteur="", version="",
 
     rejets = []
     propres = []
+    lectures = []
     for i, item in enumerate(valeurs):
         nom = item.get("n")
         ts = item.get("t")
@@ -312,6 +322,9 @@ def enregistrer_lot(conn_prod, source_id, valeurs, collecteur="", version="",
             continue
         if ts > plafond:
             rejets.append({"index": i, "motif": "horodatage dans le futur (horloge du poste ?)"})
+            continue
+        if nom == MARQUEUR_LECTURE:
+            lectures.append(ts)
             continue
         try:
             v = normaliser(item.get("v"))
@@ -384,7 +397,7 @@ def enregistrer_lot(conn_prod, source_id, valeurs, collecteur="", version="",
     # valeurs sont déjà rangées, seule la détection de ce lot manquerait.
     try:
         detecter(conn_prod, source_id,
-                 [(connues[nom][0], ts, v) for nom, ts, v, _ in propres])
+                 [(connues[nom][0], ts, v) for nom, ts, v, _ in propres], lectures)
     except Exception:
         journal.exception("Détection des arrêts : lot de la source %s ignoré.", source_id)
 
@@ -849,26 +862,38 @@ def _ouvrir(h, source_id, type_, variable_id, debut_ms, debut_connu):
         (source_id, type_, variable_id, debut_ms)).fetchone()[0]
 
 
-def _fermer(h, ev_id, fin_ms):
-    h.execute("UPDATE evenements SET fin_ms = ? WHERE id = ? AND fin_ms IS NULL", (fin_ms, ev_id))
+def _fermer(h, ev_id, fin_ms, fin_connue=True):
+    h.execute("UPDATE evenements SET fin_ms = ?, fin_connue = ? WHERE id = ? AND fin_ms IS NULL",
+              (fin_ms, 1 if fin_connue else 0, ev_id))
     r = h.execute("SELECT debut_ms FROM evenements WHERE id = ?", (ev_id,)).fetchone()
     return r[0] if r else None
 
 
-def detecter(conn_prod, source_id, valeurs):
+def detecter(conn_prod, source_id, valeurs, lectures=()):
     """Ouvre et ferme les arrêts et alarmes d'après un lot reçu.
 
     `valeurs` : [(variable_id, ts_ms, valeur)], dans n'importe quel ordre.
+    `lectures` : horodatages des marqueurs « je lis » du collecteur 1.3.
+    Toute valeur reçue prouve aussi que le collecteur lisait à cet instant.
+    Une fois les marqueurs vus pour une source, plus de MACHINE_TROU_S sans
+    rien reçu est un trou : arrêts et alarmes ouverts y sont coupés à la
+    dernière lecture (fin inconnue), et l'état repart de zéro après.
     Renvoie {"ouverts": n, "fermes": n}."""
     vitesse_id, alarmes = _variables_suivies(conn_prod, source_id)
     suivies = [(ts, vid, v) for vid, ts, v in valeurs if vid == vitesse_id or vid in alarmes]
-    if not suivies:
+    # Instants de lecture : 1 = marqueur, 0 = simple valeur reçue.
+    vus = {ts: 0 for _, ts, _ in valeurs}
+    vus.update({ts: 1 for ts in lectures})
+    if not suivies and not vus:
         return {"ouverts": 0, "fermes": 0}
     seuil, duree_min_s = _parametres_arret(conn_prod, source_id)
 
     with historique_db() as h:
         premiere = h.execute("SELECT 1 FROM detection WHERE source_id = ?",
                              (source_id,)).fetchone() is None
+    if premiere and not suivies:
+        # Le rattrapage part de la première valeur suivie : l'attendre.
+        return {"ouverts": 0, "fermes": 0}
     if premiere:
         depuis = min(ts for ts, _, _ in suivies) - RATTRAPAGE_H * 3_600_000
         ids = [i for i in [vitesse_id, *alarmes] if i is not None]
@@ -877,7 +902,12 @@ def detecter(conn_prod, source_id, valeurs):
                 suivies.extend((r["ts_ms"], vid, r["valeur"]) for r in b.execute(
                     "SELECT ts_ms, valeur FROM signaux WHERE variable_id = ? AND ts_ms >= ?",
                     (vid, depuis)))
-    suivies.sort(key=lambda x: (x[0], x[1]))
+    # Une entrée par instant de lecture (vid None), avant les valeurs du même
+    # instant : le trou se constate avant de traiter ce qui arrive après lui.
+    entrees = [(ts, -1, None, m) for ts, m in vus.items()]
+    entrees += [(ts, vid, v, None) for ts, vid, v in suivies]
+    entrees.sort(key=lambda x: (x[0], x[1]))
+    trou_ms = MACHINE_TROU_S * 1000
 
     ouverts = 0
     arrets_fermes = []
@@ -891,10 +921,28 @@ def detecter(conn_prod, source_id, valeurs):
             etat.update({"vitesse_id": vitesse_id, "en_arret": None, "arret_id": None})
         actives = etat.setdefault("alarmes", {})      # {id: [actif, ev_id]}
 
-        for ts, vid, v in suivies:
+        for ts, vid, v, marqueur in entrees:
             if curseur is not None and ts < curseur:
                 continue
             curseur = ts if curseur is None else max(curseur, ts)
+            if vid == -1:
+                dernier = etat.get("dernier_vu")
+                if etat.get("marqueurs") and dernier is not None and ts - dernier > trou_ms:
+                    if etat.get("en_arret") is True and etat.get("arret_id"):
+                        debut = _fermer(h, etat["arret_id"], dernier, fin_connue=False)
+                        if debut is not None:
+                            arrets_fermes.append((etat["arret_id"], debut, dernier))
+                    for cle, (prec, ev_id) in actives.items():
+                        if prec is True and ev_id:
+                            _fermer(h, ev_id, dernier, fin_connue=False)
+                    actives.clear()
+                    etat["en_arret"] = None
+                    etat["arret_id"] = None
+                    _fermer(h, _ouvrir(h, source_id, "trou", 0, dernier, True), ts)
+                if marqueur:
+                    etat["marqueurs"] = True
+                etat["dernier_vu"] = ts if dernier is None else max(dernier, ts)
+                continue
             if vid == vitesse_id:
                 if _num(v) is None:
                     continue
@@ -1059,13 +1107,26 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
 
     with historique_db() as h:
         evs = [dict(r) for r in h.execute(
-            "SELECT id, type, variable_id, debut_ms, fin_ms, debut_connu, avant FROM evenements "
+            "SELECT id, type, variable_id, debut_ms, fin_ms, debut_connu, fin_connue, avant "
+            "FROM evenements "
             "WHERE source_id = ? AND debut_ms < ? AND (fin_ms IS NULL OR fin_ms > ?) "
             "ORDER BY debut_ms",
             (source_id, fin_ms, debut_ms - avant_ms))]
+        r = h.execute("SELECT etat FROM detection WHERE source_id = ?", (source_id,)).fetchone()
+    etat = json.loads(r["etat"]) if r else {}
+    # Collecteur muet en ce moment : ce qui est « en cours » ne l'est que
+    # jusqu'à sa dernière lecture, la suite est un trou ouvert.
+    muet_depuis = None
+    if etat.get("marqueurs") and etat.get("dernier_vu") is not None \
+            and maintenant_ms - etat["dernier_vu"] > MACHINE_TROU_S * 1000:
+        muet_depuis = etat["dernier_vu"]
     arrets = [e for e in evs if e["type"] == "arret" and e["debut_ms"] < fin_ms
               and (e["fin_ms"] is None or e["fin_ms"] > debut_ms)]
     alarmes = [e for e in evs if e["type"] in _TYPES_ALARME]
+    trous = [e for e in evs if e["type"] == "trou" and e["debut_ms"] < fin_ms
+             and e["fin_ms"] is not None and e["fin_ms"] > debut_ms]
+    if muet_depuis is not None and muet_depuis < fin_ms:
+        trous.append({"debut_ms": muet_depuis, "fin_ms": None})
 
     saisies = _saisies_machine(conn_prod, src["machine"],
                                _ms_local(debut_ms) - timedelta(hours=9),
@@ -1079,6 +1140,10 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
     for a in arrets:
         en_cours = a["fin_ms"] is None
         fin = a["fin_ms"] if not en_cours else maintenant_ms
+        fin_connue = bool(a["fin_connue"])
+        if en_cours and muet_depuis is not None:
+            fin = max(a["debut_ms"], muet_depuis)
+            fin_connue = False
         duree_s = max(0, int(round((fin - a["debut_ms"]) / 1000)))
         # Les totaux du jour ne comptent que la part de l'arrêt dans ce jour
         # (un arrêt de la nuit commence la veille).
@@ -1119,11 +1184,25 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
             "debut_ms": a["debut_ms"], "fin_ms": a["fin_ms"],
             "duree_s": duree_s, "en_cours": en_cours,
             "debut_connu": bool(a["debut_connu"]),
+            "fin_connue": fin_connue,
+            "fin_vue": None if fin_connue else _ms_local(fin).strftime("%H:%M:%S"),
             "veille": a["debut_ms"] < debut_ms,
             "causes": causes,
             "saisie": _saisie_json(justif),
             "en_vigueur": None if justif else _saisie_json(vigueur),
             "avant": avant,
+        })
+
+    lignes_trous = []
+    for t in sorted(trous, key=lambda t: t["debut_ms"]):
+        f = t["fin_ms"] if t["fin_ms"] is not None else maintenant_ms
+        lignes_trous.append({
+            "debut": _ms_local(t["debut_ms"]).strftime("%H:%M:%S"),
+            "fin": None if t["fin_ms"] is None else _ms_local(t["fin_ms"]).strftime("%H:%M:%S"),
+            "debut_ms": t["debut_ms"], "fin_ms": t["fin_ms"],
+            "duree_s": max(0, int(round((f - t["debut_ms"]) / 1000))),
+            "en_cours": t["fin_ms"] is None,
+            "veille": t["debut_ms"] < debut_ms,
         })
 
     variables = {}
@@ -1138,6 +1217,7 @@ def arrets_du_jour(conn_prod, source_id, jour, maintenant_ms=None):
         "seuil_s": duree_min_s, "seuil_vitesse": src["arret_vitesse_max"],
         "avant_s": MACHINE_AVANT_ARRET_S,
         "arrets": lignes,
+        "trous": lignes_trous,
         "total": {"nb": len(lignes), "duree_s": total_s, "non_saisis": non_saisis},
         "micro": {"nb": micro_nb, "duree_s": micro_s},
         "variables": variables,
