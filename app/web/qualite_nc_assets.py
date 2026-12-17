@@ -790,7 +790,7 @@ async function ncEmailClient(sid){
   const pj=files.length?`<div class="nc-mail-pj">${files.map(f=>`<label class="nc-opt"><input type="checkbox" class="nc-mail-f" value="${f.id}"${f.suivi_id===sid?' checked':''}> <span>${escHtml(f.original_name||'')}${f.suivi_id===sid?'<small>joint à cette étape</small>':''}</span></label>`).join('')}</div>`
     :'<div class="form-hint">Aucun fichier sur cette NC.</div>';
   const chips=(d.contacts||[]).length?`<div class="nc-mail-chips">${d.contacts.map(a=>`<button type="button" class="nc-mail-chip" data-a="${escAttr(a)}" onclick="ncMailAjouterDest(this.dataset.a)">+ ${escHtml(a)}</button>`).join('')}</div>`:'';
-  document.getElementById('mroot').innerHTML=`<div class="modal-ov" onclick="if(event.target===this)ncFermerModale()"><div class="modal lg ncx" onclick="event.stopPropagation()">
+  _ncMroot().innerHTML=`<div class="modal-ov" onclick="if(event.target===this)ncFermerModale()"><div class="modal lg ncx" onclick="event.stopPropagation()">
     <button type="button" class="modal-close" onclick="ncFermerModale()">×</button>
     <div class="modal-title">Écrire au client</div>
     ${d.deja_envoye_at?`<div class="nc-banner archive" style="margin-bottom:12px">${NC_ICO.mail} Déjà envoyé le ${escHtml(fmtDateTime(d.deja_envoye_at))} à ${escHtml(d.deja_envoye_dest||'')}.</div>`:''}
@@ -848,7 +848,7 @@ function ncConfirmerCloture(){
   if(!(n.analyse_causes||'').trim()) manque.push('la cause');
   if(!(n.action_corrective||'').trim()) manque.push('les actions correctives');
   if(n.type_nc==='client'&&!n.ar_client_envoye) manque.push('l\'accusé de réception client');
-  document.getElementById('mroot').innerHTML=`<div class="modal-ov" onclick="if(event.target===this)ncFermerModale()"><div class="modal ncx" style="max-width:460px" onclick="event.stopPropagation()">
+  _ncMroot().innerHTML=`<div class="modal-ov" onclick="if(event.target===this)ncFermerModale()"><div class="modal ncx" style="max-width:460px" onclick="event.stopPropagation()">
     <button type="button" class="modal-close" onclick="ncFermerModale()">×</button>
     <div class="modal-title">Clôturer et archiver cette NC ?</div>
     <p style="font-size:13px;color:var(--text2);line-height:1.6;margin:0">Elle quitte la liste des NC en cours et rejoint les archives. Elle pourra être rouverte à tout moment.</p>
@@ -859,6 +859,9 @@ function ncConfirmerCloture(){
     </div>
   </div></div>`;
 }
+// #mroot n'existe pas dans le gabarit de MyQualité : chaque fenêtre le crée
+// au besoin. Sans lui, l'aperçu d'une pièce jointe ne s'ouvrait jamais.
+function _ncMroot(){ return document.getElementById('mroot')||(function(){ const d=document.createElement('div'); d.id='mroot'; document.body.appendChild(d); return d; })(); }
 function ncFermerModale(){ const m=document.getElementById('mroot'); if(m) m.innerHTML=''; _ncApercuLiberer(); }
 
 // ─── Aperçu d'une pièce jointe ──────────────────────────────────────
@@ -875,7 +878,7 @@ async function ncApercu(fid){
   const et=f.suivi_id?(n.suivis||[]).find(s=>s.id===f.suivi_id):null;
   const ou=et?`Étape du ${fmtDate(et.date_action)}`:'Pièce de la NC';
   const nav=files.length>1?`<button type="button" class="nc-ap-btn" title="Pièce précédente" onclick="ncApercu(${files[(i-1+files.length)%files.length].id})">‹</button><span class="nc-ap-pos">${i+1} / ${files.length}</span><button type="button" class="nc-ap-btn" title="Pièce suivante" onclick="ncApercu(${files[(i+1)%files.length].id})">›</button>`:'';
-  document.getElementById('mroot').innerHTML=`<div class="nc-ap-ov" onclick="if(event.target===this)ncFermerModale()"><div class="nc-ap" onclick="event.stopPropagation()">
+  _ncMroot().innerHTML=`<div class="nc-ap-ov" onclick="if(event.target===this)ncFermerModale()"><div class="nc-ap" onclick="event.stopPropagation()">
     <div class="nc-ap-tete">
       <div class="nc-ap-nom"><b id="nc-ap-titre"></b><small>${escHtml(ou)} · ${escHtml(fmtDate(f.uploaded_at))}</small></div>
       ${nav}
