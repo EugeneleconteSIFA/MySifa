@@ -320,14 +320,36 @@
       "Aucune opération d'arrêt saisie pendant l'arrêt ou dans les " + "minutes qui suivent."));
     if (m.nb) b.resume.appendChild(puce(m.nb + " micro-arrêt" + (m.nb > 1 ? "s" : "") + " · " + longueur(m.duree_s), "md-puce-muet",
       "Arrêts de moins de " + seuil + ", comptés en bloc."));
+    var trous = d.trous || [];
+    if (trous.length) {
+      var tt = trous.reduce(function (x, y) { return x + y.duree_s; }, 0);
+      b.resume.appendChild(puce("Sans données · " + longueur(tt), "md-puce-muet",
+        "Périodes où le collecteur ne lisait pas l'automate (poste éteint, réseau coupé). Non comptées dans les arrêts."));
+    }
     if (b.erreur) b.resume.appendChild(puce("Mise à jour en échec", "md-puce-warn", b.erreur));
 
-    if (!d.arrets.length) {
+    if (!d.arrets.length && !trous.length) {
       b.liste.appendChild(el("div", "md-arrets-vide",
         b.jour === auj ? "Aucun arrêt d'au moins " + seuil + " aujourd'hui." : "Aucun arrêt d'au moins " + seuil + " ce jour-là."));
       return;
     }
-    d.arrets.slice().reverse().forEach(function (a) { b.liste.appendChild(ligneArret(b, a, d)); });
+    var lignes = d.arrets.map(function (a) { return { ms: a.debut_ms, a: a }; })
+      .concat(trous.map(function (t) { return { ms: t.debut_ms, t: t }; }));
+    lignes.sort(function (x, y) { return y.ms - x.ms; });
+    lignes.forEach(function (l) { b.liste.appendChild(l.a ? ligneArret(b, l.a, d) : ligneTrou(l.t)); });
+  }
+
+  function ligneTrou(t) {
+    var boite = el("div", "md-arret md-arret-trou");
+    var ligne = el("div", "md-arret-ligne");
+    ligne.appendChild(el("span", "md-arret-heure", t.debut.slice(0, 5) + (t.veille ? " (veille)" : "")
+      + " → " + (t.en_cours ? "maintenant" : t.fin.slice(0, 5))));
+    ligne.appendChild(el("span", "md-arret-duree", longueur(t.duree_s)));
+    ligne.appendChild(el("span", "md-arret-cause", "Pas de données du collecteur"));
+    ligne.title = "Le collecteur ne lisait pas l'automate de " + t.debut + (t.en_cours ? " à maintenant" : " à " + t.fin)
+      + ". On ne sait pas si la machine tournait : cette période n'est pas comptée.";
+    boite.appendChild(ligne);
+    return boite;
   }
 
   function ligneArret(b, a, d) {
@@ -336,10 +358,12 @@
     var btn = el("button", "md-arret-ligne");
     btn.type = "button";
     btn.setAttribute("aria-expanded", ouvert ? "true" : "false");
-    var quand = (a.debut_connu ? "" : "≤ ") + a.debut.slice(0, 5) + (a.veille ? " (veille)" : "")
-      + " → " + (a.en_cours ? "en cours" : a.fin.slice(0, 5));
+    var fin = a.fin_connue === false
+      ? (a.en_cours ? "sans données" : a.fin.slice(0, 5))
+      : (a.en_cours ? "en cours" : a.fin.slice(0, 5));
+    var quand = (a.debut_connu ? "" : "≤ ") + a.debut.slice(0, 5) + (a.veille ? " (veille)" : "") + " → " + fin;
     btn.appendChild(el("span", "md-arret-heure", quand));
-    btn.appendChild(el("span", "md-arret-duree", longueur(a.duree_s)));
+    btn.appendChild(el("span", "md-arret-duree", (a.fin_connue === false ? "≥ " : "") + longueur(a.duree_s)));
     var cause = el("span", "md-arret-cause");
     if (a.causes.length) {
       cause.appendChild(icone("alerte", 13));
@@ -359,7 +383,10 @@
     btn.appendChild(ch);
 
     var infos = [];
-    infos.push((a.debut_connu ? "Début " : "Début inconnu, au plus tard ") + a.debut + (a.en_cours ? " · en cours" : " · fin " + a.fin));
+    infos.push((a.debut_connu ? "Début " : "Début inconnu, au plus tard ") + a.debut
+      + (a.fin_connue === false
+        ? " · plus de données du collecteur après " + a.fin_vue + " : fin réelle inconnue"
+        : (a.en_cours ? " · en cours" : " · fin " + a.fin)));
     a.causes.forEach(function (c) {
       infos.push((c.role === "alarme" ? "Alarme" : "Avertissement") + " " + c.heure + " : " + c.libelle
         + (c.deja_active ? " (déjà active avant l'arrêt)" : ""));

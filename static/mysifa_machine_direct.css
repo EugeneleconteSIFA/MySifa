@@ -80,3 +80,5 @@
 @media (max-width:600px){.md-arret-ligne{grid-template-columns:auto auto minmax(0,1fr) auto;row-gap:4px}.md-arret-cause{grid-column:1/-1;order:5}}
 .perf-eco .md-arret-chevron,.reduce-anim .md-arret-chevron{transition:none}
 .md-cause-terne{color:var(--muted)}
+.md-arret-trou{border-style:dashed;background:none;color:var(--muted)}
+.md-arret-trou .md-arret-ligne{cursor:default;color:var(--muted)}

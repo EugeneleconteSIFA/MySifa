@@ -100,6 +100,17 @@ Automate .55 ──OPC UA, lecture seule──▶ Collecteur (PC du réseau SIFA
   coupée la nuit ou redéployée ne retarde jamais la prod. Une clé refusée par
   la copie la désactive au démarrage, avec un message dans le journal. Les
   réglages (rythme, bandes mortes) viennent de la prod seule.
+- **Trous de données (collecteur 1.3, 17/12/2026).** Une vitesse à 0 ne
+  dit pas si la machine est arrêtée ou si plus personne ne la lit : sans
+  autre signe, un arrêt s'allongeait pendant une coupure du poste. Le
+  collecteur met dans son tampon un marqueur `__lecture` toutes les 30 s tant
+  qu'il lit l'automate (il repart avec les valeurs après une coupure du VPS,
+  donc une coupure du VPS seule n'est pas un trou). Plus de
+  `MACHINE_TROU_S` (120 s) sans marqueur ni valeur : l'arrêt en cours est
+  fermé à la dernière lecture avec une fin inconnue (« ≥ » dans la liste),
+  un événement `trou` couvre la période, affiché « Pas de données » et exclu
+  des totaux ; le premier arrêt qui suit a un début inconnu (« ≤ »). Tant
+  qu'une source n'a jamais reçu de marqueur (collecteur 1.2), rien ne change.
 
 ## 4. Garanties « rien n'est écrasé »
 
