@@ -882,7 +882,7 @@ const GRID_DEF = [
     creneaux:[ { key:'journee', label:'Journée', hours:'08:00 – 16:00', postes:['logistique'], multi:true } ]
   },
   // Personnes sans poste fixe, disponibles pour remplacer ou renforcer.
-  { code:'TOUR', label:'Tournant', color:'var(--muted)', special:true,
+  { code:'TOUR', label:'Polyvalent', color:'var(--muted)', special:true,
     creneaux:[ { key:'journee', label:'Journée', hours:null, postes:['tournant'], multi:true } ]
   },
   { code:'C1',  label:'Cohésio 1',             color:'var(--c1)',
@@ -948,7 +948,7 @@ function getEffectiveCreneaux(mdef){
 
 const POSTE_LABELS = {
   conducteur:'Conducteur', aide:'Aide-conducteur',
-  resp_atelier:"Chef d'atelier", logistique:'Logistique', tournant:'Tournant'
+  resp_atelier:"Chef d'atelier", logistique:'Logistique', tournant:'Polyvalent'
 };
 // Postes sans machine : chacun a sa ligne dédiée dans la grille.
 const SPECIAL_POSTE_CODES = { logistique:'LOG', resp_atelier:'RESP', tournant:'TOUR' };
