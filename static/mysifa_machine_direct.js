@@ -604,6 +604,30 @@
     chargerArrets(b);
   }
 
+  function ligneEvenement(b, e) {
+    return e.decl ? ligneDeclaration(b, e.decl) : ligneSaisiePersonnel(e.saisie);
+  }
+
+  // Arrivée, départ, début ou fin de dossier saisis dans MyProd : un repère
+  // dans le journal, pas une période.
+  function ligneSaisiePersonnel(x) {
+    var tr = el("tr", "md-jt-ligne md-jt-personnel");
+    cellule(tr, "md-jt-heure", x.heure.slice(0, 5));
+    var op = el("span");
+    op.appendChild(el("span", "md-jt-type", "Saisie"));
+    op.appendChild(el("span", "md-jt-cause", x.operation));
+    cellule(tr, "md-jt-op", op);
+    cellule(tr, "md-jt-duree", "");
+    cellule(tr, null, x.conducteur || "—");
+    cellule(tr, "md-jt-dos", x.dossier || "—");
+    cellule(tr, "md-jt-n", "");
+    cellule(tr, "md-jt-n", "");
+    cellule(tr, "md-jt-com", "Saisie de production");
+    cellule(tr, "md-jt-chev", null);
+    tr.title = x.operation + " saisi par " + (x.conducteur || "?") + " à " + x.heure;
+    return tr;
+  }
+
   function ligneDeclaration(b, x) {
     var tr = el("tr", "md-jt-ligne md-jt-decl");
     cellule(tr, "md-jt-heure", x.heure.slice(0, 5));
@@ -685,7 +709,9 @@
     // Comme la liste des saisies de MyProd : une ligne par période, la plus
     // récente en haut ; une déclaration se place au-dessus de la période
     // qu'elle ouvre.
-    var decls = (d.declarations || []).slice().sort(function (x, y) { return y.ts_ms - x.ts_ms || y.id - x.id; });
+    var decls = (d.declarations || []).map(function (x) { return { ts_ms: x.ts_ms, id: x.id, decl: x }; })
+      .concat((d.personnel || []).map(function (x) { return { ts_ms: x.ts_ms, id: 0, saisie: x }; }))
+      .sort(function (x, y) { return y.ts_ms - x.ts_ms || y.id - x.id; });
     var k = 0;
     var wrap = el("div", "md-jt-wrap");
     var table = el("table", "md-jt");
@@ -696,10 +722,10 @@
     table.appendChild(thead);
     var tbody = el("tbody");
     d.segments.slice().reverse().forEach(function (s) {
-      while (k < decls.length && decls[k].ts_ms >= s.fin_ms) tbody.appendChild(ligneDeclaration(b, decls[k++]));
+      while (k < decls.length && decls[k].ts_ms >= s.fin_ms) tbody.appendChild(ligneEvenement(b, decls[k++]));
       ligneSegment(b, s, d).forEach(function (tr) { tbody.appendChild(tr); });
     });
-    while (k < decls.length) tbody.appendChild(ligneDeclaration(b, decls[k++]));
+    while (k < decls.length) tbody.appendChild(ligneEvenement(b, decls[k++]));
     table.appendChild(tbody);
     wrap.appendChild(table);
     b.liste.appendChild(wrap);
@@ -724,13 +750,15 @@
     var qualifiable = !!s.evenement_id && (s.type === "arret" || s.type === "calage");
     var ouvert = qualifiable && !!b.ouverts[s.evenement_id];
     var aQualifier = s.type === "arret" && !s.cause;
+    var nettoyage = s.type === "arret" && s.cause && s.cause.categorie === "nettoyage";
     var tr = el("tr", "md-jt-ligne md-jt-" + s.type + (aQualifier ? " md-jt-aqualifier" : "")
+      + (nettoyage ? " md-jt-nettoyage" : "")
       + (s.en_cours ? " md-jt-encours" : "") + (qualifiable ? " md-jt-clic" : ""));
     var fin = s.en_cours ? (s.fin_connue === false ? "sans données" : "en cours") : s.fin.slice(0, 5);
     cellule(tr, "md-jt-heure", (s.debut_connu === false ? "≤ " : "") + s.debut.slice(0, 5) + " → " + fin);
 
     var op = el("span");
-    op.appendChild(el("span", "md-jt-type", t.lib));
+    op.appendChild(el("span", "md-jt-type", nettoyage ? "Nettoyage" : t.lib));
     var infos = [t.lib + " de " + s.debut + (s.en_cours ? " à maintenant" : " à " + s.fin)];
     if (s.cause) {
       op.appendChild(el("span", "md-jt-cause", s.cause.libelle));

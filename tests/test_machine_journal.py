@@ -374,6 +374,9 @@ def test_matin_du_18_12():
     assert nettoyage["essais"]["nb"] == 2 and nettoyage["metres"] == 152, nettoyage
     t = j["totaux"]
     assert t["hors_poste_s"] == 2400 and t["calage_s"] == 0 and t["arrets_nb"] == 3, t
+    # Arrivées et reprises de dossier affichées comme repères.
+    assert [x["code"] for x in j["personnel"]] == ["86", "01", "86", "01"], j["personnel"]
+    assert nettoyage["cause"]["categorie"] == "nettoyage", nettoyage["cause"]
 
 
 def test_premiere_marche_stable():
