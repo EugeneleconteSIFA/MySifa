@@ -131,6 +131,7 @@
         out_of_range_is_nc: !!(it && it.out_of_range_is_nc),
         calcul_colle: !!(it && it.calcul_colle),
         si_imprime: !!(it && it.si_imprime),
+        une_fois_par_dossier: !!(it && it.une_fois_par_dossier),
       };
     }
     const responses = Array.isArray(it && it.responses) ? it.responses.filter(r => typeof r === 'string' && r.trim()) : [];
@@ -161,6 +162,7 @@
       // se décoche à chaque réouverture.
       visuel: !!(it && it.visuel),
       si_imprime: !!(it && it.si_imprime),
+      une_fois_par_dossier: !!(it && it.une_fois_par_dossier),
     };
   });
   return {
@@ -453,6 +455,10 @@
     + '<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;padding:0 2px 4px">'
     +   '<input type="checkbox" class="af-cl-si-imprime"' + ((item && item.si_imprime) ? ' checked' : '') + ' style="width:14px;height:14px;accent-color:var(--accent);cursor:pointer">'
     +   '<span>Seulement si le dossier est imprimé <span style="color:var(--muted);font-weight:500">(question masquée en saisie prod quand la fiche technique est sans impression)</span></span>'
+    + '</label>'
+    + '<label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;padding:0 2px 4px">'
+    +   '<input type="checkbox" class="af-cl-une-fois"' + ((item && item.une_fois_par_dossier) ? ' checked' : '') + ' style="width:14px;height:14px;accent-color:var(--accent);cursor:pointer">'
+    +   '<span>Une seule fois par dossier <span style="color:var(--muted);font-weight:500">(question masquée aux contrôles suivants dès qu\'elle a reçu sa première réponse sur le dossier)</span></span>'
     + '</label>'
     + _afChecklistCardBody(item)
     + '<div>'
@@ -1062,6 +1068,7 @@
         // repassaient optionnels à chaque save via /maintenance.
         if (card.querySelector('.af-cl-required')?.checked) item.required = true;
         if (card.querySelector('.af-cl-si-imprime')?.checked) item.si_imprime = true;
+        if (card.querySelector('.af-cl-une-fois')?.checked) item.une_fois_par_dossier = true;
         const ph = (card.querySelector('.af-cl-placeholder')?.value || '').trim();
         if (ph) item.placeholder = ph;
         const mode = card.querySelector('.af-cl-mesures')?.value || 'une';
@@ -1104,6 +1111,7 @@
       if (_reqCk) _choiceItem.required = true;
       if (card.querySelector('.af-cl-visuel')?.checked) _choiceItem.visuel = true;
       if (card.querySelector('.af-cl-si-imprime')?.checked) _choiceItem.si_imprime = true;
+      if (card.querySelector('.af-cl-une-fois')?.checked) _choiceItem.une_fois_par_dossier = true;
       const _helpC = (card.querySelector('.af-cl-help')?.value || '').trim();
       if (_helpC) _choiceItem.help = _helpC;
       return _choiceItem;

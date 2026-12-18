@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from typing import Optional
 
 _RE_ROND = re.compile(r"\brond", re.I)
 
@@ -130,7 +131,7 @@ def contexte(conn, no_dossier: str, lignes: list) -> dict:
     if not ref:
         return vide
     pe = conn.execute(
-        """SELECT id, format_l, format_h FROM planning_entries
+        """SELECT id, format_l, format_h, laize FROM planning_entries
             WHERE TRIM(reference) = ? OR TRIM(COALESCE(numero_of, '')) = ?
             ORDER BY (statut = 'en_cours') DESC, id DESC LIMIT 1""",
         (ref, ref),
@@ -180,19 +181,51 @@ def contexte(conn, no_dossier: str, lignes: list) -> dict:
             l = correspondance_anilox(txt, lignes)
             anilox.append({"tete": t, "texte": txt, "choix": l["id"] if l else None})
 
-    # Nombre de fronts : même règle que le métrage (outil, puis module > 1,
-    # puis géométrie avec la laize de l'OF). Il règle le nombre de pesées
-    # proposées dans l'inspection des produits finis.
-    from app.services.coherence_fiche import nb_fronts as _nb_fronts
-    fronts = _nb_fronts(ft, rows[0].get("of_laize") if rows else None)["valeur"] if ft else None
+    fronts_info = fronts_dossier(ft, (rows[0].get("of_laize") if rows else None) or _num(pe["laize"])) if ft else {}
+    fronts = fronts_info.get("valeur")
 
     return {
         "no_dossier": ref,
         "fiche": {"id": ft["id"], "reference": ft.get("reference"),
                   "nb_fronts": int(fronts) if fronts else None,
+                  "fronts": fronts_info,
                   "imprime": imprime(ft)} if ft else None,
         "format": fmt,
         "papier": matiere("support", "frontal"),
         "glassine": matiere("glassine", "glassine"),
         "anilox": anilox,
     }
+
+
+def fronts_dossier(ft: dict, laize_dossier: Optional[float]) -> dict:
+    """Nombre de fronts à peser dans l'inspection des produits finis, compté
+    de deux façons.
+
+    1. La fiche : `coherence_fiche.nb_fronts()` (outil, puis module > 1).
+    2. La bobine du dossier : laize de l'OF ou du planning ÷ laize du module.
+
+    Retour du 18/12/2026 : la fiche 1153/0027 dit 7 fronts (outil calculé
+    sur 510 mm), le dossier tourne en 570 mm, soit 8 fronts ; le conducteur
+    en ajoutait un à chaque contrôle. Sur les validations depuis le 20/11, à
+    chaque désaccord (2 contre 4, 3 contre 5, 7 contre 8) le conducteur a pesé
+    le nombre donné par la bobine du dossier. Elle prime donc ; la fiche ne
+    sert que quand le dossier ne dit pas sa laize.
+
+    Retourne { valeur, source, fiche, bobine, laize, mod_laize } — `source`
+    ∈ 'bobine' | 'fiche' | None.
+    """
+    from app.services.coherence_fiche import nb_fronts as _nb_fronts, nb_fronts_geometrique
+    fiche = _nb_fronts(ft or {})["valeur"]
+    fiche = int(fiche) if fiche else None
+    laize = _num(laize_dossier)
+    mod_laize = _num((ft or {}).get("mod_laize"))
+    bobine = nb_fronts_geometrique(ft or {}, laize) if laize and mod_laize else None
+    bobine = bobine if bobine and bobine >= 1 else None
+    if bobine:
+        valeur, source = bobine, "bobine"
+    elif fiche:
+        valeur, source = fiche, "fiche"
+    else:
+        valeur, source = None, None
+    return {"valeur": valeur, "source": source, "fiche": fiche, "bobine": bobine,
+            "laize": laize, "mod_laize": mod_laize}
