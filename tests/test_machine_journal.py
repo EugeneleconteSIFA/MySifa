@@ -265,7 +265,8 @@ def test_passages_d_un_dossier():
         assert b["duree_s"] == 1201 and b["totaux"]["metres"] == 2000, b
         assert b["totaux"]["vitesse_effective"] == 100 and b["totaux"]["vitesse_en_marche"] == 100, b["totaux"]
         nuit = [x for x in j["segments"] if x["debut_ms"] == _ms(601)][0]
-        assert nuit["type"] == "arret" and nuit["dossier"] == "" and nuit["conducteur"] == "", nuit
+        # Personne en poste, aucun passage : hors poste, pas un arrêt.
+        assert nuit["type"] == "hors_poste" and nuit["dossier"] == "" and nuit["conducteur"] == "", nuit
         d = mj.dossier_en_cours(conn, sid, maintenant_ms=maintenant)
         assert d["no_dossier"] == "D" and d["clos"] and not d["actif"] and d["conducteur"] == "914 - Relève", d
         try:
@@ -304,7 +305,8 @@ def test_releve_et_calage_reel():
                    # Essais de calage : 3 min de marche, arrêt, 4 min de marche, arrêt.
                    (1700, V, 50), (1880, V, 0), (1950, V, 50), (2190, V, 0), (2400, V, 100),
                    # Compteur : avance en production, immobile pendant les essais.
-                   (0, CPT, 0.0), (400, CPT, 340.0), (1400, CPT, 1240.0), (2400, CPT, 1240.0),
+                   (0, CPT, 0.0), (400, CPT, 340.0), (500, CPT, 340.0), (1002, CPT, 842.0),
+                   (1400, CPT, 1240.0), (2400, CPT, 1240.0),
                    (2700, CPT, 1540.0), (1600, LEV, 40), (2700, LEV, 46)])
     with get_db() as conn:
         j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(2700))
@@ -326,6 +328,52 @@ def test_releve_et_calage_reel():
     assert len(calage) == 1 and calage[0][1] == 1600, ("un seul bloc de calage", vus)
     arret59 = [x for x in j["segments"] if x["debut_ms"] == _ms(400)][0]
     assert arret59["cause"]["code"] == "59", arret59
+
+
+def test_matin_du_18_12():
+    """Matinée réelle de la Cohésio 2 (18/12), comparée à la saisie de Bastien.
+    T0 = 06:00. Le dossier E tournait la veille (passage interrompu par 89
+    sans clôture). Tout est décalé de O avant T0 : le collecteur refuse les
+    valeurs en avance sur son horloge (T0 + 1 h)."""
+    O = -10700
+    sid, machine = _source()
+    _saisie(machine, O + -40000, "01 - Démarrer un dossier", "01", "personnel", "E")
+    _saisie(machine, O + -39990, "03 - Production", "03", "production", "E")
+    _saisie(machine, O + -35000, "89 - Fin de production", "89", "personnel", "E", fin=0)
+    _saisie(machine, O + -34998, "87 - Départ personnel", "87", "personnel", None)
+    # 06:40 arrivée, 06:41 reprise du dossier, nettoyage jusqu'au 88 de 07:29:17.
+    _saisie(machine, O + 2400, "86 - Arrivée personnel", "86", "personnel", None)
+    _saisie(machine, O + 2486, "01 - Démarrer un dossier", "01", "personnel", "E")
+    _saisie(machine, O + 2493, "61 - Nettoyage", "61", "nettoyage", "E")
+    _saisie(machine, O + 5357, "88 - Reprise production", "88", "production", "E")
+    _saisie(machine, O + 5958, "53 - Casse bande", "53", "arret", "E")
+    _saisie(machine, O + 6498, "88 - Reprise production", "88", "production", "E")
+    # 08:17 : MySifa planté, le conducteur ressaisit 86 et 01.
+    _saisie(machine, O + 8226, "86 - Arrivée personnel", "86", "personnel", "E")
+    _saisie(machine, O + 8261, "01 - Démarrer un dossier", "01", "personnel", "E")
+    _envoyer(sid, [
+        (O + 0, V, 0), (O + 0, CPT, 1000.0),
+        # Essais pendant le nettoyage : 0 m, puis 152 m à 46 m/min pendant 3 min.
+        (O + 3200, V, 30), (O + 3260, V, 0), (O + 3341, V, 46), (O + 3341, CPT, 1000.0), (O + 3538, V, 0), (O + 3538, CPT, 1152.0),
+        # 07:29:02 production (la saisie 88 arrive 15 s plus tard).
+        (O + 5342, V, 70), (O + 5342, CPT, 1152.0), (O + 5950, V, 0), (O + 5950, CPT, 1856.0),
+        # Casse bande : 19 s de marche sans avance entre deux arrêts.
+        (O + 6189, V, 20), (O + 6208, V, 0), (O + 6449, V, 70), (O + 6449, CPT, 1856.0),
+        # Arrêt non saisi de 08:20:43 à 08:26:54, après le 01 de 08:17.
+        (O + 9643, V, 0), (O + 9643, CPT, 4200.0), (O + 10014, V, 75), (O + 10014, CPT, 4200.0), (O + 10600, CPT, 4900.0)])
+    with get_db() as conn:
+        j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(O + 10600))
+    vus = [(x["type"], (x["debut_ms"] - _ms(O)) // 1000, (x["fin_ms"] - _ms(O)) // 1000,
+            (x.get("cause") or {}).get("code")) for x in j["segments"]]
+    assert vus[0] == ("hors_poste", 0, 2400, None), vus
+    assert ("arret", 2400, 5342, "61") in vus, ("nettoyage d'un bloc", vus)
+    assert ("production", 5342, 5950, None) in vus, vus
+    assert ("arret", 5950, 6449, "53") in vus, ("casse bande d'un bloc", vus)
+    assert ("arret", 9643, 10014, None) in vus, ("le 01 n'explique pas l'arrêt", vus)
+    nettoyage = [x for x in j["segments"] if x["debut_ms"] == _ms(O + 2400)][0]
+    assert nettoyage["essais"]["nb"] == 2 and nettoyage["metres"] == 152, nettoyage
+    t = j["totaux"]
+    assert t["hors_poste_s"] == 2400 and t["calage_s"] == 0 and t["arrets_nb"] == 3, t
 
 
 def test_premiere_marche_stable():

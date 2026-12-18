@@ -1962,6 +1962,13 @@ MACHINE_CATEGORIES_ARRET = ("arret", "appro", "nettoyage", "technique", "pause")
 # Catégories d'opération qui disent « la machine tourne » : elles ne justifient
 # pas un arrêt. Toute autre catégorie saisie pendant l'arrêt le justifie.
 MACHINE_CATEGORIES_MARCHE = ("production",)
+# Journal de marche : catégories qui ne disent rien de la machine (arrivée,
+# départ, démarrer un dossier, fin de production) — jamais la cause d'un arrêt.
+MACHINE_CATEGORIES_PERSONNEL = ("personnel",)
+# Arrêt expliqué par le conducteur (casse, nettoyage…) : il dure jusqu'à sa
+# saisie de production, essais de marche compris. Une marche d'au moins ce
+# temps avant cette saisie y met fin quand même (reprise saisie en retard).
+MACHINE_MARCHE_OUBLI_S = int(os.getenv("MACHINE_MARCHE_OUBLI_S", "600"))
 AIDE_MACHINE_GED_TOUTES = os.getenv("AIDE_MACHINE_GED_TOUTES", "Toutes machines")
 # Texte de documentation envoyé à l'IA par question (caractères). Au-delà, les
 # documents les plus proches de la question passent en premier.

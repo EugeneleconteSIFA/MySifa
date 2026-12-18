@@ -50,10 +50,13 @@ from app.services import machine_signaux as ms
 from config import (
     MACHINE_CATEGORIES_ARRET,
     MACHINE_CATEGORIES_CALAGE,
+    MACHINE_CATEGORIES_MARCHE,
+    MACHINE_CATEGORIES_PERSONNEL,
     MACHINE_CODE_ARRIVEE,
     MACHINE_CODE_DEBUT_DOSSIER,
     MACHINE_CODE_DEPART,
     MACHINE_CODE_FIN_PRODUCTION,
+    MACHINE_MARCHE_OUBLI_S,
     MACHINE_TROU_S,
 )
 
@@ -318,6 +321,19 @@ def premiere_marche_stable(interruptions, depuis_ms, jusqua_ms, stable_s, avance
     return None
 
 
+def marche_stable_apres(interruptions, depuis_ms, entree_ms, jusqua_ms, stable_s, avance=None):
+    """Fin d'un calage : première marche stable qui contient la saisie de
+    production du conducteur ou qui la suit. Sans saisie (`entree_ms` None),
+    première marche stable après `depuis_ms`."""
+    if entree_ms is None or entree_ms >= jusqua_ms:
+        return premiere_marche_stable(interruptions, depuis_ms, jusqua_ms, stable_s, avance)
+    if any(d <= entree_ms < f for d, f in interruptions):
+        depart = entree_ms            # à l'arrêt à la saisie : la marche qui suit
+    else:                             # en marche : elle compte depuis son début
+        depart = max([depuis_ms] + [f for d, f in interruptions if f <= entree_ms])
+    return premiere_marche_stable(interruptions, max(depuis_ms, depart), jusqua_ms, stable_s, avance)
+
+
 # ─── Segments ────────────────────────────────────────────────────────
 
 def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
@@ -402,12 +418,14 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             return x0 is None or x1 is None or x1 > x0
 
         debuts = sorted(set(contexte.debuts_calage))
+        productions = sorted(_ms(x["quand"]) for x in saisies if x["categorie"] in MACHINE_CATEGORIES_MARCHE)
         fenetres = []
         for i, t0 in enumerate(debuts):
             if t0 >= z:
                 continue
             suivant = debuts[i + 1] if i + 1 < len(debuts) else None
-            stable = premiere_marche_stable(interruptions, t0, z, int(src["marche_stable_s"]), avance)
+            entree = next((p for p in productions if p >= t0 and (suivant is None or p < suivant)), None)
+            stable = marche_stable_apres(interruptions, t0, entree, z, int(src["marche_stable_s"]), avance)
             fin_cal = stable if stable is not None else z
             if suivant is not None:
                 fin_cal = min(fin_cal, suivant)
@@ -450,6 +468,9 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
                 if t not in valeurs:
                     valeurs[t] = compteur(t)
 
+    # Arrivée, départ, démarrer un dossier, fin de production : jamais la
+    # cause d'un arrêt.
+    causes = [x for x in saisies if x["categorie"] not in MACHINE_CATEGORIES_PERSONNEL]
     sortie = []
     for m in morceaux:
         d, f = m["debut_ms"], m["fin_ms"]
@@ -477,7 +498,7 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             marche = duree_s - micro_s
             seg["vitesse"] = round(metres / (marche / 60)) if metres is not None and marche >= 60 else None
         if m["type"] == "arret":
-            justif, _ = ms.rapprocher(saisies, ms._ms_local(d), ms._ms_local(f))
+            justif, _ = ms.rapprocher(causes, ms._ms_local(d), ms._ms_local(f))
             q = qualifs.get(m.get("evenement_id"))
             if q:
                 seg["cause"] = {"code": q["code"], "libelle": q["libelle"], "commentaire": q["commentaire"] or "",
@@ -486,6 +507,7 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
                 seg["cause"] = {"code": justif["code"], "libelle": justif["operation"], "commentaire": "",
                                 "origine": "saisie", "par": justif["operateur"],
                                 "le": justif["quand"].strftime("%H:%M")}
+                seg["_cause_ms"] = _ms(justif["quand"])
             else:
                 seg["cause"] = None
             # Un arrêt expliqué par un code de calage (changement de
@@ -499,8 +521,90 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
         # poste : changement de dossier, pas un arrêt sans dossier.
         if seg["type"] != "trou" and not ctx["actif"] and ctx["clos"] and ctx["conducteur"]:
             seg["type"] = "changement"
+        # Personne en poste, aucun passage de dossier : la machine est à
+        # l'arrêt hors poste (nuit, week-end), pas en panne.
+        elif seg["type"] == "arret" and not ctx["actif"] and not ctx["conducteur"]:
+            seg["type"] = "hors_poste"
+            seg["cause"] = None
         sortie.append(seg)
+    sortie = _blocs_arret(sortie, productions, int(src["marche_stable_s"]))
     return _regrouper(sortie, saisies, decls)
+
+
+def _essai(seg):
+    """Marche où le compteur n'avance pas : un essai, pas de la production."""
+    return seg["type"] == "production" and seg["metres"] == 0
+
+
+def _blocs_arret(segs, productions, stable_s):
+    """Un arrêt et ce qui le prolonge font une seule ligne.
+
+    - Arrêt expliqué (saisie du conducteur ou qualification) : il dure jusqu'à
+      la marche stable qui contient sa saisie de production suivante, essais
+      de marche et arrêts compris (61 Nettoyage de 06:41 à 07:29 = une ligne,
+      pas neuf arrêts). Une marche de MACHINE_MARCHE_OUBLI_S avant cette
+      saisie y met fin quand même : la reprise a été saisie en retard.
+    - Arrêt sans cause : il absorbe les marches à 0 m suivies d'un autre
+      arrêt (deux arrêts séparés par 19 s de marche sans avance = un seul)."""
+    sortie, i = [], 0
+    while i < len(segs):
+        s = segs[i]
+        if s["type"] != "arret":
+            sortie.append(s)
+            i += 1
+            continue
+        explique = s.get("cause") is not None
+        t_ref = s.get("_cause_ms") or s["debut_ms"]
+        entree = next((p for p in productions if p >= t_ref - 60_000), None) if explique else None
+        j = i + 1
+        while j < len(segs):
+            n = segs[j]
+            if n["dossier"] != s["dossier"] or n["conducteur"] != s["conducteur"]:
+                break
+            if n["type"] == "arret":
+                j += 1
+                continue
+            if n["type"] != "production":
+                break
+            if _essai(n):
+                suite = segs[j + 1] if j + 1 < len(segs) else None
+                if explique or (suite and suite["type"] == "arret"):
+                    j += 1
+                    continue
+                break
+            if not explique:
+                break
+            stable = n["duree_s"] >= stable_s and (n["metres"] or 0) > 0
+            if entree is None or n["fin_ms"] > entree:
+                if stable:
+                    break
+                j += 1
+                continue
+            if n["duree_s"] >= MACHINE_MARCHE_OUBLI_S:
+                break
+            j += 1
+        bloc = segs[i:j]
+        sortie.append(_fusion(bloc) if len(bloc) > 1 else s)
+        i = j
+    for s in sortie:
+        s.pop("_cause_ms", None)
+    return sortie
+
+
+def _fusion(bloc):
+    """Une ligne pour plusieurs segments contigus (arrêts et essais)."""
+    p = dict(bloc[0])
+    arrets = [x for x in bloc if x["type"] == "arret"]
+    marches = [x for x in bloc if x["type"] == "production"]
+    p.update(fin_ms=bloc[-1]["fin_ms"], fin=bloc[-1]["fin"], en_cours=bloc[-1]["en_cours"],
+             fin_connue=bloc[-1]["fin_connue"], duree_s=sum(x["duree_s"] for x in bloc),
+             metres=None if any(x["metres"] is None for x in bloc) else sum(x["metres"] for x in bloc),
+             micro=None, vitesse=None,
+             essais={"nb": len(marches), "marche_s": sum(x["duree_s"] for x in marches)},
+             evenements=[x["evenement_id"] for x in arrets if x.get("evenement_id")])
+    causes = [x["cause"] for x in arrets if x.get("cause")]
+    p["cause"] = next((c for c in causes if c["origine"] == "qualifie"), causes[0] if causes else None)
+    return p
 
 
 def _regrouper(segs, saisies, decls):
@@ -509,7 +613,7 @@ def _regrouper(segs, saisies, decls):
     sortie = []
     for seg in segs:
         p = sortie[-1] if sortie else None
-        groupe = seg["type"] in ("calage", "changement")
+        groupe = seg["type"] in ("calage", "changement", "hors_poste")
         if groupe:
             essai = {"nb": 1 if seg.get("micro") is not None else 0,
                      "marche_s": seg["duree_s"] if seg.get("micro") is not None else 0}
@@ -537,7 +641,7 @@ def _regrouper(segs, saisies, decls):
 
 
 def totaux(segs):
-    prod = arret = calage = trou = micro = changement = 0.0
+    prod = arret = calage = trou = micro = changement = hors_poste = 0.0
     metres_prod = 0
     metres_connus = True
     nb_arrets = a_qualifier = 0
@@ -559,6 +663,8 @@ def totaux(segs):
             calage += d
         elif s["type"] == "changement":
             changement += d
+        elif s["type"] == "hors_poste":
+            hors_poste += d
         else:
             trou += d
     marche = prod - micro
@@ -566,7 +672,8 @@ def totaux(segs):
     return {
         "production_s": int(prod), "marche_s": int(marche), "micro_s": int(micro),
         "arret_s": int(arret + micro), "arrets_nb": nb_arrets, "a_qualifier": a_qualifier,
-        "calage_s": int(calage), "changement_s": int(changement), "sans_donnees_s": int(trou),
+        "calage_s": int(calage), "changement_s": int(changement), "hors_poste_s": int(hors_poste),
+        "sans_donnees_s": int(trou),
         "metres": metres,
         "vitesse_en_marche": round(metres / (marche / 60)) if metres is not None and marche >= 60 else None,
         # Effective : arrêts compris, calage et changement de dossier non.

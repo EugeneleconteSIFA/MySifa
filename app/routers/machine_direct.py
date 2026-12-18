@@ -109,6 +109,9 @@ def journal(request: Request, source_id: int, jour: Optional[str] = None):
 class QualifIn(BaseModel):
     source_id: int
     evenement_id: int
+    # Ligne du journal qui regroupe plusieurs arrêts (essais de marche entre
+    # eux) : la qualification s'applique à chacun.
+    evenement_ids: list[int] = []
     code: str = ""
     commentaire: str = ""
 
@@ -118,8 +121,10 @@ def qualifier(body: QualifIn, request: Request):
     user = _lecture(request)
     try:
         with get_db() as conn:
-            q = mj.qualifier(conn, body.source_id, body.evenement_id, body.code, body.commentaire,
-                             (user.get("nom") or user.get("email") or "").strip())
+            ids = list(dict.fromkeys([body.evenement_id] + list(body.evenement_ids)))[:200]
+            for eid in ids:
+                q = mj.qualifier(conn, body.source_id, eid, body.code, body.commentaire,
+                                 (user.get("nom") or user.get("email") or "").strip())
     except (LookupError, ValueError) as e:
         _erreur(e)
     log_action(user=user, action="UPDATE", module="machine_signaux",
