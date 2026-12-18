@@ -279,6 +279,7 @@
     arret: { lib: "Arrêt", cls: "md-seg-arret" },
     calage: { lib: "Calage", cls: "md-seg-calage" },
     changement: { lib: "Changement de dossier", cls: "md-seg-changement" },
+    hors_poste: { lib: "Hors poste", cls: "md-seg-hors" },
     trou: { lib: "Sans données", cls: "md-seg-trou" },
   };
   var DEF_MARCHE = "Mètres produits ÷ temps où la machine tourne (micro-arrêts retirés).";
@@ -385,7 +386,8 @@
     rendreArrets(b);
     try {
       await poster("/api/machine/journal/qualifier",
-        { source_id: b.sid, evenement_id: seg.evenement_id, code: code, commentaire: commentaire });
+        { source_id: b.sid, evenement_id: seg.evenement_id, evenement_ids: seg.evenements || [],
+          code: code, commentaire: commentaire });
       delete b.brouillons[seg.evenement_id];
       b.message = { ok: true, texte: code ? "Arrêt de " + seg.debut.slice(0, 5) + " qualifié." : "Qualification retirée." };
     } catch (e) {
@@ -410,6 +412,8 @@
       "Du début d'un nouveau dossier à la première marche stable (sans interruption, compteur qui avance) : essais de marche compris."));
     if (t.changement_s) cible.appendChild(puce("Changement de dossier " + longueur(t.changement_s), "md-puce-calage",
       "Entre la clôture d'un dossier et le début du suivant, conducteur en poste."));
+    if (t.hors_poste_s) cible.appendChild(puce("Hors poste " + longueur(t.hors_poste_s), "md-puce-muet",
+      "Machine à l'arrêt, personne en poste et aucun dossier en cours (nuit, week-end) : ni un arrêt, ni compté."));
     if (t.sans_donnees_s) cible.appendChild(puce("Sans données " + longueur(t.sans_donnees_s), "md-puce-muet",
       "Le collecteur ne lisait pas l'automate : ni production, ni arrêt."));
     if (t.metres != null) cible.appendChild(puce(nombre(t.metres, 0) + " m", "", "Mètres comptés par la machine en production."));
@@ -601,11 +605,20 @@
   }
 
   function ligneDeclaration(b, x) {
-    var r = el("div", "md-decl");
-    r.appendChild(el("span", "md-decl-heure", x.heure.slice(0, 5)));
-    var txt = LIB_DECL[x.type] + " · " + (x.type === "dossier" || x.type === "fin" ? x.no_dossier : x.conducteur || "");
-    r.appendChild(el("span", "md-decl-texte", txt));
-    r.title = LIB_DECL[x.type] + " déclaré" + (FEM_DECL[x.type] ? "e" : "") + " par " + (x.par || "?")
+    var tr = el("tr", "md-jt-ligne md-jt-decl");
+    cellule(tr, "md-jt-heure", x.heure.slice(0, 5));
+    var op = el("span");
+    op.appendChild(el("span", "md-jt-type", "Déclaration"));
+    op.appendChild(el("span", "md-jt-cause", LIB_DECL[x.type]));
+    cellule(tr, "md-jt-op", op);
+    cellule(tr, "md-jt-duree", "");
+    cellule(tr, null, x.type === "arrivee" || x.type === "depart" ? (x.conducteur || "—") : "—");
+    cellule(tr, "md-jt-dos", x.type === "dossier" || x.type === "fin" ? x.no_dossier : "—");
+    cellule(tr, "md-jt-n", "");
+    cellule(tr, "md-jt-n", "");
+    var com = cellule(tr, "md-jt-com", "Déclaré" + (FEM_DECL[x.type] ? "e" : "") + " ici par " + (x.par || "?"));
+    cellule(tr, "md-jt-chev", null);
+    tr.title = LIB_DECL[x.type] + " déclaré" + (FEM_DECL[x.type] ? "e" : "") + " par " + (x.par || "?")
       + " le " + String(x.le || "").replace("T", " à ").slice(0, 19);
     if (b.jour === aujourdhui()) {
       var conf = b.retrait === x.id;
@@ -616,9 +629,10 @@
         if (conf) retirer(b, x);
         else { b.retrait = x.id; rendreArrets(b); }
       });
-      r.appendChild(bt);
+      com.appendChild(document.createTextNode(" "));
+      com.appendChild(bt);
     }
-    return r;
+    return tr;
   }
 
   // `force` : après un enregistrement, le formulaire doit se refermer même si
@@ -668,91 +682,113 @@
       b.liste.appendChild(el("div", "md-arrets-vide", "Aucune donnée machine ce jour-là."));
       return;
     }
-    // Plus récent en haut ; un intertitre à chaque changement de dossier.
-    // Une déclaration se place sous le segment qu'elle ouvre (le plus
-    // récent est en haut).
-    var avant = null;
+    // Comme la liste des saisies de MyProd : une ligne par période, la plus
+    // récente en haut ; une déclaration se place au-dessus de la période
+    // qu'elle ouvre.
     var decls = (d.declarations || []).slice().sort(function (x, y) { return y.ts_ms - x.ts_ms || y.id - x.id; });
     var k = 0;
+    var wrap = el("div", "md-jt-wrap");
+    var table = el("table", "md-jt");
+    var thead = el("thead");
+    var trh = el("tr");
+    COLONNES_JOURNAL.forEach(function (c) { trh.appendChild(el("th", c[1] || null, c[0])); });
+    thead.appendChild(trh);
+    table.appendChild(thead);
+    var tbody = el("tbody");
     d.segments.slice().reverse().forEach(function (s) {
-      var cle = s.dossier + "|" + s.conducteur;
-      if (cle !== avant && (s.dossier || s.conducteur)) {
-        b.liste.appendChild(el("div", "md-seg-dossier",
-          (s.dossier ? "Dossier " + s.dossier : s.type === "changement" ? "Changement de dossier" : "Sans dossier")
-          + (s.conducteur ? " · " + s.conducteur : "")));
-      }
-      avant = cle;
-      b.liste.appendChild(ligneSegment(b, s, d));
-      while (k < decls.length && decls[k].ts_ms >= s.debut_ms) b.liste.appendChild(ligneDeclaration(b, decls[k++]));
+      while (k < decls.length && decls[k].ts_ms >= s.fin_ms) tbody.appendChild(ligneDeclaration(b, decls[k++]));
+      ligneSegment(b, s, d).forEach(function (tr) { tbody.appendChild(tr); });
     });
-    while (k < decls.length) b.liste.appendChild(ligneDeclaration(b, decls[k++]));
+    while (k < decls.length) tbody.appendChild(ligneDeclaration(b, decls[k++]));
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    b.liste.appendChild(wrap);
   }
 
+  var COLONNES_JOURNAL = [["Heure"], ["Opération"], ["Durée"], ["Conducteur"], ["Dossier"],
+    ["Métrage", "md-jt-n"], ["Vitesse", "md-jt-n"], ["Contexte"], [""]];
+
+  function cellule(tr, cls, contenu, titre) {
+    var td = el("td", cls || null);
+    if (contenu && contenu.nodeType) td.appendChild(contenu);
+    else if (contenu != null) td.textContent = contenu;
+    if (titre) td.title = titre;
+    tr.appendChild(td);
+    return td;
+  }
+
+  // Une période du journal = une ligne de tableau (et sa ligne de détail
+  // quand l'arrêt est ouvert pour qualification).
   function ligneSegment(b, s, d) {
     var t = TYPES_SEG[s.type] || TYPES_SEG.trou;
     var qualifiable = !!s.evenement_id && (s.type === "arret" || s.type === "calage");
     var ouvert = qualifiable && !!b.ouverts[s.evenement_id];
-    var boite = el("div", "md-arret md-seg " + t.cls + (s.en_cours ? " md-seg-encours" : ""));
-    var ligne = el(qualifiable ? "button" : "div", "md-arret-ligne md-seg-ligne");
-    if (qualifiable) {
-      ligne.type = "button";
-      ligne.setAttribute("aria-expanded", ouvert ? "true" : "false");
-    }
-    ligne.appendChild(el("span", "md-seg-type", t.lib));
+    var aQualifier = s.type === "arret" && !s.cause;
+    var tr = el("tr", "md-jt-ligne md-jt-" + s.type + (aQualifier ? " md-jt-aqualifier" : "")
+      + (s.en_cours ? " md-jt-encours" : "") + (qualifiable ? " md-jt-clic" : ""));
     var fin = s.en_cours ? (s.fin_connue === false ? "sans données" : "en cours") : s.fin.slice(0, 5);
-    ligne.appendChild(el("span", "md-arret-heure", (s.debut_connu === false ? "≤ " : "") + s.debut.slice(0, 5) + " → " + fin));
-    ligne.appendChild(el("span", "md-arret-duree", (s.fin_connue === false ? "≥ " : "") + longueur(s.duree_s)));
-    var info = el("span", "md-arret-cause");
+    cellule(tr, "md-jt-heure", (s.debut_connu === false ? "≤ " : "") + s.debut.slice(0, 5) + " → " + fin);
+
+    var op = el("span");
+    op.appendChild(el("span", "md-jt-type", t.lib));
     var infos = [t.lib + " de " + s.debut + (s.en_cours ? " à maintenant" : " à " + s.fin)];
-    if (s.type === "calage" || s.type === "changement") {
-      var morceaux = [];
-      if (s.cause) morceaux.push(s.cause.libelle);
-      if (s.metres != null) morceaux.push(nombre(s.metres, 0) + " m");
-      if (s.essais && s.essais.nb) morceaux.push(s.essais.nb + " essai" + (s.essais.nb > 1 ? "s" : "") + " de marche · " + longueur(s.essais.marche_s));
-      info.appendChild(el("span", null, morceaux.join(" · ") || "—"));
-      if (s.cause) infos.push("Ouvert par " + s.cause.libelle + ", saisi par " + s.cause.par + " à " + s.cause.le);
-      if (s.type === "calage") infos.push("Calage jusqu'à la première marche stable : essais de marche et arrêts compris.");
-    } else if (s.type === "production") {
-      var bouts = [];
-      if (s.metres != null) bouts.push(nombre(s.metres, 0) + " m");
-      if (s.vitesse != null) {
-        bouts.push(nombre(s.vitesse, 0) + " m/min");
-        infos.push("Vitesse en marche : " + DEF_MARCHE);
-      }
-      if (s.micro && s.micro.nb) bouts.push(s.micro.nb + " micro-arrêt" + (s.micro.nb > 1 ? "s" : "") + " · " + longueur(s.micro.duree_s));
-      info.appendChild(el("span", null, bouts.join(" · ") || "—"));
-    } else if (s.type === "trou") {
-      info.appendChild(el("span", null, "Le collecteur ne lisait pas l'automate"));
-      infos.push("Ni production ni arrêt : on ne sait pas ce qu'a fait la machine.");
-    } else if (s.cause) {
-      info.appendChild(el("span", null, s.cause.libelle + (s.cause.commentaire ? " — " + s.cause.commentaire : "")));
+    if (s.cause) {
+      op.appendChild(el("span", "md-jt-cause", s.cause.libelle));
       infos.push(s.cause.origine === "saisie" ? "Saisi par " + s.cause.par + " à " + s.cause.le
         : "Qualifié par " + s.cause.par + " le " + String(s.cause.le || "").replace("T", " à ").slice(0, 19));
-    } else {
-      var aq = el("span", "md-arret-saisie md-saisie-non", "À qualifier");
-      info.appendChild(aq);
     }
+    if (aQualifier) op.appendChild(el("span", "md-jt-pill md-jt-pill-alerte", "À qualifier"));
+    if (s.en_cours) op.appendChild(el("span", "md-jt-pill", "En cours"));
+    cellule(tr, "md-jt-op", op);
+    cellule(tr, "md-jt-duree", (s.fin_connue === false ? "≥ " : "") + longueur(s.duree_s));
+    cellule(tr, null, s.conducteur || "—");
+    cellule(tr, "md-jt-dos", s.dossier || "—");
+    cellule(tr, "md-jt-n", s.metres != null && s.type !== "hors_poste" && s.type !== "trou" ? nombre(s.metres, 0) + " m" : "—");
+    cellule(tr, "md-jt-n", s.vitesse != null ? nombre(s.vitesse, 0) + " m/min" : "—", s.vitesse != null ? "Vitesse en marche : " + DEF_MARCHE : "");
+
+    var ctx = [];
+    if (s.cause && s.cause.commentaire) ctx.push(s.cause.commentaire);
+    if (s.essais && s.essais.nb) ctx.push(s.essais.nb + " essai" + (s.essais.nb > 1 ? "s" : "") + " de marche · " + longueur(s.essais.marche_s));
+    if (s.micro && s.micro.nb) ctx.push(s.micro.nb + " micro-arrêt" + (s.micro.nb > 1 ? "s" : "") + " · " + longueur(s.micro.duree_s));
+    if (s.type === "trou") ctx.push("Le collecteur ne lisait pas l'automate");
+    if (s.type === "hors_poste") ctx.push("Personne en poste, aucun dossier en cours");
+    if (s.type === "calage") infos.push("Calage : du début du dossier à la marche stable qui suit la saisie de production, essais compris.");
+    if (s.type === "arret" && s.essais) infos.push("Un arrêt expliqué dure jusqu'à la reprise saisie par le conducteur : essais de marche et arrêts compris.");
     var detail = (d.arrets || {})[String(s.evenement_id)];
     if (detail && detail.causes && detail.causes.length) {
       detail.causes.forEach(function (c) {
         infos.push((c.role === "alarme" ? "Alarme" : "Avertissement") + " " + c.heure + " : " + c.libelle
           + (c.deja_active ? " (déjà active avant l'arrêt)" : ""));
       });
+      ctx.push(detail.causes.length + " alarme" + (detail.causes.length > 1 ? "s" : ""));
     }
-    ligne.appendChild(info);
+    cellule(tr, "md-jt-com", ctx.join(" · ") || "");
+    var chev = cellule(tr, "md-jt-chev", null);
     if (qualifiable) {
       var ch = icone("chevron", 14);
-      ch.setAttribute("class", "md-arret-chevron");
-      ligne.appendChild(ch);
-      ligne.addEventListener("click", function () {
+      ch.setAttribute("class", "md-arret-chevron" + (ouvert ? " md-ouvert" : ""));
+      chev.appendChild(ch);
+      tr.tabIndex = 0;
+      tr.setAttribute("role", "button");
+      tr.setAttribute("aria-expanded", ouvert ? "true" : "false");
+      var basculer = function () {
         if (b.ouverts[s.evenement_id]) delete b.ouverts[s.evenement_id]; else b.ouverts[s.evenement_id] = true;
         rendreArrets(b);
-      });
+      };
+      tr.addEventListener("click", basculer);
+      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); basculer(); } });
     }
-    ligne.title = infos.join("\n");
-    boite.appendChild(ligne);
-    if (ouvert) boite.appendChild(detailArret(b, s, d, detail));
-    return boite;
+    tr.title = infos.join("\n");
+    var lignes = [tr];
+    if (ouvert) {
+      var trd = el("tr", "md-jt-detail");
+      var td = el("td");
+      td.colSpan = COLONNES_JOURNAL.length;
+      td.appendChild(detailArret(b, s, d, detail));
+      trd.appendChild(td);
+      lignes.push(trd);
+    }
+    return lignes;
   }
 
   function formulaire(b, s, d) {
@@ -878,8 +914,8 @@
     if (!c) {
       c = { el: el("section", "md-carte"), haut: el("div", "md-haut"), pied: el("div", "md-pied"), statut: null };
       c.arrets = blocArrets(s.source_id);
+      c.arrets.el.classList.add("md-journal");
       c.el.appendChild(c.haut);
-      c.el.appendChild(c.arrets.el);
       c.el.appendChild(c.pied);
       E.cartes[s.source_id] = c;
     }
@@ -900,6 +936,9 @@
     var racine = E.el;
     if (!E.msg) { E.msg = el("div", "md-messages"); racine.appendChild(E.msg); }
     if (!E.grille) { E.grille = el("div", "md-cartes"); racine.appendChild(E.grille); }
+    // Poste en cours et journal de chaque machine : sous les cartes, sur
+    // toute la largeur, comme la liste des saisies de MyProd.
+    if (!E.journaux) { E.journaux = el("div", "md-journaux"); racine.appendChild(E.journaux); }
     vider(E.msg);
     if (E.erreur && !E.data) { E.msg.appendChild(el("div", "md-vide", E.erreur)); return; }
     if (!E.data) { E.msg.appendChild(el("div", "md-vide", "Chargement…")); return; }
@@ -924,6 +963,12 @@
     if (!memeOrdre) {
       actuelles.forEach(function (n) { if (voulues.indexOf(n) < 0) E.grille.removeChild(n); });
       voulues.forEach(function (n) { E.grille.appendChild(n); });
+    }
+    var jv = tri.map(function (s) { return E.cartes[s.source_id].arrets.el; });
+    var ja = Array.prototype.slice.call(E.journaux.children);
+    if (!(jv.length === ja.length && jv.every(function (n, i) { return n === ja[i]; }))) {
+      ja.forEach(function (n) { if (jv.indexOf(n) < 0) E.journaux.removeChild(n); });
+      jv.forEach(function (n) { E.journaux.appendChild(n); });
     }
     var vivants = {};
     tri.forEach(function (s) { vivants[s.source_id] = true; });

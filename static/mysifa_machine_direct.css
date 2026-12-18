@@ -1,6 +1,6 @@
 /* Données machine en direct (static/mysifa_machine_direct.js). */
 .md-racine{display:flex;flex-direction:column;gap:12px}
-.md-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:14px}
+.md-cartes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
 .md-carte{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .md-tete{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .md-machine{font-size:15px;font-weight:700;color:var(--text)}
@@ -135,3 +135,46 @@ div.md-seg-ligne{cursor:default}
 .md-seg-changement{border-style:dashed}
 .md-carte-dossier{margin-top:12px}
 .md-carte-dossier-titre{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px}
+/* Poste en cours et journal : sous les cartes, sur toute la largeur. */
+.md-journaux{display:flex;flex-direction:column;gap:14px}
+.md-arrets.md-journal{border:1px solid var(--border);border-radius:12px;background:var(--card);padding:16px;gap:12px}
+.md-journal .md-arrets-liste{max-height:none;overflow:visible}
+/* Journal de marche : même lecture que la liste des saisies de MyProd. */
+.md-jt-wrap{border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:68vh}
+.md-jt{width:100%;border-collapse:collapse;font-size:12px}
+.md-jt th{position:sticky;top:0;z-index:2;background:var(--card);padding:8px 12px;text-align:left;font-weight:600;font-size:10px;color:var(--accent);border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;font-family:ui-monospace,monospace}
+.md-jt td{padding:7px 12px;color:var(--text2,var(--text));white-space:nowrap;border-bottom:1px solid var(--border);vertical-align:middle;max-width:none;overflow:visible}
+.md-jt tbody tr:last-child td{border-bottom:none}
+.md-jt th.md-jt-n,.md-jt td.md-jt-n{text-align:right;font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.md-jt-heure{font-family:ui-monospace,monospace;font-size:11px;color:var(--muted) !important}
+.md-jt-duree{color:var(--muted) !important}
+.md-jt-dos{font-family:ui-monospace,monospace;font-weight:700}
+.md-jt-type{font-weight:700;margin-right:8px}
+.md-jt-cause{color:var(--text)}
+.md-jt-com{max-width:460px;min-width:200px;overflow:hidden;text-overflow:ellipsis;color:var(--muted) !important}
+.md-jt-chev{width:24px;text-align:center}
+.md-jt-pill{margin-left:6px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;border:1px solid currentColor;color:var(--muted);white-space:nowrap}
+.md-jt-pill-alerte{color:var(--danger)}
+.md-jt-production td{background:color-mix(in srgb,var(--success) 10%,transparent)}
+.md-jt-production .md-jt-type{color:var(--success)}
+.md-jt-arret td{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.md-jt-arret .md-jt-type{color:var(--warn)}
+.md-jt-arret.md-jt-aqualifier td{background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.md-jt-arret.md-jt-aqualifier .md-jt-type{color:var(--danger)}
+.md-jt-calage td{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.md-jt-calage .md-jt-type,.md-jt-changement .md-jt-type{color:var(--accent)}
+.md-jt-changement td{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.md-jt-hors_poste td,.md-jt-trou td{color:var(--muted)}
+.md-jt-hors_poste .md-jt-type,.md-jt-trou .md-jt-type{color:var(--muted)}
+.md-jt-trou td{font-style:italic}
+.md-jt-decl td{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+.md-jt-decl .md-jt-type{color:var(--muted)}
+.md-jt-encours td:first-child{box-shadow:inset 3px 0 0 var(--success)}
+.md-jt-arret.md-jt-encours td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.md-jt-clic{cursor:pointer}
+.md-jt-clic:hover td{filter:brightness(1.04)}
+.md-jt-clic:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.md-jt-ligne[aria-expanded="true"] .md-arret-chevron{transform:rotate(180deg)}
+.md-jt-detail td{padding:0;background:var(--bg);white-space:normal}
+.md-jt-detail .md-arret-detail{border-top:0}
+.md-jt .md-decl-retirer{height:22px;padding:0 8px;font-size:11px}

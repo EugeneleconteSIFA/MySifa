@@ -258,6 +258,25 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      saisie qui l'a ouvert, ses mètres et ses essais de marche.
    - **Changement de dossier** : entre la clôture d'un dossier et le début
      du suivant, conducteur en poste (ancien « sans dossier »).
+   - **Comparaison avec la saisie de Bastien, 18/12 au matin** — quatre
+     corrections :
+     1. *Hors poste* : personne en poste et aucun passage (nuit) n'est plus
+        un arrêt (6 h 40 d'« arrêt 87 » gonflaient les arrêts du jour).
+     2. *Marche sans avance* : une marche où le compteur ne bouge pas est un
+        essai, rattaché à l'arrêt qui l'entoure, pas de la production.
+     3. *Arrêt expliqué* (53, 61, 59… saisi ou qualifié) : une seule ligne
+        jusqu'à la marche stable qui contient la saisie de production
+        suivante — le 61 Nettoyage de 06:41 à 07:29 faisait neuf arrêts.
+        Une marche de `MACHINE_MARCHE_OUBLI_S` (600 s) avant cette saisie y
+        met fin quand même. Qualifier la ligne qualifie chacun de ses arrêts.
+        Le calage finit de même : à la marche stable qui suit la saisie de
+        production (ou la première marche stable sans saisie).
+     4. *Personnel* (01, 86, 87, 89) n'est jamais la cause d'un arrêt
+        (`MACHINE_CATEGORIES_PERSONNEL`) : le 01 ressaisi après le plantage
+        de 08:17 expliquait les arrêts suivants.
+   - **Visuel** : poste en cours et journal sous les cartes, pleine largeur,
+     en tableau comme la liste des saisies de MyProd (Heure, Opération,
+     Durée, Conducteur, Dossier, Métrage, Vitesse, Contexte).
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
