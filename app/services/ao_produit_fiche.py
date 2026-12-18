@@ -108,6 +108,46 @@ def cle_libre(cle_id: str) -> str:
     return cle_id[:-3] + "_libre" if cle_id.endswith("_id") else cle_id + "_libre"
 
 
+# Code fournisseur d'un adhesif dans sa reference ou sa designation MyStock :
+# « JT-2028Y » -> « 2028Y », « TLH-2355-E » -> « 2355-E », « P1401 », « CG400 ».
+_CODE_ADHESIF_PREFIXE = re.compile(r"\b[A-Z]{1,4}-(\d{3,5}[A-Z]?(?:-[A-Z])?)\b")
+_CODE_ADHESIF_SEUL = re.compile(r"\b([A-Z]{0,4}\d{3,5}[A-Z]?)\b")
+
+
+def code_adhesif(*textes: Any) -> str | None:
+    for motif in (_CODE_ADHESIF_PREFIXE, _CODE_ADHESIF_SEUL):
+        for t in textes:
+            m = motif.search(str(t or ""))
+            if m:
+                return m.group(1)
+    return None
+
+
+def adhesif_court(mat: dict | None, mp_row: dict | None, unite: str = "g/m²") -> str | None:
+    """Adhesif d'une fiche, comme le lit un fournisseur : « 2028Y - 19 g/m² ».
+
+    Decision du 18/12/2026 : la designation MyStock decrit le conditionnement
+    de la colle (« hotmelt, cart. de 25 kg »), sans interet sur une fiche ou
+    un BAT. Seuls le code de l'adhesif et son grammage comptent.
+    """
+    mat = mat or {}
+    if mp_row:
+        ref = str(mp_row.get("reference") or "").strip()
+        des = str(mp_row.get("designation") or "").strip()
+        nom = code_adhesif(ref, des) or ref or des
+    else:
+        libre = str(mat.get(cle_libre("adhesif_id")) or "").strip()
+        nom = code_adhesif(libre) or libre
+    try:
+        g = float(mat.get("grammage_adhesif") or 0)
+    except (TypeError, ValueError):
+        g = 0.0
+    if g > 0:
+        gtxt = (str(int(g)) if g == int(g) else f"{g:g}".replace(".", ","))
+        return f"{nom} - {gtxt} {unite}" if nom else f"{gtxt} {unite}"
+    return nom or None
+
+
 def libelle_composant(bloc: dict | None, cle_id: str, mp_label) -> str | None:
     """Libellé d'un composant : la référence MyStock, sinon la saisie libre."""
     bloc = bloc or {}
@@ -265,7 +305,7 @@ def render_fiche_html(
             _row_html("Format", format_etiquette(et)),
             _row_html("Laize (mm)", et.get("laize")),
             _row_html("Longueur (mm)", et.get("longueur")),
-            _row_html("Rayon (mm)", et.get("rayon")),
+            _row_html("Coin arrondi (mm)", et.get("rayon")),
             _row_html("Perforation", et.get("perforation")),
         ]),
         ("Échenillage", [

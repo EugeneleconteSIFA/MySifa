@@ -31,8 +31,7 @@ from app.services.path_safety import path_is_under_directory
 from app.services.auth_service import get_current_user
 from config import (
     BASE_URL,
-    ROLE_DIRECTION,
-    ROLE_SUPERADMIN,
+    ROLES_AO,
     UPLOAD_DIR,
 )
 from app.services.ao_pricing import (
@@ -67,10 +66,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ao", tags=["ao"])
 
 _PARIS = ZoneInfo("Europe/Paris")
-_AO_ROLES = frozenset({
-    ROLE_SUPERADMIN,
-    ROLE_DIRECTION,
-})
+_AO_ROLES = ROLES_AO
 
 
 def _now_paris_iso() -> str:

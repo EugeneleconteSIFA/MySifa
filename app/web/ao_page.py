@@ -6,14 +6,14 @@ import json
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from config import APP_VERSION, BASE_URL
+from config import APP_VERSION, BASE_URL, ROLES_AO
 from app.services.auth_service import get_current_user
 from app.web.access_denied import access_denied_response
 from app.web.ao_produit_form import AO_PRODUIT_FORM_CSS, AO_PRODUIT_FORM_JS
 
 router = APIRouter()
 
-_AO_ROLES = frozenset({"superadmin", "direction"})
+_AO_ROLES = ROLES_AO
 
 
 @router.get("/ao", response_class=HTMLResponse)
