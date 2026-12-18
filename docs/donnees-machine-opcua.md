@@ -277,6 +277,9 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
    - **Visuel** : poste en cours et journal sous les cartes, pleine largeur,
      en tableau comme la liste des saisies de MyProd (Heure, Opération,
      Durée, Conducteur, Dossier, Métrage, Vitesse, Contexte).
+     Les saisies de personnel (arrivée, départ, début et fin de dossier) y
+     figurent comme repères ; un arrêt expliqué par un code de catégorie
+     nettoyage a sa propre couleur (`--c2`).
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la

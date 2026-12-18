@@ -851,7 +851,28 @@ def journal(conn, source_id, jour, maintenant_ms=None):
             b = bilan_dossier(conn, source_id, sg["dossier"], sg["debut_ms"], maintenant_ms)
             if b:
                 dossiers.append(b)
-    return {"segments": segs, "totaux": totaux(segs), "declarations": decls, "dossiers": dossiers}
+    # Catégorie de chaque cause (nettoyage, arrêt, calage…) : couleur de la ligne.
+    from app.services.operations_config import load_operations_dict
+    ops = load_operations_dict(conn)
+    for sg in segs:
+        if sg.get("cause"):
+            sg["cause"]["categorie"] = (ops.get(sg["cause"]["code"]) or {}).get("category")
+    return {"segments": segs, "totaux": totaux(segs), "declarations": decls, "dossiers": dossiers,
+            "personnel": saisies_personnel(conn, source_id, debut, fin)}
+
+
+def saisies_personnel(conn, source_id, debut_ms, fin_ms):
+    """Arrivées, départs, début et fin de dossier saisis sur la machine ce
+    jour-là : affichés dans le journal, jamais comptés comme une période."""
+    src = _source(conn, source_id)
+    sortie = []
+    for x in ms._saisies_machine(conn, src["machine"], ms._ms_local(debut_ms), ms._ms_local(fin_ms - 1)):
+        if x["categorie"] not in MACHINE_CATEGORIES_PERSONNEL:
+            continue
+        t = _ms(x["quand"])
+        sortie.append({"ts_ms": t, "heure": _heure(t), "code": x["code"], "operation": x["operation"],
+                       "conducteur": x["operateur"] or "", "dossier": x["no_dossier"]})
+    return sortie
 
 
 # ─── Qualification d'un arrêt ────────────────────────────────────────

@@ -178,3 +178,9 @@ div.md-seg-ligne{cursor:default}
 .md-jt-detail td{padding:0;background:var(--bg);white-space:normal}
 .md-jt-detail .md-arret-detail{border-top:0}
 .md-jt .md-decl-retirer{height:22px;padding:0 8px;font-size:11px}
+/* Nettoyage : un arrêt voulu, pas une panne. */
+.md-jt-arret.md-jt-nettoyage td{background:color-mix(in srgb,var(--c2) 12%,transparent)}
+.md-jt-arret.md-jt-nettoyage .md-jt-type{color:var(--c2)}
+.md-jt-arret.md-jt-nettoyage.md-jt-encours td:first-child{box-shadow:inset 3px 0 0 var(--c2)}
+.md-jt-personnel .md-jt-type{color:var(--muted)}
+.md-jt-personnel td{color:var(--muted)}
