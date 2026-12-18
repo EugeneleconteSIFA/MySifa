@@ -837,6 +837,10 @@ ROLES_ADV_LECTURE = ROLES_ADV_PREPA | ROLES_ADV_CARNET
 # technique n'est pas alertée des commandes en retard).
 ROLES_ADV_SANS_BULLE = {ROLE_ADMINISTRATION_TECHNIQUE}
 
+# MyAO (appels d'offre fournisseurs, prospects). Décision du 18/12/2026 :
+# ouvert à l'administration technique, pas à l'ADV.
+ROLES_AO = frozenset({ROLE_SUPERADMIN, ROLE_DIRECTION, ROLE_ADMINISTRATION_TECHNIQUE})
+
 # État d'un outil de l'atelier (MyProd › Outils). Décision du 08/12/2026 :
 # pas d'échelle d'usure, un outil est valide sauf signalé HS — depuis
 # SaisieProd (outil démonté d'un changement) ou sa fiche MyProd. Le HS se

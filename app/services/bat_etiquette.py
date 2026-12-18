@@ -32,7 +32,7 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from app.services.ao_produit_fiche import format_printing_area, libelle_composant
+from app.services.ao_produit_fiche import adhesif_court, format_printing_area, libelle_composant
  
 # ---------------------------------------------------------------------------
 # Charte du plan technique
@@ -178,7 +178,7 @@ TEXTS: Dict[str, Dict[str, Any]] = {
         "without_printing": "Sans impression",
         "with_printing": "Avec impression",
         "format": "Format",
-        "radius": "Rayon",
+        "radius": "Coin arrondi",
         "adhesive": "Adhésif",
         "roll_of": "Bobine de {n} étiquettes",
         "core": "Mandrin",
@@ -229,7 +229,7 @@ TEXTS: Dict[str, Dict[str, Any]] = {
         "without_printing": "Without printing",
         "with_printing": "With printing",
         "format": "Format",
-        "radius": "Radius",
+        "radius": "Rounded corner",
         "adhesive": "Adhesive",
         "roll_of": "Roll of {n} labels",
         "core": "Core",
@@ -332,12 +332,16 @@ def _i(value: Any, default: int = 0) -> int:
  
  
 def fmt_mm(value: float) -> str:
-    """1.60 → '1,6' ; 101.60 → '101,6' — virgule decimale, zeros inutiles retires."""
-    rounded = round(float(value) + 0.0, 2)
+    """1.60 → '1,6' ; 1.625 → '1,625' — virgule decimale, zeros inutiles retires.
+
+    Trois decimales : une marge laterale vaut souvent la moitie d'un
+    espacement au centieme (3,25 / 2 = 1,625), l'arrondir a 1,62 la fausse.
+    """
+    rounded = round(float(value) + 0.0, 3)
     if abs(rounded - round(rounded)) < 1e-9:
         text = str(int(round(rounded)))
     else:
-        text = f"{rounded:.2f}".rstrip("0").rstrip(".")
+        text = f"{rounded:.3f}".rstrip("0").rstrip(".")
     return text.replace(".", ",")
  
  
@@ -422,6 +426,11 @@ def build_bat_spec(
     longueur = _f(ft.get("eti_longueur")) or _f(etiquette.get("longueur"))
     rayon = _f(ft.get("eti_rayons")) or _f(etiquette.get("rayon"))
  
+    # Marge laterale : `lateral_ext` vaut pour CHAQUE bord (moitie de
+    # l'espacement entre poses). `lateral_int` est l'espace entre deux poses :
+    # le prendre pour le bord gauche doublait la marge (3,25 au lieu de 1,625).
+    lat_ext = _f(ft.get("lateral_ext")) or (_f(ft.get("lateral_int")) / 2.0)
+
     perfo_text = str(ft.get("eti_perforations") or etiquette.get("perforation") or "").strip()
     perf_cut, perf_bridge = _parse_perforation(perfo_text)
  
@@ -433,7 +442,15 @@ def build_bat_spec(
     )
  
     support = str(ft.get("support") or libelle_composant(fiche.get("matiere"), "frontal_id", mp_label) or "").strip()
-    adhesif = libelle_composant(fiche.get("matiere"), "adhesif_id", mp_label) or ""
+    mat = fiche.get("matiere") or {}
+    adh_id = mat.get("adhesif_id")
+    adh_row = (mp.get(adh_id) or mp.get(str(adh_id))) if adh_id not in (None, "") else None
+    if adh_row is None and adh_id not in (None, ""):
+        try:
+            adh_row = mp.get(int(adh_id))
+        except (TypeError, ValueError):
+            adh_row = None
+    adhesif = adhesif_court(mat, adh_row) or ""
  
     couleurs = _collect_colors(imp, ft, encres)
     imprime = bool(fiche.get("impressions")) or bool(couleurs)
@@ -448,8 +465,8 @@ def build_bat_spec(
         "laize": laize,
         "longueur": longueur,
         "rayon": rayon,
-        "echen_gauche": _f(ft.get("lateral_int"), _f(echen.get("gauche"))),
-        "echen_droite": _f(ft.get("lateral_ext"), _f(echen.get("droite"))),
+        "echen_gauche": lat_ext if lat_ext > 0 else _f(echen.get("gauche")),
+        "echen_droite": lat_ext if lat_ext > 0 else _f(echen.get("droite")),
         "avance": _f(ft.get("horizontal"), _f(echen.get("avance"))),
         # perforations
         # Une perforation peut etre saisie en texte libre ("inter-etiquette",
@@ -732,15 +749,23 @@ def _picto(ops: List[Dict[str, Any]], cx: float, cy: float, index: int, selected
         ops.append(_text(pa[0], pa[1], "A", size=2.0, anchor="middle", bold=True,
                          rot=spec["rotation"]))
     else:
-        zig = [(cx - 2.6, cy - 2.0), (cx - 0.9, cy - 0.4), (cx - 2.6, cy + 1.2),
-               (cx - 0.9, cy + 2.8)]
-        pts = [rp(px, py) for px, py in zig]
+        # Paravent vu de profil : une pile de plis en accordeon (Z) dont le
+        # pli du dessus part a plat vers la droite, comme la bande d'une
+        # bobine. Remplace l'ancien zigzag, qui ne ressemblait a rien.
+        x_g, x_d = cx - 3.0, cx + 1.4
+        couches = [cy + 2.9, cy + 1.8, cy + 0.7, cy - 0.4]
+        chemin = []
+        for i, y in enumerate(couches):
+            debut, fin = (x_g, x_d) if i % 2 == 0 else (x_d, x_g)
+            chemin += [(debut, y), (fin, y)]
+        # dernier pli a gauche, puis la bande qui sort par le haut
+        y_sortie = cy - 1.5
+        chemin += [(x_g, y_sortie), (cx + 3.4, y_sortie)]
+        pts = [rp(px, py) for px, py in chemin]
         for i in range(len(pts) - 1):
             ops.append(_line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1],
                              stroke=COLOR_INK, sw=0.28))
-        w1, w2 = rp(cx - 0.9, cy - 0.4), rp(cx + 3.0, cy - 0.4)
-        ops.append(_line(w1[0], w1[1], w2[0], w2[1], stroke=COLOR_INK, sw=0.28))
-        pa = rp(cx + 1.6, cy - 1.0)
+        pa = rp(cx + 2.2, y_sortie - 0.5)
         ops.append(_text(pa[0], pa[1], "A", size=2.0, anchor="middle", bold=True,
                          rot=spec["rotation"]))
  
