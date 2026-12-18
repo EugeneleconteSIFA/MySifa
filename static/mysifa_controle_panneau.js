@@ -363,7 +363,11 @@
       a.appendChild(el('span', 'fc-l-q', it.no_dossier || ''));
       liste.appendChild(a);
     }
-    hist.forEach(function (x) {
+    // Retour du 16/12/2026 : seulement les 3 derniers tests, le reste
+    // derrière « Afficher plus ». Le choix tient jusqu'au rechargement.
+    var MAX = 3;
+    var reste = Math.max(0, hist.length - MAX);
+    (b.histoTout ? hist : hist.slice(0, MAX)).forEach(function (x) {
       var e = ETATS[x.etat] || ETATS.conforme;
       var li = el('li', 'fc-l fc-l--' + e[1]);
       li.appendChild(el('span', 'fc-l-h', hhmm(x.le)));
@@ -378,6 +382,12 @@
       h.appendChild(el('div', 'fc-vide', 'Aucun contrôle sur cette période.'));
     } else {
       h.appendChild(liste);
+      if (reste) {
+        var plus = el('button', 'fc-plus', b.histoTout ? 'Afficher moins' : 'Afficher plus (' + reste + ')');
+        plus.type = 'button';
+        plus.addEventListener('click', function () { b.histoTout = !b.histoTout; dessinerHisto(b); });
+        h.appendChild(plus);
+      }
     }
   }
 

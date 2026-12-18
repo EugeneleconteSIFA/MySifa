@@ -242,3 +242,61 @@ async def controle_intervalle(alert_id: int, request: Request):
     log_action(user=user, action="UPDATE", module="maintenance_alerts", objet=str(alert_id),
                detail=f"{row['nom']} : intervalle {avant} → {minutes} min")
     return {"ok": True, "intervalle": minutes}
+
+
+def _norm_libelle(s) -> str:
+    return " ".join(str(s or "").strip().lower().split())
+
+
+@router.get("/api/maintenance/controles/{alert_id}/deja-faits")
+def controle_deja_faits(alert_id: int, request: Request, no_dossier: str = ""):
+    """Questions « une seule fois par dossier » déjà réalisées sur ce dossier.
+
+    Retour du 18/12/2026 : l'échantillon rangé dans le dossier ne se refait
+    pas à chaque contrôle. Une question compte comme réalisée quand une
+    validation de ce contrôle, sur ce dossier, l'a reçue avec sa première
+    réponse (« Fait »). « Non fait » la laisse au contrôle suivant.
+    Rendu par identifiant de question et, faute d'identifiant dans une photo
+    ancienne, par libellé."""
+    get_current_user(request)
+    ref = (no_dossier or "").strip()
+    if not ref:
+        return {"ids": [], "libelles": []}
+    from database import get_db
+    with get_db() as conn:
+        row = conn.execute("SELECT params FROM maintenance_alerts WHERE id=?", (alert_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Contrôle introuvable.")
+        items_actuels = items_de_params(row["params"])
+        if not any(it.get("une_fois_par_dossier") for it in items_actuels):
+            return {"ids": [], "libelles": []}
+        acks = conn.execute(
+            """SELECT responses, questionnaire FROM maintenance_alert_acks
+               WHERE alert_id=? AND TRIM(COALESCE(no_dossier, ''))=?
+                 AND COALESCE(dismissed, 0)=0""",
+            (alert_id, ref),
+        ).fetchall()
+    ids, libelles = set(), set()
+    for a in acks:
+        try:
+            responses = json.loads(a["responses"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(responses, dict) or not responses:
+            continue
+        try:
+            photo = json.loads(a["questionnaire"]) if a["questionnaire"] else None
+        except (TypeError, ValueError):
+            photo = None
+        items = photo if isinstance(photo, list) else items_actuels
+        for idx, it in enumerate(items):
+            if not isinstance(it, dict) or it.get("type") == "value":
+                continue
+            reps = it.get("responses") or []
+            rep = responses.get(str(idx))
+            if not reps or not isinstance(rep, list) or reps[0] not in rep:
+                continue
+            if it.get("id"):
+                ids.add(str(it["id"]))
+            libelles.add(_norm_libelle(it.get("label")))
+    return {"ids": sorted(ids), "libelles": sorted(l for l in libelles if l)}

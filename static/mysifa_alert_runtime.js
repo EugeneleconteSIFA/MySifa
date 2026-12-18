@@ -279,6 +279,8 @@
           out_of_range_is_nc: !!(it && it.out_of_range_is_nc),
           calcul_colle: !!(it && it.calcul_colle),
           si_imprime: !!(it && it.si_imprime),
+          une_fois_par_dossier: !!(it && it.une_fois_par_dossier),
+          id: (it && it.id) ? String(it.id) : '',
         };
       }
       const responses = Array.isArray(it && it.responses) ? it.responses.filter(r => typeof r === 'string' && r.trim()) : [];
@@ -299,6 +301,8 @@
         help: (it && typeof it.help === 'string') ? it.help : '',
         visuel: !!(it && it.visuel),
         si_imprime: !!(it && it.si_imprime),
+        une_fois_par_dossier: !!(it && it.une_fois_par_dossier),
+        id: (it && it.id) ? String(it.id) : '',
       };
     });
     const description = (typeof p.description === 'string') ? p.description : '';
@@ -516,11 +520,24 @@
           note.className = 'ta-cl-fronts-note';
           liste.parentNode.insertBefore(note, liste);
         }
-        note.textContent = nbf + ' front' + (nbf > 1 ? 's' : '') + ' d\'après la fiche'
-          + (dos.no_dossier ? ' du dossier ' + dos.no_dossier : '') + ' — ajustable.';
+        note.textContent = _noteFronts(nbf, dos);
         _renumeroterMesures(item);
       });
     }, () => {});
+  }
+  // Deux comptes (app/services/poids_colle.py, fronts_dossier) : la fiche, et
+  // la bobine du dossier ÷ la laize du module. La bobine prime ; la note dit
+  // d'où vient le nombre et signale un désaccord avec la fiche.
+  function _noteFronts(nbf, dos) {
+    const f = (dos && dos.fiche && dos.fiche.fronts) || {};
+    const n = nbf + ' front' + (nbf > 1 ? 's' : '');
+    const mm = v => String(Math.round(Number(v) * 10) / 10).replace('.', ',') + ' mm';
+    if (f.source === 'bobine') {
+      const calc = 'laize ' + mm(f.laize) + ' ÷ module ' + mm(f.mod_laize);
+      if (f.fiche && f.fiche !== f.bobine) return n + ' : ' + calc + ' (la fiche en indique ' + f.fiche + ') — ajustable.';
+      return n + ' : ' + calc + ', comme la fiche — ajustable.';
+    }
+    return n + ' d\'après la fiche' + (dos && dos.no_dossier ? ' du dossier ' + dos.no_dossier : '') + ' — ajustable.';
   }
   function _nouvelleLigne(liste) {
     const modele = liste.querySelector('.ta-cl-libre');
@@ -611,9 +628,63 @@
     }).catch(() => {});
   }
 
-  function _initColle(wrap) {
+  // Question « une seule fois par dossier » (échantillon rangé dans le
+  // dossier, 18/12/2026) : écartée dès qu'une validation de ce contrôle, sur
+  // ce dossier, l'a reçue avec sa première réponse (« Fait »). Le serveur
+  // dit lesquelles (GET /api/maintenance/controles/{id}/deja-faits).
+  function _uneFoisAttr(it) {
+    if (!it.une_fois_par_dossier) return '';
+    return ' data-une-fois="1" data-qid="' + _esc(it.id || '') + '" data-qlib="' + _esc(_normLib(it.label)) + '"';
+  }
+  function _normLib(s) { return String(s || '').trim().toLowerCase().split(/\s+/).join(' '); }
+  function _initUneFois(wrap) {
+    const items = Array.from(wrap.querySelectorAll('.ta-cl-item[data-une-fois="1"]'));
+    const a = wrap._alertRef || wrap._alert;
+    const P = _colleApi();
+    if (!items.length || !a || !a.id || !P || !P.pret) return;
+    P.pret().then(() => {
+      const dos = P.dossier ? P.dossier() : {};
+      const ref = dos && dos.no_dossier;
+      if (!ref || !wrap.isConnected) return null;
+      return fetch('/api/maintenance/controles/' + encodeURIComponent(a.id) + '/deja-faits?no_dossier=' + encodeURIComponent(ref),
+        { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null);
+    }).then(res => {
+      if (!res || !wrap.isConnected) return;
+      const ids = new Set(res.ids || []), libs = new Set(res.libelles || []);
+      items.forEach(item => {
+        const qid = item.getAttribute('data-qid') || '';
+        const fait = (qid && ids.has(qid)) || libs.has(item.getAttribute('data-qlib') || '');
+        // Une question déjà touchée sur cette carte reste : on n'efface pas une saisie.
+        if (fait && !item.querySelector('input:checked')) item.hidden = true;
+      });
+      _majVisuels(wrap);
+      const al = wrap._alertRef;
+      if (al) _updateValidateState(wrap, al);
+    }).catch(() => {});
+  }
+
+  // Carte ouverte au chargement de la page (contrôle dû) : la saisie prod ne
+  // connaît pas encore le dossier en cours. Fronts, impression et questions
+  // « une fois par dossier » attendent qu'il soit là (18/12/2026 : la carte
+  // ouverte d'office gardait 2 fronts et l'échantillon déjà fait).
+  function _dossierConnu() {
+    const f = window.mysifaPoidsColleContexte;
+    if (typeof f !== 'function') return true;
+    try { return !!(f() || {}).no_dossier; } catch (e) { return true; }
+  }
+  function _initDossier(wrap) {
+    if (!_dossierConnu()) {
+      wrap._essaisDossier = (wrap._essaisDossier || 0) + 1;
+      if (wrap._essaisDossier <= 40) setTimeout(() => { if (wrap.isConnected) _initDossier(wrap); }, 1500);
+      return;
+    }
     _initFronts(wrap);
     _initImpression(wrap);
+    _initUneFois(wrap);
+  }
+
+  function _initColle(wrap) {
+    _initDossier(wrap);
     const items = Array.from(wrap.querySelectorAll('.ta-cl-item[data-colle="1"]'));
     if (!items.length) return;
     const P = _colleApi();
@@ -820,7 +891,7 @@
                     + '</div>').join('') + '</div>'
                 : '<div class="ta-cl-champ" style="display:flex;align-items:center;gap:8px">' + _inp(null) + unit + _ecart + _colle + '</div>';
               return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="value"'
-                + (it.si_imprime ? ' data-si-imprime="1"' : '')
+                + (it.si_imprime ? ' data-si-imprime="1"' : '') + _uneFoisAttr(it)
                 + (it.required ? ' data-required="1"' : '')
                 + (it.points_libres ? ' data-libres="1" data-libelle="' + _esc(it.libelle_point) + '" data-min-pts="' + it.min_points + '" data-max-pts="' + it.max_points + '"' : '')
                 + (it.min != null ? ' data-min="' + _esc(String(it.min)) + '"' : '')
@@ -875,7 +946,7 @@
             const _reqStarC = it.required ? '<span class="ta-cl-req" style="color:var(--danger);font-weight:700;margin-left:2px" title="Question obligatoire">*</span>' : '';
             if (it.visuel) {
               const _deux = it.responses.length === 2 && !it.allow_other;
-              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (it.si_imprime ? ' data-si-imprime="1"' : '') + (_deux ? ' data-deux="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
+              return '<div class="ta-cl-item ta-vis" data-point-idx="' + idx + '" data-type="choice" data-visuel="1"' + (it.si_imprime ? ' data-si-imprime="1"' : '') + _uneFoisAttr(it) + (_deux ? ' data-deux="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
                 + '<button type="button" class="ta-vis-ligne"' + _titreAide(it) + ' onclick="window._mysifaAlertVisuel(this)">'
                 +   '<span class="ta-vis-lbl">' + _esc(it.label) + '</span><span class="ta-vis-court">' + _esc(_libelleCourt(it.label)) + '</span><span class="ta-vis-etat">À voir</span>'
                 + '</button>'
@@ -887,7 +958,7 @@
                 + '</div>'
                 + '</div>';
             }
-            return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.si_imprime ? ' data-si-imprime="1"' : '') + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
+            return '<div class="ta-cl-item" data-point-idx="' + idx + '" data-type="choice"' + (it.si_imprime ? ' data-si-imprime="1"' : '') + _uneFoisAttr(it) + (it.allow_other ? ' data-allow-other="1"' : '') + (it.required ? ' data-required="1"' : '') + '>'
               + '<div class="ta-cl-q"' + _titreAide(it) + ' style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px"><span class="ta-cl-puce" style="display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0"></span><span class="ta-cl-titre">' + _esc(it.label) + '</span>' + _reqStarC + '</div>'
               + _helpHtml(it)
               + '<div class="ta-cl-chips" style="display:flex;flex-wrap:wrap;gap:5px">' + respHtml + otherHtml + '</div>'
