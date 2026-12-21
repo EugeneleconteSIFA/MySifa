@@ -285,6 +285,12 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      `machine_sources.saisie_arret_min_s` (5 min par défaut, Paramètres ›
      Machines › Données automate) ; les plus courts restent dans le journal
      et dans le temps d'arrêt.
+   - **Fin de calage proposée** (21/12) : à la clôture d'un dossier, l'écran
+     Calage affiche sous « Fin calage » l'heure lue sur la machine — début de
+     la première marche de `MACHINE_FIN_CALAGE_STABLE_S` (10 min) sans
+     interruption, compteur qui avance — avec un bouton pour la prendre. Le
+     conducteur choisit ; la correction passe par la déclaration de calage
+     existante (`calage_cloture.appliquer`), le journal n'écrit rien.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la

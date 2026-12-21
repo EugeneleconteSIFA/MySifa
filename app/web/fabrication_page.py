@@ -7732,6 +7732,28 @@ function finReinitialiser(){
           finSignalement:'', _finEtapeVue:null, _finModalVue:false};
 }
 
+/* Fin de calage lue sur la machine : début de la première marche longue et
+   sans interruption, compteur qui avance. Proposée sous le champ, jamais
+   imposée : le conducteur la prend d'un clic ou garde son heure. */
+function finCalageMachine(p, vals){
+  const iso = p && p.fin_calage_machine;
+  if(!iso) return null;
+  const jour = String(iso).slice(0,10), hm = String(iso).slice(11,16);
+  const memeHeure = vals.fin && vals.fin.jour === jour && vals.fin.hm === hm;
+  const auj = nowIsoLocal().slice(0,10);
+  const quand = (jour === auj ? '' : finJourTxt(jour)+' ') + hm;
+  return h('div',{className:'fab-field-hint',style:{display:'flex',alignItems:'center',gap:'10px',
+      flexWrap:'wrap',margin:'-4px 0 12px'}},
+    h('span',{style:{flex:'1',minWidth:'0'}},
+      'Machine : production régulière dès '+quand+'.'),
+    memeHeure
+      ? h('span',{style:{fontWeight:'700',color:'var(--success)'}},'✓ Heure reprise')
+      : h('button',{type:'button',className:'fab-btn fab-btn-muted fab-btn-sm',
+          style:{background:'var(--bg)'},
+          onClick:()=>{ vals.fin = {jour:jour, hm:hm}; fabRenderPreserveUi({}); }},
+          'Prendre '+hm));
+}
+
 // Ordre des écrans, pour savoir dans quel sens animer le passage.
 const FIN_ORDRE = ['choix','compteur','calage','cloture'];
 
@@ -8141,6 +8163,7 @@ function renderFinModal(){
         + (p.message ? ' — '+p.message : '') + '. Recopiez-les du dossier de prod.') : null,
       ligne('debut','Début calage'),
       ligne('fin','Fin calage'),
+      finCalageMachine(p, vals),
       ligne('prod','Fin de prod'),
       metrages,
       signal

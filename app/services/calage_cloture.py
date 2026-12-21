@@ -286,11 +286,22 @@ def proposer(conn, no_dossier: str, machine: str, maintenant: datetime) -> Dict[
         r = conn.execute("SELECT metrage_compteur FROM production_data WHERE id=?",
                          (rows[a["fin"]]["id"],)).fetchone()
         ctr_fin_calage = float(r[0]) if r and r[0] is not None else None
+    # Fin de calage lue sur la machine (compteur qui avance sans
+    # interruption), proposée à côté de celle des saisies : le conducteur
+    # choisit. Jamais bloquant.
+    fin_machine = None
+    if borne:
+        try:
+            from app.services.machine_journal import fin_calage_machine
+            fin_machine = _iso(fin_calage_machine(conn, machine, _dt(borne), maintenant))
+        except Exception:
+            logger.exception("[calage] fin de calage machine indisponible")
     return {
         "compteur_debut": depart,
         "compteur_fin_calage": ctr_fin_calage,
         "debut_calage": debut,
         "fin_calage": fin,
+        "fin_calage_machine": fin_machine,
         "fin_prod": _iso(maintenant),
         "calage_mesure_min": a["calage_min"],
         # L'écran retire ces plages des durées qu'il affiche, même quand
