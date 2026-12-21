@@ -20412,7 +20412,9 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             // Trois entrees, deux pages : « OF » et « Fiches techniques » sont
             // deux onglets du meme ecran, on y mene directement plutot que de
             // faire chercher le sous-onglet une fois arrive.
-            {key: 'of', label: 'OF', icon: 'file', withPendingOfBadge: true},
+            // Pas de bulle rouge sur « OF » (retour du 21/12/2026) : le nombre
+            // d'OF à associer reste sur le sous-onglet « Dossiers sans OF ».
+            {key: 'of', label: 'OF', icon: 'file'},
             {key: 'fiches', label: 'Fiches techniques', icon: 'file-text'},
             {key: 'scans', label: 'Scans d\'OF', icon: 'scanner'},
           ] : []),
@@ -20476,15 +20478,6 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
             style: 'margin-left:auto;padding:1px 7px;border-radius:9px;background:var(--warn);color:#fff;font-size:10px;font-weight:700;line-height:1.5;flex-shrink:0',
             title: i.aValider + ' outil' + (i.aValider > 1 ? 's' : '') + ' cr\u00e9\u00e9' + (i.aValider > 1 ? 's' : '') + ' au poste, \u00e0 valider dans Param\u00e8tres',
           }, String(i.aValider)));
-        }
-        if(i.withPendingOfBadge){
-          const cnt = Number(S.pendingOfCount || 0);
-          if(cnt > 0){
-            btn.appendChild(h('span', {
-              style: 'margin-left:auto;padding:1px 7px;border-radius:9px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:1.5;flex-shrink:0',
-              title: cnt + ' OF \u00e0 associer manuellement',
-            }, String(cnt)));
-          }
         }
         // Section repliee : l'item ne doit pas reapparaitre au rendu suivant.
         if(sectionCourante && S.navCollapsed && S.navCollapsed.has(sectionCourante)){
