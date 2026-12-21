@@ -467,7 +467,8 @@ def test_compteur_machine():
     _envoyer(sid, [(O, V, 80), (O, CPT, 1000.0), (O + 600, CPT, 1800.0), (O + 1200, CPT, 2600.0),
                    (O + 1800, CPT, 3400.0)])
     with get_db() as conn:
-        assert cm.lire(conn, machine, _ms(O + 1800)) is None  # aucun relevé pour caler
+        r0 = cm.lire(conn, machine, _ms(O + 1800))
+        assert r0["valeur"] is None and r0["raison"], r0  # aucun relevé pour caler
     # Trois relevés : décalage 50 000, l'un noté avec 300 m de retard.
     _saisie(machine, O + 10, "01 - Démarrer", "01", "production", "D")
     with get_db() as conn:
@@ -484,7 +485,8 @@ def test_compteur_machine():
             h.commit()
         r = cm.lire(conn, machine, _ms(O + 1810))
         assert r and r["valeur"] == 53400, r
-        assert cm.lire(conn, machine, _ms(O + 1800 + 3600)) is None  # collecteur muet
+        r1 = cm.lire(conn, machine, _ms(O + 1800 + 3600))
+        assert r1["valeur"] is None and "muet" in r1["raison"], r1
         assert cm.lire(conn, "Machine sans automate", _ms(O + 1810)) is None
 
 
@@ -513,6 +515,23 @@ def test_suivi_trs():
     assert arrets["score"] == 0.0 and r["a_saisir"], (arrets, r["a_saisir"])
     assert t["disponibilite"] is not None and 0 < t["disponibilite"] < 1, t
     attendu = t["disponibilite"] * t["performance"] * t["qualite"]
+    # Contrôle du panneau Conformité dû sur la machine et jamais fait : 0.
+    import json as _json
+    with get_db() as conn:
+        conn.execute(
+            "INSERT INTO maintenance_alerts (nom, params, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)",
+            ("Contrôle visuel test", _json.dumps({"placement": "panneau", "trigger": {"type": "periodic", "interval_minutes": 60},
+             "target": {"machines": [machine]}, "items": [{"type": "check", "label": "Aspect", "visuel": True}]}),
+             "2026-01-01T00:00:00", "2026-01-01T00:00:00"))
+        conn.commit()
+        from datetime import datetime as _dt
+        ctrl = su._controles(conn, machine, "2000-01-01T00:00:00", _dt(2100, 1, 1))
+    assert ctrl and ctrl["cle"] == "controles", ctrl
+    # Sans donnée machine : ni TRS, ni qualité (« pas d'info, pas 100 % »).
+    with get_db() as conn:
+        vide = su.suivi(conn, sid, _ms(O + 1620) - 2 * 86_400_000)
+    assert vide["trs"]["valeur"] is None and vide["trs"]["qualite"] is None, vide["trs"]
+    assert vide["poste"]["connu"] is False and vide["poste"]["metres"] is None
     assert abs(t["valeur"] - attendu) < 0.01, t
     assert r["frise"] and r["etat"]["type"] == "production"
 
