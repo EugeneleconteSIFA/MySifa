@@ -130,6 +130,8 @@
 .fc-l--avenir .fc-l-h{color:var(--muted)}
 .fc-l--avenir .fc-l-e{background:var(--accent-bg);color:var(--accent)}
 .fc-vide{font-size:12px;color:var(--muted);padding:6px 0}
+.fc-plus{display:block;width:100%;margin-top:6px;padding:7px 8px;border:none;border-radius:8px;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:center}
+.fc-plus:hover{background:var(--card)}
 
 /* ── Carte du contrôle dans la colonne : tout tient sans défiler ──
    Retours du 10/12/2026 : description, aides et tolérances disparaissent

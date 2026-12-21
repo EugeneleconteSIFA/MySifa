@@ -1859,7 +1859,7 @@ function renderPortal(){
   const nivTaches = (amap && amap.taches && amap.taches._app) || (isSuper ? 'admin' : 'none');
   const isTaches = nivTaches !== 'none';
   const isSettings = aa ? !!aa.settings : (isSuper || !!(urole && ['direction','administration','administration_ventes','administration_technique','comptabilite'].includes(urole)));
-  const isAo = isSuper || urole === 'direction';
+  const isAo = isSuper || urole === 'direction' || urole === 'administration_technique';
   const isBAT = isSuper || !!(urole && ['direction','administration','administration_ventes','administration_technique','commercial'].includes(urole));
   const isQualite = isSuper || !!(urole && ['direction','administration','administration_ventes','administration_technique','commercial'].includes(urole));
   // Rapport hebdo : intégré comme 4e onglet dans MyProd → Production (pas de tuile portail séparée).

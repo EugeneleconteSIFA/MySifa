@@ -28,7 +28,7 @@
   // commerciaux, expédition), `prepa` passe une préparation « prête », `adv`
   // pilote (ordre, urgences, jour de prépa, forçages, mise en forme).
   var ONGLETS = DROITS.carnet ? ['commandes', 'prepa'] : ['prepa'];
-  var FILTRES = ['tous', 'retard', 'semaine', 'pretes'].concat(ETAPES.map(function (e) { return 'etape_' + e.cle; }));
+  var FILTRES = ['tous', 'retard', 'semaine', 'pretes', 'soustraitance'].concat(ETAPES.map(function (e) { return 'etape_' + e.cle; }));
   var TRIS = ['commande', 'client', 'article', 'qte', 'stock', 'a_fabriquer', 'expedition', 'livraison', 'fin_prod'];
   // Vue du planning de prépa (mêmes clés que le planning machine) ; elle fixe
   // aussi jusqu'où lire les préparations, en jours.
@@ -166,6 +166,21 @@
     var u = unite(l);
     return fN(q) + (u ? ' ' + accord(u, q) : '');
   }
+  // Sous-traitance : la ligne se repère d'un coup d'œil (pastille sur
+  // l'article), le détail — chez qui, commande fournisseur, réception — est
+  // au survol et dans la fiche.
+  function pastilleST(l) {
+    var st = l.sous_traitance;
+    if (!st) return null;
+    var cdes = st.commandes || [];
+    return h('span', {className: 'adv-st', 'aria-label': 'Sous-traitance',
+      'data-tip': tip(l.cle + '|st', 'Sous-traitance' + (st.fournisseur ? ' · ' + st.fournisseur : ''),
+        l.etapes.prod.detail,
+        cdes.length ? (cdes.length > 1 ? 'Commandes fournisseur ' : 'Commande fournisseur ') + cdes.map(function (c) { return c.numero; }).join(', ')
+          + (st.rattachement === 'article' ? ' · rattachée par l’article (la commande fournisseur ne cite pas de commande client)' : '') : null)},
+      'ST');
+  }
+  function libSortie(st) { return st && st.reception_st ? 'Réception ST' : 'Sortie prod'; }
   function libOrigine(o) { return o === 1 ? 'Fabrication' : o === 2 ? 'Stock' : o === 3 ? 'Sous-traitance' : '—'; }
 
   /* ── Infobulle instantanée ──────────────────────────────────── */
@@ -389,9 +404,10 @@
       note = 'Fixé à la main' + (e.force_par ? ' par ' + e.force_par : '') + (e.force_le ? ' le ' + dateLongue(e.force_le) : '')
         + (e.force_note ? ' · ' + e.force_note : '') + ' · calcul : ' + (ETATS[e.calcul] || e.calcul);
     }
-    var n = h('span', {className: 'adv-noeud ' + v + (e.force ? ' force' : ''), role: 'img',
-      'aria-label': (lib ? lib.label : cle) + ' : ' + (ETATS[v] || v),
-      'data-tip': tip(l.cle + '|' + cle, (lib ? lib.label : cle) + ' · ' + (ETATS[v] || v), e.detail, note)});
+    var nom = e.st && cle === 'prod' ? 'Sous-traitance' : (lib ? lib.label : cle);
+    var n = h('span', {className: 'adv-noeud ' + v + (e.force ? ' force' : '') + (e.st ? ' st' : ''), role: 'img',
+      'aria-label': nom + ' : ' + (ETATS[v] || v),
+      'data-tip': tip(l.cle + '|' + cle, nom + ' · ' + (ETATS[v] || v), e.detail, note)});
     n.innerHTML = ICONES_ETAT[v] || '';   // pictos SVG constants, aucune donnée
     jauge(n, e);
     return n;
@@ -440,6 +456,7 @@
     return lignes.filter(function (l) {
       if (S.filtre === 'retard' && !l.retard) return false;
       if (S.filtre === 'semaine' && !l.semaine) return false;
+      if (S.filtre === 'soustraitance' && !l.sous_traitance) return false;
       if (S.filtre === 'pretes' && !['bat', 'prod', 'stock', 'prepa'].every(function (k) {
         var v = l.etapes[k].valeur; return v === 'oui' || v === 'sans_objet' || v === 'probable';
       })) return false;
@@ -527,6 +544,12 @@
       onKeydown: function (ev) { if (ev.key === 'Escape') { S.q = ''; ev.target.value = ''; renderTableSeule(); } }});
     barre.appendChild(q);
     var puces = h('div', {className: 'adv-puces'});
+    var nST = (k.sous_traitance || {}).lignes || 0;
+    if (nST) {
+      puces.appendChild(h('button', {type: 'button', className: 'adv-puce adv-puce-st' + (S.filtre === 'soustraitance' ? ' active' : ''),
+        'data-tip': tip('puce|st', 'Sous-traitance', 'Lignes fabriquées par un sous-traitant : la Prod suit la commande fournisseur, puis sa réception.'),
+        onClick: basculer('soustraitance')}, 'Sous-traitance', h('span', {className: 'n', text: String(nST)})));
+    }
     ETAPES.forEach(function (e) {
       var f = 'etape_' + e.cle;
       var n = (k.etapes[e.cle] || {}).lignes || 0;
@@ -610,7 +633,7 @@
     }},
     {cle: 'article', famille: 'id', label: 'Article', tri: 'article', td: function (l) {
       return h('td', {className: 'des adv-mono', 'data-tip': tip(l.cle + '|des', l.article, l.designation, libOrigine(l.origine) + (l.ref_client ? ' · réf. client ' + l.ref_client : ''))},
-        lienArticle(l));
+        lienArticle(l), pastilleST(l));
     }},
     {cle: 'expedition', famille: 'date', label: 'Expédition', tri: 'expedition', td: function (l) {
       return h('td', {className: 'date' + (l.retard ? ' adv-date-retard' : ''), title: dateFr(l.expedition) || null, text: dateCourte(l.expedition) || '—'});
@@ -622,7 +645,9 @@
       var tard = l.fin_prod && l.expedition && String(l.fin_prod).slice(0, 10) > l.expedition;
       var dfin = l.fin_prod ? dossierFin(l) : null;
       return h('td', {className: 'date' + (tard ? ' adv-date-tard' : (l.fin_prod ? '' : ' adv-muet')),
-        'data-tip': l.fin_prod ? tip(l.cle + '|fin', l.fin_prod_reelle ? 'Fin de production saisie' : 'Fin de production planifiée',
+        'data-tip': l.fin_prod ? tip(l.cle + '|fin', l.sous_traitance && !dfin
+            ? (l.fin_prod_reelle ? 'Reçue du sous-traitant' : 'Réception prévue du sous-traitant')
+            : (l.fin_prod_reelle ? 'Fin de production saisie' : 'Fin de production planifiée'),
           dateFr(l.fin_prod) + (heure(l.fin_prod) ? ' à ' + heure(l.fin_prod) : ''),
           (tard ? 'Après la date d’expédition · ' : '') + (dfin ? 'Cliquer : dossier ' + (dfin.reference || dfin.id) + ' au planning' : '')) : null},
         !l.fin_prod ? '—' : (dfin ? lienCellule(lienPlanning(dfin), dateCourte(l.fin_prod)) : dateCourte(l.fin_prod)));
@@ -935,9 +960,9 @@
     }
     if (sortie && l.groupe !== 'attente') {
       var puce = h('span', {className: 'adv-sortie-prod',
-          'data-tip': tip(l.cle + '|sortie', 'Sortie de production', l.etapes.stock.detail,
+          'data-tip': tip(l.cle + '|sortie', st.reception_st ? 'Réception du sous-traitant' : 'Sortie de production', l.etapes.stock.detail,
             (st.dossiers_prod || []).length ? 'Dossier ' + st.dossiers_prod.join(', ') : null)},
-        h('b', {text: 'Sortie prod'}), ' · ' + fN(sortie));
+        h('b', {text: libSortie(st)}), ' · ' + fN(sortie));
       if (empl) empl.appendChild(puce);
       else empl = h('div', {className: 'adv-empl'}, puce);
     }
@@ -1415,7 +1440,7 @@
       h('td', {className: 'c-num c-stk' + (alloue ? '' : ' adv-muet'), 'data-l': 'En stock'}, alloue && memeUnite ? fN(alloue) : '—'),
       h('td', {className: 'c-num c-fort c-aprep', 'data-l': 'À préparer'}, memeUnite ? fN(somme(function (l) { return l.reste; })) : '—'),
       h('td', {className: 'c-empl'}, h('div', {className: 'adv-empl'},
-        sortie ? h('span', {className: 'adv-sortie-prod'}, h('b', {text: 'Sortie prod'}), ' · ' + fN(sortie)) : null,
+        sortie ? h('span', {className: 'adv-sortie-prod'}, h('b', {text: ls.every(function (l) { return (l.stock || {}).reception_st; }) ? 'Réception ST' : 'Sortie prod'}), ' · ' + fN(sortie)) : null,
         nbEmpl ? h('span', {}, h('b', {text: String(nbEmpl)}), ' emplacement' + (nbEmpl > 1 ? 's' : '')) : null)),
       h('td', {className: 'c-quand' + (retard ? ' adv-date-retard' : '')}, l0.expedition ? dateFr(l0.expedition) : 'Non datée'),
       h('td', {className: 'c-act'}, h('div', {className: 'adv-actions'}, boutonsPrepa(ls))));
@@ -1547,7 +1572,7 @@
     var ouPrelever = function (x) {
       var st = x.stock || {};
       var t = (st.emplacements || []).map(function (e) { return e.emplacement + ' · ' + fN(e.quantite); });
-      if (st.sortie_prod) t.push('Sortie prod · ' + fN(st.sortie_prod));
+      if (st.sortie_prod) t.push(libSortie(st) + ' · ' + fN(st.sortie_prod));
       return t.join(', ') || '—';
     };
     // Tolérance de quantité, lue sur l'OF (RVGI ne la porte pas). Sans OF
@@ -2010,14 +2035,15 @@
     var frise = h('div', {className: 'fi-frise'});
     ETAPES.forEach(function (e) {
       var et = l.etapes[e.cle];
+      var libE = et.st && e.cle === 'prod' ? 'Sous-traitance' : e.label;
       var corrigeable = DROITS.adv && e.cle !== 'prepa';
       var noeud = h('div', {className: 'fi-etape ' + et.valeur + (et.force ? ' force' : '') + (S.ficheEtape === e.cle ? ' ouverte' : '') + (corrigeable ? ' cliquable' : ''),
         role: corrigeable ? 'button' : null, tabindex: corrigeable ? '0' : null,
-        'data-tip': tip(l.cle + '|fi|' + e.cle, e.label + ' · ' + (ETATS[et.valeur] || et.valeur), et.detail,
+        'data-tip': tip(l.cle + '|fi|' + e.cle, libE + ' · ' + (ETATS[et.valeur] || et.valeur), et.detail,
           et.force ? 'Fixé à la main' + (et.force_par ? ' par ' + et.force_par : '') + (et.force_note ? ' · ' + et.force_note : '') + ' · calcul : ' + (ETATS[et.calcul] || et.calcul)
             : (corrigeable ? 'Cliquer pour corriger' : null))},
         h('div', {className: 'fi-rond', html: ICONES_ETAT[et.valeur] || ''}),
-        h('div', {className: 'fi-etape-lib', text: e.label}),
+        h('div', {className: 'fi-etape-lib', text: libE}),
         h('div', {className: 'fi-etape-val', text: (ETATS[et.valeur] || et.valeur) + (pctJauge(et) !== null ? ' · ' + pctJauge(et) + ' %' : '')}),
         h('div', {className: 'fi-etape-det', text: et.detail}));
       jauge(noeud.querySelector('.fi-rond'), et);
@@ -2087,10 +2113,11 @@
       h('h4', {text: 'Échéances'}),
       h('div', {className: 'fi-jalons'},
         jalon('Commande', l.creee_le, ''),
-        jalon('Fin de prod', l.fin_prod, finTard ? 'warn' : (l.fin_prod_reelle ? 'ok' : ''), detailFin),
+        jalon(l.sous_traitance && !l.dossiers.length ? 'Réception ST' : 'Fin de prod', l.fin_prod, finTard ? 'warn' : (l.fin_prod_reelle ? 'ok' : ''), detailFin),
         jalon('Expédition', l.expedition, l.retard ? 'danger' : 'fort'),
         jalon('Livraison', l.livraison, '')),
-      finTard ? h('div', {className: 'fi-note fi-alerte', text: 'La production finit après la date d’expédition.'}) : null);
+      finTard ? h('div', {className: 'fi-note fi-alerte', text: l.sous_traitance && !l.dossiers.length
+        ? 'Le sous-traitant livre après la date d’expédition.' : 'La production finit après la date d’expédition.'}) : null);
 
     // ── Préparation et stock ──
     var empl = (st.emplacements || []).length
@@ -2102,8 +2129,8 @@
     if (st.sortie_prod) {
       // Stock « probable » : la production finie n'est pas entrée dans MyStock.
       var puceSortie = h('span', {className: 'adv-sortie-prod',
-          'data-tip': tip(l.cle + '|fisortie', 'Sortie de production', l.etapes.stock.detail)},
-        h('b', {text: 'Sortie prod'}), ' · ' + fN(st.sortie_prod) + ((st.dossiers_prod || []).length
+          'data-tip': tip(l.cle + '|fisortie', st.reception_st ? 'Réception du sous-traitant' : 'Sortie de production', l.etapes.stock.detail)},
+        h('b', {text: libSortie(st)}), ' · ' + fN(st.sortie_prod) + ((st.dossiers_prod || []).length
           ? ' · ' + (st.dossiers_prod.length > 1 ? st.dossiers_prod.length + ' dossiers' : 'dossier ' + st.dossiers_prod[0]) : ''));
       if ((st.dossiers_prod || []).length > 1) puceSortie.setAttribute('data-tip', tip(l.cle + '|fisortie', 'Sortie de production', l.etapes.stock.detail, 'Dossiers ' + st.dossiers_prod.join(', ')));
       if (empl) empl.appendChild(puceSortie);
@@ -2123,7 +2150,22 @@
     // ── Production et départs ──
     var STATUT_DOS = {attente: ['En attente', ''], en_cours: ['En cours', 'warn'], termine: ['Terminé', 'ok']};
     var rangees = h('div', {className: 'fi-rangees'});
-    if (!l.dossiers.length) rangees.appendChild(h('div', {className: 'adv-muet', text: 'Aucun dossier au planning.'}));
+    var stF = l.sous_traitance;
+    if (stF) {
+      if (!(stF.commandes || []).length) rangees.appendChild(h('div', {className: 'adv-muet', text: 'Sous-traitance : aucune commande fournisseur ouverte dans RVGI.'}));
+      (stF.commandes || []).forEach(function (c) {
+        var tard = !c.recue && c.livraison_prevue && l.expedition && c.livraison_prevue > l.expedition;
+        var badge = c.recue ? ['Reçue', 'ok'] : c.recu > 0 ? ['Reçue en partie', 'warn'] : tard ? ['Livre trop tard', 'danger'] : ['Commandée', ''];
+        rangees.appendChild(h('div', {className: 'fi-rangee'},
+          h('span', {className: 'fi-rangee-ico', text: 'ST'}),
+          h('span', {className: 'fi-rangee-t', text: (c.fournisseur || 'Sous-traitant') + ' · cde ' + c.numero}),
+          h('span', {className: 'adv-muet', text: c.recue
+            ? (c.recu_le ? 'reçue le ' + dateFr(c.recu_le) : 'reçue')
+            : (c.recu > 0 ? fN(c.recu) + ' sur ' + fN(c.qte) + ' reçus · ' : '') + (c.livraison_prevue ? 'livraison prévue le ' + dateFr(c.livraison_prevue) : (c.commandee_le ? 'commandée le ' + dateFr(c.commandee_le) : ''))}),
+          h('span', {className: 'adv-badge ' + badge[1], text: badge[0]})));
+      });
+    }
+    if (!l.dossiers.length && !stF) rangees.appendChild(h('div', {className: 'adv-muet', text: 'Aucun dossier au planning.'}));
     l.dossiers.forEach(function (d) {
       var sd = STATUT_DOS[d.statut] || [d.statut || '', ''];
       rangees.appendChild(h('a', {className: 'fi-rangee', href: lienPlanning(d)},
@@ -2164,7 +2206,7 @@
       }
       repBloc = h('div', {className: 'fi-rep'}, h('div', {className: 'fi-rep-t'}, info, sous ? h('span', {className: 'adv-muet', text: sous}) : null), boutons);
     }
-    var suivi = h('div', {className: 'fi-carte'}, h('h4', {text: 'Production et départs'}), repBloc, rangees);
+    var suivi = h('div', {className: 'fi-carte'}, h('h4', {text: stF && !l.dossiers.length ? 'Sous-traitance et départs' : 'Production et départs'}), repBloc, rangees);
 
     // ── Infos de suivi : le fil, la plus récente en tête ──
     var infos = l.infos || [];

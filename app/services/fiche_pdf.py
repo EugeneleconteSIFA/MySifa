@@ -289,7 +289,7 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     eti_rows = [
         ("Laize",        _f("eti_laize"),       "Laize",       _f("mod_laize"),    "Latéral ext.",  _f("lateral_ext")),
         ("Longueur",     _f("eti_longueur"),     "Longueur",    _f("mod_longueur"), "Horizontal",    _f("horizontal")),
-        ("Rayons",       _f("eti_rayons"),       "Nb de front", _f("mod_nb_front"), "Latéral int.",  _f("lateral_int")),
+        ("Coin arrondi", _f("eti_rayons"),       "Nb de front", _f("mod_nb_front"), "Latéral int.",  _f("lateral_int")),
         ("Perforations", _f("eti_perforations"), "",            "",                  "",              ""),
     ]
 

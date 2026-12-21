@@ -5221,6 +5221,10 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
             # prod écarte la question quand la fiche dit sans impression.
             if bool(it.get("si_imprime", False)):
                 item_out["si_imprime"] = True
+            # Une seule fois par dossier (18/12/2026) : la question disparaît
+            # des contrôles suivants dès qu'elle a reçu sa première réponse.
+            if bool(it.get("une_fois_par_dossier", False)):
+                item_out["une_fois_par_dossier"] = True
             if it.get("id"):
                 item_out["id"] = str(it["id"])
             clean_items.append(item_out)
@@ -5313,6 +5317,8 @@ def _validate_alert_params(params: dict, anciens_items: list = None) -> dict:
             _choice_item["visuel"] = True
         if bool(it.get("si_imprime", False)):
             _choice_item["si_imprime"] = True
+        if bool(it.get("une_fois_par_dossier", False)):
+            _choice_item["une_fois_par_dossier"] = True
         if help_txt:
             _choice_item["help"] = help_txt
         if it.get("id"):

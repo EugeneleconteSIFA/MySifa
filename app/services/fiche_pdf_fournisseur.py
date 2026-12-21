@@ -38,7 +38,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 
-from app.services.ao_produit_fiche import cle_libre, format_printing_area
+from app.services.ao_produit_fiche import adhesif_court, cle_libre, format_printing_area
 
 
 # ── Coordonnées SIFA (siège social) ─────────────────────────────────
@@ -744,7 +744,7 @@ def _build_blocks(c: canvas.Canvas, produit: dict, matieres_map: dict,
     rows_2 = _keep([
         _kv("Laize", "Width", _num(et.get("laize"), " mm")),
         _kv("Longueur", "Length", _num(et.get("longueur"), " mm")),
-        _kv("Rayon", "Corner radius", _num(et.get("rayon"), " mm")),
+        _kv("Coin arrondi", "Rounded corner", _num(et.get("rayon"), " mm")),
         _kv("Perforation", "Perforation", _v(et.get("perforation"))),
     ])
     rows_3 = _keep([
@@ -768,12 +768,17 @@ def _build_blocks(c: canvas.Canvas, produit: dict, matieres_map: dict,
         except (TypeError, ValueError):
             return "—"
 
+    adh_row = None
+    if mat.get("adhesif_id") not in (None, ""):
+        try:
+            adh_row = matieres_map.get(int(mat.get("adhesif_id")))
+        except (TypeError, ValueError):
+            adh_row = None
+    adh_fr = adhesif_court(mat, adh_row, "g/m²")
+    adh_en = adhesif_court(mat, adh_row, "gsm")
     rows_4 = _keep([
         _kv("Frontal", "Facestock", mp_of("frontal_id", mat)),
-        _kv("Adhésif", "Adhesive", mp_of("adhesif_id", mat)),
-        _kv("Grammage adhésif", "Adhesive coat weight",
-            _num(mat.get("grammage_adhesif"), " g/m²"),
-            _num(mat.get("grammage_adhesif"), " gsm")),
+        _kv("Adhésif", "Adhesive", adh_fr or "—", adh_en or "—"),
         _kv("Glassine", "Release liner", mp_of("glassine_id", mat)),
         _kv("Couleur glassine", "Liner colour", _v(mat.get("couleur_glassine"))),
     ])

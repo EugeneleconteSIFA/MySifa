@@ -651,6 +651,74 @@ check("partielle entamée par un BL : au carnet", "9930007-1" in par, True)
 check("son reste à livrer", par.get("9930007-1", {}).get("reste"), 600.0)
 check("reliquat partielle sans BL : écarté", "9930007-2" in par, False)
 
+# ── Sous-traitance : la Prod suit la commande passée au sous-traitant ──────
+# Ligne de commande fournisseur de type 1 (article acheté) ; elle cite la
+# commande client dans `nref` (« CdeClt:… », « ARC SIFA … »). Réceptions :
+# lif_ligne, sur le couple (numero, ligne).
+print("\nSous-traitance")
+m = sqlite3.connect(miroir.ERP_MIRROR_DB)
+m.executescript("""
+CREATE TABLE cdf_entete(id INTEGER PRIMARY KEY, numero INTEGER, rs TEXT, amjc TEXT, nref TEXT);
+CREATE TABLE cdf_ligne(id INTEGER PRIMARY KEY, numero INTEGER, ligne INTEGER, type INTEGER, code1 TEXT, code2 TEXT,
+                       qte REAL, lpos INTEGER, amjl TEXT, nref TEXT);
+CREATE TABLE lif_ligne(id INTEGER PRIMARY KEY, numero INTEGER, ligne INTEGER, qte REAL, amjl TEXT);
+""")
+m.executemany("INSERT INTO cde_entete(numero, rs, amjc) VALUES (?,?,?)",
+              [(9930008, "CLIENT ST", jour(-10)), (9930009, "CLIENT ST2", jour(-10)), (9930010, "CLIENT ST3", jour(-10))])
+m.executemany("""INSERT INTO cde_ligne(numero, ligne, lpos, qte, qtep, amje, amjl, orig, code1, code2, des1)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)""", [
+    (9930008, 1, 0, 1000, 1000, jour(3), jour(4), 3, "800", "0001", "Commandée, pas reçue"),
+    (9930008, 2, 0, 1000, 1000, jour(6), jour(7), 3, "800", "0002", "Reçue en partie"),
+    (9930009, 1, 0, 500, 500, jour(2), jour(3), 3, "800", "0003", "Reçue, pas en stock"),
+    (9930009, 2, 0, 200, 200, jour(2), jour(3), 3, "800", "0004", "Sans commande fournisseur"),
+    (9930010, 1, 0, 300, 300, jour(8), jour(9), 1, "800", "0005", "Origine fab mais sous-traitée"),
+    (9930010, 2, 0, 300, 300, jour(8), jour(9), 3, "800", "0006", "Commande fournisseur sans n° client"),
+    (9930010, 3, 0, 300, 300, jour(8), jour(9), 1, "800", "0007", "Matière achetée pour la commande"),
+])
+m.executemany("INSERT INTO cdf_entete(numero, rs, amjc, nref) VALUES (?,?,?,?)", [
+    (900, "SOUS-TRAITANT A", jour(-5), "CdeClt:9930008"), (901, "SOUS-TRAITANT A", jour(-5), None),
+    (902, "SOUS-TRAITANT B", jour(-9), None), (903, "SOUS-TRAITANT B", jour(-4), None),
+    (904, "SOUS-TRAITANT C", jour(-4), "Offre 12"), (905, "PAPETIER", jour(-4), "CdeClt:9930010"),
+])
+m.executemany("""INSERT INTO cdf_ligne(numero, ligne, type, code1, code2, qte, lpos, amjl, nref)
+                 VALUES (?,?,?,?,?,?,?,?,?)""", [
+    (900, 1, 1, "800", "0001", 1000, 0, jour(5), "CdeClt:9930008"),
+    (901, 1, 1, "800", "0002", 1000, 0, jour(5), "ARC SIFA 9930008"),
+    (902, 1, 1, "800", "0003", 500, 2, jour(-2), "AR 9930009"),
+    (903, 1, 1, "800", "0005", 300, 0, jour(6), "CdeClt:9930010"),
+    (904, 1, 1, "800", "0006", 300, 0, jour(6), "Offre 12"),
+    (905, 1, 5, "800", "0007", 300, 0, jour(6), "CdeClt:9930010"),      # matière, pas de la sous-traitance
+])
+m.executemany("INSERT INTO lif_ligne(numero, ligne, qte, amjl) VALUES (?,?,?,?)",
+              [(901, 1, 400, jour(-1)), (902, 1, 500, jour(-1))])
+m.commit()
+m.close()
+d = adv.construire()
+par = {l["cle"]: l for l in d["lignes"]}
+S1, S2, S3, S4, S5, S6, S7 = (par[k] for k in ("9930008-1", "9930008-2", "9930009-1", "9930009-2",
+                                               "9930010-1", "9930010-2", "9930010-3"))
+p1 = S1["etapes"]["prod"]
+check("commandée : Prod en cours, chez qui", (p1["valeur"], p1.get("st"), "SOUS-TRAITANT A" in p1["detail"]), ("en_cours", True, True))
+check("commandée : fin de prod = livraison prévue du sous-traitant",
+      (S1["fin_prod"], S1["fin_prod_reelle"]), (jour(5)[:10], False))
+check("commandée : le BAT est réputé bon", ("sous-traitance commandée" in S1["etapes"]["bat"]["detail"]), True)
+p2 = S2["etapes"]["prod"]
+check("reçue en partie : en cours, jauge à la part reçue", (p2["valeur"], p2.get("jauge")), ("en_cours", 0.4))
+p3, s3 = S3["etapes"]["prod"], S3["etapes"]["stock"]
+check("reçue : Prod faite", p3["valeur"], "oui")
+check("reçue, pas dans MyStock : stock probable, réception ST",
+      (s3["valeur"], S3["stock"].get("reception_st"), S3["stock"].get("sortie_prod"), S3["a_fabriquer"]),
+      ("probable", True, 500.0, 0.0))
+check("reçue : la ligne se prépare", adv.groupe_prepa(S3), "preparable")
+check("origine sous-traitance sans commande fournisseur : Prod à faire",
+      (S4["etapes"]["prod"]["valeur"], S4["sous_traitance"]["commandes"]), ("non", []))
+check("origine fabrication mais commande fournisseur qui la cite : sous-traitée",
+      (S5["sous_traitance"] is not None, S5["etapes"]["prod"].get("st")), (True, True))
+check("commande sans n° client : rattachée par l'article",
+      (S6["sous_traitance"]["rattachement"], [c["numero"] for c in S6["sous_traitance"]["commandes"]]), ("article", ["904"]))
+check("matière achetée pour la commande (type 5) : pas de la sous-traitance", S7["sous_traitance"], None)
+check("compteur sous-traitance", d["compteurs"]["sous_traitance"]["lignes"], 6)
+
 print()
 if ko:
     print(f"test_adv_commandes : {ko} échec(s)")

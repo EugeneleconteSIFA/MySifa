@@ -33,11 +33,11 @@ from app.services import prospects_doublons as pdb
 from app.services import prospects_decision as pdec
 from app.services.audit_service import log_action
 from app.services.auth_service import get_current_user
-from config import ROLE_DIRECTION, ROLE_SUPERADMIN, prospect_referentiels
+from config import ROLES_AO, prospect_referentiels
 
 router = APIRouter(prefix="/api/ao/prospects", tags=["ao-prospects"])
 
-_ROLES = frozenset({ROLE_SUPERADMIN, ROLE_DIRECTION})
+_ROLES = ROLES_AO
 _PARIS = ZoneInfo("Europe/Paris")
 _JSON_LISTES = ("entites_liees", "catalogue", "certifications", "salons", "sources")
 _COULEUR = re.compile(r"^#[0-9a-fA-F]{6}$")
