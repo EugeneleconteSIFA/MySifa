@@ -28,6 +28,9 @@ from pydantic import BaseModel, Field
 
 from app.core.database import get_db
 from app.services import machine_signaux as ms
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/bridge/machine", tags=["bridge"])
 
@@ -108,10 +111,18 @@ def recevoir_signaux(body: SignauxIn, x_api_key: Optional[str] = Header(default=
     valeurs = [{"n": x.n, "t": x.t, "v": x.v} for x in body.valeurs]
     try:
         with get_db() as conn:
-            return ms.enregistrer_lot(
+            r = ms.enregistrer_lot(
                 conn, body.source_id, valeurs, body.collecteur, body.version,
                 automate_ok=body.automate_ok,
             )
+            # Arrêts terminés au-delà du seuil : écrits seuls dans la saisie
+            # (une fois par minute au plus). Jamais de quoi refuser le lot.
+            try:
+                from app.services.arrets_detectes import ecrire_auto_source
+                ecrire_auto_source(conn, body.source_id)
+            except Exception:
+                logger.exception("[bridge machine] écriture automatique des arrêts")
+            return r
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except PermissionError as e:

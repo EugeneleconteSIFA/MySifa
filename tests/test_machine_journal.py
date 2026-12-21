@@ -457,6 +457,45 @@ def test_arrets_detectes_dans_la_saisie():
             raise AssertionError("arrêt saisi deux fois")
 
 
+def test_arret_ecrit_automatiquement():
+    """L'arrêt long se met seul dans la saisie (« Arrêt à préciser ») avec sa
+    reprise ; le conducteur en donne la cause après coup, sans nouvelle ligne.
+    L'arrêt court reste compté dans le journal, jamais écrit."""
+    from app.services import arrets_detectes as ad
+    from config import MACHINE_CODE_ARRET_A_PRECISER as A_PRECISER
+    O = -8000
+    sid, machine = _source()
+    _saisie(machine, O - 100, "03 - Production", "03", "production", "D")
+    _envoyer(sid, [
+        (O, V, 80), (O, CPT, 0.0), (O + 600, V, 0), (O + 600, CPT, 800.0),
+        (O + 1020, V, 80), (O + 1020, CPT, 800.0), (O + 1300, V, 0), (O + 1300, CPT, 1170.0),
+        (O + 1420, V, 80), (O + 1420, CPT, 1170.0), (O + 2000, CPT, 1940.0)])
+    maintenant = _ms(O + 2000)
+    with get_db() as conn:
+        avant = _nb_saisies()
+        assert ad.ecrire_auto(conn, machine, maintenant, forcer=True) == 1
+        assert _nb_saisies() == avant + 2
+        assert ad.ecrire_auto(conn, machine, maintenant, forcer=True) == 0, "écrit deux fois"
+        rows = [dict(x) for x in conn.execute(
+            "SELECT id, date_operation, operation_code, operateur, modifie_note FROM production_data "
+            "WHERE machine = ? AND date_operation >= ? ORDER BY date_operation", (machine, _heure(O)))]
+        assert [(x["date_operation"], x["operation_code"]) for x in rows] == [
+            (_heure(O + 600), A_PRECISER), (_heure(O + 1020), "88")], rows
+        assert rows[0]["operateur"] == OPERATEUR
+        # Toujours à saisir dans le journal, et proposé avec sa ligne.
+        l = ad.a_saisir(conn, machine, OPERATEUR, maintenant)
+        assert len(l["arrets"]) == 1 and l["arrets"][0]["saisie_id"] == rows[0]["id"], l["arrets"]
+        assert A_PRECISER not in {c["code"] for c in l["codes"]}
+        avant = _nb_saisies()
+        r = ad.saisir(conn, machine, OPERATEUR, l["arrets"][0]["evenement_id"], "53", "bande", "Test",
+                      maintenant_ms=maintenant)
+        assert r["ids"] == [rows[0]["id"]] and _nb_saisies() == avant, r
+        x = conn.execute("SELECT operation_code, operation_category, commentaire FROM production_data WHERE id = ?",
+                         (rows[0]["id"],)).fetchone()
+        assert (x["operation_code"], x["operation_category"], x["commentaire"]) == ("53", "arret", "bande"), dict(x)
+        assert ad.a_saisir(conn, machine, OPERATEUR, maintenant)["arrets"] == []
+
+
 def test_compteur_machine():
     """Le compteur automate est ramené à l'échelle des relevés conducteurs
     par la médiane des écarts ; sans relevé ou sans automate : None."""

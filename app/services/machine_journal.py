@@ -52,6 +52,7 @@ from config import (
     MACHINE_CATEGORIES_CALAGE,
     MACHINE_CATEGORIES_MARCHE,
     MACHINE_CATEGORIES_PERSONNEL,
+    MACHINE_CODE_ARRET_A_PRECISER,
     MACHINE_CODE_ARRIVEE,
     MACHINE_CODE_DEBUT_DOSSIER,
     MACHINE_CODE_DEPART,
@@ -296,7 +297,8 @@ def codes_arret(conn):
     from app.services.operations_config import load_operations_dict
     ordre = {c: i for i, c in enumerate(MACHINE_CATEGORIES_ARRET + MACHINE_CATEGORIES_CALAGE)}
     sortie = [{"code": c, "libelle": o.get("label") or "", "categorie": o.get("category")}
-              for c, o in load_operations_dict(conn).items() if o.get("category") in ordre]
+              for c, o in load_operations_dict(conn).items()
+              if o.get("category") in ordre and c != MACHINE_CODE_ARRET_A_PRECISER]
     sortie.sort(key=lambda o: (ordre[o["categorie"]], o["code"]))
     return sortie
 
@@ -520,7 +522,9 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
 
     # Arrivée, départ, démarrer un dossier, fin de production : jamais la
     # cause d'un arrêt.
-    causes = [x for x in saisies if x["categorie"] not in MACHINE_CATEGORIES_PERSONNEL]
+    # « Arrêt à préciser », écrit seul par la machine : pas une cause.
+    causes = [x for x in saisies if x["categorie"] not in MACHINE_CATEGORIES_PERSONNEL
+              and x["code"] != MACHINE_CODE_ARRET_A_PRECISER]
     sortie = []
     for m in morceaux:
         d, f = m["debut_ms"], m["fin_ms"]

@@ -1961,6 +1961,10 @@ MACHINE_CODE_DEBUT_DOSSIER = os.getenv("MACHINE_CODE_DEBUT_DOSSIER", "01")
 MACHINE_CODE_FIN_PRODUCTION = os.getenv("MACHINE_CODE_FIN_PRODUCTION", "89")
 MACHINE_CODE_ARRIVEE = os.getenv("MACHINE_CODE_ARRIVEE", "86")
 MACHINE_CODE_DEPART = os.getenv("MACHINE_CODE_DEPART", "87")
+# Arrêt écrit seul dans la saisie quand la machine le détecte (au-delà du
+# seuil de saisie de la source) : le conducteur en donne la cause après coup.
+# Tant que ce code reste, l'arrêt est « à saisir » dans le journal et le TRS.
+MACHINE_CODE_ARRET_A_PRECISER = os.getenv("MACHINE_CODE_ARRET_A_PRECISER", "49")
 MACHINE_CATEGORIES_CALAGE = ("calage",)
 MACHINE_CATEGORIES_ARRET = ("arret", "appro", "nettoyage", "technique", "pause")
 # Catégories d'opération qui disent « la machine tourne » : elles ne justifient
