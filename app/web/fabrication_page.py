@@ -2998,7 +2998,7 @@ function fabAnnulationPossible(){
 // dossier : on reprend la référence portée par le dernier 01.
 function relaisDossier(){
   if(S.dossier && S.dossier.reference) return S.dossier;
-  const lignes = (S.saisies||[]).filter(s => s.kind!=='stock' && !Number(s.est_annule||0))
+  const lignes = (S.saisies||[]).filter(s => !String(s.kind||'').startsWith('stock') && !Number(s.est_annule||0))
     .slice().sort((a,b)=>String(a.date_operation||'').localeCompare(String(b.date_operation||'')));
   let d = null;
   lignes.forEach(s=>{
@@ -3027,7 +3027,7 @@ function relaisMachineId(){
 function relaisOpAReprendre(){
   const dd = relaisDossier();
   const ref = String(dd && dd.reference || '').trim();
-  const lignes = (S.saisies||[]).filter(s => s.kind!=='stock' && !Number(s.est_annule||0))
+  const lignes = (S.saisies||[]).filter(s => !String(s.kind||'').startsWith('stock') && !Number(s.est_annule||0))
     .slice().sort((a,b)=>String(a.date_operation||'').localeCompare(String(b.date_operation||'')));
   let debut = -1;
   lignes.forEach((s,i)=>{
@@ -3037,7 +3037,8 @@ function relaisOpAReprendre(){
   let der = null;
   lignes.slice(debut+1).forEach(s=>{
     const c = String(s.operation_code||'').trim();
-    if(c && ['01','86','87','89','90'].indexOf(c) === -1) der = s;
+    // Un code hors référentiel (mouvement de stock, ancienne ligne) ne se reprend pas.
+    if(c && OPS[c] && ['01','86','87','89','90'].indexOf(c) === -1) der = s;
   });
   if(!der) return null;
   const code = String(der.operation_code).trim();
@@ -7578,7 +7579,7 @@ async function debutConfirmerFscHeritees(heritees){
    compteur n'a pas tourné. Au premier dossier du poste, la machine a pu
    tourner sous une autre équipe : le relevé se fait sur le compteur. */
 function debutRepriseReleve(machine){
-  const actives = (S.saisies||[]).filter(s => s.kind!=='stock' && !Number(s.est_annule||0));
+  const actives = (S.saisies||[]).filter(s => !String(s.kind||'').startsWith('stock') && !Number(s.est_annule||0));
   let depuis = 0;
   actives.forEach((s,i) => { if(String(s.operation_code||'').trim()==='86') depuis = i+1; });
   const dejaDemarre = actives.slice(depuis).some(s => String(s.operation_code||'').trim()==='01');

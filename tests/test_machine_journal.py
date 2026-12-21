@@ -515,18 +515,46 @@ def test_suivi_trs():
     assert arrets["score"] == 0.0 and r["a_saisir"], (arrets, r["a_saisir"])
     assert t["disponibilite"] is not None and 0 < t["disponibilite"] < 1, t
     attendu = t["disponibilite"] * t["performance"] * t["qualite"]
-    # Contrôle du panneau Conformité dû sur la machine et jamais fait : 0.
+    # Contrôles : une tranche de 10 min de production = un contrôle attendu,
+    # fait par le conducteur en poste ; celui d'un autre est montré, pas compté.
+    assert su.meme_personne("913 - VERNISSE Bastien", "Bastien Vernisse")
+    assert not su.meme_personne("913 - VERNISSE Bastien", "Jonathan Celisse")
+    mn = 60_000
+    assert su.fenetres([(0, 26 * mn)], 10 * mn, 5 * mn) == [(0, 10 * mn), (10 * mn, 20 * mn), (20 * mn, 26 * mn)]
+    assert su.fenetres([(0, 24 * mn)], 10 * mn, 5 * mn) == [(0, 10 * mn), (10 * mn, 20 * mn)]
+    assert su.fenetres([(0, 6 * mn), (10 * mn, 20 * mn)], 10 * mn, 5 * mn)[0] == (0, 14 * mn)
     import json as _json
     with get_db() as conn:
         conn.execute(
             "INSERT INTO maintenance_alerts (nom, params, active, created_at, updated_at) VALUES (?, ?, 1, ?, ?)",
-            ("Contrôle visuel test", _json.dumps({"placement": "panneau", "trigger": {"type": "periodic", "interval_minutes": 60},
+            ("Contrôle visuel test", _json.dumps({"placement": "panneau",
+             "trigger": {"type": "periodic", "interval_minutes": 10, "grace_minutes": 2},
              "target": {"machines": [machine]}, "items": [{"type": "check", "label": "Aspect", "visuel": True}]}),
              "2026-01-01T00:00:00", "2026-01-01T00:00:00"))
+        aid = conn.execute("SELECT MAX(id) FROM maintenance_alerts").fetchone()[0]
+        for qui, quand in (("Conducteur Test", O + 60), ("Autre Personne", O + 1100)):
+            conn.execute("INSERT INTO maintenance_alert_acks (alert_id, user_nom, machine, no_dossier, ack_at, "
+                         "responses, comment, dismissed) VALUES (?, ?, ?, 'D', ?, '{}', '', 0)",
+                         (aid, qui, machine, _heure(quand)))
         conn.commit()
-        from datetime import datetime as _dt
-        ctrl = su._controles(conn, machine, "2000-01-01T00:00:00", _dt(2100, 1, 1))
-    assert ctrl and ctrl["cle"] == "controles", ctrl
+        prod = [(_ms(O), _ms(O + 600)), (_ms(O + 1020), _ms(O + 1620))]
+        ctrl = su._controles(conn, machine, prod, OPERATEUR)
+    assert ctrl["score"] == 0.5 and "non compté" in ctrl["detail"], ctrl
+    # Traçabilité : 800 m entre deux scans de frontal ; 3 200 m déroulés depuis
+    # le dernier scan, donc des bobines changées sans scan.
+    _envoyer(sid, [(O + 3000, CPT, 4000.0)])
+    su.BOBINE_MESURES_MIN, avant = 1, su.BOBINE_MESURES_MIN
+    try:
+        with get_db() as conn:
+            for k, quand in enumerate((O, O + 600)):
+                conn.execute("INSERT INTO fab_matieres_utilisees (machine_nom, operateur, no_dossier, code_barre, "
+                             "scanned_at, categorie_bobine) VALUES (?, ?, 'D', ?, ?, 'frontal')",
+                             (machine, OPERATEUR, f"BOB{k}", _heure(quand)))
+            conn.commit()
+            tr = su._traca(conn, machine, "D", _ms(O), _ms(O + 3000))
+    finally:
+        su.BOBINE_MESURES_MIN = avant
+    assert tr["score"] is not None and tr["score"] < 1 and "non scannée" in tr["detail"], tr
     # Sans donnée machine : ni TRS, ni qualité (« pas d'info, pas 100 % »).
     with get_db() as conn:
         vide = su.suivi(conn, sid, _ms(O + 1620) - 2 * 86_400_000)
@@ -534,6 +562,18 @@ def test_suivi_trs():
     assert vide["poste"]["connu"] is False and vide["poste"]["metres"] is None
     assert abs(t["valeur"] - attendu) < 0.01, t
     assert r["frise"] and r["etat"]["type"] == "production"
+
+
+def test_code_hors_referentiel_ignore():
+    """« EP - Entree Z1 » recopiée par un relais (21/12/2026) : un code hors du
+    référentiel des opérations n'est jamais une saisie de la machine."""
+    _sid, machine = _source()
+    _saisie(machine, -500, "03 - Production", "03", "production", "D")
+    _saisie(machine, -400, "EP - Entree Z1", "", "autre", "D")
+    with get_db() as conn:
+        lignes = ms._saisies_machine(conn, machine, datetime.fromtimestamp(_ms(-600) / 1000, TZ).replace(tzinfo=None),
+                                     datetime.fromtimestamp(_ms(0) / 1000, TZ).replace(tzinfo=None))
+    assert [x["code"] for x in lignes] == ["03"], lignes
 
 
 def test_premiere_marche_stable():

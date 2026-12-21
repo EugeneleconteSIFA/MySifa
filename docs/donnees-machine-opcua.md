@@ -315,9 +315,15 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      Performance = mètres / temps de production / vitesse cible de la source
      (Paramètres, champ « Vitesse cible »), à défaut la vitesse habituelle
      (90e centile des vitesses en marche sur 7 jours). Qualité = moyenne de
-     contrôles du panneau Conformité faits et conformes sur le poste (manqué,
-     esquivé ou en retard = non conforme), traçabilité (au moins une bobine
-     tracée) et arrêts saisis. Sans donnée machine sur le poste, ni TRS ni
+     trois éléments. Contrôles : le temps de production du poste est découpé
+     en tranches de l'intervalle du contrôle, chacune attend un contrôle
+     conforme fait par le conducteur en poste (celui d'un autre est affiché,
+     pas compté). Traçabilité : par catégorie de bobine, mètres déroulés
+     depuis le dernier vrai scan (une reprise « même matière » n'en est pas
+     un) comparés au métrage habituel d'une bobine, mesuré sur l'automate
+     entre deux scans ; au-delà de 1,3 fois, bobine changée sans scan.
+     Arrêts saisis. Une saisie au code hors référentiel (mouvement de stock
+     recopié) est ignorée par le journal. Sans donnée machine sur le poste, ni TRS ni
      qualité : un facteur inconnu rend le TRS inconnu. Champ compteur non
      rempli : la raison s'affiche dessous (collecteur muet, automate
      injoignable, aucun relevé pour caler). v1 ne reçoit les valeurs que si

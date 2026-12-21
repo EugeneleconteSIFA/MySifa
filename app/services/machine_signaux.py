@@ -1079,7 +1079,16 @@ def _ms_local(ms):
 
 
 def _saisies_machine(conn_prod, machine_nom, debut, fin):
-    """Saisies non annulées d'une machine entre deux datetimes naïves (Paris)."""
+    """Saisies non annulées d'une machine entre deux datetimes naïves (Paris).
+
+    Seuls les codes du référentiel des opérations comptent : une ligne au code
+    inconnu (« EP - Entree Z1 » recopiée par un relais le 21/12/2026) ne dit
+    rien de la machine et ne doit jamais devenir la cause d'un arrêt."""
+    from app.services.operations_config import load_operations_dict
+    try:
+        connus = set(load_operations_dict(conn_prod).keys()) or None
+    except Exception:
+        connus = None
     lignes = []
     for r in conn_prod.execute(
             "SELECT id, date_operation, operation, operation_code, operation_category, operateur, "
@@ -1087,6 +1096,8 @@ def _saisies_machine(conn_prod, machine_nom, debut, fin):
             "WHERE machine = ? AND COALESCE(est_annule, 0) = 0 "
             "AND date_operation >= ? AND date_operation <= ? ORDER BY date_operation, id",
             (machine_nom, debut.strftime("%Y-%m-%dT%H:%M:%S"), fin.strftime("%Y-%m-%dT%H:%M:%S"))):
+        if connus is not None and (r["operation_code"] or "").strip() not in connus:
+            continue
         try:
             quand = datetime.strptime(str(r["date_operation"])[:19], "%Y-%m-%dT%H:%M:%S")
         except ValueError:
