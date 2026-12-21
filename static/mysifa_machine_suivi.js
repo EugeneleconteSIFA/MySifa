@@ -112,9 +112,13 @@
   function carteTrs(d) {
     var t = d.trs || {}, p = d.poste || {};
     var c = el("div", "md-trs");
+    var inconnus = [["disponibilité", t.disponibilite], ["performance", t.performance], ["qualité", t.qualite]]
+      .filter(function (x) { return x[1] == null; }).map(function (x) { return x[0]; });
     var haut = bulle(el("div", "md-trs-haut"),
-      "TRS du poste = disponibilité × performance × qualité.\nPoste depuis " + (p.debut || "—")
-      + (p.fin ? " jusqu'à " + p.fin : "") + ".");
+      "TRS du poste = disponibilité × performance × qualité.\n"
+      + (p.connu ? "Poste depuis " + (p.debut || "—") + (p.fin ? " jusqu'à " + p.fin : "") + "."
+                 : "Aucune donnée machine sur le poste.")
+      + (inconnus.length ? "\nNon calculé : " + inconnus.join(", ") + " inconnue" + (inconnus.length > 1 ? "s" : "") + "." : ""));
     haut.tabIndex = 0;
     haut.appendChild(el("div", "md-s-lib", "TRS du poste"));
     haut.appendChild(el("div", "md-trs-val", pct(t.valeur)));
@@ -130,7 +134,8 @@
     var el_q = (t.qualite_elements || []).map(function (x) {
       return x.libelle + " : " + pct(x.score) + " — " + x.detail;
     }).join("\n");
-    c.appendChild(facteur("Qualité", t.qualite, "Moyenne, à poids égal :\n" + (el_q || "aucun élément connu.")));
+    c.appendChild(facteur("Qualité", t.qualite, el_q ? "Moyenne, à poids égal, des éléments connus :\n" + el_q
+      : "Inconnue : rien à mesurer sur le poste (aucune production)."));
     return c;
   }
 
@@ -255,7 +260,7 @@
       live.vitesse ? live.vitesse.unite : "m/min", "Vitesse lue sur l'automate, en ce moment."));
     g.appendChild(tuile("Vitesse effective", nb(p.vitesse_effective), "m/min",
       "Mètres du poste / temps de production et d'arrêts du poste. Calage non compté."));
-    g.appendChild(tuile("Arrêts du poste", (p.arrets_nb || 0) + " · " + long(p.arret_s), "",
+    g.appendChild(tuile("Arrêts du poste", p.connu ? (p.arrets_nb || 0) + " · " + long(p.arret_s) : "—", "",
       "Arrêts qui ont leur ligne dans le journal ; la durée compte aussi les micro-arrêts."));
     g.appendChild(tuile("Mètres du poste", nb(p.metres), "m", "Mètres comptés par la machine en production depuis "
       + (p.debut || "le début du poste") + "."));

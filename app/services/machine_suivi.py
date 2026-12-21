@@ -13,10 +13,16 @@ TRS = disponibilité × performance × qualité, chaque facteur entre 0 et 1 :
                  habituelle lue sur l'automate (90e centile des vitesses en
                  marche des 7 derniers jours) ;
   qualité        moyenne, à poids égal, de ce qui est connu parmi :
-                 contrôles qualité du dossier (pesées faites, sans non-
-                 conformité ni mesure à vérifier), traçabilité matière (au
-                 moins une bobine tracée sur le dossier), arrêts saisis
-                 (aucun arrêt « à qualifier » sur le poste).
+                 contrôles du panneau Conformité (visuels, techniques) faits
+                 sur le poste et conformes — un contrôle manqué, esquivé ou
+                 en retard compte comme non conforme, aucun contrôle fait
+                 compte 0 ; traçabilité matière (au moins une bobine tracée
+                 sur le dossier) ; arrêts saisis (aucun arrêt « à qualifier »
+                 sur le poste).
+
+Sans donnée machine sur le poste, rien n'est calculé : le TRS n'existe que
+si ses trois facteurs sont connus (retour du 21/12 : « si pas d'info ça ne
+peut pas être 100 % »).
 
 Rien n'est écrit : lecture seule de la base machine et de la base MySifa.
 Étude : `docs/donnees-machine-opcua.md`.
@@ -84,22 +90,46 @@ def _element(cle, libelle, score, detail):
             "detail": detail}
 
 
-def _controles(conn, machine: str, no_dossier: str) -> Optional[dict]:
-    from app.services import alertes_pesees
-    try:
-        h = alertes_pesees.historique(conn, machine=machine, no_dossier=no_dossier, limite=100)
-    except Exception:
-        logger.exception("[suivi] pesées illisibles")
+def _controles(conn, machine: str, depuis: str, maintenant) -> Optional[dict]:
+    """Contrôles du panneau Conformité de la machine (visuels, techniques)
+    depuis le début du poste. None si aucun n'est configuré pour la machine."""
+    import json
+    from app.routers.controle_produit import _est_panneau, _historique, _machines_cibles, _periodic_due_dt
+    from app.services.alertes_questionnaire import items_de_params
+    ok = ko = retard = n_ctrl = 0
+    for r in conn.execute("SELECT id, params FROM maintenance_alerts WHERE active = 1").fetchall():
+        try:
+            params = json.loads(r["params"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(params, dict) or not _est_panneau(params):
+            continue
+        cibles = _machines_cibles(params.get("target") or {})
+        if "*" not in cibles and machine not in cibles:
+            continue
+        n_ctrl += 1
+        for x in _historique(conn, int(r["id"]), machine, items_de_params(params), depuis):
+            if x["etat"] == "conforme":
+                ok += 1
+            else:
+                ko += 1
+        ech = _periodic_due_dt(conn, int(r["id"]), params, machine)
+        if ech is not None and maintenant >= ech:
+            retard += 1
+    if not n_ctrl:
         return None
-    if not h["alertes"]:
-        return None   # aucun contrôle de ce type configuré : l'élément ne compte pas
-    lignes = [l for a in h["alertes"] for l in a["lignes"]]
-    if not lignes:
-        return _element("controles", "Contrôles qualité", 0.0, "Aucune pesée sur le dossier.")
-    ko = [l for l in lignes if l.get("nc") or l.get("aberrants")]
-    n = len(lignes)
-    detail = f"{n} pesée{'s' if n > 1 else ''}" + (f", {len(ko)} à vérifier" if ko else ", conformes") + "."
-    return _element("controles", "Contrôles qualité", (n - len(ko)) / n, detail)
+    total = ok + ko + retard
+    if not total:
+        return _element("controles", "Contrôles", None, "Aucun contrôle dû sur le poste.")
+    if not ok and not ko:
+        return _element("controles", "Contrôles", 0.0, "Aucun contrôle fait sur le poste, "
+                        f"{retard} en retard.")
+    detail = f"{ok} conforme{'s' if ok > 1 else ''}"
+    if ko:
+        detail += f", {ko} non conforme{'s' if ko > 1 else ''} ou manqué{'s' if ko > 1 else ''}"
+    if retard:
+        detail += f", {retard} en retard"
+    return _element("controles", "Contrôles", ok / total, detail + ".")
 
 
 def _traca(conn, no_dossier: str) -> dict:
@@ -110,19 +140,24 @@ def _traca(conn, no_dossier: str) -> dict:
     return _element("traca", "Traçabilité matière", 1.0, f"{n} bobine{'s' if n > 1 else ''} tracée{'s' if n > 1 else ''}.")
 
 
-def _qualite_dossier(conn, machine: str, no_dossier: str, maintenant_ms: int) -> List[dict]:
-    cle = (machine, no_dossier)
+def _qualite_dossier(conn, machine: str, no_dossier: Optional[str], depuis: str, maintenant,
+                     maintenant_ms: int) -> List[dict]:
+    cle = (machine, no_dossier, depuis)
     c = _cache_qualite.get(cle)
     if c and maintenant_ms - c[0] < _CACHE_QUALITE_S * 1000:
         return c[1]
     out = []
-    ctrl = _controles(conn, machine, no_dossier)
-    if ctrl:
-        out.append(ctrl)
     try:
-        out.append(_traca(conn, no_dossier))
+        ctrl = _controles(conn, machine, depuis, maintenant)
+        if ctrl:
+            out.append(ctrl)
     except Exception:
-        logger.exception("[suivi] traçabilité illisible")
+        logger.exception("[suivi] contrôles illisibles")
+    if no_dossier:
+        try:
+            out.append(_traca(conn, no_dossier))
+        except Exception:
+            logger.exception("[suivi] traçabilité illisible")
     _cache_qualite[cle] = (maintenant_ms, out)
     return out
 
@@ -172,9 +207,11 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
     en_cours = mj.dossier_en_cours(conn, source_id, maintenant_ms)
     dossier = en_cours.get("no_dossier") if en_cours.get("actif") or en_cours.get("no_dossier") else None
     elements = []
-    if dossier:
-        elements += _qualite_dossier(conn, machine, dossier, maintenant_ms)
-    if poste:
+    production = poste and t["production_s"] > 0
+    if production:
+        debut_poste = ms._ms_local(poste[0]["debut_ms"])
+        elements += _qualite_dossier(conn, machine, dossier, debut_poste.strftime("%Y-%m-%dT%H:%M:%S"),
+                                     ms._ms_local(maintenant_ms), maintenant_ms)
         nb, aq = t["arrets_nb"], t["a_qualifier"]
         elements.append(_element("arrets", "Arrêts saisis", 1.0 if not nb else (nb - aq) / nb,
                                  "Aucun arrêt à saisir." if not aq
@@ -182,12 +219,8 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
     scores = [e["score"] for e in elements if e["score"] is not None]
     qualite = sum(scores) / len(scores) if scores else None
 
-    facteurs = [f for f in (dispo, perf, qualite) if f is not None]
-    trs = None
-    if facteurs:
-        trs = 1.0
-        for f in facteurs:
-            trs *= f
+    # Un facteur inconnu = TRS inconnu, jamais un TRS calculé sur les autres.
+    trs = None if None in (dispo, perf, qualite) else dispo * perf * qualite
 
     # ── État : type et début du segment en cours ──
     etat = None
@@ -223,9 +256,10 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
         "poste": {
             "debut": ms._ms_local(poste[0]["debut_ms"]).strftime("%H:%M") if poste else None,
             "fin": None if not poste or poste[-1].get("en_cours") else ms._ms_local(poste[-1]["fin_ms"]).strftime("%H:%M"),
+            "connu": bool(ouverture),
             "ouverture_s": int(ouverture), "production_s": t["production_s"], "arret_s": t["arret_s"],
             "arrets_nb": t["arrets_nb"], "calage_s": t["calage_s"] + t["changement_s"],
-            "metres": t["metres"], "vitesse_effective": t["vitesse_effective"],
+            "metres": t["metres"] if ouverture else None, "vitesse_effective": t["vitesse_effective"],
             "vitesse_production": None if vitesse_prod is None else round(vitesse_prod),
         },
         "trs": {

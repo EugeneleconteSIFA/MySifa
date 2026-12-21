@@ -12,8 +12,10 @@ relevés saisis, de (relevé − compteur automate à la seconde du relevé). La
 médiane ignore un relevé noté avec quelques minutes de retard ; un relevé
 pré-rempli d'ici vaut exactement automate + décalage et ne le déplace pas.
 
-Sans source active, sans collecteur qui parle, sans automate joignable ou
-sans relevé pour caler le décalage : None, et le champ reste à saisir.
+Sans source active (machine sans automate) : None, rien à dire. Source
+active mais compteur illisible (collecteur muet, automate injoignable, aucun
+relevé pour caler le décalage) : {valeur: None, raison}, et le champ reste à
+saisir avec la raison dessous.
 """
 
 from __future__ import annotations
@@ -72,7 +74,8 @@ def _decalage(conn, b, machine_nom: str, variable_id: int) -> Optional[float]:
 
 def lire(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """{valeur, lu_le} : compteur actuel de la machine à l'échelle des
-    relevés conducteurs, ou None s'il n'est pas lisible."""
+    relevés conducteurs ; {valeur: None, raison} s'il n'est pas lisible ;
+    None sur une machine sans automate."""
     from app.services import machine_signaux as ms
     source_id, variable_id = _variable_compteur(conn, machine_nom)
     if variable_id is None:
@@ -83,14 +86,21 @@ def lire(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optiona
         c = h.execute("SELECT dernier_envoi, automate_ok FROM collecteurs WHERE source_id = ?",
                       (source_id,)).fetchone()
         cour = h.execute("SELECT valeur, ts_ms FROM courant WHERE variable_id = ?", (variable_id,)).fetchone()
+    def illisible(raison):
+        return {"valeur": None, "raison": raison}
     age = ms._age_s(c["dernier_envoi"], maintenant) if c else None
-    if age is None or age > MACHINE_DIRECT_MUET_S or not c["automate_ok"] or not cour:
-        return None
-    x = ms._num(cour["valeur"])
+    if age is None:
+        return illisible("aucun envoi du collecteur reçu sur ce serveur")
+    if age > MACHINE_DIRECT_MUET_S:
+        return illisible("collecteur muet depuis le " + c["dernier_envoi"][8:10] + "/" + c["dernier_envoi"][5:7]
+                         + " à " + c["dernier_envoi"][11:16])
+    if not c["automate_ok"]:
+        return illisible("automate injoignable")
+    x = ms._num(cour["valeur"]) if cour else None
     if x is None:
-        return None
+        return illisible("compteur pas encore lu sur l'automate")
     with ms.bruts_db() as b:
         decalage = _decalage(conn, b, machine_nom, variable_id)
     if decalage is None:
-        return None
+        return illisible("aucun relevé saisi depuis le branchement de l'automate pour caler le compteur")
     return {"valeur": int(round(x + decalage)), "lu_le": maintenant.strftime("%Y-%m-%dT%H:%M:%S")}

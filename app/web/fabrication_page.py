@@ -1505,7 +1505,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
 <script src="/static/mysifa_aide_machine.js?v=1"></script>
-<script src="/static/mysifa_machine_suivi.js?v=1"></script>
+<script src="/static/mysifa_machine_suivi.js?v=2"></script>
 <script src="/static/mysifa_machine_direct.js?v=15"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=8"></script>
@@ -8488,6 +8488,7 @@ function renderCompteurCalageModal(){
   const ctx = S.compteurCalageCtx || {};
   if(!S.releveMachinePour) chargerDernierReleve();
   const lueCal = compteurMachineLu();
+  const cmCal = S.releveMachine ? S.releveMachine.compteur_machine : null;
   if(lueCal && !S.compteurCalageVal && S.compteurAutoPose?.calage !== S.releveMachinePour){
     S.compteurAutoPose = Object.assign(S.compteurAutoPose||{}, {calage:S.releveMachinePour});
     S.compteurCalageVal = String(lueCal.valeur);
@@ -8512,7 +8513,9 @@ function renderCompteurCalageModal(){
           : null,
         inp,
         (lueCal && String(lueCal.valeur)===String(S.compteurCalageVal))
-          ? h('div',{className:'fab-field-hint'},'Lu sur la machine à '+fmtTime(lueCal.lu_le)+'.') : null),
+          ? h('div',{className:'fab-field-hint'},'Lu sur la machine à '+fmtTime(lueCal.lu_le)+'.')
+          : (cmCal && cmCal.valeur==null && cmCal.raison)
+            ? h('div',{className:'fab-field-hint'},'Compteur machine indisponible : '+cmCal.raison+'.') : null),
       h('div',{className:'fab-modal-btns'},
         h('button',{className:'fab-btn fab-btn-muted fab-btn-sm',style:{background:'var(--bg)'},
           disabled:!!S.compteurCalageBusy,onClick:fermerCompteurCalage},'Passer'),
@@ -9001,8 +9004,11 @@ function champCompteur({id, valeur, reference, libelleRef, plafond, onInput, aut
     if(onInput) onInput(valeur);
   }
   inp.value = valeur!=null ? String(valeur) : '';
+  const cm = auto && S.releveMachine ? S.releveMachine.compteur_machine : null;
   const origine = (lue && String(lue.valeur)===inp.value)
-    ? h('div',{className:'fab-field-hint'},'Lu sur la machine à '+fmtTime(lue.lu_le)+'.') : null;
+    ? h('div',{className:'fab-field-hint'},'Lu sur la machine à '+fmtTime(lue.lu_le)+'.')
+    : (cm && cm.valeur==null && cm.raison)
+      ? h('div',{className:'fab-field-hint'},'Compteur machine indisponible : '+cm.raison+'.') : null;
   const lu = h('div',{className:'fab-metrage-lu'});
   const maj = ()=>{
     const v = inp.value ? parseInt(inp.value,10) : NaN;

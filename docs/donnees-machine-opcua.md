@@ -315,8 +315,13 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      Performance = mètres / temps de production / vitesse cible de la source
      (Paramètres, champ « Vitesse cible »), à défaut la vitesse habituelle
      (90e centile des vitesses en marche sur 7 jours). Qualité = moyenne de
-     contrôles qualité (pesées du dossier sans NC ni mesure à vérifier),
-     traçabilité (au moins une bobine tracée) et arrêts saisis.
+     contrôles du panneau Conformité faits et conformes sur le poste (manqué,
+     esquivé ou en retard = non conforme), traçabilité (au moins une bobine
+     tracée) et arrêts saisis. Sans donnée machine sur le poste, ni TRS ni
+     qualité : un facteur inconnu rend le TRS inconnu. Champ compteur non
+     rempli : la raison s'affiche dessous (collecteur muet, automate
+     injoignable, aucun relevé pour caler). v1 ne reçoit les valeurs que si
+     le poste collecteur a MYSIFA_MACHINE_COPIE_URL.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
