@@ -512,6 +512,37 @@ def test_resume_myprod():
         assert r["a_saisir"] == 1 and r["metres_poste"] is not None, r
 
 
+def test_deuxieme_source_poussee():
+    """Une 2e source sur la même machine (station poussée en http, mesures
+    seules, sans vitesse) ne prend la place de la source principale nulle
+    part : résumé MyProd, arrêts à saisir, journal ; et sa propre vue
+    En direct reste lisible."""
+    from app.services import machine_suivi as su
+    from app.services import arrets_detectes as ad
+    O = -6000
+    sid, machine = _source()
+    _saisie(machine, O - 100, "03 - Production", "03", "production", "D")
+    _envoyer(sid, [(O, V, 80), (O, CPT, 0.0), (O + 600, V, 0), (O + 600, CPT, 800.0),
+                   (O + 1020, V, 80), (O + 1020, CPT, 800.0), (O + 1500, CPT, 1500.0)])
+    with get_db() as conn:
+        mid = conn.execute("SELECT id FROM machines WHERE nom = ?", (machine,)).fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO machine_sources (machine_id, libelle, protocole, adresse, espace, intervalle_ms, actif) "
+            "VALUES (?, 'Station poussée', 'http', 'http://10.0.0.9:1880', NULL, 0, 1)", (mid,))
+        conn.commit()
+        sid2 = cur.lastrowid
+    with get_db() as conn:
+        ms.enregistrer_lot(conn, sid2, [{"n": "epaisseur_mm", "t": _ms(O + 100), "v": 0.12},
+                                        {"n": "etat", "t": _ms(O + 100), "v": "marche"}],
+                           "node-red", "1", maintenant_ms=T0 + 3_600_000)
+        r = su.resume(conn, machine, _ms(O + 1500))
+        assert r["a_saisir"] == 1 and r["etat"]["type"] == "production", r
+        assert len(ad.a_saisir(conn, machine, None, _ms(O + 1500))["arrets"]) == 1
+        assert {x["source_id"] for x in ms.etat_direct(conn, mid)} == {sid, sid2}
+        s2 = su.suivi(conn, sid2, _ms(O + 1500))
+        assert s2["a_saisir"] == [], s2["a_saisir"]
+
+
 def test_compteur_machine():
     """Le compteur automate est ramené à l'échelle des relevés conducteurs
     par la médiane des écarts ; sans relevé ou sans automate : None."""

@@ -55,7 +55,7 @@ def _source_c2():
     with get_db() as conn:
         r = conn.execute(
             "SELECT s.id, m.nom FROM machine_sources s JOIN machines m ON m.id = s.machine_id "
-            "WHERE m.code = 'C2'").fetchone()
+            "WHERE m.code = 'C2' AND s.protocole = 'opcua' ORDER BY s.id").fetchone()
         return (r["id"], r["nom"]) if r else (None, None)
 
 

@@ -59,7 +59,7 @@ def _source_c2():
     with get_db() as conn:
         r = conn.execute(
             "SELECT s.id FROM machine_sources s JOIN machines m ON m.id = s.machine_id "
-            "WHERE m.code = 'C2'"
+            "WHERE m.code = 'C2' AND s.protocole = 'opcua' ORDER BY s.id"
         ).fetchone()
         return r["id"]
 
@@ -105,7 +105,7 @@ def test_migration_seed_et_rejeu():
         mig.appliquer(conn)
         n = conn.execute(
             "SELECT COUNT(*) FROM machine_sources s JOIN machines m ON m.id=s.machine_id "
-            "WHERE m.code='C2'"
+            "WHERE m.code='C2' AND s.protocole = 'opcua'"
         ).fetchone()[0]
     assert n == 1, n
     vide = sqlite3.connect(":memory:")
