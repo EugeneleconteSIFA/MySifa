@@ -58,6 +58,9 @@ TYPES_POSTE = ("production", "arret", "calage", "changement")
 # Une bobine passe pour changée sans scan au-delà de 1,3 fois le métrage
 # habituel d'une bobine de sa catégorie : marge pour les bobines entamées.
 BOBINE_TOLERANCE = 1.3
+# Contrôle conforme fait par un autre que le conducteur : compte, mais pour
+# moitié (retour du 21/12 : « pondéré, pas soustrait »).
+CONTROLE_AUTRE_POIDS = 0.5
 BOBINE_HISTORIQUE_JOURS = 30
 BOBINE_MESURES_MIN = 3      # écarts entre scans nécessaires pour un métrage habituel
 _cache_bobines: Dict[str, tuple] = {}
@@ -100,22 +103,6 @@ def fenetres(production: List[tuple], intervalle_ms: int, grace_ms: int) -> List
     return out
 
 
-def _poste(segs: List[dict]) -> List[dict]:
-    """Segments du poste en cours (ou du dernier poste de la journée)."""
-    groupes, courant = [], []
-    for s in segs:
-        if s["type"] == "hors_poste":
-            if courant:
-                groupes.append(courant)
-            courant = []
-        else:
-            courant.append(s)
-    if courant:
-        groupes.append(courant)
-    groupes = [g for g in groupes if any(s["type"] in TYPES_POSTE for s in g)]
-    return groupes[-1] if groupes else []
-
-
 def vitesse_habituelle(source_id: int, vitesse_id: int, seuil: float,
                        maintenant_ms: Optional[int] = None) -> Optional[float]:
     """90e centile des vitesses lues en marche sur 7 jours (cache 1 h)."""
@@ -144,13 +131,14 @@ def _element(cle, libelle, score, detail):
 
 
 def _controles(conn, machine: str, production: List[tuple], conducteur: str) -> Optional[dict]:
-    """Régularité des contrôles du panneau Conformité sur le poste. None si
-    aucun contrôle périodique n'est configuré pour la machine."""
+    """Régularité des contrôles du panneau Conformité sur les périodes du
+    conducteur. None si aucun contrôle périodique n'est configuré."""
     from app.routers.controle_produit import _est_panneau, _historique, _machines_cibles, _partie
     from app.services.alertes_questionnaire import items_de_params
     from app.services.machine_journal import _ms
     from app.services import machine_signaux as ms
-    parties, autres = [], {}
+    attendus = points = 0.0
+    nc = par_autre = 0
     n_ctrl = 0
     for r in conn.execute("SELECT id, params FROM maintenance_alerts WHERE active = 1").fetchall():
         try:
@@ -171,48 +159,49 @@ def _controles(conn, machine: str, production: List[tuple], conducteur: str) -> 
         fen = fenetres(production, intervalle * 60_000, grace_ms)
         if not fen:
             continue
-        items = items_de_params(params)
         depuis = ms._ms_local(fen[0][0] - grace_ms).strftime("%Y-%m-%dT%H:%M:%S")
         faits = []
-        for x in _historique(conn, int(r["id"]), machine, items, depuis):
+        for x in _historique(conn, int(r["id"]), machine, items_de_params(params), depuis):
             if x["etat"] not in ("conforme", "non_conforme"):
                 continue      # manqué (fermée auto), esquivé : pas un contrôle fait
             try:
                 ts = _ms(datetime.strptime(str(x["le"])[:19], "%Y-%m-%dT%H:%M:%S"))
             except ValueError:
                 continue
-            if not conducteur or meme_personne(x["par"], conducteur):
-                faits.append((ts, x["etat"] == "conforme"))
-            elif fen[0][0] - grace_ms <= ts <= fen[-1][1] + grace_ms:
-                autres[x["par"]] = autres.get(x["par"], 0) + 1
+            lui = not conducteur or meme_personne(x["par"], conducteur)
+            faits.append((ts, x["etat"] == "conforme", lui))
+        # Dans chaque tranche, le meilleur contrôle : conforme et fait par le
+        # conducteur vaut 1, conforme fait par un autre vaut CONTROLE_AUTRE_POIDS.
         faits.sort()
-        pris, ok, nc = set(), 0, 0
+        pris = set()
         for d, f in fen:
-            for k, (ts, conforme) in enumerate(faits):
-                if k not in pris and d - grace_ms <= ts <= f + grace_ms:
-                    pris.add(k)
-                    ok, nc = ok + conforme, nc + (not conforme)
-                    break
-        libelle = {"visuel": "visuels", "technique": "techniques"}.get(_partie(params, items), r["id"])
-        parties.append({"libelle": libelle, "attendus": len(fen), "ok": ok, "nc": nc, "intervalle": intervalle})
+            dans = [(k, x) for k, x in enumerate(faits) if k not in pris and d - grace_ms <= x[0] <= f + grace_ms]
+            if not dans:
+                continue
+            k, (ts, conforme, lui) = max(dans, key=lambda kx: (kx[1][1], kx[1][2]))
+            pris.add(k)
+            if not conforme:
+                nc += 1
+            elif lui:
+                points += 1
+            else:
+                points += CONTROLE_AUTRE_POIDS
+                par_autre += 1
+        attendus += len(fen)
     if not n_ctrl:
         return None
-    attendus = sum(p["attendus"] for p in parties)
     if not attendus:
-        return _element("controles", "Contrôles", None, "Aucun contrôle attendu : pas encore de production.")
-    ok = sum(p["ok"] for p in parties)
-    nc = sum(p["nc"] for p in parties)
-    intervalles = sorted({p["intervalle"] for p in parties})
-    detail = ", ".join(f"{p['libelle']} {p['ok']}/{p['attendus']}" for p in parties)
-    detail = (detail[:1].upper() + detail[1:] + " conformes à l'heure (un toutes les "
-              + "/".join(str(i) for i in intervalles) + " min de production)")
+        return _element("controles", "Contrôles", None, "pas encore de production")
+    detail = f"{_fmt(points)} sur {int(attendus)} à l'heure"
+    if par_autre:
+        detail += f", dont {par_autre} par un autre (moitié)"
     if nc:
         detail += f", {nc} non conforme{'s' if nc > 1 else ''}"
-    if conducteur:
-        detail += f" · par {nom_court(conducteur)}"
-    for nom, n in sorted(autres.items(), key=lambda x: -x[1]):
-        detail += f" · {n} fait{'s' if n > 1 else ''} par {nom_court(nom)}, non compté{'s' if n > 1 else ''}"
-    return _element("controles", "Contrôles", ok / attendus, detail + ".")
+    return _element("controles", "Contrôles", points / attendus, detail)
+
+
+def _fmt(x: float) -> str:
+    return str(int(x)) if float(x).is_integer() else f"{x:.1f}".replace(".", ",")
 
 
 def _valeur_a(b, variable_id: int, ts_ms: int) -> Optional[float]:
@@ -260,8 +249,8 @@ def metrage_bobines(conn, b, machine: str, variable_id: int, premier_ms: int, ma
     return out
 
 
-def _traca(conn, machine: str, no_dossier: str, debut_poste_ms: int, maintenant_ms: int) -> dict:
-    """Bobines du dossier et scans du poste, catégorie par catégorie."""
+def _traca(conn, machine: str, no_dossier: str, periodes: List[tuple], fin_ms: int) -> dict:
+    """Scans des bobines, catégorie par catégorie, à `fin_ms`."""
     from app.services import machine_signaux as ms
     from app.services.compteur_machine import _variable_compteur
     lignes = conn.execute(
@@ -269,57 +258,48 @@ def _traca(conn, machine: str, no_dossier: str, debut_poste_ms: int, maintenant_
         "WHERE trim(no_dossier) = trim(?) GROUP BY 1", (no_dossier,)).fetchall()
     au_dossier = {r["cat"]: r["n"] for r in lignes}
     if not au_dossier:
-        return _element("traca", "Traçabilité matière", 0.0, "Aucune bobine tracée sur le dossier.")
-    debut_hist = ms._ms_local(maintenant_ms - BOBINE_HISTORIQUE_JOURS * 86_400_000).strftime("%Y-%m-%dT%H:%M:%S")
+        return _element("traca", "Scans bobines", 0.0, "aucune bobine sur le dossier")
+    debut_hist = ms._ms_local(fin_ms - BOBINE_HISTORIQUE_JOURS * 86_400_000).strftime("%Y-%m-%dT%H:%M:%S")
     usuelles = [r["cat"] for r in conn.execute(
         "SELECT lower(trim(categorie_bobine)) AS cat FROM fab_matieres_utilisees "
         "WHERE trim(machine_nom) = trim(?) AND scanned_at >= ? AND COALESCE(trim(categorie_bobine), '') <> '' "
         "GROUP BY 1 HAVING COUNT(*) >= ?", (machine, debut_hist, BOBINE_MESURES_MIN)).fetchall()]
     if not usuelles:
-        n = sum(au_dossier.values())
-        return _element("traca", "Traçabilité matière", 1.0,
-                        f"{n} bobine{'s' if n > 1 else ''} tracée{'s' if n > 1 else ''} sur le dossier.")
+        return _element("traca", "Scans bobines", 1.0, "bobines tracées sur le dossier")
     _sid, vid = _variable_compteur(conn, machine)
-    habituel, maintenant_m, premier = {}, None, None
+    habituel, au_dernier, fin_m = {}, {}, None
     if vid:
         with ms.bruts_db() as b:
             premier = b.execute("SELECT MIN(ts_ms) FROM signaux WHERE variable_id = ?", (vid,)).fetchone()[0]
             if premier is not None:
-                habituel = metrage_bobines(conn, b, machine, vid, premier, maintenant_ms)
-                maintenant_m = _valeur_a(b, vid, maintenant_ms)
-                scans = _scans_reels(conn, machine, ms._ms_local(premier).strftime("%Y-%m-%dT%H:%M:%S"))
+                habituel = metrage_bobines(conn, b, machine, vid, premier, fin_ms)
+                fin_m = _valeur_a(b, vid, fin_ms)
                 dernier = {}
-                for sc in scans:
-                    dernier[sc["categorie"]] = sc
+                for sc in _scans_reels(conn, machine, ms._ms_local(premier).strftime("%Y-%m-%dT%H:%M:%S")):
+                    if sc["ts"] <= fin_ms:
+                        dernier[sc["categorie"]] = sc
                 au_dernier = {cat: _valeur_a(b, vid, sc["ts"]) for cat, sc in dernier.items()}
+    debut = min(d for d, _f in periodes) if periodes else fin_ms
+    scans = [sc for sc in _scans_reels(conn, machine, ms._ms_local(debut - 600_000).strftime("%Y-%m-%dT%H:%M:%S"))
+             if any(d - 600_000 <= sc["ts"] <= f for d, f in periodes)]
     scores, details = [], []
-    poste_scans = [sc for sc in _scans_reels(conn, machine, ms._ms_local(debut_poste_ms).strftime("%Y-%m-%dT%H:%M:%S"))]
     for cat in usuelles:
-        nom = cat[:1].upper() + cat[1:]
         if not au_dossier.get(cat):
             scores.append(0.0)
-            details.append(f"{nom} : aucune bobine tracée sur le dossier")
+            details.append(f"{cat} absente du dossier")
             continue
-        faits = [sc for sc in poste_scans if sc["categorie"] == cat]
-        med = habituel.get(cat)
-        v_dernier = au_dernier.get(cat) if vid and premier is not None else None
-        if med and maintenant_m is not None and v_dernier is not None:
-            depuis_m = max(0.0, maintenant_m - v_dernier)
-            manquants = int(depuis_m // (med * BOBINE_TOLERANCE))
-            attendus = len(faits) + manquants
-            scores.append(len(faits) / attendus if attendus else 1.0)
-            d = f"{nom} : {len(faits)} scan{'s' if len(faits) > 1 else ''} sur le poste"
-            par = sorted({nom_court(sc["par"]) for sc in faits if sc["par"]})
-            if par:
-                d += " (" + ", ".join(par) + ")"
-            d += f", dernier il y a {_milliers(depuis_m)} m (une bobine fait d'habitude {_milliers(med)} m)"
-            if manquants:
-                d += f", {manquants} bobine{'s' if manquants > 1 else ''} probablement non scannée{'s' if manquants > 1 else ''}"
-            details.append(d)
+        faits = sum(1 for sc in scans if sc["categorie"] == cat)
+        med, v = habituel.get(cat), au_dernier.get(cat)
+        if med and fin_m is not None and v is not None:
+            manquants = int(max(0.0, fin_m - v) // (med * BOBINE_TOLERANCE))
+            attendus = faits + manquants
+            scores.append(faits / attendus if attendus else 1.0)
+            details.append(f"{cat} : {manquants} non scannée{'s' if manquants > 1 else ''}" if manquants
+                           else f"{cat} à jour")
         else:
             scores.append(1.0)
-            details.append(f"{nom} : tracée sur le dossier, métrage habituel d'une bobine pas encore connu")
-    return _element("traca", "Traçabilité matière", sum(scores) / len(scores), " ; ".join(details) + ".")
+            details.append(f"{cat} non mesurée")
+    return _element("traca", "Scans bobines", sum(scores) / len(scores), ", ".join(details))
 
 
 def _milliers(x: float) -> str:
@@ -327,8 +307,8 @@ def _milliers(x: float) -> str:
 
 
 def _qualite_dossier(conn, machine: str, no_dossier: Optional[str], production: List[tuple],
-                     conducteur: str, debut_poste_ms: int, maintenant_ms: int) -> List[dict]:
-    cle = (machine, no_dossier, debut_poste_ms, conducteur)
+                     conducteur: str, periodes: List[tuple], fin_ms: int, maintenant_ms: int) -> List[dict]:
+    cle = (machine, no_dossier, conducteur, tuple(periodes[:1]), fin_ms if fin_ms < maintenant_ms - 60_000 else 0)
     c = _cache_qualite.get(cle)
     if c and maintenant_ms - c[0] < _CACHE_QUALITE_S * 1000:
         return c[1]
@@ -341,7 +321,7 @@ def _qualite_dossier(conn, machine: str, no_dossier: Optional[str], production: 
         logger.exception("[suivi] contrôles illisibles")
     if no_dossier:
         try:
-            out.append(_traca(conn, machine, no_dossier, debut_poste_ms, maintenant_ms))
+            out.append(_traca(conn, machine, no_dossier, periodes, fin_ms))
         except Exception:
             logger.exception("[suivi] traçabilité illisible")
     _cache_qualite[cle] = (maintenant_ms, out)
@@ -358,6 +338,64 @@ def _prevu(conn, machine: str, no_dossier: str) -> Optional[dict]:
     return {"duree_s": int(float(r["duree_heures"]) * 3600), "fin_prevue": r["planned_end"]}
 
 
+def par_conducteur(segs: List[dict]) -> List[list]:
+    """[[nom, segments]] : segments de travail de la journée regroupés par
+    conducteur, dans l'ordre de première apparition. Un segment sans
+    conducteur connu va au conducteur qui précède."""
+    groupes, dernier = [], ""
+    for sg in segs:
+        if sg["type"] not in TYPES_POSTE:
+            continue
+        nom = (sg.get("conducteur") or "").strip() or dernier
+        g = next((g for g in groupes if (g[0] and nom and meme_personne(g[0], nom)) or (not g[0] and not nom)), None)
+        if g is None:
+            g = [nom, []]
+            groupes.append(g)
+        g[1].append(sg)
+        dernier = nom or dernier
+    return groupes
+
+
+def _periodes(segs: List[dict]) -> List[tuple]:
+    out = []
+    for sg in segs:
+        if out and sg["debut_ms"] - out[-1][1] <= 1000:
+            out[-1] = (out[-1][0], sg["fin_ms"])
+        else:
+            out.append((sg["debut_ms"], sg["fin_ms"]))
+    return out
+
+
+def _indicateurs(conn, machine: str, segs: List[dict], conducteur: str, dossier: Optional[str],
+                 cible: Optional[float], maintenant_ms: int) -> Dict[str, Any]:
+    """Temps de marche, performance, qualité et TRS d'un conducteur."""
+    from app.services import machine_journal as mj
+    t = mj.totaux(segs)
+    ouverture = sum(x["duree_s"] for x in segs if x["type"] in TYPES_POSTE)
+    dispo = (t["production_s"] / ouverture) if ouverture >= 60 else None
+    vitesse_prod = (t["metres"] / (t["production_s"] / 60)) if t["metres"] is not None and t["production_s"] >= 60 else None
+    perf = min(1.0, vitesse_prod / cible) if vitesse_prod is not None and cible else None
+    elements = []
+    if segs and t["production_s"] > 0:
+        production_ms = [(x["debut_ms"], x["fin_ms"]) for x in segs if x["type"] == "production"]
+        periodes = _periodes(segs)
+        elements += _qualite_dossier(conn, machine, dossier, production_ms, conducteur, periodes,
+                                     min(maintenant_ms, periodes[-1][1]), maintenant_ms)
+        nb, aq = t["arrets_nb"], t["a_qualifier"]
+        elements.append(_element("arrets", "Arrêts saisis", 1.0 if not nb else (nb - aq) / nb,
+                                 "tous saisis" if not aq else f"{aq} à saisir sur {nb}"))
+    scores = [e["score"] for e in elements if e["score"] is not None]
+    qualite = sum(scores) / len(scores) if scores else None
+    # Un facteur inconnu = TRS inconnu, jamais un TRS calculé sur les autres.
+    trs = None if None in (dispo, perf, qualite) else dispo * perf * qualite
+    return {"t": t, "ouverture": ouverture, "dispo": dispo, "perf": perf, "qualite": qualite, "trs": trs,
+            "vitesse_prod": vitesse_prod, "elements": elements}
+
+
+def _r3(x):
+    return None if x is None else round(x, 3)
+
+
 def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str, Any]:
     from app.services import machine_journal as mj
     from app.services import machine_signaux as ms
@@ -371,14 +409,7 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
     j0 = ms._ms_local(maintenant_ms).replace(hour=0, minute=0, second=0, microsecond=0)
     debut_jour = mj._ms(j0)
     segs = mj.segments(conn, source_id, debut_jour, mj._ms(j0 + timedelta(days=1)), maintenant_ms)
-    poste = _poste(segs)
-    t = mj.totaux(poste)
 
-    # ── Disponibilité ──
-    ouverture = sum(s["duree_s"] for s in poste if s["type"] in TYPES_POSTE)
-    dispo = (t["production_s"] / ouverture) if ouverture >= 60 else None
-
-    # ── Performance ──
     vitesse_id = mj._variable(conn, source_id, "vitesse")
     cible, origine_cible = None, None
     if src["vitesse_cible"]:
@@ -386,31 +417,37 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
     elif vitesse_id:
         cible, origine_cible = vitesse_habituelle(source_id, vitesse_id, float(src["arret_vitesse_max"] or 1),
                                                   maintenant_ms), "habituelle"
-    vitesse_prod = (t["metres"] / (t["production_s"] / 60)) if t["metres"] is not None and t["production_s"] >= 60 else None
-    perf = min(1.0, vitesse_prod / cible) if vitesse_prod is not None and cible else None
 
-    # ── Qualité ──
     en_cours = mj.dossier_en_cours(conn, source_id, maintenant_ms)
     dossier = en_cours.get("no_dossier") if en_cours.get("actif") or en_cours.get("no_dossier") else None
-    elements = []
-    production = poste and t["production_s"] > 0
-    if production:
-        production_ms = [(x["debut_ms"], x["fin_ms"]) for x in poste if x["type"] == "production"]
-        conducteur = en_cours.get("conducteur") or next(
-            (x.get("conducteur") for x in reversed(poste) if x.get("conducteur")), "") or ""
-        elements += _qualite_dossier(conn, machine, dossier, production_ms, conducteur,
-                                     poste[0]["debut_ms"], maintenant_ms)
-        nb, aq = t["arrets_nb"], t["a_qualifier"]
-        elements.append(_element("arrets", "Arrêts saisis", 1.0 if not nb else (nb - aq) / nb,
-                                 "Aucun arrêt à saisir." if not aq
-                                 else f"{aq} arrêt{'s' if aq > 1 else ''} à saisir sur {nb}."))
-    scores = [e["score"] for e in elements if e["score"] is not None]
-    qualite = sum(scores) / len(scores) if scores else None
 
-    # Un facteur inconnu = TRS inconnu, jamais un TRS calculé sur les autres.
-    trs = None if None in (dispo, perf, qualite) else dispo * perf * qualite
+    # TRS personnel : chaque conducteur sur ses périodes de la journée. La
+    # carte montre celui qui a travaillé en dernier ; les autres en liste.
+    groupes = par_conducteur(segs)
+    conducteurs = []
+    actuel = None
+    fin_max = max((g[1][-1]["fin_ms"] for g in groupes), default=None)
+    for nom, gsegs in groupes:
+        der = gsegs[-1]["fin_ms"] == fin_max
+        dos = dossier if der else next((x.get("dossier") for x in reversed(gsegs) if x.get("dossier")), None)
+        ind = _indicateurs(conn, machine, gsegs, nom, dos, cible, maintenant_ms)
+        ind.update(nom=nom, segs=gsegs)
+        if der:
+            actuel = ind
+        if ind["ouverture"] >= 60:
+            conducteurs.append({
+                "nom": nom_court(nom) or "Sans conducteur", "actuel": der,
+                "debut": ms._ms_local(gsegs[0]["debut_ms"]).strftime("%H:%M"),
+                "fin": None if gsegs[-1].get("en_cours") else ms._ms_local(gsegs[-1]["fin_ms"]).strftime("%H:%M"),
+                "trs": _r3(ind["trs"]), "disponibilite": _r3(ind["dispo"]),
+                "performance": _r3(ind["perf"]), "qualite": _r3(ind["qualite"]),
+            })
+    if actuel is None:
+        actuel = _indicateurs(conn, machine, [], "", dossier, cible, maintenant_ms)
+        actuel.update(nom="", segs=[])
+    poste, t, ouverture = actuel["segs"], actuel["t"], actuel["ouverture"]
+    vitesse_prod = actuel["vitesse_prod"]
 
-    # ── État : type et début du segment en cours ──
     etat = None
     if segs:
         der = segs[-1]
@@ -427,21 +464,19 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
             "metres": ((bilan.get("compteurs") or {}).get("metres")),
         }
 
-    a_saisir = [{"debut": ms._ms_local(s["debut_ms"]).strftime("%H:%M"), "duree_s": s["duree_s"]}
-                for s in segs if s.get("a_qualifier") and not s.get("en_cours")]
+    a_saisir = [{"debut": ms._ms_local(x["debut_ms"]).strftime("%H:%M"), "duree_s": x["duree_s"]}
+                for x in segs if x.get("a_qualifier") and not x.get("en_cours")]
 
-    frise = [{"type": s["type"], "debut_ms": s["debut_ms"], "fin_ms": s["fin_ms"], "duree_s": s["duree_s"],
-              "dossier": s.get("dossier") or "", "a_qualifier": bool(s.get("a_qualifier")),
-              "cause": (s.get("cause") or {}).get("libelle") or ""} for s in segs]
-
-    def r3(x):
-        return None if x is None else round(x, 3)
+    frise = [{"type": x["type"], "debut_ms": x["debut_ms"], "fin_ms": x["fin_ms"], "duree_s": x["duree_s"],
+              "dossier": x.get("dossier") or "", "a_qualifier": bool(x.get("a_qualifier")),
+              "cause": (x.get("cause") or {}).get("libelle") or ""} for x in segs]
 
     return {
         "source_id": source_id, "machine": machine,
         "debut_jour_ms": debut_jour, "maintenant_ms": maintenant_ms,
         "etat": etat, "dossier": sortie_dossier,
         "poste": {
+            "conducteur": nom_court(actuel["nom"]),
             "debut": ms._ms_local(poste[0]["debut_ms"]).strftime("%H:%M") if poste else None,
             "fin": None if not poste or poste[-1].get("en_cours") else ms._ms_local(poste[-1]["fin_ms"]).strftime("%H:%M"),
             "connu": bool(ouverture),
@@ -451,10 +486,12 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
             "vitesse_production": None if vitesse_prod is None else round(vitesse_prod),
         },
         "trs": {
-            "valeur": r3(trs), "disponibilite": r3(dispo), "performance": r3(perf), "qualite": r3(qualite),
+            "valeur": _r3(actuel["trs"]), "disponibilite": _r3(actuel["dispo"]),
+            "performance": _r3(actuel["perf"]), "qualite": _r3(actuel["qualite"]),
             "vitesse_cible": None if cible is None else round(cible), "origine_cible": origine_cible,
-            "qualite_elements": elements,
+            "qualite_elements": actuel["elements"],
         },
+        "conducteurs": conducteurs,
         "a_saisir": a_saisir,
         "frise": frise,
     }

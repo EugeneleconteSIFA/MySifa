@@ -315,10 +315,12 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      Performance = mètres / temps de production / vitesse cible de la source
      (Paramètres, champ « Vitesse cible »), à défaut la vitesse habituelle
      (90e centile des vitesses en marche sur 7 jours). Qualité = moyenne de
-     trois éléments. Contrôles : le temps de production du poste est découpé
-     en tranches de l'intervalle du contrôle, chacune attend un contrôle
-     conforme fait par le conducteur en poste (celui d'un autre est affiché,
-     pas compté). Traçabilité : par catégorie de bobine, mètres déroulés
+     trois éléments. TRS personnel (21/12) : calculé par conducteur sur ses
+     périodes de la journée ; la carte montre le dernier, les autres en
+     pastilles. « Disponibilité » affichée « Temps de marche ». Contrôles : le
+     temps de production est découpé en tranches de l'intervalle du contrôle,
+     chacune attend un contrôle conforme ; fait par un autre que le
+     conducteur, il compte pour moitié. Traçabilité : par catégorie de bobine, mètres déroulés
      depuis le dernier vrai scan (une reprise « même matière » n'en est pas
      un) comparés au métrage habituel d'une bobine, mesuré sur l'automate
      entre deux scans ; au-delà de 1,3 fois, bobine changée sans scan.
