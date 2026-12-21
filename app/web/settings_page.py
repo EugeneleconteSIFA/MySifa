@@ -9058,7 +9058,7 @@ async function unlinkBridge(mp_id) {
 <script src="/static/mysifa_alert_form.js?v=2.4.26"></script>
 <script src="/static/mysifa_confirm.js?v=4"></script>
 <script src="/static/mysifa_maint_form.js?v=2.7.5-confirm"></script>
-<script src="/static/mysifa_alert_runtime.js?v=2.4.34"></script>
+<script src="/static/mysifa_alert_runtime.js?v=2.4.35"></script>
 <script src="/static/mysifa_impersonate.js?v=3"></script>
 <!-- Panneau Déploiement (Promouvoir v1→v2 + Sync DB) — fonctions en fichier externe
      autonome pour éviter qu'un refacto du script inline ne les supprime à nouveau. -->

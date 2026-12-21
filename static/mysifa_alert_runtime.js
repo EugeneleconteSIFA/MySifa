@@ -681,6 +681,24 @@
     _initFronts(wrap);
     _initImpression(wrap);
     _initUneFois(wrap);
+    _initEnduite(wrap);
+  }
+
+  // Matière déjà enduite (complexe) : la Cohésio ne pose pas de colle, le
+  // calculateur de grammage de colle s'efface (21/12/2026). La pesée reste.
+  // Le serveur tranche d'après les bobines scannées en Traça
+  // (app/services/poids_colle.py, matiere_enduite).
+  function _initEnduite(wrap) {
+    const P = _colleApi();
+    if (!P || !P.pret || !wrap.querySelector('.ta-cl-calc, .ta-cl-colle, .ta-cl-colle-calc')) return;
+    P.pret().then(() => {
+      if (!wrap.isConnected) return;
+      const dos = P.dossier ? P.dossier() : {};
+      if (!(dos && dos.enduite === true)) return;
+      if (_calcItem && wrap.contains(_calcItem) && P.fermerCalculette) P.fermerCalculette();
+      wrap.querySelectorAll('.ta-cl-calc, .ta-cl-colle, .ta-cl-colle-calc').forEach(e => e.remove());
+      wrap.classList.add('ta-enduite');
+    }).catch(() => {});
   }
 
   function _initColle(wrap) {

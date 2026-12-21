@@ -130,6 +130,7 @@ def contexte(conn, no_dossier: str, lignes: list) -> dict:
     ref = (no_dossier or "").strip()
     if not ref:
         return vide
+    vide["enduite"] = matiere_enduite(conn, ref)
     pe = conn.execute(
         """SELECT id, format_l, format_h, laize FROM planning_entries
             WHERE TRIM(reference) = ? OR TRIM(COALESCE(numero_of, '')) = ?
@@ -190,6 +191,7 @@ def contexte(conn, no_dossier: str, lignes: list) -> dict:
                   "nb_fronts": int(fronts) if fronts else None,
                   "fronts": fronts_info,
                   "imprime": imprime(ft)} if ft else None,
+        "enduite": matiere_enduite(conn, ref),
         "format": fmt,
         "papier": matiere("support", "frontal"),
         "glassine": matiere("glassine", "glassine"),
@@ -229,3 +231,36 @@ def fronts_dossier(ft: dict, laize_dossier: Optional[float]) -> dict:
         valeur, source = None, None
     return {"valeur": valeur, "source": source, "fiche": fiche, "bobine": bobine,
             "laize": laize, "mod_laize": mod_laize}
+
+
+def matiere_enduite(conn, no_dossier: str):
+    """Le dossier tourne-t-il sur une matière déjà enduite ? True, False, None.
+
+    Retour du 21/12/2026 : sur une matière enduite (complexe), la Cohésio ne
+    pose pas de colle ; le calculateur de grammage de colle n'a pas de sens
+    dans l'inspection des produits finis et s'efface. La pesée reste.
+
+    1. Les bobines scannées en Traça sur ce dossier
+       (`fab_matieres_utilisees.categorie_bobine`) : c'est la matière réellement
+       montée. Un frontal scanné → False, même à côté d'une matière enduite
+       (une partie du dossier est enduite sur la machine) ; seulement des
+       matières enduites → True.
+    Rien de scanné → None, le calculateur reste. La fiche ne tranche pas : son
+    `support` nomme le frontal (« VELIN ETIWELL »), et le référentiel n'a
+    qu'une ligne générique « Matière enduite » (21/12/2026).
+    """
+    cats = set()
+    try:
+        for r in conn.execute(
+            """SELECT DISTINCT categorie_bobine FROM fab_matieres_utilisees
+               WHERE TRIM(COALESCE(no_dossier, '')) = ? AND categorie_bobine IS NOT NULL""",
+            ((no_dossier or "").strip(),),
+        ).fetchall():
+            cats.add(str(r[0]))
+    except Exception:
+        cats = set()
+    if "frontal" in cats:
+        return False
+    if "complexe" in cats:
+        return True
+    return None
