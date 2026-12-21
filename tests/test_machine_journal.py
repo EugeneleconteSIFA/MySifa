@@ -138,12 +138,20 @@ def test_segments_et_vitesses():
     assert seg[5]["cause"]["code"] == "01" and seg[5]["essais"] == {"nb": 1, "marche_s": 60}, seg[5]
     t = j["totaux"]
     assert (t["production_s"], t["marche_s"], t["arret_s"], t["calage_s"]) == (1100, 1090, 210, 300), t
-    assert t["metres"] == 1816 and t["arrets_nb"] == 2 and t["a_qualifier"] == 1, t
+    # L'arrêt de 100 s sans cause est plus court que le seuil de saisie
+    # (5 min par défaut) : visible et compté, pas réclamé au conducteur.
+    assert t["metres"] == 1816 and t["arrets_nb"] == 2 and t["a_qualifier"] == 0, t
+    assert seg[1]["a_qualifier"] is False and j["saisie_arret_min_s"] == 300, seg[1]
     # Effective : 1816 m ÷ (1100 s de production, micro-arrêts compris,
     # + 200 s d'arrêts), calage exclu.
     assert t["vitesse_en_marche"] == 100 and t["vitesse_effective"] == 84, t
     assert [x["no_dossier"] for x in j["dossiers"]] == ["B", "A"], j["dossiers"]
     assert _nb_saisies() == avant + 3, "le journal n'écrit rien dans la saisie"
+    # Seuil abaissé à 1 min dans Paramètres : l'arrêt de 100 s est à saisir.
+    with get_db() as conn:
+        ms.modifier_source(conn, sid, {"saisie_arret_min_s": 60})
+        j = mj.journal(conn, sid, JOUR, maintenant_ms=_ms(1600))
+    assert j["segments"][1]["a_qualifier"] is True and j["totaux"]["a_qualifier"] == 1, j["totaux"]
 
 
 def test_qualification():
@@ -370,6 +378,8 @@ def test_matin_du_18_12():
     assert ("production", 5342, 5950, None) in vus, vus
     assert ("arret", 5950, 6449, "53") in vus, ("casse bande d'un bloc", vus)
     assert ("arret", 9643, 10014, None) in vus, ("le 01 n'explique pas l'arrêt", vus)
+    # 6 min 11 sans cause, au-delà du seuil de 5 min : à saisir.
+    assert [x["a_qualifier"] for x in j["segments"] if x["type"] == "arret"] == [False, False, True], vus
     nettoyage = [x for x in j["segments"] if x["debut_ms"] == _ms(O + 2400)][0]
     assert nettoyage["essais"]["nb"] == 2 and nettoyage["metres"] == 152, nettoyage
     t = j["totaux"]

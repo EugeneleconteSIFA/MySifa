@@ -116,12 +116,17 @@
       'aria-label': "Durée minimale d'un arrêt, en secondes" });
     var mSt = champ('number', s.marche_stable_s, { min: '10', max: '3600', step: '1',
       'aria-label': 'Durée de marche stable, en secondes' });
+    var sSa = champ('number', Math.round((s.saisie_arret_min_s == null ? 300 : s.saisie_arret_min_s) / 60 * 10) / 10,
+      { min: '0', max: '120', step: '0.5', 'aria-label': 'Durée à partir de laquelle un arrêt doit être saisi, en minutes' });
+    sSa.title = 'Journal de marche : un arrêt sans cause est « à qualifier » à partir de cette durée. '
+      + 'Les plus courts restent visibles et comptés, sans être réclamés au conducteur.';
     mSt.title = 'Journal de marche : après « Démarrer un dossier » ou un calage, tout ce qui précède '
       + 'la première marche sans interruption de cette durée est compté en calage.';
     vMax.title = "En dessous de cette vitesse, la machine est à l'arrêt (unité de la variable vitesse).";
     dMin.title = 'Un arrêt plus court est un micro-arrêt : compté en bloc, sans ligne à lui.';
     [['Libellé', lib], ['Adresse', adr], ['Nœud des variables', esp], ['Lecture (ms)', itv],
-     ['Arrêt sous (vitesse)', vMax], ['Arrêt dès (s)', dMin], ['Marche stable (s)', mSt]].forEach(function (p) {
+     ['Arrêt sous (vitesse)', vMax], ['Arrêt dès (s)', dMin], ['Marche stable (s)', mSt],
+     ['Arrêt à saisir dès (min)', sSa]].forEach(function (p) {
       var b = el('label', 'msig-bloc'); b.appendChild(el('span', 'msig-lib', p[0])); b.appendChild(p[1]); ligne.appendChild(b);
     });
     var ba = el('label', 'msig-coche'); ba.appendChild(act); ba.appendChild(el('span', null, 'Active')); ligne.appendChild(ba);
@@ -131,7 +136,7 @@
       enregistrerSource(s.id, { libelle: lib.value, adresse: adr.value, espace: esp.value,
         intervalle_ms: Number(itv.value), actif: act.checked,
         arret_vitesse_max: Number(vMax.value), arret_duree_min_s: Number(dMin.value),
-        marche_stable_s: Number(mSt.value) });
+        marche_stable_s: Number(mSt.value), saisie_arret_min_s: Math.round(Number(sSa.value) * 60) });
     });
     c.appendChild(ligne);
     c.appendChild(btn);

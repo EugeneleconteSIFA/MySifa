@@ -280,6 +280,11 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      Les saisies de personnel (arrivée, départ, début et fin de dossier) y
      figurent comme repères ; un arrêt expliqué par un code de catégorie
      nettoyage a sa propre couleur (`--c2`).
+   - **Seuil de saisie** (21/12) : le conducteur n'a pas à saisir les arrêts
+     courts. Un arrêt sans cause n'est « à qualifier » qu'au-delà de
+     `machine_sources.saisie_arret_min_s` (5 min par défaut, Paramètres ›
+     Machines › Données automate) ; les plus courts restent dans le journal
+     et dans le temps d'arrêt.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
