@@ -457,6 +457,37 @@ def test_arrets_detectes_dans_la_saisie():
             raise AssertionError("arrêt saisi deux fois")
 
 
+def test_compteur_machine():
+    """Le compteur automate est ramené à l'échelle des relevés conducteurs
+    par la médiane des écarts ; sans relevé ou sans automate : None."""
+    from app.services import compteur_machine as cm
+    from datetime import datetime as _dt
+    O = -12000
+    sid, machine = _source()
+    _envoyer(sid, [(O, V, 80), (O, CPT, 1000.0), (O + 600, CPT, 1800.0), (O + 1200, CPT, 2600.0),
+                   (O + 1800, CPT, 3400.0)])
+    with get_db() as conn:
+        assert cm.lire(conn, machine, _ms(O + 1800)) is None  # aucun relevé pour caler
+    # Trois relevés : décalage 50 000, l'un noté avec 300 m de retard.
+    _saisie(machine, O + 10, "01 - Démarrer", "01", "production", "D")
+    with get_db() as conn:
+        for t, v in ((O + 10, 51000), (O + 610, 51500), (O + 1210, 52600)):
+            conn.execute(
+                "INSERT INTO production_data (operateur, date_operation, operation, operation_code, "
+                "machine, no_dossier, metrage_compteur, data) VALUES (?, ?, '03 - Production', '03', ?, 'D', ?, '{}')",
+                (OPERATEUR, _heure(t), machine, v))
+        conn.commit()
+        from app.services import machine_signaux as ms
+        with ms.historique_db() as h:
+            h.execute("UPDATE collecteurs SET dernier_envoi = ?, automate_ok = 1 WHERE source_id = ?",
+                      (ms._ms_local(_ms(O + 1800)).strftime("%Y-%m-%dT%H:%M:%S"), sid))
+            h.commit()
+        r = cm.lire(conn, machine, _ms(O + 1810))
+        assert r and r["valeur"] == 53400, r
+        assert cm.lire(conn, machine, _ms(O + 1800 + 3600)) is None  # collecteur muet
+        assert cm.lire(conn, "Machine sans automate", _ms(O + 1810)) is None
+
+
 def test_premiere_marche_stable():
     f = mj.premiere_marche_stable
     assert f([], 0, 100_000, 120) is None

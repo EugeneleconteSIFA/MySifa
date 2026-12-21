@@ -3250,7 +3250,8 @@ function renderRelaisModal(){
     code.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault();
       const c = document.getElementById('relais-compteur'); if(c && !c.value) c.focus(); else relaisLancer(); } });
     const machine = S.machine;
-    const cpt = champCompteur({id:'relais-compteur', valeur:S.relaisCompteur,
+    if(!S.releveMachinePour) chargerDernierReleve();
+    const cpt = champCompteur({id:'relais-compteur', valeur:S.relaisCompteur, auto:true,
       reference: machine ? machine.dernier_metrage : null, plafond: plafondCompteur(),
       onInput:v=>{ S.relaisCompteur = v; }});
     const reprise = relaisOpAReprendre();
@@ -7611,7 +7612,7 @@ function renderDebutModal(){
   }
   if(!S.releveMachinePour) chargerDernierReleve();
   const machDeb = S.machine||(S.adminMachineId&&S.machines.find(x=>x.id===S.adminMachineId));
-  const inp = champCompteur({id:'debut-metrage', valeur:S.metrageDebut,
+  const inp = champCompteur({id:'debut-metrage', valeur:S.metrageDebut, auto:true,
     reference: machDeb ? machDeb.dernier_metrage : null, plafond: plafondCompteur(),
     onInput:v=>{ S.metrageDebut = v; }});
   setTimeout(()=>{
@@ -7999,7 +8000,7 @@ function renderFinModal(){
   // ── Champs du compteur ────────────────────────────────────────────────────
   if(!S.releveMachinePour) chargerDernierReleve();
   const machFin = S.machine||(S.adminMachineId&&S.machines.find(x=>x.id===S.adminMachineId));
-  const metInp = champCompteur({id:'fin-metrage', valeur:S.metrageFinVal,
+  const metInp = champCompteur({id:'fin-metrage', valeur:S.metrageFinVal, auto:true,
     reference: machFin ? machFin.dernier_metrage : null, plafond: plafondCompteur(),
     onInput:v=>{ S.metrageFinVal = v; }});
 
@@ -8484,6 +8485,12 @@ async function enregistrerCompteurCalage(){
 
 function renderCompteurCalageModal(){
   const ctx = S.compteurCalageCtx || {};
+  if(!S.releveMachinePour) chargerDernierReleve();
+  const lueCal = compteurMachineLu();
+  if(lueCal && !S.compteurCalageVal && S.compteurAutoPose?.calage !== S.releveMachinePour){
+    S.compteurAutoPose = Object.assign(S.compteurAutoPose||{}, {calage:S.releveMachinePour});
+    S.compteurCalageVal = String(lueCal.valeur);
+  }
   const inp = h('input',{type:'number',placeholder:'Ex: 14200',step:'1',min:'0',
     style:{textAlign:'right',fontSize:'18px'}});
   inp.value = S.compteurCalageVal||'';
@@ -8502,7 +8509,9 @@ function renderCompteurCalageModal(){
           ? h('div',{className:'fab-field-hint'},
               'Dernier relevé : '+Math.round(ctx.dernier_metrage).toLocaleString('fr-FR')+' m')
           : null,
-        inp),
+        inp,
+        (lueCal && String(lueCal.valeur)===String(S.compteurCalageVal))
+          ? h('div',{className:'fab-field-hint'},'Lu sur la machine à '+fmtTime(lueCal.lu_le)+'.') : null),
       h('div',{className:'fab-modal-btns'},
         h('button',{className:'fab-btn fab-btn-muted fab-btn-sm',style:{background:'var(--bg)'},
           disabled:!!S.compteurCalageBusy,onClick:fermerCompteurCalage},'Passer'),
@@ -8876,7 +8885,8 @@ function renderOutilModal(){
 
   const nature = String(ctx.type_label||'Outil');
   const dernier = ctx.dernier_metrage;
-  const metChamp = champCompteur({id:'outil-metrage', valeur:S.outilMetrage,
+  if(!S.releveMachinePour) chargerDernierReleve();
+  const metChamp = champCompteur({id:'outil-metrage', valeur:S.outilMetrage, auto:true,
     reference:dernier, plafond:ctx.plafond, onInput:v=>{ S.outilMetrage = v; }});
 
   const metBloc = h('div',{className:'fab-field'},
@@ -8977,10 +8987,21 @@ function renderOpCommentModal(){
    la correction de métrage. Texte numérique avec un id : le curseur survit
    aux re-rendus (_fabRestoreUiState), et aucune flèche +/- ne recouvre le
    chiffre. Sous le champ, la valeur relue et son écart à `reference`. */
-function champCompteur({id, valeur, reference, libelleRef, plafond, onInput}){
+function champCompteur({id, valeur, reference, libelleRef, plafond, onInput, auto}){
   const inp = h('input',{type:'text', id, inputmode:'numeric', autocomplete:'off',
     placeholder: reference!=null ? String(Math.round(reference)) : 'Ex : 14200'});
+  // Machine branchée : le compteur lu sur l'automate remplit le champ, une
+  // fois par ouverture du formulaire. Effacé à la main, il ne revient pas.
+  const lue = auto ? compteurMachineLu() : null;
+  S.compteurAutoPose = S.compteurAutoPose || {};
+  if(lue && (valeur==null || valeur==='') && S.compteurAutoPose[id] !== S.releveMachinePour){
+    S.compteurAutoPose[id] = S.releveMachinePour;
+    valeur = String(lue.valeur);
+    if(onInput) onInput(valeur);
+  }
   inp.value = valeur!=null ? String(valeur) : '';
+  const origine = (lue && String(lue.valeur)===inp.value)
+    ? h('div',{className:'fab-field-hint'},'Lu sur la machine à '+fmtTime(lue.lu_le)+'.') : null;
   const lu = h('div',{className:'fab-metrage-lu'});
   const maj = ()=>{
     const v = inp.value ? parseInt(inp.value,10) : NaN;
@@ -9031,8 +9052,15 @@ function champCompteur({id, valeur, reference, libelleRef, plafond, onInput}){
   maj();
   return h('div',null,
     h('div',{className:'fab-metrage-wrap'}, inp, h('span',{className:'fab-metrage-unite'},'m')),
-    lu
+    lu, origine
   );
+}
+
+/* Compteur de la machine lu sur l'automate, ramené à l'échelle des relevés
+   conducteurs (app/services/compteur_machine.py). Null sans automate. */
+function compteurMachineLu(){
+  const d = S.releveMachine;
+  return (d && d.compteur_machine && d.compteur_machine.valeur!=null) ? d.compteur_machine : null;
 }
 
 /* Relevés qu'une saisie porte et que son conducteur peut corriger.
@@ -11042,7 +11070,8 @@ function render(){
   }
 
   if(S.showOutilModal) root.appendChild(renderOutilModal());
-  if(!S.showDebutModal && !S.showFinModal) S.releveMachinePour = null;
+  if(!S.showDebutModal && !S.showFinModal && !S.showRelais && !S.showOutilModal && !S.showCompteurCalage)
+    S.releveMachinePour = null;
 
   renderOfImportModal();
   renderOpCommentModal();

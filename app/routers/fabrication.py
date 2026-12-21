@@ -983,10 +983,19 @@ def get_dernier_releve(request: Request, machine_id: int = None):
             return {"precedent": None}
         maintenant = datetime.now(_PARIS).replace(tzinfo=None).strftime("%Y-%m-%dT%H:%M:%S")
         prec = _releve_precedent(conn, machine["nom"], maintenant)
+        # Compteur lu sur l'automate (machine branchée seulement) : l'écran
+        # remplit le champ, le conducteur n'a plus à le relever.
+        auto = None
+        try:
+            from app.services import compteur_machine
+            auto = compteur_machine.lire(conn, machine["nom"])
+        except Exception:
+            logger.exception("[fabrication] compteur machine illisible")
     if not prec:
-        return {"precedent": None, "machine": machine["nom"]}
+        return {"precedent": None, "machine": machine["nom"], "compteur_machine": auto}
     return {"precedent": float(prec["ctr"]), "date_operation": prec["date_operation"],
-            "machine": machine["nom"], "vitesse_max": PROD_VITESSE_MAX_M_MIN}
+            "machine": machine["nom"], "vitesse_max": PROD_VITESSE_MAX_M_MIN,
+            "compteur_machine": auto}
 
 
 @router.get("/api/fabrication/machines-du-jour")
