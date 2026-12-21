@@ -389,6 +389,27 @@ def test_matin_du_18_12():
     assert nettoyage["cause"]["categorie"] == "nettoyage", nettoyage["cause"]
 
 
+def test_fin_calage_machine():
+    """Fin de calage proposée à la clôture : la première marche longue où le
+    compteur avance, pas l'essai de 3 min qui la précède."""
+    O = -6000
+    sid, machine = _source()
+    _envoyer(sid, [
+        (O + 0, V, 0), (O + 0, CPT, 1000.0),
+        # Essai : 3 min de marche, 150 m.
+        (O + 300, V, 50), (O + 300, CPT, 1000.0), (O + 480, V, 0), (O + 480, CPT, 1150.0),
+        # Production : 20 min sans interruption.
+        (O + 600, V, 80), (O + 600, CPT, 1150.0), (O + 1800, CPT, 2750.0), (O + 1800, V, 0)])
+    loc = lambda t: ms._ms_local(_ms(t))
+    with get_db() as conn:
+        assert mj.fin_calage_machine(conn, machine, loc(O + 60), loc(O + 2000)) == loc(O + 600)
+        # Les données ne couvrent pas le début du calage : pas de proposition.
+        assert mj.fin_calage_machine(conn, machine, loc(O - 600), loc(O + 2000)) is None
+        # Marche encore trop courte à l'heure de la clôture : rien non plus.
+        assert mj.fin_calage_machine(conn, machine, loc(O + 60), loc(O + 900)) is None
+        assert mj.fin_calage_machine(conn, "Machine sans source", loc(O + 60), loc(O + 2000)) is None
+
+
 def test_premiere_marche_stable():
     f = mj.premiere_marche_stable
     assert f([], 0, 100_000, 120) is None

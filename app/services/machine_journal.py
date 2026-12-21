@@ -57,6 +57,7 @@ from config import (
     MACHINE_CODE_DEPART,
     MACHINE_CODE_FIN_PRODUCTION,
     MACHINE_MARCHE_OUBLI_S,
+    MACHINE_FIN_CALAGE_STABLE_S,
     MACHINE_TROU_S,
 )
 
@@ -334,6 +335,63 @@ def marche_stable_apres(interruptions, depuis_ms, entree_ms, jusqua_ms, stable_s
     return premiere_marche_stable(interruptions, max(depuis_ms, depart), jusqua_ms, stable_s, avance)
 
 
+def _avance(b0, compteur_id):
+    """`avance(t0, t1)` : le compteur de mètres a-t-il bougé entre t0 et t1 ?
+    Sans compteur ou sans valeur, on ne sait pas : oui."""
+    def avance(t0, t1):
+        if compteur_id is None:
+            return True
+        v = [b0.execute("SELECT valeur FROM signaux WHERE variable_id = ? AND ts_ms <= ? "
+                        "ORDER BY ts_ms DESC LIMIT 1", (compteur_id, t)).fetchone() for t in (t0, t1)]
+        if not v[0] or not v[1]:
+            return True
+        x0, x1 = ms._num(v[0]["valeur"]), ms._num(v[1]["valeur"])
+        return x0 is None or x1 is None or x1 > x0
+    return avance
+
+
+def fin_calage_machine(conn, machine_nom, depuis, jusqua):
+    """Fin de calage lue sur la machine, pour la proposer à la clôture :
+    début de la première marche de MACHINE_FIN_CALAGE_STABLE_S sans
+    interruption, compteur qui avance, après `depuis` (datetimes naïves,
+    heure de Paris). None sans source active, sans données ou sans marche
+    assez longue. Rien n'est écrit : le conducteur choisit l'heure."""
+    if not machine_nom or depuis is None or jusqua is None or jusqua <= depuis:
+        return None
+    src = conn.execute(
+        "SELECT s.id FROM machine_sources s JOIN machines m ON m.id = s.machine_id "
+        "WHERE trim(m.nom) = trim(?) AND s.actif = 1 ORDER BY s.id LIMIT 1", (machine_nom,)).fetchone()
+    if not src:
+        return None
+    source_id = src["id"]
+    vitesse_id = _variable(conn, source_id, "vitesse")
+    if vitesse_id is None:
+        return None
+    a, z = _ms(depuis), _ms(jusqua)
+    with ms.bruts_db() as b:
+        r = b.execute("SELECT MIN(ts_ms) FROM signaux WHERE variable_id = ?", (vitesse_id,)).fetchone()
+    # Les données doivent couvrir le début du calage : sinon la première
+    # marche vue n'est peut-être pas la première.
+    if not r or r[0] is None or r[0] > a:
+        return None
+    seuil = int(conn.execute("SELECT arret_duree_min_s FROM machine_sources WHERE id = ?",
+                             (source_id,)).fetchone()[0]) * 1000
+    muet = _muet_depuis(source_id, z)
+    with ms.historique_db() as h:
+        evs = [dict(e) for e in h.execute(
+            "SELECT type, debut_ms, fin_ms FROM evenements WHERE source_id = ? AND type IN ('arret', 'trou') "
+            "AND debut_ms < ? AND (fin_ms IS NULL OR fin_ms > ?) ORDER BY debut_ms", (source_id, z, a))]
+    interruptions = [(e["debut_ms"], e["fin_ms"] if e["fin_ms"] is not None else z) for e in evs
+                     if e["type"] == "trou" or e["fin_ms"] is None or e["fin_ms"] - e["debut_ms"] >= seuil]
+    if muet is not None and muet < z:
+        interruptions.append((muet, z))
+    interruptions.sort()
+    with ms.bruts_db() as b0:
+        t = premiere_marche_stable(interruptions, a, z, MACHINE_FIN_CALAGE_STABLE_S,
+                                   _avance(b0, _variable(conn, source_id, "compteur", "m")))
+    return ms._ms_local(t) if t is not None else None
+
+
 # ─── Segments ────────────────────────────────────────────────────────
 
 def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
@@ -407,15 +465,7 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
     # avance. Tant que la machine ne tient pas, c'est du calage : essais de
     # marche et arrêts compris, même après une saisie de production.
     with ms.bruts_db() as b0:
-        def avance(t0, t1):
-            if compteur_id is None:
-                return True
-            v = [b0.execute("SELECT valeur FROM signaux WHERE variable_id = ? AND ts_ms <= ? "
-                            "ORDER BY ts_ms DESC LIMIT 1", (compteur_id, t)).fetchone() for t in (t0, t1)]
-            if not v[0] or not v[1]:
-                return True
-            x0, x1 = ms._num(v[0]["valeur"]), ms._num(v[1]["valeur"])
-            return x0 is None or x1 is None or x1 > x0
+        avance = _avance(b0, compteur_id)
 
         debuts = sorted(set(contexte.debuts_calage))
         productions = sorted(_ms(x["quand"]) for x in saisies if x["categorie"] in MACHINE_CATEGORIES_MARCHE)

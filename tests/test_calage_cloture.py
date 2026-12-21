@@ -477,6 +477,8 @@ class TestCalageCloture(unittest.TestCase):
         self.assertNotIn(s02_ancien, [r["id"] for r in a["rows"]])
         self.assertEqual(p["debut_calage"], _iso(self.t0 + timedelta(minutes=121)))
         self.assertEqual(p["fin_calage"], _iso(self.t0 + timedelta(minutes=245)))
+        # Machine sans source automate : aucune fin de calage machine proposée.
+        self.assertIsNone(p["fin_calage_machine"])
 
     # ── 9. Objectifs devis du pied de page de la saisie ──────────────────
     def test_9_devis_saisie(self):

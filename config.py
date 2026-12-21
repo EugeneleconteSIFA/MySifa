@@ -1973,6 +1973,11 @@ MACHINE_CATEGORIES_PERSONNEL = ("personnel",)
 # saisie de production, essais de marche compris. Une marche d'au moins ce
 # temps avant cette saisie y met fin quand même (reprise saisie en retard).
 MACHINE_MARCHE_OUBLI_S = int(os.getenv("MACHINE_MARCHE_OUBLI_S", "600"))
+# Fin de calage proposée à la clôture : début de la première marche sans
+# interruption de cette durée, compteur qui avance. Plus long que la marche
+# stable du journal : un essai de 3 min pendant le calage ne doit pas la
+# déclencher.
+MACHINE_FIN_CALAGE_STABLE_S = int(os.getenv("MACHINE_FIN_CALAGE_STABLE_S", "600"))
 AIDE_MACHINE_GED_TOUTES = os.getenv("AIDE_MACHINE_GED_TOUTES", "Toutes machines")
 # Texte de documentation envoyé à l'IA par question (caractères). Au-delà, les
 # documents les plus proches de la question passent en premier.
