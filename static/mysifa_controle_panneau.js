@@ -5,21 +5,24 @@
  * par-dessus la saisie ; elle a sa colonne, à droite, entre l'en-tête et le
  * pied de page, qui dit en permanence :
  *
- *   1. Tests visuels, 2. Tests techniques — la carte du contrôle quand il est
- *      dû (ou lancé à la main), rendue par le moteur des alertes
- *      (mysifa_alert_runtime.js) puis rangée ici. Validation et archive sont
- *      celles des alertes : POST /api/maintenance/alerts/{id}/ack.
- *   Historique — entre deux contrôles : le prochain à réaliser et ceux des
- *      12 dernières heures sur la machine : conformes, non conformes, manqués
- *      (machine arrêtée alors que le contrôle était dû).
+ *   1. Tests visuels, 2. Tests techniques — la carte du contrôle, rendue par
+ *      le moteur des alertes (mysifa_alert_runtime.js) puis rangée ici.
+ *      Validation et archive sont celles des alertes :
+ *      POST /api/maintenance/alerts/{id}/ack.
+ *
+ * Retour du 21/12/2026 : « ça doit toujours être le contrôle ». Plus d'état
+ * d'attente (bouton « Faire le contrôle maintenant » et bloc Historique) :
+ * la carte est ouverte en permanence, machine en production ou non. Une
+ * validation avant l'échéance compte comme celle de l'alerte et relance
+ * l'intervalle. L'historique des 12 dernières heures (conformes, non
+ * conformes, manqués) et l'échéance passent dans l'infobulle de la pastille
+ * de chaque partie, en en-tête : instantanée au survol, ouverte d'un toucher
+ * sur tablette.
  *
  * Retour du 10/12/2026 : rien ne doit défiler. Dans la colonne, la carte
  * perd description, aides et tolérances (en infobulle), les tests visuels
  * deviennent des étiquettes, chaque test technique tient sur une ligne et
- * l'historique s'efface pendant le contrôle.
- *
- * Entre deux contrôles, l'en-tête compte les minutes jusqu'au prochain. Les
- * admins des alertes règlent l'intervalle d'un clic dessus.
+ * l'historique est en infobulle.
  *
  * Seules les alertes placées « panneau » (MyMaintenance › Affichage) y
  * entrent : GET /api/maintenance/controles/panneau. Hors de l'onglet Saisie
@@ -99,7 +102,9 @@
       P.visible = vis;
       P.el.hidden = !vis;
       document.body.classList.toggle('fab-controle-on', vis);
+      if (!vis) { cacherHisto(); refermerVierges(); }
       replacer();
+      if (vis) P.blocs.forEach(laisserOuvert);
       // La grille de la page change de largeur : le dock se recale.
       try { if (global.MySifaDock && global.MySifaDock.layout) global.MySifaDock.layout(); } catch (e) {}
     }
@@ -139,9 +144,22 @@
     var b = P.blocs.get(item.id);
     if (b) return b;
     b = { id: item.id, item: item };
-    b.badge = el('div', 'fc-badge');
+    // Pastille de l'en-tête : dernier test, et au survol (ou d'un toucher)
+    // l'échéance et l'historique de la partie.
+    b.badge = el('button', 'fc-badge');
+    b.badge.type = 'button';
+    b.badge.setAttribute('aria-haspopup', 'dialog');
+    b.badge.setAttribute('aria-expanded', 'false');
+    b.badge.addEventListener('mouseenter', function () { if (SURVOL && !P.popEpingle) montrerHisto(b); });
+    b.badge.addEventListener('mouseleave', function () { if (!P.popEpingle) cacherHisto(); });
+    b.badge.addEventListener('click', function () {
+      if (P.popBloc === b && P.popEpingle) { cacherHisto(); return; }
+      montrerHisto(b);
+      P.popEpingle = true;
+    });
     if (P.badges) P.badges.appendChild(b.badge);
-    b.racine = el('section', 'fc-bloc');
+    // Machine en production ou non, la carte reste ouverte : pas de « Fermer ».
+    b.racine = el('section', 'fc-bloc fc-auto');
     b.racine.setAttribute('data-controle', String(item.id));
 
     var tete = el('header', 'fc-tete');
@@ -173,26 +191,14 @@
     // La carte du contrôle (tests visuels, tests techniques) se range ici.
     b.hote = el('div', 'fc-hote');
     corps.appendChild(b.hote);
-    b.attente = el('div', 'fc-attente');
-    b.faire = el('button', 'fc-faire', 'Faire le contrôle maintenant');
-    b.faire.type = 'button';
-    b.faire.addEventListener('click', function () { faireMaintenant(b); });
-    b.attente.appendChild(b.faire);
-    corps.appendChild(b.attente);
-
-    b.histo = el('div', 'fc-histo');
-    corps.appendChild(b.histo);
     b.racine.appendChild(corps);
 
-    // La carte arrive et repart (validation, fermeture, arrêt machine) :
-    // la colonne bascule entre « en cours » et « en attente ».
+    // La carte repart (validation, arrêt machine) : le formulaire vierge
+    // revient tout de suite, avant que l'écran ne se redessine. La carte
+    // neuve se range d'elle-même dans la colonne.
     new MutationObserver(function () {
       var occupe = !!b.hote.querySelector('.ta-sim');
-      // Contrôle validé, machine en production : le formulaire vierge revient
-      // tout de suite, avant que l'écran ne se redessine. Attendre laissait
-      // voir un instant l'ancienne vue (bouton et historique), retour du
-      // 10/12/2026. La carte neuve se range d'elle-même dans la colonne.
-      if (!occupe && b.racine.classList.contains('fc-auto')) {
+      if (!occupe) {
         laisserOuvert(b);
         occupe = !!b.hote.querySelector('.ta-sim');
         if (!occupe) setTimeout(function () { laisserOuvert(b); }, 900);
@@ -200,7 +206,6 @@
       if (occupe) rangerVisuel(b);
       b.racine.classList.toggle('fc-en-cours', occupe);
       dessinerEtat(b);
-      dessinerHisto(b);
     }).observe(b.hote, { childList: true });
 
     P.blocs.set(item.id, b);
@@ -221,11 +226,11 @@
       b.intervalle.disabled = !(P.data && P.data.peut_regler);
       b.intervalle.title = b.intervalle.disabled ? 'Intervalle réglé dans MyMaintenance' : 'Changer l\'intervalle entre deux contrôles';
       dessinerEtat(b);
-      dessinerHisto(b);
     });
     // Contrôle retiré du panneau : sa carte éventuelle repart flotter.
     P.blocs.forEach(function (b, id) {
       if (vus.has(id)) return;
+      if (P.popBloc === b) cacherHisto();
       P.blocs.delete(id);
       if (b.badge) b.badge.remove();
       var carte = b.hote.querySelector('.ta-sim');
@@ -322,16 +327,24 @@
   function dessinerEtat(b) {
     var it = b.item;
     var ton = tonDernierTest(it);
-    var restant = minutesRestantes(it);
     b.ton = ton;
     b.badge.textContent = dernierTest(it, P.blocs.size > 1);
     b.badge.className = 'fc-badge fc-badge--' + ton;
-    b.badge.title = it.echeance ? (it.nom || 'Contrôle produit') + ' · prochain à ' + hhmm(it.echeance) : 'Machine hors production';
+    b.badge.setAttribute('aria-label', b.badge.textContent + ' · ' + echeanceTexte(it) + ' · historique');
     majBarre();
-    // Machine en production : formulaire permanent, sans bouton Fermer.
-    b.racine.classList.toggle('fc-auto', !!it.echeance);
-    b.faire.textContent = (it.echeance && restant <= 0) ? 'Faire le contrôle' : 'Faire le contrôle maintenant';
-    b.faire.classList.toggle('fc-faire--du', !!(it.echeance && restant <= 0));
+    if (P.popBloc === b) remplirHisto(b);
+  }
+
+  // Échéance de la partie, en clair, pour l'infobulle.
+  function echeanceTexte(it) {
+    if (!it.echeance) {
+      return (P.data && P.data.en_production === false)
+        ? 'Machine hors production · pas d\u2019échéance'
+        : 'Pas d\u2019échéance';
+    }
+    var r = minutesRestantes(it);
+    if (r > 0) return 'Prochain contrôle à ' + hhmm(it.echeance) + ' · dans ' + duree(r);
+    return 'Contrôle dû depuis ' + hhmm(it.echeance) + (r < 0 ? ' · ' + duree(-r) + ' de retard' : '');
   }
 
   var ETATS = {
@@ -341,54 +354,83 @@
     esquive: ['Fermé', 'neutre'],
   };
 
-  function dessinerHisto(b) {
+  // ── Infobulle de la pastille : échéance et historique de la partie ──
+  // Une seule infobulle, posée sur body (la colonne coupe ce qui dépasse).
+  // Survol : instantanée (pas le title natif, trop lent). Toucher ou clic :
+  // reste ouverte jusqu'au toucher suivant, ailleurs, ou Échap.
+  var SURVOL = !!(global.matchMedia && global.matchMedia('(hover: hover)').matches);
+
+  function montrerHisto(b) {
+    if (!P.pop) {
+      P.pop = el('div', 'fc-pop');
+      P.pop.setAttribute('role', 'dialog');
+      P.pop.hidden = true;
+      document.body.appendChild(P.pop);
+    }
+    if (P.popBloc && P.popBloc !== b) P.popBloc.badge.setAttribute('aria-expanded', 'false');
+    P.popBloc = b;
+    P.popEpingle = false;
+    P.pop.setAttribute('aria-label', libelleCourt(b.item) + ' · historique');
+    b.badge.setAttribute('aria-expanded', 'true');
+    remplirHisto(b);
+    P.pop.hidden = false;
+    placerHisto();
+  }
+
+  function cacherHisto() {
+    if (P.popBloc) P.popBloc.badge.setAttribute('aria-expanded', 'false');
+    P.popBloc = null;
+    P.popEpingle = false;
+    if (P.pop) P.pop.hidden = true;
+  }
+
+  function placerHisto() {
+    var b = P.popBloc;
+    if (!P.pop || !b || !b.badge.isConnected || !P.el || P.el.hidden) { cacherHisto(); return; }
+    var col = P.el.getBoundingClientRect();
+    var r = b.badge.getBoundingClientRect();
+    var haut = Math.round(r.bottom + 6);
+    P.pop.style.top = haut + 'px';
+    P.pop.style.left = Math.round(col.left + 10) + 'px';
+    P.pop.style.width = Math.round(col.width - 20) + 'px';
+    P.pop.style.maxHeight = Math.max(120, global.innerHeight - haut - 12) + 'px';
+  }
+
+  function remplirHisto(b) {
     var it = b.item;
-    var h = b.histo;
-    h.textContent = '';
-    var titre = el('div', 'fc-section-titre');
-    titre.appendChild(document.createTextNode('Historique'));
+    var pop = P.pop;
+    if (!pop || !it) return;
+    pop.textContent = '';
+    pop.appendChild(el('div', 'fc-pop-titre', it.nom || libelleCourt(it)));
+    var ech = el('div', 'fc-pop-ech', echeanceTexte(it));
+    if (it.echeance && minutesRestantes(it) <= 0) ech.classList.add('fc-pop-ech--du');
+    pop.appendChild(ech);
+
     var hist = it.historique || [];
     var faits = hist.filter(function (x) { return x.etat === 'conforme' || x.etat === 'non_conforme'; }).length;
     var manques = hist.filter(function (x) { return x.etat === 'manque'; }).length;
-    var resume = el('span', 'fc-resume', faits + ' fait' + (faits > 1 ? 's' : '') + (manques ? ' · ' + manques + ' non fait' + (manques > 1 ? 's' : '') : '')
-      + ' · ' + ((P.data && P.data.historique_heures) || 12) + ' h');
-    titre.appendChild(resume);
-    h.appendChild(titre);
+    var titre = el('div', 'fc-section-titre');
+    titre.appendChild(document.createTextNode('Historique'));
+    titre.appendChild(el('span', 'fc-resume', faits + ' fait' + (faits > 1 ? 's' : '')
+      + (manques ? ' · ' + manques + ' non fait' + (manques > 1 ? 's' : '') : '')
+      + ' · ' + ((P.data && P.data.historique_heures) || 12) + ' h'));
+    pop.appendChild(titre);
 
-    var liste = el('ol', 'fc-liste');
-    if (it.echeance && !b.racine.classList.contains('fc-en-cours')) {
-      var a = el('li', 'fc-l fc-l--avenir');
-      a.appendChild(el('span', 'fc-l-h', hhmm(it.echeance)));
-      a.appendChild(el('span', 'fc-l-e', minutesRestantes(it) <= 0 ? 'À faire' : 'À réaliser'));
-      a.appendChild(el('span', 'fc-l-q', it.no_dossier || ''));
-      liste.appendChild(a);
+    if (!hist.length) {
+      pop.appendChild(el('div', 'fc-vide', 'Aucun contrôle sur cette période.'));
+      return;
     }
-    // Retour du 16/12/2026 : seulement les 3 derniers tests, le reste
-    // derrière « Afficher plus ». Le choix tient jusqu'au rechargement.
-    var MAX = 3;
-    var reste = Math.max(0, hist.length - MAX);
-    (b.histoTout ? hist : hist.slice(0, MAX)).forEach(function (x) {
+    var liste = el('ol', 'fc-liste');
+    hist.forEach(function (x) {
       var e = ETATS[x.etat] || ETATS.conforme;
       var li = el('li', 'fc-l fc-l--' + e[1]);
       li.appendChild(el('span', 'fc-l-h', hhmm(x.le)));
       li.appendChild(el('span', 'fc-l-e', e[0]));
-      var qui = [x.par, x.dossier].filter(Boolean).join(' · ');
-      li.appendChild(el('span', 'fc-l-q', qui));
-      var bulle = [e[0] + ' à ' + hhmm(x.le), qui, x.detail].filter(Boolean).join('\n');
-      li.title = bulle;
+      li.appendChild(el('span', 'fc-l-q', [x.par, x.dossier].filter(Boolean).join(' · ')));
+      if (x.detail) li.appendChild(el('span', 'fc-l-d', x.detail));
       liste.appendChild(li);
     });
-    if (!liste.children.length) {
-      h.appendChild(el('div', 'fc-vide', 'Aucun contrôle sur cette période.'));
-    } else {
-      h.appendChild(liste);
-      if (reste) {
-        var plus = el('button', 'fc-plus', b.histoTout ? 'Afficher moins' : 'Afficher plus (' + reste + ')');
-        plus.type = 'button';
-        plus.addEventListener('click', function () { b.histoTout = !b.histoTout; dessinerHisto(b); });
-        h.appendChild(plus);
-      }
-    }
+    pop.appendChild(liste);
   }
 
   // ── Relance : pas de contrôle validé depuis 1 h 30 (CONTROLE_RELANCE_MINUTES
@@ -443,8 +485,8 @@
       var b = P.relance && P.relance.cible;
       reporterRelance();
       if (!b) return;
-      if (b.racine.classList.contains('fc-en-cours')) signaler(b);
-      else faireMaintenant(b);
+      laisserOuvert(b);
+      signaler(b);
     });
     plusTard.addEventListener('click', reporterRelance);
     document.body.appendChild(voile);
@@ -475,7 +517,6 @@
     P.blocs.forEach(laisserOuvert);
     verifierRelance();
     P.blocs.forEach(dessinerEtat);
-    P.blocs.forEach(function (b) { if (!b.racine.classList.contains('fc-en-cours')) dessinerHisto(b); });
   }
 
   // Carte des seuls tests visuels : « Valider » sur la même ligne que
@@ -496,13 +537,12 @@
     carte._fcRangee = true;
   }
 
-  // ── Formulaire laissé ouvert (10/12/2026) ──
-  // Machine en production, la colonne montre toujours le contrôle prêt à
-  // remplir : l'opérateur le fait quand il veut, sans passer par un bouton.
-  // L'ouvrir n'envoie rien au serveur ; seule la validation compte.
-  // Machine arrêtée : la colonne garde le bouton et l'historique.
+  // ── Formulaire laissé ouvert (10/12/2026, étendu le 21/12/2026) ──
+  // La colonne montre toujours le contrôle prêt à remplir, machine en
+  // production ou non : l'opérateur le fait quand il veut, sans passer par
+  // un bouton. L'ouvrir n'envoie rien au serveur ; seule la validation compte.
   function laisserOuvert(b) {
-    if (!b || !b.item || !b.item.echeance) return;
+    if (!b || !b.item) return;
     if (!P.el || P.el.hidden || !b.racine.isConnected) return;
     if (P.blocs.get(b.id) !== b) return;
     if (b.hote.querySelector('.ta-sim')) return;
@@ -511,13 +551,23 @@
     A.ouvrir(b.item, { machine: P.machine || '' });
   }
 
-  // ── Actions ──
-  function faireMaintenant(b) {
-    var A = global.MysifaAlerts;
-    if (!A || !A.ouvrir) return;
-    var deja = A.affichee && A.affichee(b.id);
-    if (deja) { replacer(); return; }
-    A.ouvrir(b.item, { machine: P.machine || '' });
+  // Colonne masquée (autre onglet, écran étroit) : une carte vierge dont le
+  // contrôle n'est pas dû se referme au lieu de flotter par-dessus la page ;
+  // elle revient avec la colonne. Commencée ou due, elle flotte comme avant.
+  function carteVide(carte) {
+    if (carte.querySelector('input:checked')) return false;
+    var champs = carte.querySelectorAll('input[type="text"], input[type="number"], input:not([type]), textarea');
+    for (var i = 0; i < champs.length; i++) if ((champs[i].value || '').trim()) return false;
+    return true;
+  }
+  function refermerVierges() {
+    P.blocs.forEach(function (b) {
+      var it = b.item;
+      if (it && it.echeance && minutesRestantes(it) <= 0) return;
+      var carte = b.hote.querySelector('.ta-sim');
+      var fermer = carte && carte.querySelector('.ta-fermer-demande');
+      if (carte && fermer && carteVide(carte)) fermer.click();
+    });
   }
 
   function ouvrirReglage(b) {
@@ -597,6 +647,14 @@
     setInterval(tick, TICK_MS);
     global.addEventListener('mysifa-alerte-validee', function () { setTimeout(charger, 300); });
     global.addEventListener('resize', layout);
+    global.addEventListener('resize', function () { if (P.popBloc) placerHisto(); });
+    document.addEventListener('pointerdown', function (e) {
+      if (!P.popEpingle || !P.pop) return;
+      if (P.pop.contains(e.target) || (P.popBloc && P.popBloc.badge.contains(e.target))) return;
+      cacherHisto();
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && P.popBloc) cacherHisto(); });
+    P.el.addEventListener('scroll', function () { if (P.popBloc) placerHisto(); });
     document.addEventListener('visibilitychange', function () { if (!document.hidden) charger(); });
     layout();
   }
