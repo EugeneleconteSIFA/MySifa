@@ -1,9 +1,12 @@
 """Accès aux données exposées par le serveur MCP — lecture seule et filtrée.
 
-Deux bases sont exposées :
+Quatre bases sont exposées :
 
-    mysifa → DB_PATH        base applicative MySifa
-    rvgi   → ERP_MIRROR_DB  miroir en lecture seule de l'ERP RVGI
+    mysifa        → DB_PATH                   base applicative MySifa
+    rvgi          → ERP_MIRROR_DB             miroir en lecture seule de l'ERP RVGI
+    machine       → MACHINE_SIGNAUX_DB        données machine : arrêts détectés,
+                                              qualifications, déclarations, dernière valeur
+    machine_bruts → MACHINE_SIGNAUX_BRUTS_DB  relevés bruts de l'automate (90 jours)
 
 Rien ne peut être écrit : les connexions sont ouvertes en `mode=ro`, donc c'est
 SQLite lui-même qui refuse l'écriture — pas seulement le validateur de requête.
@@ -25,7 +28,7 @@ import sqlite3
 import time
 from typing import Any, Optional
 
-from config import DB_PATH, ERP_MIRROR_DB
+from config import DB_PATH, ERP_MIRROR_DB, MACHINE_SIGNAUX_BRUTS_DB, MACHINE_SIGNAUX_DB
 
 # ── Bases ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +42,22 @@ BASES: dict[str, dict[str, str]] = {
         "chemin": ERP_MIRROR_DB,
         "description": "Miroir en lecture seule de l'ERP RVGI : commandes, factures, "
                        "livraisons, articles, tiers, stock ERP. Rafraîchi par export CSV.",
+    },
+    # Bases séparées de la base applicative (écritures du collecteur toutes
+    # les secondes). Les noms des variables et des machines sont dans
+    # `mysifa` (machine_sources, machine_variables) : ATTACH étant refusé,
+    # on lit d'abord les identifiants là-bas.
+    "machine": {
+        "chemin": MACHINE_SIGNAUX_DB,
+        "description": "Données machine (automates) : evenements (arrêts, alarmes, trous "
+                       "détectés), qualifications et declarations faites dans la vue En "
+                       "direct, courant (dernière valeur de chaque variable), collecteurs.",
+    },
+    "machine_bruts": {
+        "chemin": MACHINE_SIGNAUX_BRUTS_DB,
+        "description": "Relevés bruts des automates : table signaux, une ligne par "
+                       "changement de valeur (variable_id, ts_ms, valeur), 90 jours glissants. "
+                       "Toujours filtrer sur variable_id et une plage de ts_ms.",
     },
 }
 

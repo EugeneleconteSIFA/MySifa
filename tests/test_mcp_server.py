@@ -90,10 +90,18 @@ def _charger(nom, chemin_py):
 
 
 md = _charger("mcp_data", RACINE / "app" / "services" / "mcp_data.py")
+# Les bases machine (évènements, relevés bruts) sont exposées à côté des deux
+# bases historiques.
+BASES_DECLAREES = sorted(md.BASES)
 md.BASES = {
     "mysifa": {"chemin": chemin, "description": "base de test"},
     "rvgi": {"chemin": chemin, "description": "base de test"},
 }
+
+
+print("\n0. Bases declarees")
+verifier("mysifa, rvgi et les deux bases machine", BASES_DECLAREES,
+         ["machine", "machine_bruts", "mysifa", "rvgi"])
 
 
 # ─── 1. Le schema ne montre pas ce qui est hors perimetre ───────────
