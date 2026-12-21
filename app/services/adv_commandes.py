@@ -24,7 +24,12 @@ D'où vient chaque étape
   n'apprend rien — il vaut 1 sur tout le carnet.
 - **Prod** : les dossiers du planning qui couvrent la ligne (voir
   `_dossiers_de_ligne`). Tous terminés → oui, un en cours → en cours, sinon
-  non. Une ligne servie sur stock ou en sous-traitance n'attend pas de prod.
+  non. Une ligne servie sur stock n'attend pas de prod.
+  **Sous-traitance** (origine 3 de RVGI, ou commande fournisseur qui cite la
+  commande client) : la Prod suit la commande passée au sous-traitant
+  (`_sous_traitances`) — aucune → non, commandée → en cours, reçue en
+  partie → en cours avec la part reçue, reçue → oui. Reçue sans être entrée
+  dans MyStock, le stock passe « probable », comme une production finie.
 - **Stock** : le stock MyStock de la référence (`lots_stock`), PAS celui de
   RVGI. Le stock d'une référence est partagé entre ses lignes : il est
   attribué par ordre de priorité (prépas engagées d'abord, puis date
@@ -190,6 +195,94 @@ def _deja_livres(conn, sch, refs: set) -> set:
 
 
 # ── Ce que MySifa sait ───────────────────────────────────────────────────────
+
+# Sous-traitance. La ligne d'achat d'un article sous-traité est une ligne de
+# commande fournisseur de type 1, « article acheté » (cf. erp-rvgi.md :
+# `cdf_ligne.type` réserve 1 aux articles achetés, 2 aux outils, puis les
+# matières). Elle porte la commande client dans sa référence interne,
+# `nref` : « CdeClt:9933139 » depuis fin 2026, « ARC SIFA 9932793 » ou
+# « AR 9931860 » avant (relevé du 21/12/2026). Les réceptions se lisent sur
+# `lif_ligne`, jointe sur le couple (numero, ligne).
+CDF_TYPE_ARTICLE_ACHETE = 1
+_RE_CDE_CLIENT = re.compile(r"(?<!\d)(99\d{5})(?!\d)")
+POS_CDF_SOLDEE = 2
+
+
+def _sous_traitances(conn, sch, refs: set) -> Dict[str, List[Dict[str, Any]]]:
+    """Commandes passées aux sous-traitants, par article : quoi, chez qui,
+    quand, et ce qui en est reçu. Vide si le miroir n'a pas les tables."""
+    if not refs or not sch.a("cdf_ligne", "numero", "ligne", "type", "code1", "code2", "qte") \
+            or not sch.a("cdf_entete", "numero"):
+        return {}
+    nref_l = "f.nref" if sch.a("cdf_ligne", "nref") else "NULL"
+    nref_e = "e.nref" if sch.a("cdf_entete", "nref") else "NULL"
+    rs = "e.rs" if sch.a("cdf_entete", "rs") else "NULL"
+    amjc = "e.amjc" if sch.a("cdf_entete", "amjc") else "NULL"
+    amjl = "f.amjl" if sch.a("cdf_ligne", "amjl") else "NULL"
+    lpos = "f.lpos" if sch.a("cdf_ligne", "lpos") else "0"
+    if sch.a("lif_ligne", "numero", "ligne", "qte"):
+        recu = "(SELECT COALESCE(SUM(r.qte), 0) FROM lif_ligne r WHERE r.numero = f.numero AND r.ligne = f.ligne)"
+        recu_le = ("(SELECT MAX(r.amjl) FROM lif_ligne r WHERE r.numero = f.numero AND r.ligne = f.ligne)"
+                   if sch.a("lif_ligne", "amjl") else "NULL")
+    else:
+        recu, recu_le = "0", "NULL"
+    codes1 = sorted({r.split("/")[0] for r in refs if "/" in r})
+    if not codes1:
+        return {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for r in _lignes(conn, """
+        SELECT f.numero AS numero, f.ligne AS ligne, f.code1 AS code1, f.code2 AS code2,
+               f.qte AS qte, %s AS lpos, %s AS livraison_prevue, %s AS nref_l, %s AS nref_e,
+               %s AS fournisseur, %s AS commandee_le, %s AS recu, %s AS recu_le
+          FROM cdf_ligne f JOIN cdf_entete e ON e.numero = f.numero
+         WHERE f.type = ? AND TRIM(f.code1) IN (%s)
+    """ % (lpos, amjl, nref_l, nref_e, rs, amjc, recu, recu_le, ",".join("?" * len(codes1))),
+            [CDF_TYPE_ARTICLE_ACHETE] + codes1):
+        ref = _reference(r["code1"], r["code2"])
+        if ref not in refs:
+            continue
+        qte, recu_q = _f(r.get("qte")), _f(r.get("recu"))
+        out.setdefault(ref, []).append({
+            "numero": str(r["numero"]), "ligne": int(r["ligne"] or 0),
+            "fournisseur": (r.get("fournisseur") or "").strip() or None,
+            "qte": qte, "recu": recu_q,
+            "recue": int(r.get("lpos") or 0) == POS_CDF_SOLDEE or (qte > 0 and recu_q >= qte),
+            "commandee_le": _jour(r.get("commandee_le")),
+            "livraison_prevue": _jour(r.get("livraison_prevue")),
+            "recu_le": _jour(r.get("recu_le")),
+            "clients": sorted(set(_RE_CDE_CLIENT.findall(
+                "%s %s" % (r.get("nref_l") or "", r.get("nref_e") or "")))),
+        })
+    return out
+
+
+def _sous_traitance_de_ligne(l: Dict[str, Any], par_ref: Dict[str, List[Dict[str, Any]]]) -> Optional[Dict[str, Any]]:
+    """La sous-traitance d'une ligne, ou None si elle n'est pas sous-traitée.
+
+    1. Les commandes fournisseur qui citent cette commande client font foi —
+       elles rendent la ligne sous-traitée même si son origine RVGI dit
+       autre chose.
+    2. Ligne d'origine « sous-traitance » sans commande qui la cite : les
+       commandes encore ouvertes de l'article qui ne citent aucune commande
+       client (anciennes saisies sans `nref`).
+    """
+    cdes = par_ref.get(l["article"], [])
+    citees = [c for c in cdes if l["numero"] in c["clients"]]
+    if citees:
+        choisies, par = citees, "commande"
+    elif l.get("origine") == tdb.ORIG_SOUS_TRAITANCE:
+        choisies, par = [c for c in cdes if not c["clients"] and not c["recue"]], "article"
+    else:
+        return None
+    choisies = sorted(choisies, key=lambda c: (c["commandee_le"] or "", c["numero"], c["ligne"]))
+    fournisseurs = []
+    for c in choisies:
+        if c["fournisseur"] and c["fournisseur"] not in fournisseurs:
+            fournisseurs.append(c["fournisseur"])
+    return {"commandes": [{k: v for k, v in c.items() if k != "clients"} for c in choisies],
+            "rattachement": par if choisies else None,
+            "fournisseur": ", ".join(fournisseurs) or None}
+
 
 def _stock(conn) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, List[Dict[str, Any]]]]:
     """({réf: {unite, produits, designation}}, {réf: [lots FIFO]})."""
@@ -371,6 +464,19 @@ def _stock_probable(lignes: List[Dict[str, Any]], produites: Dict[str, float]) -
     for l in sorted(lignes, key=lambda x: x["priorite"]):
         et = l["etapes"]["stock"]
         ds = l.pop("_ds_impression", [])
+        st = l.get("sous_traitance")
+        if (st and st["commandes"] and l["etapes"]["prod"]["valeur"] == "oui" and l["etapes"]["prod"].get("st")
+                and et["calcul"] != "oui" and not et.get("force") and l["reste"] > 0):
+            # Reçue du sous-traitant, pas (encore) entrée dans MyStock : la
+            # marchandise est là, la ligne se prépare à réception.
+            besoin = l["reste"] - l["stock"]["alloue"]
+            l["stock"]["sortie_prod"] = besoin
+            l["stock"]["reception_st"] = True
+            l["etapes"]["stock"] = _etape(
+                "probable", "%s mais pas entrée dans MyStock : à préparer à réception"
+                % l["etapes"]["prod"]["detail"])
+            l["a_fabriquer"] = 0.0
+            continue
         if (l["etapes"]["prod"]["valeur"] != "oui" or et["calcul"] == "oui"
                 or et.get("force") or not ds or l["reste"] <= 0):
             continue
@@ -625,7 +731,7 @@ def _bat_par_la_suite(bat, prod, stock) -> Dict[str, Any]:
         return bat
     raisons = []
     if prod["calcul"] in ("oui", "en_cours"):
-        raisons.append("production lancée")
+        raisons.append("sous-traitance commandée" if prod.get("st") else "production lancée")
     if stock["calcul"] in ("oui", "en_cours"):
         raisons.append("article en stock")
     if not raisons:
@@ -664,12 +770,20 @@ def _repiquage_de_ligne(dossiers, manuel) -> Dict[str, Any]:
             "manuel": False, "maj_par": None, "maj_le": None, "planifie": bool(reps)}
 
 
-def _etape_prod(l, dossiers, repiquage=None) -> Dict[str, Any]:
-    """Prod = l'impression, puis le repiquage quand la ligne en demande un."""
+def _etape_prod(l, dossiers, repiquage=None, aujourdhui: Optional[str] = None) -> Dict[str, Any]:
+    """Prod = l'impression (ou la sous-traitance), puis le repiquage quand la
+    ligne en demande un."""
     rep = repiquage or {}
-    impression = _etape_impression(l, [d for d in dossiers if not d.get("repiquage")])
+    impression = _etape_impression(l, [d for d in dossiers if not d.get("repiquage")], aujourdhui)
     if not rep.get("requis"):
         return impression
+    e = _etape_prod_repiquage(impression, rep)
+    if impression.get("st"):
+        e["st"] = True                  # sous-traitée, puis repiquée chez SIFA
+    return e
+
+
+def _etape_prod_repiquage(impression, rep) -> Dict[str, Any]:
     # Une ligne servie sur stock peut être repiquée (étiquettes du stock
     # surimprimées) : « sans objet » côté impression compte alors comme fait.
     lib = {"a_faire": "repiquage à faire", "en_cours": "repiquage en cours",
@@ -683,7 +797,39 @@ def _etape_prod(l, dossiers, repiquage=None) -> Dict[str, Any]:
     return _etape(impression["calcul"], impression["detail"] + " · puis repiquage")
 
 
-def _etape_impression(l, dossiers) -> Dict[str, Any]:
+def _etape_sous_traitance(l, aujourdhui: Optional[str]) -> Dict[str, Any]:
+    """La Prod d'une ligne sous-traitée : la commande passée au sous-traitant."""
+    st = l["sous_traitance"]
+    cdes = st["commandes"]
+    if not cdes:
+        if l.get("a_fabriquer", 1) <= 0:
+            return _etape("sans_objet", "Sous-traitance : couvert par le stock MyStock, rien à commander", st=True)
+        return _etape("non", "Sous-traitance : aucune commande fournisseur ouverte dans RVGI", st=True)
+    chez = " chez " + st["fournisseur"] if st["fournisseur"] else ""
+    nums = ", ".join(c["numero"] for c in cdes)
+    if all(c["recue"] for c in cdes):
+        recu_le = max((c["recu_le"] for c in cdes if c["recu_le"]), default=None)
+        return _etape("oui", "Reçue du sous-traitant%s%s (commande fournisseur %s)" % (
+            chez.replace(" chez ", " ", 1) if chez else "", " le " + _fr(recu_le) if recu_le else "", nums), st=True)
+    qte = sum(c["qte"] for c in cdes)
+    recu = sum(min(c["recu"], c["qte"]) if c["qte"] else c["recu"] for c in cdes)
+    prevue = max((c["livraison_prevue"] for c in cdes if c["livraison_prevue"] and not c["recue"]), default=None)
+    quand = ""
+    if prevue:
+        quand = ", livraison prévue le " + _fr(prevue)
+        if aujourdhui and prevue < aujourdhui:
+            quand += " (dépassée)"
+    if recu > 0 and qte > 0:
+        return _etape("en_cours", "Reçue en partie%s : %s sur %s (%d %%)%s" % (
+            chez, _n(recu), _n(qte), int(recu * 100 // qte), quand), jauge=_ratio(recu, qte), st=True)
+    commandee = min((c["commandee_le"] for c in cdes if c["commandee_le"]), default=None)
+    return _etape("en_cours", "Commandée%s%s (commande fournisseur %s)%s" % (
+        chez, " le " + _fr(commandee) if commandee else "", nums, quand), st=True)
+
+
+def _etape_impression(l, dossiers, aujourdhui: Optional[str] = None) -> Dict[str, Any]:
+    if l.get("sous_traitance") is not None:
+        return _etape_sous_traitance(l, aujourdhui)
     if l["origine"] == tdb.ORIG_STOCK:
         return _etape("sans_objet", "Ligne servie sur stock")
     if l["origine"] == tdb.ORIG_SOUS_TRAITANCE:
@@ -843,6 +989,11 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
             l["article"] = _reference(l["code1"], l["code2"])
         refs = {l["article"] for l in brutes}
         deja = _deja_livres(conn, sch, refs)
+        try:
+            sous_traitances = _sous_traitances(conn, sch, refs)
+        except Exception:
+            sous_traitances = {}
+            sortie["indispo"].append("Sous-traitance : commandes fournisseur illisibles")
         produits, lots = _stock(conn)
         bats = _bats(conn)
         dossiers = _dossiers(conn)
@@ -912,6 +1063,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
             "jour_manuel_par": (jp or {}).get("maj_par"),
             "infos": infos.get(cle, []),
         }
+        l["sous_traitance"] = _sous_traitance_de_ligne(l, sous_traitances)
         lignes.append(l)
 
     # Attribution du stock, ligne par ligne, dans l'ordre de priorité.
@@ -961,6 +1113,17 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
         fins = [x["fin"] for x in l["dossiers"] if x["fin"]]
         l["fin_prod"] = (max(fins)[:16] if fins else None)
         l["fin_prod_reelle"] = bool(l["dossiers"]) and all(x["fin_reelle"] for x in l["dossiers"])
+        st_cdes = (l["sous_traitance"] or {}).get("commandes") or []
+        if st_cdes and not l["dossiers"]:
+            # Sous-traitée : la « fin de prod » est la réception attendue du
+            # sous-traitant, ou la dernière réception quand tout est arrivé.
+            if all(c["recue"] for c in st_cdes):
+                l["fin_prod"] = max((c["recu_le"] for c in st_cdes if c["recu_le"]), default=None)
+                l["fin_prod_reelle"] = bool(l["fin_prod"])
+            else:
+                l["fin_prod"] = max((c["livraison_prevue"] for c in st_cdes
+                                     if c["livraison_prevue"] and not c["recue"]), default=None)
+                l["fin_prod_reelle"] = False
 
         ids_dep = set(ratt_depart.get((l["numero"], l["ligne"]), set())) \
             | set(ratt_depart.get((l["numero"], None), set())) \
@@ -987,7 +1150,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
         l["a_fabriquer"] = max(l["reste"] - st["alloue"], 0.0)
         etapes = {
             "bat": _etape_bat(l, bats, deja),
-            "prod": _etape_prod(l, ds, l["repiquage"]),
+            "prod": _etape_prod(l, ds, l["repiquage"], a_venir),
             "stock": _etape_stock(l["reste"], st["alloue"], st["total"], st["unite"]),
             "prepa": _etape_prepa(p),
             "depart": _etape_depart(deps, a_venir),
@@ -1039,6 +1202,7 @@ def compteurs(lignes: List[Dict[str, Any]]) -> Dict[str, Any]:
         "carnet": _c(lambda l: True),
         "retard": _c(lambda l: l["retard"]),
         "semaine": _c(lambda l: l["semaine"]),
+        "sous_traitance": _c(lambda l: l.get("sous_traitance") is not None),
         "pretes": _c(lambda l: all(l["etapes"][k]["valeur"] in FRANCHIES
                                    for k in ("bat", "prod", "stock", "prepa"))),
     }

@@ -791,3 +791,13 @@ table.adv-table.adv-prepa-table{width:100%;max-width:none}
 .pf-bloc.etroit .pf-cli{writing-mode:horizontal-tb;transform:none;max-height:none;white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;font-size:10.5px;line-height:1.15}
 @media(max-width:900px){.adv-ongl .adv-legende.adv-legende-ongl{flex-basis:100%;order:9;margin:4px 0 0;justify-content:flex-start}}
+
+/* ── Sous-traitance (21/12/2026) ──────────────────────────────── */
+/* Pastille « ST » sur l'article, puce de filtre et anneau autour du nœud
+   Prod : la teinte --c4 du thème, la même aux trois endroits. */
+.adv-st{display:inline-block;margin-left:6px;padding:0 5px;border-radius:5px;font-size:10px;font-weight:800;line-height:16px;letter-spacing:.4px;
+  vertical-align:middle;background:color-mix(in srgb,var(--c4) 22%,var(--card));color:color-mix(in srgb,var(--c4) 70%,var(--text));
+  border:1px solid color-mix(in srgb,var(--c4) 45%,transparent);font-family:inherit}
+.adv-puce.adv-puce-st{border-color:color-mix(in srgb,var(--c4) 45%,var(--border));color:color-mix(in srgb,var(--c4) 70%,var(--text))}
+.adv-puce.adv-puce-st.active{background:color-mix(in srgb,var(--c4) 20%,var(--card));border-color:var(--c4)}
+.adv-noeud.st{box-shadow:0 0 0 2px color-mix(in srgb,var(--c4) 55%,transparent)}
