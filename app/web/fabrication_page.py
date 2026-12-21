@@ -7083,24 +7083,13 @@ function renderFooter(){
 
   const isOperatorView = S.saisieViewMode === 'operator';
 
-  // Theme toggle button
-  const isLight = document.body.classList.contains('light');
-  const themeBtn = h('button',{
-    className:'fab-theme-btn',
-    onClick:()=>{
-      if(window.MySifaTheme)MySifaTheme.toggleMode();
-      render();
-    }
-  }, svgIcon(isLight?'sun':'moon',14),
-    h('span',{className:'fab-theme-label'}, isLight?'Clair':'Sombre'));
-
   // centerSection : la nav des onglets est empilée AU-DESSUS des
   // action buttons ("Fin de production", etc.), bien centrée et
   // agrandie pour être immédiatement visible.
   const actionsSection = h('div',{className:'fab-footer-actions'},
     machineSelectorRow,
     h('div',{className:'fab-footer-btns'},...btns),
-    h('div',{className:'fab-footer-tabs-row'}, tabNav, themeBtn)
+    h('div',{className:'fab-footer-tabs-row'}, tabNav)
   );
 
   // Objectifs du devis rattache au dossier : vitesse et calage devises. La
