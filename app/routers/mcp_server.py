@@ -48,11 +48,25 @@ VERSION_DEFAUT = "2025-06-18"
 
 INSTRUCTIONS = """Accès en lecture seule aux données de production de MySifa (SIFA, fabricant d'étiquettes).
 
-Deux bases :
+Quatre bases :
 - `mysifa` : la base applicative — dossiers de production, saisies opérateurs, arrêts,
   planning machine, stock et matières, expéditions, qualité, maintenance.
 - `rvgi` : miroir en lecture seule de l'ERP RVGI — commandes, factures, livraisons,
   articles, tiers. Le sens d'écriture est unique : RVGI est la source, MySifa lit.
+- `machine` : données des automates — `evenements` (arrêts, alarmes et trous
+  détectés, debut_ms/fin_ms), `qualifications` (cause donnée à un arrêt),
+  `declarations` (arrivée, départ, dossier déclarés en direct), `courant`.
+- `machine_bruts` : relevés bruts, table `signaux` (variable_id, ts_ms, valeur),
+  une ligne par changement de valeur, 90 jours. Toujours filtrer sur
+  `variable_id` ET une plage de `ts_ms` : la table compte des millions de lignes.
+
+Données machine : `ts_ms` est en millisecondes UTC
+(`datetime(ts_ms/1000, 'unixepoch')` donne l'heure UTC ; Paris = +1 h l'hiver,
++2 h l'été). Les noms des variables, leur rôle (vitesse, compteur, alarme…) et
+la machine sont dans `mysifa` : `machine_variables` et `machine_sources`.
+Une jointure entre bases est impossible : lire les identifiants d'abord.
+Les saisies des conducteurs (`production_data` dans `mysifa`) restent le repère
+numéro 1 ; les données machine servent à les compléter, pas à les remplacer.
 
 Méthode. Un temps ou un métrage se demande à `mysifa_metric`, jamais en SQL :
 ces chiffres sont calculés par le code des écrans, et les recalculer produit un
@@ -178,7 +192,7 @@ OUTILS: list[dict[str, Any]] = [
     {
         "name": "mysifa_bases",
         "title": "Bases disponibles",
-        "description": "Liste les bases interrogeables (mysifa, rvgi) avec leur taille, "
+        "description": "Liste les bases interrogeables (mysifa, rvgi, machine, machine_bruts) avec leur taille, "
                        "leur nombre de tables et ce qu'elles contiennent. À appeler en "
                        "premier si tu ne sais pas encore où chercher.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
