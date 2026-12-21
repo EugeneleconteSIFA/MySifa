@@ -80,6 +80,19 @@ def arrets(request: Request, source_id: int, jour: Optional[str] = None):
         _erreur(e)
 
 
+@router.get("/suivi")
+def suivi(request: Request, source_id: int):
+    """Poste en cours : état, indicateurs, TRS et frise du jour
+    (app/services/machine_suivi.py)."""
+    _lecture(request)
+    from app.services import machine_suivi
+    try:
+        with get_db() as conn:
+            return machine_suivi.suivi(conn, source_id)
+    except (LookupError, ValueError) as e:
+        _erreur(e)
+
+
 @router.get("/journal")
 def journal(request: Request, source_id: int, jour: Optional[str] = None):
     _lecture(request)

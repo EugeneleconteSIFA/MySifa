@@ -488,6 +488,35 @@ def test_compteur_machine():
         assert cm.lire(conn, "Machine sans automate", _ms(O + 1810)) is None
 
 
+def test_suivi_trs():
+    """Indicateurs du poste : disponibilité, performance (vitesse cible de la
+    source), qualité (arrêts saisis) et TRS = produit des trois."""
+    from app.services import machine_suivi as su
+    assert su._poste([{"type": "production"}, {"type": "hors_poste"}, {"type": "arret"},
+                      {"type": "production"}, {"type": "hors_poste"}]) == [{"type": "arret"}, {"type": "production"}]
+    assert su._poste([{"type": "hors_poste"}]) == []
+    O = -15000
+    sid, machine = _source()
+    _saisie(machine, O - 100, "03 - Production", "03", "production", "D")
+    # 10 min à 80 m/min, arrêt 7 min sans cause, 10 min à 80 m/min.
+    _envoyer(sid, [(O, V, 80), (O, CPT, 0.0), (O + 600, V, 0), (O + 600, CPT, 800.0),
+                   (O + 1020, V, 80), (O + 1020, CPT, 800.0), (O + 1620, CPT, 1600.0)])
+    with get_db() as conn:
+        conn.execute("UPDATE machine_sources SET vitesse_cible = 100 WHERE id = ?", (sid,))
+        conn.commit()
+        r = su.suivi(conn, sid, _ms(O + 1620))
+    p, t = r["poste"], r["trs"]
+    assert p["metres"] == 1600 and p["arrets_nb"] == 1, p
+    assert abs(t["performance"] - 0.8) < 0.02, t
+    assert t["vitesse_cible"] == 100 and t["origine_cible"] == "parametres"
+    arrets = next(e for e in t["qualite_elements"] if e["cle"] == "arrets")
+    assert arrets["score"] == 0.0 and r["a_saisir"], (arrets, r["a_saisir"])
+    assert t["disponibilite"] is not None and 0 < t["disponibilite"] < 1, t
+    attendu = t["disponibilite"] * t["performance"] * t["qualite"]
+    assert abs(t["valeur"] - attendu) < 0.01, t
+    assert r["frise"] and r["etat"]["type"] == "production"
+
+
 def test_premiere_marche_stable():
     f = mj.premiere_marche_stable
     assert f([], 0, 100_000, 120) is None
@@ -528,6 +557,10 @@ def test_api():
     assert cl_sa.post("/api/machine/journal/qualifier", json={**corps, "code": "zz"}).status_code == 400
     assert cl_sa.post("/api/machine/journal/qualifier", json={**corps, "evenement_id": 999999}).status_code == 404
     assert cl_sa.get(f"/api/machine/journal?source_id={sid}&jour=hier").status_code == 400
+    assert cl_fab.get(f"/api/machine/suivi?source_id={sid}").status_code == 403
+    r = cl_sa.get(f"/api/machine/suivi?source_id={sid}")
+    assert r.status_code == 200 and "trs" in r.json(), r.text
+    assert cl_sa.get("/api/machine/suivi?source_id=999999").status_code == 404
     corps = {"source_id": sid, "type": "arrivee", "conducteur": "915 - Essai API"}
     assert cl_fab.post("/api/machine/journal/declarer", json=corps).status_code == 403
     r = cl_sa.post("/api/machine/journal/declarer", json=corps)

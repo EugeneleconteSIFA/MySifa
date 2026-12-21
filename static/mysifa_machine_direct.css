@@ -184,3 +184,52 @@ div.md-seg-ligne{cursor:default}
 .md-jt-arret.md-jt-nettoyage.md-jt-encours td:first-child{box-shadow:inset 3px 0 0 var(--c2)}
 .md-jt-personnel .md-jt-type{color:var(--muted)}
 .md-jt-personnel td{color:var(--muted)}
+
+/* Suivi du poste (static/mysifa_machine_suivi.js) */
+.md-suivi{display:flex;flex-direction:column;gap:14px}
+.md-st-calage{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.md-s-attente{font-size:13px;color:var(--muted)}
+.md-s-rang{display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);gap:10px;align-items:stretch}
+@media (max-width:700px){.md-s-rang{grid-template-columns:minmax(0,1fr)}}
+.md-trs{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.md-trs-val{font-size:34px;font-weight:800;line-height:1.1;color:var(--text);font-variant-numeric:tabular-nums}
+.md-trs-f{font-size:12px;color:var(--muted);cursor:default;outline:none}
+.md-trs-f-tete{display:flex;justify-content:space-between;gap:8px}
+.md-trs-f-val{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.md-trs-f .md-barre{margin-top:4px}
+.md-s-tuiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-content:start}
+.md-s-tuile{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;min-width:0;cursor:default;outline:none}
+.md-s-lib{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.md-s-val{font-size:22px;font-weight:700;color:var(--text);margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md-s-unite{font-size:12px;font-weight:600;color:var(--muted)}
+.md-s-avance{display:flex;flex-direction:column;gap:6px}
+.md-s-avance-ligne{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13px}
+.md-s-avance-dos{font-weight:700;color:var(--text)}
+.md-s-avance-chiffres{color:var(--muted);font-variant-numeric:tabular-nums}
+.md-s-avance-barre .md-barre-plein{background:var(--success)}
+.md-s-avance-barre.md-depasse .md-barre-plein{background:var(--warn)}
+.md-frise-piste{position:relative;height:22px;border-radius:6px;background:var(--bg);border:1px solid var(--border);overflow:hidden}
+.md-frise-seg{position:absolute;top:0;bottom:0;cursor:default}
+.md-frise-production{background:var(--success)}
+.md-frise-arret{background:var(--warn)}
+.md-frise-arret.md-frise-aq{background:var(--danger)}
+.md-frise-calage,.md-frise-changement{background:var(--accent)}
+.md-frise-hors_poste{background:var(--border)}
+.md-frise-maintenant{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--text);opacity:.6}
+.md-frise-axe{position:relative;height:16px;margin-top:3px}
+.md-frise-axe span{position:absolute;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.md-s-traiter{display:flex;flex-wrap:wrap;gap:6px}
+.md-puce-danger{color:var(--danger);border-color:currentColor;background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.md-replie{border-top:1px solid var(--border);padding-top:10px}
+.md-replie>summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--muted);list-style:none;display:flex;align-items:center;gap:6px}
+.md-replie>summary::-webkit-details-marker{display:none}
+.md-replie>summary::before{content:"\25B8";font-size:11px}
+.md-replie[open]>summary::before{content:"\25BE"}
+.md-replie>summary:hover{color:var(--accent)}
+.md-replie[open]>summary{margin-bottom:10px}
+.md-journal-replie{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 16px}
+.md-bulle{position:fixed;z-index:100000;pointer-events:none;max-width:320px;padding:7px 10px;border-radius:8px;background:var(--text);color:var(--card);font-size:12px;line-height:1.45;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;visibility:hidden}
+.md-bulle.vu{opacity:1;visibility:visible}
+.md-journal-replie .md-arrets.md-journal{border:0;padding:0;background:transparent}
+.md-frise-axe span:first-child{transform:none}
+.md-frise-axe span:last-child{transform:translateX(-100%)}
