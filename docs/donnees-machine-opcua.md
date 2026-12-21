@@ -291,6 +291,14 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      interruption, compteur qui avance — avec un bouton pour la prendre. Le
      conducteur choisit ; la correction passe par la déclaration de calage
      existante (`calage_cloture.appliquer`), le journal n'écrit rien.
+   - **Arrêts détectés dans la saisie** (21/12) : dans la saisie de
+     production, au-dessus de la liste, le conducteur voit les arrêts du jour
+     de SES périodes, terminés, sans cause et au-delà du seuil de saisie
+     (`app/services/arrets_detectes.py`). Il choisit la cause : son clic écrit
+     l'arrêt à l'heure machine et la reprise à sa fin (88, ou le calage en
+     cours s'il calait), `est_manuel = 1`, tracé au journal d'audit. Refusé
+     si une saisie tombe pendant l'arrêt. Une machine sans source automate
+     active n'affiche rien : aujourd'hui, seule la Cohésio 2.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la

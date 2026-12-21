@@ -4535,6 +4535,58 @@ async def releve_compteur_fin_calage(saisie_id: int, request: Request):
     return {"success": True, "metrage_compteur": m}
 
 
+@router.get("/api/fabrication/arrets-detectes")
+def get_arrets_detectes(request: Request, machine_id: Optional[int] = None):
+    """Arrêts du jour repérés par la machine, sans cause et au-delà du seuil
+    de saisie, pour le conducteur connecté. Vide sur une machine sans
+    automate branché."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    from app.services import arrets_detectes
+    with get_db() as conn:
+        try:
+            machine = _resolve_machine(user, {"machine_id": machine_id} if machine_id else {}, conn)
+        except HTTPException:
+            return {"actif": False, "arrets": [], "codes": []}
+        operateur = None if is_admin(user) else (user.get("operateur_lie") or user.get("nom") or "")
+        out = arrets_detectes.a_saisir(conn, machine["nom"], operateur)
+    out["machine"] = machine["nom"]
+    return out
+
+
+@router.post("/api/fabrication/arrets-detectes/saisir")
+async def post_arret_detecte(request: Request):
+    """Le conducteur donne la cause d'un arrêt détecté : l'arrêt et la reprise
+    sont écrits dans sa saisie, aux heures de la machine."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    body = await request.json()
+    try:
+        evenement_id = int(body.get("evenement_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Arrêt manquant.")
+    code = str(body.get("code") or "").strip()
+    commentaire = str(body.get("commentaire") or "").strip()[:500]
+    from app.services import arrets_detectes
+    auteur = (user.get("nom") or user.get("email") or "").strip()
+    with get_db() as conn:
+        machine = _resolve_machine(user, body, conn)
+        operateur = None if is_admin(user) else (user.get("operateur_lie") or user.get("nom") or "")
+        try:
+            res = arrets_detectes.saisir(conn, machine["nom"], operateur, evenement_id, code, commentaire,
+                                         auteur, datetime.now(_PARIS).replace(tzinfo=None))
+        except ValueError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+    log_action(
+        user=user, action="SAISIE", module="fabrication",
+        objet=f"Arrêt détecté saisi · {machine['nom']} · {res['debut'][11:16]}",
+        detail={"evenement_id": evenement_id, "code": code, "reprise": res["reprise"],
+                "saisies": res["ids"], "no_dossier": res["no_dossier"]},
+        ip=request.client.host if request.client else None,
+    )
+    return {"success": True, **res}
+
+
 @router.get("/api/fabrication/calage-cloture")
 def get_calage_cloture(request: Request, no_dossier: str = "", machine_id: Optional[int] = None):
     """Les trois heures du dossier de prod papier, pré-remplies depuis les
