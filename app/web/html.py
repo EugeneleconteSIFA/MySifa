@@ -4471,7 +4471,7 @@ function renderSidebar(){
     // section « Fiches et OF » de la page standalone, mais SANS y ajouter
     // les entrees Fiches techniques et Scans d'OF : elles n'existent pas
     // dans ce monolithe, et les lier ferait deux culs-de-sac.
-    ...(canAccessOfTab()?[{key:'of',label:'Fiches et OF',icon:'file',withPendingOfBadge:true}]:[]),
+    ...(canAccessOfTab()?[{key:'of',label:'Fiches et OF',icon:'file'}]:[]),
   ];
   return h('nav',{className:'sidebar msb-nav'},
     h('div',{className:'logo'},h('div',{className:'logo-brand'},'My',h('span',null,'Prod')),h('div',{className:'logo-sub'},'by __APP_ORG_NAME__')),
@@ -4483,15 +4483,6 @@ function renderSidebar(){
       }});
       btn.appendChild(iconEl(i.icon,15));
       btn.appendChild(document.createTextNode('  '+i.label));
-      if(i.withPendingOfBadge){
-        const cnt=Number(S.pendingOfCount||0);
-        if(cnt>0){
-          btn.appendChild(h('span',{
-            style:'margin-left:auto;padding:1px 7px;border-radius:9px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;line-height:1.5;flex-shrink:0',
-            title:cnt+' OF à associer manuellement',
-          }, String(cnt)));
-        }
-      }
       return btn;
     }),
     // Pied commun à toutes les applis (static/mysifa_sidebar.js, v3.3.0). Le
