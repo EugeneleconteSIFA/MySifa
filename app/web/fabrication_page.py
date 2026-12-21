@@ -2355,6 +2355,7 @@ async function loadSession(opts){
     Object.assign(S, patch);
     _loadRepiquageDossiersIfNeeded();
     _fscRefreshStatut();
+    _arretsDetectesRefresh();
     _rouvrirOutilIncomplet(d, true);
     return;
   }
@@ -2362,6 +2363,7 @@ async function loadSession(opts){
     fabRenderPreserveUi(patch);
     _loadRepiquageDossiersIfNeeded();
     _fscRefreshStatut();
+    _arretsDetectesRefresh();
     _rouvrirOutilIncomplet(d);
     return;
   }
@@ -2372,6 +2374,89 @@ async function loadSession(opts){
   // apparaît dès que le dossier est connu, puis s'enrichit de l'état de la
   // traça au retour de l'appel.
   _fscRefreshStatut();
+    _arretsDetectesRefresh();
+}
+
+/* Arrêts détectés par la machine et pas encore saisis (au-delà du seuil de
+   saisie de la machine). Seule une machine avec un automate branché en
+   renvoie : ailleurs la liste est vide et le bloc n'existe pas. En arrière-
+   plan, sans toast : un échec laisse simplement le bloc tel quel. */
+async function _arretsDetectesRefresh(){
+  const mid = S.machineIdCourant || S.adminMachineId || S.wantedMachineId;
+  try{
+    const d = await apiFetch('/api/fabrication/arrets-detectes'+(mid?'?machine_id='+encodeURIComponent(mid):''));
+    if(!d) return;
+    const avant = JSON.stringify((S.arretsDet && S.arretsDet.arrets) || []);
+    S.arretsDet = {arrets: d.arrets||[], codes: d.codes||[], machineId: mid};
+    if(JSON.stringify(S.arretsDet.arrets) !== avant && !fabIsUserBusy()) fabRenderPreserveUi({});
+  }catch(e){ /* silencieux */ }
+}
+
+async function saisirArretDetecte(a){
+  const b = (S.arretsDetBrouillons||{})[a.evenement_id] || {};
+  if(!b.code){ showToast('Choisissez la cause de l\u2019arrêt.','danger'); return; }
+  if(S.arretsDetEnvoi) return;
+  S.arretsDetEnvoi = a.evenement_id;
+  fabRenderPreserveUi({});
+  try{
+    const r = await fetch('/api/fabrication/arrets-detectes/saisir',{method:'POST',credentials:'include',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({evenement_id:a.evenement_id, code:b.code, commentaire:b.com||'',
+        machine_id:(S.arretsDet && S.arretsDet.machineId) || undefined})});
+    const j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error((j && j.detail) || ('Enregistrement impossible ('+r.status+').'));
+    delete S.arretsDetBrouillons[a.evenement_id];
+    showToast('Arrêt de '+fmtTime(a.debut)+' saisi.');
+    S.arretsDetEnvoi = null;
+    await loadSession({preserveUi:true, silent:true});
+  }catch(e){
+    S.arretsDetEnvoi = null;
+    showToast(e.message,'danger');
+    fabRenderPreserveUi({});
+  }
+}
+
+function renderArretsDetectes(){
+  const L = S.arretsDet;
+  if(!L || !L.arrets || !L.arrets.length) return null;
+  S.arretsDetBrouillons = S.arretsDetBrouillons || {};
+  const champ = {background:'var(--card)',border:'1px solid var(--border)',borderRadius:'8px',
+    padding:'7px 9px',color:'var(--text)',fontFamily:'inherit',fontSize:'13px'};
+  const lignes = L.arrets.map(a=>{
+    const b = S.arretsDetBrouillons[a.evenement_id] = S.arretsDetBrouillons[a.evenement_id] || {code:'', com:''};
+    const sel = h('select',{style:Object.assign({},champ,{minWidth:'200px'}),'aria-label':'Cause de l\u2019arrêt de '+fmtTime(a.debut)},
+      h('option',{value:''},'Cause…'),
+      ...(L.codes||[]).map(c=>{
+        const o = h('option',{value:c.code}, c.code+' - '+(c.libelle||''));
+        if(c.code===b.code) o.selected = true;
+        return o;
+      }));
+    sel.addEventListener('change',()=>{ b.code = sel.value; });
+    const com = h('input',{type:'text',maxlength:'200',placeholder:'Commentaire (facultatif)',value:b.com||'',
+      style:Object.assign({},champ,{flex:'1',minWidth:'140px'})});
+    com.addEventListener('input',()=>{ b.com = com.value; });
+    const envoi = S.arretsDetEnvoi === a.evenement_id;
+    const min = Math.round((a.duree_s||0)/60);
+    return h('div',{style:{display:'flex',alignItems:'center',gap:'10px',flexWrap:'wrap',
+        padding:'10px 0',borderTop:'1px solid var(--border)'}},
+      h('span',{style:{fontFamily:'monospace',fontWeight:'700',minWidth:'118px'}},
+        fmtTime(a.debut)+' → '+fmtTime(a.fin)),
+      h('span',{style:{color:'var(--muted)',minWidth:'60px'}}, (min>=60 ? Math.floor(min/60)+' h '+String(min%60).padStart(2,'0') : min+' min')),
+      a.dossier ? h('span',{style:{color:'var(--muted)'}},a.dossier) : null,
+      (S.saisieViewMode==='admin' || !S.operateur || a.conducteur!==S.operateur) && a.conducteur
+        ? h('span',{style:{color:'var(--muted)'}},a.conducteur) : null,
+      sel, com,
+      h('button',{type:'button',className:'fab-btn fab-btn-warn fab-btn-sm',disabled:!!S.arretsDetEnvoi,
+        onClick:()=>saisirArretDetecte(a)}, envoi ? 'Enregistrement…' : 'Saisir'));
+  });
+  const n = L.arrets.length;
+  return h('div',{style:{margin:'0 0 12px',padding:'12px 16px 4px',borderRadius:'10px',
+      border:'1px solid var(--warn)',background:'var(--card)'}},
+    h('div',{style:{display:'flex',alignItems:'center',gap:'8px',fontWeight:'800',color:'var(--warn)',marginBottom:'2px'}},
+      svgIcon('alert',15), n+' arrêt'+(n>1?'s':'')+' détecté'+(n>1?'s':'')+' par la machine, à saisir'),
+    h('div',{className:'fab-field-hint',style:{marginBottom:'6px'}},
+      'Choisissez la cause : l\u2019arrêt et la reprise sont ajoutés à vos saisies aux heures de la machine.'),
+    ...lignes);
 }
 
 // Charge les dossiers Repiquage en arrière-plan si la machine effective est Repiquage.
@@ -6288,6 +6373,7 @@ function renderMain(){
     ),
     alert,
     isAdminView ? renderFabAdminBascules() : null,
+    renderArretsDetectes(),
     h('div',{className:'fab-table-wrap'},
       h('table',{className:'fab-table'},
         h('thead',null, tableHead),

@@ -410,6 +410,53 @@ def test_fin_calage_machine():
         assert mj.fin_calage_machine(conn, "Machine sans source", loc(O + 60), loc(O + 2000)) is None
 
 
+def test_arrets_detectes_dans_la_saisie():
+    """Un arrêt long sans cause est proposé au conducteur de la période ; sa
+    cause écrit l'arrêt et la reprise dans la saisie, aux heures machine."""
+    from app.services import arrets_detectes as ad
+    O = -9000
+    sid, machine = _source()
+    _saisie(machine, O - 100, "03 - Production", "03", "production", "D")
+    _envoyer(sid, [
+        (O, V, 80), (O, CPT, 0.0), (O + 600, V, 0), (O + 600, CPT, 800.0),
+        # Arrêt de 7 min, puis un de 2 min : seul le premier est à saisir.
+        (O + 1020, V, 80), (O + 1020, CPT, 800.0), (O + 1300, V, 0), (O + 1300, CPT, 1170.0),
+        (O + 1420, V, 80), (O + 1420, CPT, 1170.0), (O + 2000, CPT, 1940.0)])
+    maintenant = _ms(O + 2000)
+    with get_db() as conn:
+        assert ad.a_saisir(conn, machine, "Autre conducteur", maintenant)["arrets"] == []
+        assert ad.a_saisir(conn, "Machine sans automate", OPERATEUR, maintenant) == {
+            "actif": False, "arrets": [], "codes": []}
+        l = ad.a_saisir(conn, machine, OPERATEUR, maintenant)
+        assert [(a["debut"], a["fin"], a["dossier"]) for a in l["arrets"]] == [
+            (_heure(O + 600), _heure(O + 1020), "D")], l["arrets"]
+        eid = l["arrets"][0]["evenement_id"]
+        for code in ("03", "zz"):
+            try:
+                ad.saisir(conn, machine, OPERATEUR, eid, code, "", "Test", maintenant_ms=maintenant)
+            except ValueError:
+                continue
+            raise AssertionError(f"cause {code!r} acceptée")
+        avant = _nb_saisies()
+        r = ad.saisir(conn, machine, OPERATEUR, eid, "53", "bande", "Test", maintenant_ms=maintenant)
+        assert r["reprise"] == "88" and _nb_saisies() == avant + 2, r
+        rows = [dict(x) for x in conn.execute(
+            "SELECT date_operation, operation_code, operateur, no_dossier, commentaire, est_manuel "
+            "FROM production_data WHERE id IN (?, ?) ORDER BY date_operation", r["ids"])]
+        assert [(x["date_operation"], x["operation_code"]) for x in rows] == [
+            (_heure(O + 600), "53"), (_heure(O + 1020), "88")], rows
+        assert rows[0]["operateur"] == OPERATEUR and rows[0]["no_dossier"] == "D" and rows[0]["commentaire"] == "bande"
+        assert all(x["est_manuel"] == 1 for x in rows)
+        # Saisi : il n'est plus proposé, et une seconde saisie est refusée.
+        assert ad.a_saisir(conn, machine, OPERATEUR, maintenant)["arrets"] == []
+        try:
+            ad.saisir(conn, machine, OPERATEUR, eid, "53", "", "Test", maintenant_ms=maintenant)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("arrêt saisi deux fois")
+
+
 def test_premiere_marche_stable():
     f = mj.premiere_marche_stable
     assert f([], 0, 100_000, 120) is None
