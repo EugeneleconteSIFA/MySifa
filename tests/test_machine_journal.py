@@ -496,6 +496,22 @@ def test_arret_ecrit_automatiquement():
         assert ad.a_saisir(conn, machine, OPERATEUR, maintenant)["arrets"] == []
 
 
+def test_resume_myprod():
+    """Résumé temps réel de la carte MyProd : None sans automate ; sinon
+    état, métrage et arrêts sans cause."""
+    from app.services import machine_suivi as su
+    O = -7000
+    sid, machine = _source()
+    _saisie(machine, O - 100, "03 - Production", "03", "production", "D")
+    _envoyer(sid, [(O, V, 80), (O, CPT, 0.0), (O + 600, V, 0), (O + 600, CPT, 800.0),
+                   (O + 1020, V, 80), (O + 1020, CPT, 800.0), (O + 1500, CPT, 1500.0)])
+    with get_db() as conn:
+        assert su.resume(conn, "Machine sans automate") is None
+        r = su.resume(conn, machine, _ms(O + 1500))
+        assert r is not None and r["etat"]["type"] == "production", r
+        assert r["a_saisir"] == 1 and r["metres_poste"] is not None, r
+
+
 def test_compteur_machine():
     """Le compteur automate est ramené à l'échelle des relevés conducteurs
     par la médiane des écarts ; sans relevé ou sans automate : None."""

@@ -2018,3 +2018,15 @@ select.fce-case{cursor:pointer}
    de l'OF et la fiche technique (.ofe-feuille, .fce-feuille), au lieu de
    toute la largeur de la fenêtre. */
 .ofe-scan-page{display:block;box-sizing:content-box;width:calc(100% - 36px);max-width:1040px;height:auto;margin:16px auto;border:2px solid #000;background:#fff}
+
+/* Temps réel automate dans la carte machine (MyProd › Vue d'ensemble) */
+.mst-direct{border-top:1px dashed var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.mst-direct-l1{display:flex;align-items:center;gap:7px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.mst-direct-pt{width:8px;height:8px;border-radius:50%;flex-shrink:0;background:var(--muted)}
+.mst-direct-production .mst-direct-pt{background:var(--success)}
+.mst-direct-arret .mst-direct-pt{background:var(--danger)}
+.mst-direct-calage .mst-direct-pt{background:var(--warn)}
+.mst-direct-muet .mst-direct-l1{color:var(--muted);font-weight:600}
+.mst-direct-l2{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mst-direct-l2 b{color:var(--text)}
+.mst-direct-alerte{color:var(--warn);font-weight:700}

@@ -495,3 +495,49 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
         "a_saisir": a_saisir,
         "frise": frise,
     }
+
+
+# ─── Résumé pour MyProd › Vue d'ensemble ─────────────────────────────
+# La carte machine de MyProd se relit toutes les 15 s, par chaque visiteur :
+# le résumé est gardé RESUME_CACHE_S par source.
+RESUME_CACHE_S = 15
+_cache_resume: Dict[int, tuple] = {}
+
+
+def resume(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """État temps réel d'une machine pour MyProd : marche/arrêt d'après
+    l'automate, vitesse, métrage du dossier et du poste, TRS du conducteur,
+    arrêts sans cause. None sans source automate active."""
+    from app.services import machine_signaux as ms
+    r = conn.execute(
+        "SELECT s.id, s.machine_id FROM machine_sources s JOIN machines m ON m.id = s.machine_id "
+        "WHERE trim(m.nom) = trim(?) AND s.actif = 1 ORDER BY s.id LIMIT 1", (machine_nom or "",)).fetchone()
+    if not r:
+        return None
+    sid = r["id"]
+    cache = _cache_resume.get(sid)
+    if maintenant_ms is None and cache and time.time() - cache[0] < RESUME_CACHE_S:
+        return cache[1]
+    direct = next((x for x in ms.etat_direct(conn, r["machine_id"]) if x["source_id"] == sid), None)
+    statut = direct["statut"] if direct else "jamais"
+    out = {"statut": statut, "vitesse": None, "etat": None, "metres_dossier": None, "metres_poste": None,
+           "trs": None, "conducteur": "", "a_saisir": 0, "collecteur_depuis": None}
+    if direct and direct.get("vitesse") and statut == "production":
+        v = direct["vitesse"]
+        out["vitesse"] = {"valeur": v["valeur"], "unite": v["unite"]}
+    if statut in ("collecteur_muet", "automate_injoignable") and direct and direct.get("collecteur"):
+        out["collecteur_depuis"] = direct["collecteur"].get("dernier_envoi")
+    if statut not in ("jamais", "collecteur_muet"):
+        try:
+            su = suivi(conn, sid, maintenant_ms)
+            out["etat"] = su["etat"]
+            out["metres_dossier"] = (su.get("dossier") or {}).get("metres")
+            out["metres_poste"] = su["poste"]["metres"]
+            out["trs"] = su["trs"]["valeur"]
+            out["conducteur"] = su["poste"]["conducteur"]
+            out["a_saisir"] = len(su["a_saisir"])
+        except Exception:
+            logger.exception("[machine_suivi] résumé MyProd")
+    if maintenant_ms is None:
+        _cache_resume[sid] = (time.time(), out)
+    return out
