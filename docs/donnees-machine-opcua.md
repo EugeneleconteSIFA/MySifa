@@ -336,7 +336,14 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      « à saisir » dans le journal et le TRS. Déclenché à la réception des
      signaux (une fois par minute) et à l'ouverture de la saisie
      (`arrets_detectes.ecrire_auto`). Les arrêts sous le seuil restent
-     comptés, jamais écrits. Sans donnée machine sur le poste, ni TRS ni
+     comptés, jamais écrits.
+   - **MyProd › Vue d'ensemble** (21/12) : la carte d'une machine qui a une
+     source active ajoute un bloc temps réel sous le statut des saisies —
+     en marche / à l'arrêt depuis HH:MM d'après l'automate, vitesse,
+     mètres du dossier et du poste, TRS du conducteur, arrêts sans cause
+     (`machine_suivi.resume`, gardé 15 s, posé en `direct` par
+     /api/production/machine-status). Mêmes rôles que la vue En direct
+     (ROLES_MACHINE_DIRECT). Sans donnée machine sur le poste, ni TRS ni
      qualité : un facteur inconnu rend le TRS inconnu. Champ compteur non
      rempli : la raison s'affiche dessous (collecteur muet, automate
      injoignable, aucun relevé pour caler). v1 ne reçoit les valeurs que si

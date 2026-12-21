@@ -479,6 +479,9 @@ def machine_status(request: Request):
     user = get_current_user(request)
     if not can_view_all_prod(user):
         raise HTTPException(status_code=403, detail="Accès non autorisé")
+    from config import ROLES_MACHINE_DIRECT
+    from app.services.auth_service import effective_role
+    direct_ouvert = effective_role(user) in ROLES_MACHINE_DIRECT
 
     now  = _dt_cls.now(_TZ_PARIS).replace(tzinfo=None)
     iso_today = now.strftime('%Y-%m-%d')           # 'YYYY-MM-DD'
@@ -539,6 +542,17 @@ def machine_status(request: Request):
             'dossier':      dossier,
             'duree_min':    _compute_duree_min(status_key, rows_m, now),
         }
+        # Temps réel d'après l'automate, sur une machine qui a une source
+        # active : mêmes rôles que la vue En direct (ROLES_MACHINE_DIRECT).
+        if direct_ouvert:
+            try:
+                from app.services.machine_suivi import resume
+                with get_db() as conn_d:
+                    d = resume(conn_d, machine_names[mkey])
+                if d:
+                    result[mkey]['direct'] = d
+            except Exception:
+                pass
 
     # Carte DSI (placeholder)
     result['DSI'] = {
