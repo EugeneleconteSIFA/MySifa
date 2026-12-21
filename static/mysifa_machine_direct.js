@@ -1,7 +1,9 @@
 /*
  * MySifa — Données machine en direct (OPC UA).
  *
- * Une carte par source qui envoie : état (en production, à l'arrêt, automate
+ * Une carte par source qui envoie. En tête, le suivi du poste (état, TRS,
+ * indicateurs, frise : static/mysifa_machine_suivi.js) ; replié dessous, le
+ * détail de l'automate puis le journal. Détail : état (en production, à l'arrêt, automate
  * injoignable, collecteur muet), vitesse, tuiles choisies dans Paramètres ›
  * Machines › Données automate, alarmes actives. Relu toutes les 3 s tant que
  * la vue est affichée et l'onglet visible ; s'arrête seul quand elle quitte
@@ -943,16 +945,48 @@
     return s;
   }
 
+  // Section repliée (détail machine, journal) : élément durable, l'état
+  // ouvert / fermé survit aux rafraîchissements.
+  function replie(titre, contenu) {
+    var d = el("details", "md-replie");
+    d.appendChild(el("summary", "md-replie-titre", titre));
+    contenu.forEach(function (n) { d.appendChild(n); });
+    return d;
+  }
+
+  // Suivi du poste (static/mysifa_machine_suivi.js) : relu toutes les 30 s.
+  async function chargerSuivi(c, sid) {
+    if (c.suiviChargement) return;
+    c.suiviChargement = true;
+    try {
+      var r = await fetch("/api/machine/suivi?source_id=" + encodeURIComponent(sid), { credentials: "include", cache: "no-store" });
+      if (r.ok) c.suiviData = await r.json();
+    } catch (e) { /* on garde le dernier suivi lu */ }
+    finally {
+      c.suiviChargement = false;
+      c.suiviCharge = Date.now();
+    }
+    rendreSuivi(c);
+  }
+  function rendreSuivi(c) {
+    if (global.MySifaMachineSuivi) global.MySifaMachineSuivi.rendre(c.suivi, c.suiviData, c.live);
+  }
+
   function carte(s) {
     var c = E.cartes[s.source_id];
     if (!c) {
-      c = { el: el("section", "md-carte"), haut: el("div", "md-haut"), pied: el("div", "md-pied"), statut: null };
+      c = { el: el("section", "md-carte"), haut: el("div", "md-haut"), pied: el("div", "md-pied"), statut: null,
+            suivi: el("div", "md-suivi"), suiviData: null, suiviCharge: 0 };
       c.arrets = blocArrets(s.source_id);
       c.arrets.el.classList.add("md-journal");
-      c.el.appendChild(c.haut);
-      c.el.appendChild(c.pied);
+      c.el.appendChild(c.suivi);
+      c.el.appendChild(replie("Détail machine", [c.haut, c.pied]));
+      c.journal = replie("Journal de marche et poste en cours", [c.arrets.el]);
+      c.journal.classList.add("md-journal-replie");
       E.cartes[s.source_id] = c;
     }
+    c.live = s;
+    rendreSuivi(c);
     var st = haut(s, c.haut, c.arrets.data);
     pied(s, c.pied);
     c.el.setAttribute("aria-label", s.machine + " — " + st.lib);
@@ -962,6 +996,7 @@
     // Aujourd'hui : relu toutes les 30 s, et tout de suite quand la machine
     // s'arrête ou repart.
     if (b.jour === aujourdhui() && (change || Date.now() - b.charge > ARRETS_PERIODE_MS)) chargerArrets(b);
+    if (change || Date.now() - c.suiviCharge > ARRETS_PERIODE_MS) chargerSuivi(c, s.source_id);
     return c.el;
   }
 
@@ -998,7 +1033,7 @@
       actuelles.forEach(function (n) { if (voulues.indexOf(n) < 0) E.grille.removeChild(n); });
       voulues.forEach(function (n) { E.grille.appendChild(n); });
     }
-    var jv = tri.map(function (s) { return E.cartes[s.source_id].arrets.el; });
+    var jv = tri.map(function (s) { return E.cartes[s.source_id].journal; });
     var ja = Array.prototype.slice.call(E.journaux.children);
     if (!(jv.length === ja.length && jv.every(function (n, i) { return n === ja[i]; }))) {
       ja.forEach(function (n) { if (jv.indexOf(n) < 0) E.journaux.removeChild(n); });

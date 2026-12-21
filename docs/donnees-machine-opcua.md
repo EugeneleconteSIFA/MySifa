@@ -306,6 +306,17 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      avec automate + décalage, médiane des 30 derniers relevés saisis
      (`app/services/compteur_machine.py`). Rien si le collecteur se tait ou
      si l'automate ne répond pas. Le relevé conducteur reste la référence.
+   - **Vue En direct resserrée, TRS du poste** (21/12) : en tête de chaque
+     carte, l'état, un TRS du poste (disponibilité × performance × qualité),
+     quatre indicateurs, l'avancement du dossier par rapport au planning, la
+     frise de la journée et ce qui reste à traiter ; détail de l'automate et
+     journal repliés dessous. Calcul : `app/services/machine_suivi.py`,
+     `GET /api/machine/suivi` ; rendu : `static/mysifa_machine_suivi.js`.
+     Performance = mètres / temps de production / vitesse cible de la source
+     (Paramètres, champ « Vitesse cible »), à défaut la vitesse habituelle
+     (90e centile des vitesses en marche sur 7 jours). Qualité = moyenne de
+     contrôles qualité (pesées du dossier sans NC ni mesure à vérifier),
+     traçabilité (au moins une bobine tracée) et arrêts saisis.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
