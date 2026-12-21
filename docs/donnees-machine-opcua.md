@@ -325,7 +325,18 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      un) comparés au métrage habituel d'une bobine, mesuré sur l'automate
      entre deux scans ; au-delà de 1,3 fois, bobine changée sans scan.
      Arrêts saisis. Une saisie au code hors référentiel (mouvement de stock
-     recopié) est ignorée par le journal. Sans donnée machine sur le poste, ni TRS ni
+     recopié) est ignorée par le journal.
+   - **Arrêt écrit automatiquement** (21/12) : un arrêt terminé au-delà du
+     seuil de saisie de la source s'écrit seul dans la saisie, à l'heure de
+     la machine, avec le code « Arrêt à préciser »
+     (MACHINE_CODE_ARRET_A_PRECISER, 49, migration
+     operation_arret_a_preciser), suivi de la reprise. Le conducteur choisit
+     la cause après coup dans le bloc « arrêts sans cause » : la ligne prend
+     le code choisi, rien n'est ajouté. Tant que le code reste, l'arrêt est
+     « à saisir » dans le journal et le TRS. Déclenché à la réception des
+     signaux (une fois par minute) et à l'ouverture de la saisie
+     (`arrets_detectes.ecrire_auto`). Les arrêts sous le seuil restent
+     comptés, jamais écrits. Sans donnée machine sur le poste, ni TRS ni
      qualité : un facteur inconnu rend le TRS inconnu. Champ compteur non
      rempli : la raison s'affiche dessous (collecteur muet, automate
      injoignable, aucun relevé pour caler). v1 ne reçoit les valeurs que si

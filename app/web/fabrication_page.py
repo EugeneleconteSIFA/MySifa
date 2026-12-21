@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from config import (APP_VERSION, APP_ORG_NAME, FSC_WARNING_PROD, ROLES_AIDE_MACHINE,
-                    ROLES_MACHINE_DIRECT, STOCK_UNITE_VENTE_DEFAUT)
+                    MACHINE_CODE_ARRET_A_PRECISER, ROLES_MACHINE_DIRECT, STOCK_UNITE_VENTE_DEFAUT)
 from app.services.auth_service import get_current_user, is_fabrication, is_admin, effective_role
 from app.web.access_denied import access_denied_response
 from app.web.traca_guide_js import TRACA_GUIDE_SCRIPT_BLOCK
@@ -59,6 +59,7 @@ def fabrication_page(request: Request):
     # liste que celle qui garde /api/machine/direct.
     html = html.replace("__MACHINE_DIRECT_OUVERT__",
                         "true" if effective_role(user) in ROLES_MACHINE_DIRECT else "false")
+    html = html.replace("__CODE_ARRET_A_PRECISER__", _js_escape(MACHINE_CODE_ARRET_A_PRECISER))
     return HTMLResponse(
         content=html,
         headers={
@@ -2407,7 +2408,7 @@ async function saisirArretDetecte(a){
     const j = await r.json().catch(()=>({}));
     if(!r.ok) throw new Error((j && j.detail) || ('Enregistrement impossible ('+r.status+').'));
     delete S.arretsDetBrouillons[a.evenement_id];
-    showToast('Arrêt de '+fmtTime(a.debut)+' saisi.');
+    showToast(a.saisie_id ? 'Cause enregistrée.' : 'Arrêt de '+fmtTime(a.debut)+' saisi.');
     S.arretsDetEnvoi = null;
     await loadSession({preserveUi:true, silent:true});
   }catch(e){
@@ -2448,15 +2449,17 @@ function renderArretsDetectes(){
         ? h('span',{style:{color:'var(--muted)'}},a.conducteur) : null,
       sel, com,
       h('button',{type:'button',className:'fab-btn fab-btn-warn fab-btn-sm',disabled:!!S.arretsDetEnvoi,
-        onClick:()=>saisirArretDetecte(a)}, envoi ? 'Enregistrement…' : 'Saisir'));
+        onClick:()=>saisirArretDetecte(a)}, envoi ? 'Enregistrement…' : (a.saisie_id ? 'Donner la cause' : 'Saisir')));
   });
   const n = L.arrets.length;
+  const ecrits = L.arrets.every(a=>a.saisie_id);
   return h('div',{style:{margin:'0 0 12px',padding:'12px 16px 4px',borderRadius:'10px',
       border:'1px solid var(--warn)',background:'var(--card)'}},
     h('div',{style:{display:'flex',alignItems:'center',gap:'8px',fontWeight:'800',color:'var(--warn)',marginBottom:'2px'}},
-      svgIcon('alert',15), n+' arrêt'+(n>1?'s':'')+' détecté'+(n>1?'s':'')+' par la machine, à saisir'),
+      svgIcon('alert',15), n+' arrêt'+(n>1?'s':'')+' sans cause'),
     h('div',{className:'fab-field-hint',style:{marginBottom:'6px'}},
-      'Choisissez la cause : l\u2019arrêt et la reprise sont ajoutés à vos saisies aux heures de la machine.'),
+      ecrits ? 'Déjà dans vos saisies en « Arrêt à préciser ». Choisissez la cause.'
+             : 'Choisissez la cause : l\u2019arrêt et la reprise sont ajoutés à vos saisies aux heures de la machine.'),
     ...lignes);
 }
 
@@ -3038,7 +3041,7 @@ function relaisOpAReprendre(){
   lignes.slice(debut+1).forEach(s=>{
     const c = String(s.operation_code||'').trim();
     // Un code hors référentiel (mouvement de stock, ancienne ligne) ne se reprend pas.
-    if(c && OPS[c] && ['01','86','87','89','90'].indexOf(c) === -1) der = s;
+    if(c && OPS[c] && c !== CODE_ARRET_A_PRECISER && ['01','86','87','89','90'].indexOf(c) === -1) der = s;
   });
   if(!der) return null;
   const code = String(der.operation_code).trim();
@@ -4466,6 +4469,8 @@ function renderPrintPanel(){
    donné un bandeau « conforme » sur un dossier dont rien n'a été scanné.
    ────────────────────────────────────────────────────────────────── */
 const FSC_WARNING_PROD = '__FSC_WARNING_PROD__';
+// Arrêt écrit seul par la machine, en attente de sa cause : jamais repris par un relais.
+const CODE_ARRET_A_PRECISER = '__CODE_ARRET_A_PRECISER__';
 const AIDE_MACHINE_OUVERT = __AIDE_MACHINE_OUVERT__;
 const MACHINE_DIRECT_OUVERT = __MACHINE_DIRECT_OUVERT__;
 let _fscStatutRef = null;

@@ -4558,6 +4558,10 @@ def get_arrets_detectes(request: Request, machine_id: Optional[int] = None):
         except HTTPException:
             return {"actif": False, "arrets": [], "codes": []}
         operateur = None if is_admin(user) else (user.get("operateur_lie") or user.get("nom") or "")
+        try:
+            arrets_detectes.ecrire_auto(conn, machine["nom"])
+        except Exception:
+            pass      # l'écriture automatique ne bloque jamais la saisie
         out = arrets_detectes.a_saisir(conn, machine["nom"], operateur)
     out["machine"] = machine["nom"]
     return out
@@ -4565,8 +4569,9 @@ def get_arrets_detectes(request: Request, machine_id: Optional[int] = None):
 
 @router.post("/api/fabrication/arrets-detectes/saisir")
 async def post_arret_detecte(request: Request):
-    """Le conducteur donne la cause d'un arrêt détecté : l'arrêt et la reprise
-    sont écrits dans sa saisie, aux heures de la machine."""
+    """Le conducteur donne la cause d'un arrêt détecté : la ligne « Arrêt à
+    préciser » écrite par la machine la prend, ou, à défaut, l'arrêt et la
+    reprise sont écrits dans sa saisie, aux heures de la machine."""
     user = get_current_user(request)
     _check_fab_access(user)
     body = await request.json()
