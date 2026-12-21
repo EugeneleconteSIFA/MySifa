@@ -233,3 +233,7 @@ div.md-seg-ligne{cursor:default}
 .md-journal-replie .md-arrets.md-journal{border:0;padding:0;background:transparent}
 .md-frise-axe span:first-child{transform:none}
 .md-frise-axe span:last-child{transform:translateX(-100%)}
+/* TRS des autres conducteurs de la journée, sous la carte TRS */
+.md-trs-autres{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--border);padding-top:8px}
+.md-trs-autre{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:2px 8px;border:1px solid var(--border);border-radius:999px;cursor:default;outline:none}
+.md-trs-autre b{color:var(--text);font-variant-numeric:tabular-nums}

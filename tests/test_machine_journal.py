@@ -494,9 +494,12 @@ def test_suivi_trs():
     """Indicateurs du poste : disponibilité, performance (vitesse cible de la
     source), qualité (arrêts saisis) et TRS = produit des trois."""
     from app.services import machine_suivi as su
-    assert su._poste([{"type": "production"}, {"type": "hors_poste"}, {"type": "arret"},
-                      {"type": "production"}, {"type": "hors_poste"}]) == [{"type": "arret"}, {"type": "production"}]
-    assert su._poste([{"type": "hors_poste"}]) == []
+    g = su.par_conducteur([
+        {"type": "production", "conducteur": "913 - VERNISSE Bastien"}, {"type": "hors_poste", "conducteur": ""},
+        {"type": "arret", "conducteur": ""}, {"type": "production", "conducteur": "Jonathan Celisse"},
+        {"type": "calage", "conducteur": "Bastien Vernisse"}])
+    assert [(n, [x["type"] for x in sg]) for n, sg in g] == [
+        ("913 - VERNISSE Bastien", ["production", "arret", "calage"]), ("Jonathan Celisse", ["production"])], g
     O = -15000
     sid, machine = _source()
     _saisie(machine, O - 100, "03 - Production", "03", "production", "D")
@@ -539,7 +542,7 @@ def test_suivi_trs():
         conn.commit()
         prod = [(_ms(O), _ms(O + 600)), (_ms(O + 1020), _ms(O + 1620))]
         ctrl = su._controles(conn, machine, prod, OPERATEUR)
-    assert ctrl["score"] == 0.5 and "non compté" in ctrl["detail"], ctrl
+    assert ctrl["score"] == 0.75 and "par un autre" in ctrl["detail"], ctrl
     # Traçabilité : 800 m entre deux scans de frontal ; 3 200 m déroulés depuis
     # le dernier scan, donc des bobines changées sans scan.
     _envoyer(sid, [(O + 3000, CPT, 4000.0)])
@@ -551,7 +554,7 @@ def test_suivi_trs():
                              "scanned_at, categorie_bobine) VALUES (?, ?, 'D', ?, ?, 'frontal')",
                              (machine, OPERATEUR, f"BOB{k}", _heure(quand)))
             conn.commit()
-            tr = su._traca(conn, machine, "D", _ms(O), _ms(O + 3000))
+            tr = su._traca(conn, machine, "D", [(_ms(O), _ms(O + 3000))], _ms(O + 3000))
     finally:
         su.BOBINE_MESURES_MIN = avant
     assert tr["score"] is not None and tr["score"] < 1 and "non scannée" in tr["detail"], tr

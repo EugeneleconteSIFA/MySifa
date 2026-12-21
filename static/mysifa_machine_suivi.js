@@ -112,30 +112,35 @@
   function carteTrs(d) {
     var t = d.trs || {}, p = d.poste || {};
     var c = el("div", "md-trs");
-    var inconnus = [["disponibilité", t.disponibilite], ["performance", t.performance], ["qualité", t.qualite]]
-      .filter(function (x) { return x[1] == null; }).map(function (x) { return x[0]; });
     var haut = bulle(el("div", "md-trs-haut"),
-      "TRS du poste = disponibilité × performance × qualité.\n"
-      + (p.connu ? "Poste depuis " + (p.debut || "—") + (p.fin ? " jusqu'à " + p.fin : "") + "."
-                 : "Aucune donnée machine sur le poste.")
-      + (inconnus.length ? "\nNon calculé : " + inconnus.join(", ") + " inconnue" + (inconnus.length > 1 ? "s" : "") + "." : ""));
+      "Temps de marche × performance × qualité."
+      + (p.connu ? "\n" + (p.conducteur || "Conducteur") + " depuis " + (p.debut || "—") + "." : "\nAucune donnée machine."));
     haut.tabIndex = 0;
-    haut.appendChild(el("div", "md-s-lib", "TRS du poste"));
+    haut.appendChild(el("div", "md-s-lib", "TRS" + (p.conducteur ? " · " + p.conducteur : "")));
     haut.appendChild(el("div", "md-trs-val", pct(t.valeur)));
     c.appendChild(haut);
-    c.appendChild(facteur("Disponibilité", t.disponibilite,
-      "Temps de production / temps du poste.\nProduction " + long(p.production_s) + " sur " + long(p.ouverture_s)
-      + " (arrêts " + long(p.arret_s) + ", calage " + long(p.calage_s) + ")."));
-    var cible = t.vitesse_cible == null ? "inconnue"
-      : t.vitesse_cible + " m/min (" + (t.origine_cible === "parametres" ? "Paramètres" : "vitesse habituelle, 7 derniers jours") + ")";
+    c.appendChild(facteur("Temps de marche", t.disponibilite,
+      p.connu ? "En production " + long(p.production_s) + " sur " + long(p.ouverture_s) + "." : ""));
     c.appendChild(facteur("Performance", t.performance,
-      "Vitesse en production / vitesse cible.\n" + (p.vitesse_production == null ? "—" : p.vitesse_production + " m/min")
-      + " pour une cible de " + cible + "."));
-    var el_q = (t.qualite_elements || []).map(function (x) {
-      return x.libelle + " : " + pct(x.score) + " — " + x.detail;
-    }).join("\n");
-    c.appendChild(facteur("Qualité", t.qualite, el_q ? "Moyenne, à poids égal, des éléments connus :\n" + el_q
-      : "Inconnue : rien à mesurer sur le poste (aucune production)."));
+      p.vitesse_production == null ? "" : p.vitesse_production + " m/min, cible "
+        + (t.vitesse_cible == null ? "inconnue" : t.vitesse_cible + " m/min") + "."));
+    c.appendChild(facteur("Qualité", t.qualite, (t.qualite_elements || []).map(function (x) {
+      return x.libelle + " " + pct(x.score) + " · " + x.detail;
+    }).join("\n")));
+    var autres = (d.conducteurs || []).filter(function (x) { return !x.actuel; });
+    if (autres.length) {
+      var l = el("div", "md-trs-autres");
+      autres.forEach(function (x) {
+        var a = bulle(el("span", "md-trs-autre"), x.debut + (x.fin ? " → " + x.fin : "")
+          + "\nTemps de marche " + pct(x.disponibilite) + " · performance " + pct(x.performance)
+          + " · qualité " + pct(x.qualite));
+        a.tabIndex = 0;
+        a.appendChild(el("span", "md-trs-autre-nom", x.nom));
+        a.appendChild(el("b", null, pct(x.trs)));
+        l.appendChild(a);
+      });
+      c.appendChild(l);
+    }
     return c;
   }
 
@@ -257,13 +262,11 @@
     var g = el("div", "md-s-tuiles");
     var muet = live.statut === "collecteur_muet" || live.statut === "jamais";
     g.appendChild(tuile("Vitesse", muet || !live.vitesse ? "—" : nb(live.vitesse.valeur),
-      live.vitesse ? live.vitesse.unite : "m/min", "Vitesse lue sur l'automate, en ce moment."));
+      live.vitesse ? live.vitesse.unite : "m/min", "En ce moment."));
     g.appendChild(tuile("Vitesse effective", nb(p.vitesse_effective), "m/min",
-      "Mètres du poste / temps de production et d'arrêts du poste. Calage non compté."));
-    g.appendChild(tuile("Arrêts du poste", p.connu ? (p.arrets_nb || 0) + " · " + long(p.arret_s) : "—", "",
-      "Arrêts qui ont leur ligne dans le journal ; la durée compte aussi les micro-arrêts."));
-    g.appendChild(tuile("Mètres du poste", nb(p.metres), "m", "Mètres comptés par la machine en production depuis "
-      + (p.debut || "le début du poste") + "."));
+      "Arrêts compris, calage non compté."));
+    g.appendChild(tuile("Arrêts", p.connu ? (p.arrets_nb || 0) + " · " + long(p.arret_s) : "—", "", ""));
+    g.appendChild(tuile("Mètres", nb(p.metres), "m", ""));
     rang.appendChild(g);
     cible.appendChild(rang);
     var av = avancement(d);
