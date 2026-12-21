@@ -423,8 +423,13 @@
         return x.debut + " → " + (x.fin ? x.fin.slice(-5) : "en cours") + " (" + longueur(x.duree_s) + ")";
       }).join("\n") : "")));
     if (t.a_qualifier) cible.appendChild(puce(t.a_qualifier + " à qualifier", "md-puce-warn",
-      "Arrêts sans cause : ni saisie du conducteur, ni qualification ici."));
+      "Arrêts sans cause"
+      + (seuilSaisie != null ? " d'au moins " + longueur(seuilSaisie) : "")
+      + " : ni saisie du conducteur, ni qualification ici. Les plus courts restent dans le journal sans être réclamés."));
   }
+
+  // Durée à partir de laquelle un arrêt est à saisir (dernier journal lu).
+  var seuilSaisie = null;
 
   // Compteurs de la machine sur les passages du dossier (calage compris).
   function puceCompteurs(cible, c) {
@@ -673,6 +678,7 @@
     if (!b.data) { rendreDossier(b, null); b.liste.appendChild(el("div", "md-arrets-vide", "Chargement…")); return; }
     var d = b.data;
     rendreDossier(b, d);
+    seuilSaisie = d.saisie_arret_min_s;
     bilan(b.resume, d.totaux, longueur(d.seuil_s));
     if ((d.dossiers || []).length) {
       var dz = el("div", "md-dossiers");
@@ -749,7 +755,7 @@
     var t = TYPES_SEG[s.type] || TYPES_SEG.trou;
     var qualifiable = !!s.evenement_id && (s.type === "arret" || s.type === "calage");
     var ouvert = qualifiable && !!b.ouverts[s.evenement_id];
-    var aQualifier = s.type === "arret" && !s.cause;
+    var aQualifier = !!s.a_qualifier;
     var nettoyage = s.type === "arret" && s.cause && s.cause.categorie === "nettoyage";
     var tr = el("tr", "md-jt-ligne md-jt-" + s.type + (aQualifier ? " md-jt-aqualifier" : "")
       + (nettoyage ? " md-jt-nettoyage" : "")

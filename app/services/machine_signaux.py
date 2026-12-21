@@ -653,7 +653,7 @@ def etat_direct(conn_prod, machine_id=None, maintenant=None):
 # sont la clé de rapprochement avec ce que l'automate envoie).
 
 CHAMPS_SOURCE = {"libelle", "adresse", "espace", "intervalle_ms", "actif",
-                 "arret_vitesse_max", "arret_duree_min_s", "marche_stable_s"}
+                 "arret_vitesse_max", "arret_duree_min_s", "marche_stable_s", "saisie_arret_min_s"}
 CHAMPS_VARIABLE = {"libelle", "unite", "role", "bande_morte", "enregistrer",
                    "afficher", "ordre", "decimales", "cible_variable_id"}
 
@@ -662,7 +662,7 @@ def sources(conn_prod, machine_id=None):
     sql = (
         "SELECT s.id, s.machine_id, m.nom AS machine, s.libelle, s.protocole, s.adresse, "
         "s.espace, s.intervalle_ms, s.actif, s.arret_vitesse_max, s.arret_duree_min_s, "
-        "s.marche_stable_s, "
+        "s.marche_stable_s, s.saisie_arret_min_s, "
         "(SELECT COUNT(*) FROM machine_variables v WHERE v.source_id = s.id) AS nb_variables "
         "FROM machine_sources s JOIN machines m ON m.id = s.machine_id"
     )
@@ -800,6 +800,11 @@ def _verifier_source(champs):
             i = int(v)
             if not 10 <= i <= 3600:
                 raise ValueError("Marche stable : entre 10 s et 1 h.")
+            propres[k] = i
+        elif k == "saisie_arret_min_s":
+            i = int(v)
+            if not 0 <= i <= 7200:
+                raise ValueError("Arrêt à saisir : entre 0 et 120 min.")
             propres[k] = i
     return propres
 

@@ -1505,7 +1505,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
 <script src="/static/mysifa_aide_machine.js?v=1"></script>
-<script src="/static/mysifa_machine_direct.js?v=13"></script>
+<script src="/static/mysifa_machine_direct.js?v=14"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=8"></script>
 <script>

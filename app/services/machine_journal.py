@@ -79,7 +79,7 @@ COMMENTAIRE_MAX = 500
 
 def _source(conn, source_id):
     r = conn.execute(
-        "SELECT s.id, s.arret_duree_min_s, s.marche_stable_s, m.nom AS machine "
+        "SELECT s.id, s.arret_duree_min_s, s.marche_stable_s, s.saisie_arret_min_s, m.nom AS machine "
         "FROM machine_sources s JOIN machines m ON m.id = s.machine_id WHERE s.id = ?",
         (source_id,)).fetchone()
     if not r:
@@ -528,7 +528,13 @@ def segments(conn, source_id, debut_ms, fin_ms, maintenant_ms=None):
             seg["cause"] = None
         sortie.append(seg)
     sortie = _blocs_arret(sortie, productions, int(src["marche_stable_s"]))
-    return _regrouper(sortie, saisies, decls)
+    sortie = _regrouper(sortie, saisies, decls)
+    # Seuls les arrêts longs sont à saisir : les courts restent visibles et
+    # comptés, sans être réclamés au conducteur.
+    seuil = int(src["saisie_arret_min_s"])
+    for seg in sortie:
+        seg["a_qualifier"] = seg["type"] == "arret" and not seg.get("cause") and seg["duree_s"] >= seuil
+    return sortie
 
 
 def _essai(seg):
@@ -657,7 +663,7 @@ def totaux(segs):
         elif s["type"] == "arret":
             arret += d
             nb_arrets += 1
-            if not s.get("cause"):
+            if s.get("a_qualifier"):
                 a_qualifier += 1
         elif s["type"] == "calage":
             calage += d
@@ -858,6 +864,7 @@ def journal(conn, source_id, jour, maintenant_ms=None):
         if sg.get("cause"):
             sg["cause"]["categorie"] = (ops.get(sg["cause"]["code"]) or {}).get("category")
     return {"segments": segs, "totaux": totaux(segs), "declarations": decls, "dossiers": dossiers,
+            "saisie_arret_min_s": int(_source(conn, source_id)["saisie_arret_min_s"]),
             "personnel": saisies_personnel(conn, source_id, debut, fin)}
 
 
