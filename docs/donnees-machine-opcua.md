@@ -299,6 +299,13 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      cours s'il calait), `est_manuel = 1`, tracé au journal d'audit. Refusé
      si une saisie tombe pendant l'arrêt. Une machine sans source automate
      active n'affiche rien : aujourd'hui, seule la Cohésio 2.
+   - **Compteur rempli par la machine** (21/12) : le compteur des conducteurs
+     et celui de l'automate avancent du même métrage, décalés de 15,72 M m
+     (456 m d'écart sur 104 640 m du 17 au 21/12). Les champs compteur
+     (démarrage, fin, fin de calage, changement d'outil, relais) sont remplis
+     avec automate + décalage, médiane des 30 derniers relevés saisis
+     (`app/services/compteur_machine.py`). Rien si le collecteur se tait ou
+     si l'automate ne répond pas. Le relevé conducteur reste la référence.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
