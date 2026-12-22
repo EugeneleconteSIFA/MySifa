@@ -151,7 +151,7 @@ __ARRIVEE_PLANNING__
 <!-- Export PDF des saisies par operateur et par session (appele par le core) -->
 <script src="/static/mysifa_saisies_pdf.js?v=1"></script>
 <!-- Export PDF du Traceur de tracabilite (appele par le core) -->
-<script src="/static/mysifa_traceur_pdf.js?v=2"></script>
+<script src="/static/mysifa_traceur_pdf.js?v=3"></script>
 <!-- Panneau « Données de prod » d'un dossier (partage avec le destockage) -->
 <script src="/static/mysifa_donnees_prod.js?v=20"></script>
 <!-- Adresse de la page : onglet, filtres, tri et objet ouvert (url-etat.md). -->

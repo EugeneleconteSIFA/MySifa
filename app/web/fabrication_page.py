@@ -1510,7 +1510,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_machine_direct.js?v=15"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=8"></script>
-<script src="/static/mysifa_traceur_pdf.js?v=2"></script>
+<script src="/static/mysifa_traceur_pdf.js?v=3"></script>
 <script>
   // Dossier en cours pour le widget Poids de colle : lu à l'ouverture.
   window.mysifaPoidsColleContexte = function () {
