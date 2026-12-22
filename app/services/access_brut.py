@@ -137,22 +137,28 @@ def autres_donnees_fiche(conn, reference: Any) -> List[Dict[str, str]]:
 # ── Outils ───────────────────────────────────────────────────────────────
 #
 # L'OF Access imprime angle, CP, vitesse, pression et fournisseur depuis sa
-# table d'outils, dont le schéma n'est pas connu d'ici (22/12/2026). On ne lit
-# donc que des noms de colonnes sans équivoque, et rien si deux lignes se
-# contredisent : une case vide vaut mieux qu'un réglage faux sur un OF.
+# tables outil_COHESIO et outil_DSI (essai sur le poste du 22/12/2026 : « Code
+# outil », « Angles coupe », « N° Magnétique », « N de tour », « vitesse-1 »,
+# « Pression-1 », « ID Fourn »). On ne lit que des noms de colonnes sans
+# équivoque, et rien si deux lignes se contredisent : une case vide vaut mieux
+# qu'un réglage faux sur un OF.
 _COL_NUMERO = re.compile(r"^(id_?)?(n|no|num|numero|ref|reference)?_?(d_)?(outil|plaque)s?"
-                         r"(_?(sifa|numero_?sifa|num|no|numero))?$|^(n|no|num|numero|reference)(_?sifa)?$")
+                         r"(_?(sifa|numero_?sifa|num|no|numero))?$|^(n|no|num|numero|reference)(_?sifa)?$"
+                         r"|^code_(d_)?outil$")
 _COL_OUTIL = {
     "forme": re.compile(r"^(forme|type_forme|forme_(d_)?outil|outil_forme)$"),
-    "angle": re.compile(r"^(angle|angle_(de_)?coupe|outil_angle|angle_outil)$"),
-    "mag": re.compile(r"^(mag|magnetique|cylindre_magnetique|outil_?magnetique|outil_mag)$"),
+    "angle": re.compile(r"^(angle|angles?_(de_)?coupe|outil_angle|angle_outil)$"),
+    "mag": re.compile(r"^(mag|((n|no|num|numero)_)?magnetique|cylindre_magnetique|outil_?magnetique|outil_mag)$"),
     "cp": re.compile(r"^(cp|contre_partie|contrepartie|outil_cp|cp_outil)$"),
     "hauteur": re.compile(r"^(hauteur|hauteur_(de_)?coupe|outil_hauteur|hauteur_outil)$"),
-    "nb_tours": re.compile(r"^(nb_?(de_)?tours?|nombre_(de_)?tours?|tours)$"),
-    "vitesse": re.compile(r"^(vitesse|vitesse_(max|maxi|outil)|outil_vitesse)$"),
-    "press_dec": re.compile(r"^(press(ion)?_?(de_)?dec(oupe)?|press(ion)?_outil)$"),
-    "fournisseur": re.compile(r"^(fournisseur|nom_fournisseur|outil_fournisseur|fournisseur_outil|fabricant)$"),
+    "nb_tours": re.compile(r"^(nb_?(de_)?tours?|nombre_(de_)?tours?|n_de_tours?|tours)$"),
+    "vitesse": re.compile(r"^(vitesse|vitesse_(1|max|maxi|outil)|outil_vitesse)$"),
+    "press_dec": re.compile(r"^(press(ion)?_?(de_)?dec(oupe)?|press(ion)?_(1|outil))$"),
+    "fournisseur": re.compile(r"^(fournisseur|nom_fournisseur|outil_fournisseur|fournisseur_outil|fabricant|id_fourn)$"),
 }
+
+# Access met 0 quand le réglage n'est pas renseigné (833 pressions, 503 vitesses).
+_ZERO_EST_VIDE = {"vitesse", "press_dec"}
 
 
 def _attributs(donnees: Dict[str, Any]) -> Dict[str, str]:
@@ -170,16 +176,20 @@ def outil_access(conn, numero: Any) -> Dict[str, str]:
 
     Une table compte comme table d'outils si une même ligne porte le numéro
     ET au moins deux caractéristiques. Deux lignes qui divergent sur une
-    caractéristique la laissent vide.
+    caractéristique la laissent vide, un 0 comptant comme une valeur.
     """
     cible = cle_ligne(numero)
     if not cible:
         return {}
+    # La valeur entière, telle que json.dumps l'écrit, et sans LIMIT : chercher
+    # « 20 » n'importe où ramenait des milliers de lignes, coupées avant la bonne.
+    motifs = ['%"' + str(numero).strip().replace("%", "") + '"%']
+    if cible.isdigit():
+        motifs += ["%: " + cible + suite + "%" for suite in (",", "}", ".0,", ".0}")]
     try:
         rows = conn.execute(
-            "SELECT donnees FROM access_brut WHERE source LIKE 'table:%' AND donnees LIKE ? LIMIT 500",
-            ('%"' + str(numero).strip().replace("%", "") + '"%' if not cible.isdigit()
-             else "%" + cible + "%",),
+            "SELECT donnees FROM access_brut WHERE source LIKE 'table:%' AND ("
+            + " OR ".join(["donnees LIKE ?"] * len(motifs)) + ")", motifs,
         ).fetchall()
     except Exception:
         return {}
@@ -193,7 +203,8 @@ def outil_access(conn, numero: Any) -> Dict[str, str]:
             continue
         for a, v in attributs.items():
             vus.setdefault(a, set()).add(v)
-    return {a: next(iter(v)) for a, v in vus.items() if len(v) == 1}
+    return {a: next(iter(v)) for a, v in vus.items()
+            if len(v) == 1 and not (a in _ZERO_EST_VIDE and v == {"0"})}
 
 
 def cases_outil(conn, rang: int, numero: Any) -> Dict[str, Any]:

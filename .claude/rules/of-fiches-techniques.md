@@ -415,10 +415,13 @@ passe non plus. `dia_ext` et `poids` acceptent du texte (« Maxi 200 mm »).
 
 `access_sync_of.py` copie aussi toutes les autres tables d'`of.mdb` et de la base des
 fiches. Angle, CP, hauteur, nb tours, vitesse, pression et fournisseur d'un outil
-viennent de là (`outil_access`) : la table d'outils est reconnue à ses noms de
-colonnes, son schéma n'étant pas connu au 22/12/2026. Au premier passage, vérifier
-dans `access_brut` que les noms correspondent à `_COL_NUMERO` / `_COL_OUTIL`, sinon
-les y ajouter. Lignes contradictoires : case vide. Ne pas déduire le fournisseur de
+viennent de là (`outil_access`) : tables `outil_COHESIO` et `outil_DSI`, reconnues à
+leurs noms de colonnes (`_COL_NUMERO` / `_COL_OUTIL` : « Code outil », « Angles coupe »,
+« vitesse-1 »…). Une colonne renommée dans Access est à ajouter là, sinon ses cases
+restent vides sans erreur. Lignes contradictoires : case vide (un même numéro existe
+parfois en COHESIO et en DSI). Vitesse et pression à 0 : non renseignées dans Access,
+donc vides. Pas de `LIMIT` sur la recherche : un numéro court se retrouve dans des
+milliers de lignes. Ne pas déduire le fournisseur de
 RVGI (outil 1986 : WINK dans RVGI, Maxcess sur l'OF Access), ni calculer « Nb tours »
 (sens non vérifié). Test : `python3 tests/test_access_brut.py`.
 
