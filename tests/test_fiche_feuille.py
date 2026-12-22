@@ -91,6 +91,18 @@ def main():
     assert len(pdf.pages) == 2 and tout.count("sans raccord.") == 24, tout
     print("  OK  écriture des nombres, laizes, textes longs imprimés en entier")
 
+    # Les libellés sont écrits par l'écran, dans la police des cases : le
+    # modèle les fournit, et la taille ne passe plus par cqw (zoom de Safari).
+    from app.services import of_pdf_generator
+    libelles = {t["t"] for t in fiche_pdf.cases_du_modele()["textes"]}
+    assert {"Fiche technique", "Rayons", "REMARQUES"} <= libelles, libelles
+    assert not any("§" in t for t in libelles), libelles
+    assert {"Matière", "Terminé :"} <= {t["t"] for t in of_pdf_generator.cases_du_modele()["textes"]}
+    assert os.path.isfile(os.path.join(RACINE, "data", "of_modele_fond.png"))
+    js = open(os.path.join(RACINE, "static", "mysifa_prod_core.js"), encoding="utf-8").read()
+    assert js.count("cqw") - js.count("var(--fu,1cqw)") <= 1, "taille de feuille en cqw"
+    print("  OK  libellés écrits par l'écran, OF et fiche")
+
     print("\nTous les cas passent.")
 
 

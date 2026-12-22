@@ -2891,6 +2891,30 @@ async function ofeLireScan(m,forcer){
   if(S.ofEditModal===m){ captureSaisie('ofe-',m); renderOfEditModal(); ofeAppliquerScan(m); }
 }
 window.ofeRelireScan=function(){ ofeLireScan(S.ofEditModal,true); };
+/* Libellés d'une feuille (OF, fiche technique), écrits par l'écran dans la
+   police des cases (22/12/2026). Dans l'image du fond, leur police et leur
+   netteté différaient de celles des valeurs. SVG : ligne de base exacte,
+   même échelle que la feuille. */
+function feuilleTextes(modele){
+  const P=modele.page;
+  // Juste après l'insertion de la feuille, avant l'affichage.
+  Promise.resolve().then(feuilleMesurer);
+  return '<svg class="ofe-textes" aria-hidden="true" viewBox="0 0 '+P.l+' '+P.h+'" preserveAspectRatio="none">'+
+    (modele.textes||[]).map(function(t){
+      return '<text x="'+t.x+'" y="'+t.y+'" font-size="'+t.taille+'"'+(t.gras?' font-weight="700"':'')+'>'+escHtml(t.t)+'</text>';
+    }).join('')+'</svg>';
+}
+/* Taille des textes de la feuille : --fu = 1 % de sa largeur, mesurée. L'unité
+   CSS cqw ferait pareil, mais Safari lui applique deux fois le zoom de la
+   page : à 85 %, les valeurs sortaient 15 % plus petites que les libellés. */
+function feuilleMesurer(){
+  document.querySelectorAll('.ofe-feuille,.fce-feuille').forEach(function(f){
+    if(_feuilleObs&&!f._mesuree){ f._mesuree=true; _feuilleObs.observe(f); }
+    if(f.clientWidth) f.style.setProperty('--fu',(f.clientWidth/100)+'px');
+  });
+}
+const _feuilleObs=window.ResizeObserver?new ResizeObserver(feuilleMesurer):null;
+function feuilleTaille(pt,largeur){ return 'calc('+(pt/largeur*100)+' * var(--fu,1cqw))'; }
 let _ofeModele=null, _ofeModeleEnCours=false;
 function ofeSurFeuille(){ return window.innerWidth>=900; }
 function ofeChargerModele(){
@@ -2995,7 +3019,7 @@ function ofeFeuilleHtml(m){
     return '<div style="padding:28px 16px;text-align:center;font-size:13px;color:var(--muted)">Chargement de l\'OF…</div>';
   }
   const P=_ofeModele.page;
-  const pos=c=>'left:'+(c.x/P.l*100)+'%;top:'+(c.y/P.h*100)+'%;width:'+(c.l/P.l*100)+'%;height:'+(c.h/P.h*100)+'%;font-size:'+(c.taille/P.l*100)+'cqw';
+  const pos=c=>'left:'+(c.x/P.l*100)+'%;top:'+(c.y/P.h*100)+'%;width:'+(c.l/P.l*100)+'%;height:'+(c.h/P.h*100)+'%;font-size:'+feuilleTaille(c.taille,P.l);
   const val=(id,col)=>{
     const v=(m._dom&&m._dom[id]!==undefined)?m._dom[id]:m[col];
     return v==null?'':String(v);
@@ -3036,7 +3060,7 @@ function ofeFeuilleHtml(m){
     return '<input id="'+escAttr(id)+'" data-libre="'+escAttr(c.cle)+'" class="ofe-case" type="text" maxlength="60" autocomplete="off" value="'+escAttr(v)+'" style="'+pos(c)+'">';
   }).join('');
   const b=_ofeModele.bobinettes;
-  const bob=b.y.map((y,i)=>'<div class="ofe-bobinette" id="ofe-bob-'+i+'" style="left:'+(b.x/P.l*100)+'%;top:'+((y-b.taille)/P.h*100)+'%;font-size:'+(b.taille/P.l*100)+'cqw"></div>').join('');
+  const bob=b.y.map((y,i)=>'<div class="ofe-bobinette" id="ofe-bob-'+i+'" style="left:'+(b.x/P.l*100)+'%;top:'+((y-b.taille)/P.h*100)+'%;font-size:'+feuilleTaille(b.taille,P.l)+'"></div>').join('');
   // Case « Terminé » (09/12/2026) : cochée par l'ADV quand elle a saisi son
   // retour de prod, comme dans Access. Le PDF pose la même croix
   // (of_pdf_generator._TERMINE_CASE).
@@ -3058,7 +3082,7 @@ function ofeFeuilleHtml(m){
       'background:var(--bg);color:var(--text);font-size:12.5px;line-height:1.45"><strong>Retour de prod.</strong>'+ofeRetourProposeHtml(m)+'</div>':'');
   const style='<style>.ofe-feuille .ofe-a-saisir:placeholder-shown{box-shadow:inset 0 0 0 2px var(--warn)}'+
     '.ofe-feuille .ofe-a-saisir::placeholder{color:var(--muted);opacity:.75;font-style:italic}</style>';
-  return style+bandeau+'<div class="ofe-feuille" style="background-image:url(/api/of/modele.png)">'+cases+libres+term+bob+'</div>';
+  return style+bandeau+'<div class="ofe-feuille" style="background-image:url(/api/of/modele.png?fond=1)">'+feuilleTextes(_ofeModele)+cases+libres+term+bob+'</div>';
 }
 /* Cases qui découlent du calcul (19/11/2026) : verrouillées sur la feuille.
    Le cadenas les ouvre pour forcer une valeur, qui reste alors signalée dans
@@ -6050,7 +6074,7 @@ function fceSurFeuille(){ return window.innerWidth>=900&&_fceModele!==false; }
 function fceChargerModele(){
   if(_fceModele!==null) return Promise.resolve(_fceModele);
   if(_fceModeleEnCours) return _fceModeleEnCours;
-  const fond=fetch('/api/fiches-techniques/modele.png?e=5',{credentials:'include'})
+  const fond=fetch('/api/fiches-techniques/modele.png?fond=1',{credentials:'include'})
     .then(function(r){ if(!r.ok) throw new Error('Fond de la fiche indisponible.'); return r.blob(); })
     .then(function(b){
       const url=URL.createObjectURL(b);
@@ -6081,7 +6105,7 @@ function fceFeuilleHtml(m){
     return '<div style="padding:28px 16px;text-align:center;font-size:13px;color:var(--muted)">Chargement de la fiche…</div>';
   }
   const P=_fceModele.page;
-  const pos=c=>'left:'+(c.x/P.l*100)+'%;top:'+(c.y/P.h*100)+'%;width:'+(c.l/P.l*100)+'%;height:'+(c.h/P.h*100)+'%;font-size:'+(c.taille/P.l*100)+'cqw;font-weight:'+(c.gras?700:400);
+  const pos=c=>'left:'+(c.x/P.l*100)+'%;top:'+(c.y/P.h*100)+'%;width:'+(c.l/P.l*100)+'%;height:'+(c.h/P.h*100)+'%;font-size:'+feuilleTaille(c.taille,P.l)+';font-weight:'+(c.gras?700:400);
   const val=(id,col)=>{
     const v=(m._dom&&m._dom[id]!==undefined)?m._dom[id]:m[col];
     return v==null?'':String(v);
@@ -6120,14 +6144,14 @@ function fceFeuilleHtml(m){
     const encre=/^fce-t[123]-(pantone|couleur)$/.test(id);
     const teinte=!/^fce-t[123]-couleur$/.test(id)?'':
       '<span class="fce-teinte" id="'+id.replace('-couleur','-teinte')+'" style="position:absolute;display:none;pointer-events:none;box-sizing:border-box;border:1px solid #000;transform:translate(-100%,-50%);'+
-      'left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%;width:'+(FCE_TEINTE_PT/P.l*100)+'cqw;height:'+(FCE_TEINTE_PT/P.l*100)+'cqw"></span>';
+      'left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%;width:'+feuilleTaille(FCE_TEINTE_PT,P.l)+';height:'+feuilleTaille(FCE_TEINTE_PT,P.l)+'"></span>';
     return '<input id="'+id+'" class="ofe-case fce-case" type="text" autocomplete="off" data-libelle="'+lib+'"'+
       (type==='num'?' inputmode="decimal"':type==='int'?' inputmode="numeric"':'')+
       (type==='lect'?' readonly tabindex="-1" title="Date de la fiche, non modifiable ici"':'')+
       (encre?' title="'+escAttr(val(id,c.cle))+'"':'')+
-      ' value="'+escAttr(type==='lect'?val(id,c.cle).replace(/^(\d{4})-(\d\d)-(\d\d).*$/,'$3/$2/$1'):val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+((FCE_TEINTE_PT+3)/P.l*100)+'cqw':'')+'">'+cadenas+teinte;
+      ' value="'+escAttr(type==='lect'?val(id,c.cle).replace(/^(\d{4})-(\d\d)-(\d\d).*$/,'$3/$2/$1'):val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+feuilleTaille(FCE_TEINTE_PT+3,P.l):'')+'">'+cadenas+teinte;
   }).join('');
-  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url('+(_fceFondUrl||'/api/fiches-techniques/modele.png?e=5')+')">'+cases+'</div>';
+  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url('+(_fceFondUrl||'/api/fiches-techniques/modele.png?fond=1')+')">'+feuilleTextes(_fceModele)+cases+'</div>';
 }
 
 async function fceChoisirArticle(code1,code2){
@@ -6474,10 +6498,12 @@ function fceAjusterPantones(overlay){
 }
 window.addEventListener('resize',function(){
   const ov=document.getElementById('fiche-edit-overlay');
+  feuilleMesurer();
   if(ov) fceAjusterPantones(ov);
 });
 function fceSuivreTeintes(overlay){
   fceStyleTeintes();
+  feuilleMesurer();
   fceAjusterPantones(overlay);
   [1,2,3].forEach(function(i){
     const pan=document.getElementById('fce-t'+i+'-pantone');

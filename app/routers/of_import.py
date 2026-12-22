@@ -1539,12 +1539,15 @@ def fiche_modele(request: Request):
 
 
 @router.get("/api/fiches-techniques/modele.png")
-def fiche_modele_image(request: Request):
-    """La fiche vierge en image, fond de la feuille à l'écran."""
+def fiche_modele_image(request: Request, fond: int = 0):
+    """La fiche vierge en image, fond de la feuille à l'écran.
+
+    `fond=1` : traits et aplats seuls, l'écran écrit les libellés. Sans lui,
+    l'image complète, pour une page ouverte avant le 22/12/2026."""
     get_current_user(request)
     from app.services.fiche_pdf import fond_png
     try:
-        png = fond_png()
+        png = fond_png(sans_texte=bool(fond))
     except Exception as exc:
         # Sans fond, l'écran garde le formulaire (repli prévu côté client).
         raise HTTPException(status_code=503, detail="Fond de la fiche indisponible : %s" % exc) from exc
@@ -2891,10 +2894,11 @@ def of_modele(request: Request):
 
 
 @router.get("/api/of/modele.png")
-def of_modele_image(request: Request):
-    """Le modèle vierge de l'OF en image, fond de la feuille à l'écran."""
+def of_modele_image(request: Request, fond: int = 0):
+    """Le modèle vierge de l'OF en image, fond de la feuille à l'écran.
+    `fond=1` : sans les libellés, que l'écran écrit lui-même."""
     _require_of_access(request)
-    chemin = os.path.join(BASE_DIR, "data", "of_modele.png")
+    chemin = os.path.join(BASE_DIR, "data", "of_modele_fond.png" if fond else "of_modele.png")
     if not os.path.isfile(chemin):
         raise HTTPException(status_code=503, detail="Modèle d'OF introuvable sur le serveur.")
     return FileResponse(chemin, media_type="image/png",

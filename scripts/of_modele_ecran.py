@@ -1,8 +1,11 @@
 """
 Prépare l'OF à l'écran à partir du modèle vierge `data/of_template.pdf`.
 
-Produit deux fichiers que l'application lit telle quelle :
+Produit trois fichiers que l'application lit telle quelle :
 
+- `data/of_modele_fond.png` : traits et aplats du modèle, sans ses libellés.
+  L'écran les écrit lui-même, dans la police des cases, d'après les `textes`
+  du relevé : dans l'image, l'écart de police se voyait ;
 - `data/of_modele.png` : le modèle en image, fond de la feuille corrigée à
   l'écran (fenêtre OF de MyProd, au-delà de 900 px) ;
 - `data/of_modele_cadres.json` : les cadres du modèle, relevés sur ses traits
@@ -26,6 +29,7 @@ import pypdfium2
 
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELE = os.path.join(RACINE, "data", "of_template.pdf")
+FOND = os.path.join(RACINE, "data", "of_modele_fond.png")
 IMAGE = os.path.join(RACINE, "data", "of_modele.png")
 CADRES = os.path.join(RACINE, "data", "of_modele_cadres.json")
 
@@ -100,16 +104,41 @@ def relever(page):
     return sortie
 
 
+def libelles(page):
+    """Les libellés du modèle : texte, x, ligne de base, taille, graisse."""
+    sortie = []
+    for police in {c["fontname"] for c in page.chars}:
+        # F1 est la police grasse du modèle. F3 (bloc Date/Heure) porte des
+        # barres à remplir, espacées à la main : mot par mot, à leur place.
+        garder = not police.endswith("F3")
+        zone = page.filter(lambda o, p=police: o["object_type"] != "char" or o["fontname"] == p)
+        for m in zone.extract_words(keep_blank_chars=garder, x_tolerance=2, extra_attrs=["size"]):
+            texte = m["text"]
+            if not texte.strip():
+                continue
+            marge = len(texte) - len(texte.lstrip())
+            sortie.append({"t": texte.strip(), "x": round(m["x0"] + marge * 0.278 * m["size"], 1),
+                           "y": round(m["bottom"] - 0.21 * m["size"], 1),
+                           "taille": round(m["size"], 1), "gras": police.endswith("F1")})
+    return sorted(sortie, key=lambda t: (t["y"], t["x"]))
+
+
 def main():
     pdf = pdfplumber.open(MODELE)
     cadres = relever(pdf.pages[0])
     with open(CADRES, "w", encoding="utf-8") as f:
         mots = [{"x0": round(m["x0"], 1), "y0": round(m["top"], 1), "x1": round(m["x1"], 1),
                  "y1": round(m["bottom"], 1)} for m in pdf.pages[0].extract_words()]
-        json.dump({"modele": "of_template.pdf", "cadres": cadres, "mots": mots}, f,
+        json.dump({"modele": "of_template.pdf", "cadres": cadres, "mots": mots,
+                   "textes": libelles(pdf.pages[0])}, f,
                   ensure_ascii=False, indent=0)
-    image = pypdfium2.PdfDocument(MODELE)[0].render(scale=2.4).to_pil().convert("RGB")
+    page = pypdfium2.PdfDocument(MODELE)[0]
+    image = page.render(scale=2.4).to_pil().convert("RGB")
     image.quantize(colors=64, dither=0).save(IMAGE, optimize=True)
+    for objet in list(page.get_objects(filter=[pypdfium2.raw.FPDF_PAGEOBJ_TEXT], max_depth=1)):
+        page.remove_obj(objet)
+    page.gen_content()
+    page.render(scale=4).to_pil().convert("RGB").quantize(colors=64, dither=0).save(FOND, optimize=True)
     print("%d cadres relevés, image %dx%d." % (len(cadres), image.width, image.height))
 
 

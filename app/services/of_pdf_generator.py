@@ -386,7 +386,7 @@ def cases_du_modele() -> dict:
     tx0, ty0, tx1, ty1 = _TERMINE_CASE
     termine = {"x": tx0, "y": ty0, "l": round(tx1 - tx0, 1), "h": round(ty1 - ty0, 1)}
     return {"page": {"l": _PAGE_W, "h": _PAGE_H}, "cases": cases, "zones": zones, "libres": libres,
-            "termine": termine,
+            "termine": termine, "textes": list(_releve().get("textes") or ()),
             "bobinettes": {"x": _BOBINETTES_X, "y": _BOBINETTES_Y, "taille": 10}}
 
 
