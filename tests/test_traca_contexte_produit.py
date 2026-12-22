@@ -189,6 +189,41 @@ for col in ("thSort('ref','N° OF')", "thSort('produit','Réf. produit')", "thSo
     check("colonne " + col, col in js, True)
 
 
+print("\n6. Fiche de tracabilite PDF : un seul document, sur toutes les saisies")
+from app.routers import traca  # noqa: E402
+
+with get_db() as conn:
+    for i in range(60):
+        conn.execute(
+            """INSERT INTO production_data
+                 (operateur, date_operation, operation, operation_code, machine, no_dossier,
+                  quantite_traitee, est_annule, data)
+               VALUES ('Op', ?, '03 Production', '03', 'Machine test', 'D-LONG', 10, ?, '{}')""",
+            (f"2026-05-{1 + i // 3:02d}T{8 + i % 3:02d}:00:00", 1 if i == 59 else 0))
+    conn.execute(
+        """INSERT INTO planning_entries (machine_id, position, reference, client, ref_produit, statut)
+           VALUES (?, 90, 'D-LONG', 'C', '1/0001', 'termine')""", (mid,))
+    conn.commit()
+    ch = traca._chaine_dossier(conn, "D-LONG")
+    vide = traca._chaine_dossier(conn, "D-INCONNU")
+p = ch["production"]
+check("resume au-dela de 50 saisies, annulees exclues",
+      (p["nb_saisies"], p["quantite"], p["fin"]), (59, 590.0, "2026-05-20T09:00:00"))
+check("les saisies ne rendent pas la chaine incomplete", ch["synthese"]["tronque"], False)
+check("reference produit dans la chaine", ch["dossier"]["ref_produit"], "1/0001")
+check("dossier sans saisie : pas de production", vide["production"], None)
+
+fab.get_current_user = lambda request: {"id": 1, "role": "superadmin"}
+rapport = fab.get_tracabilite_dossier("D-LONG", None)
+check("le rapport du dossier porte la meme chaine", rapport["chaine"], ch)
+for page in ("prod_page.py", "planning_page.py", "fabrication_page.py"):
+    src = Path("app/web", page).read_text(encoding="utf-8")
+    check(page + " charge la fiche PDF", "mysifa_traceur_pdf.js?v=" in src, True)
+    check(page + " n'imprime plus l'ecran", "window.print()\">Exporter PDF" in src
+          or "onClick:()=>window.print()},\n            'Exporter PDF'" in src, False)
+check("MyProd non plus", "window.print()},'Exporter PDF'" in js, False)
+
+
 print()
 if ko:
     print(f"ECHEC — {ko} verification(s) en erreur.")

@@ -3256,21 +3256,17 @@ def get_tracabilite_dossier(no_dossier: str, request: Request):
     # rapport de conformité matière — qui est la partie exigible en atelier —
     # doit continuer à sortir.
     parcours: dict = {"lots": [], "mouvements": [], "expeditions": [], "ruptures": []}
+    # `chaine` part telle quelle dans la réponse : c'est elle que met en page
+    # le PDF (static/mysifa_traceur_pdf.js), le même depuis tous les écrans.
+    chaine = None
     try:
-        from app.routers.traca import (
-            _lots_du_dossier,
-            _mouvements_des_lots,
-            _expeditions_du_dossier,
-        )
+        from app.routers.traca import _chaine_dossier
 
         ref_canon = (dossier_out.get("reference") or ref or "").strip()
         with get_db() as conn:
-            lots = _lots_du_dossier(conn, ref_canon)
-            parcours["lots"] = lots
-            parcours["mouvements"] = _mouvements_des_lots(
-                conn, [l["id"] for l in lots], ref_canon
-            )
-            parcours["expeditions"] = _expeditions_du_dossier(conn, ref_canon)
+            chaine = _chaine_dossier(conn, ref_canon)
+        for cle in ("lots", "mouvements", "expeditions"):
+            parcours[cle] = chaine[cle]
     except Exception:
         parcours["indisponible"] = True
 
@@ -3300,6 +3296,7 @@ def get_tracabilite_dossier(no_dossier: str, request: Request):
         "dossier": dossier_out,
         "bobines": bobines,
         "parcours": parcours,
+        "chaine": chaine,
         "motifs_absence_matiere": motifs_absence,
         "bobines_non_rattachees": non_rattachees,
         "synthese": {

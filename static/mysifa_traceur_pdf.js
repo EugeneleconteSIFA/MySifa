@@ -1,20 +1,23 @@
-/* MySifa — export PDF du Traceur (MyProd › Traçabilité › Traceur)
+/* MySifa — fiche de traçabilité en PDF
  *
- * Document de traçabilité à remettre : à un auditeur FSC, à un client qui
- * réclame, à un responsable qualité. Il reprend la chaîne affichée à l'écran,
- * dans le même ordre de lecture (amont → aval), mais en tableaux compacts :
- * une ligne par bobine, par lot, par expédition.
+ * Un seul document pour tous les écrans : le Traceur (MyProd) et le rapport de
+ * traçabilité d'un dossier (MyProd, Planning, Saisie Prod). Il se remet à un
+ * auditeur FSC, à un client qui réclame, à un responsable qualité.
  *
- * Ce module ne calcule rien et ne va rien chercher : il reçoit la réponse de
- * /api/traca/chaine telle que l'écran l'a reçue. Le PDF ne peut donc pas dire
- * autre chose que l'écran — ni plus, ni moins. Les ruptures (« ce que cette
- * chaîne ne démontre pas ») et les liens reconstitués y figurent aussi.
+ * Ordre de lecture : ce qu'on a tracé, le verdict FSC s'il y en a un, la chaîne
+ * en une ligne (matière → production → stock → expédition), ce qu'elle ne
+ * démontre pas, puis le détail. Ce qui se répète (fournisseur, certificat,
+ * désignation) est écrit une fois en tête de groupe, pas à chaque ligne : c'est
+ * ce qui permet des caractères de 9 à 10 points sur une A4.
  *
- * Impression en noir et blanc : aucune information ne passe par la couleur
- * seule. Les états se lisent dans le texte (« Oui », « Écart », « R »).
+ * Ce module ne va rien chercher : il reçoit une chaîne au format de
+ * /api/traca/chaine (champ `chaine` de /api/fabrication/tracabilite).
  *
- * Le document s'écrit dans une fenêtre ouverte par l'appelant, puis passe par
- * la boîte d'impression du navigateur (« Enregistrer au format PDF »).
+ * Charte des documents imprimés MySifa (affiches, livrets) : cyan, cartes
+ * arrondies, pictos au trait, fond blanc. La couleur accompagne le texte sans
+ * jamais le remplacer : la fiche se lit aussi sur une imprimante noir et blanc.
+ *
+ *   MySifaTraceurPdf.ouvrir(chaine, {editePar, typeLabels}, surErreur)
  */
 (function(){
   'use strict';
@@ -51,31 +54,95 @@
 
   function estFsc(claim){ return !!claim && claim !== 'non_fsc'; }
 
-  // Marqueur « lien reconstitué ». Le sens est rappelé en légende en fin de
-  // document dès qu'il apparaît une fois.
+  function pluriel(n, mot, pl){ return nombre(n) + ' ' + (n > 1 ? (pl || mot + 's') : mot); }
+
+  // « 907 - DENIS Alan » → « DENIS Alan » : le matricule n'apprend rien au lecteur.
+  function personne(s){ return String(s == null ? '' : s).replace(/^\s*\d+\s*-\s*/, '').trim(); }
+
+  // Plage de jours : « 16/11/2026 » ou « 16/11 → 17/11/2026 ».
+  function plage(a, b){
+    var d = date(String(a || '').slice(0, 10)), f = date(String(b || '').slice(0, 10));
+    if(!d || !f || f === d) return d || f;
+    return (d.slice(6) === f.slice(6) ? d.slice(0, 5) : d) + ' → ' + f;
+  }
+
+  function uniques(liste){
+    return liste.filter(function(v, i){ return v && liste.indexOf(v) === i; });
+  }
+
+  // Regroupe en gardant l'ordre d'apparition.
+  function grouper(liste, cle){
+    var index = {}, out = [];
+    liste.forEach(function(x){
+      var k = 'k' + cle(x);
+      if(!index[k]){ index[k] = []; out.push(index[k]); }
+      index[k].push(x);
+    });
+    return out;
+  }
+
+  // Marqueur « lien reconstitué », expliqué en fin de document.
   function marqueR(flag, ctx){
     if(!flag) return '';
     ctx.reconstitue = true;
-    return ' <span class="tag" title="Lien reconstitué">R</span>';
+    return ' <span class="tag">reconstitué</span>';
   }
 
+  // Pictos au trait, grille 24, ceux de l'application.
+  var PICTOS = {
+    matieres: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',
+    production: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    stock: '<path d="M21 8v8a2 2 0 0 1-1 1.73l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.73l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/>',
+    mouvements: '<path d="M17 3l4 4-4 4M21 7H7M7 21l-4-4 4-4M3 17h14"/>',
+    expedition: '<path d="M1 4h14v12H1zM15 9h4l4 4v3h-8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+    dossiers: '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>',
+    ok: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>',
+    alerte: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
+  };
+  function picto(nom){
+    return '<svg class="picto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + PICTOS[nom] + '</svg>';
+  }
+  var PICTO_SECTION = {
+    'Matières consommées': 'matieres', 'Production': 'production', 'Lots de produit fini': 'stock',
+    'Mouvements de stock': 'mouvements', 'Expéditions': 'expedition', 'Expédition': 'expedition',
+    'Lots sortis sur ce BL': 'stock', 'Réception matière': 'matieres', 'Référence produit': 'stock',
+    'Dossiers concernés': 'dossiers', 'Réceptions de négoce': 'stock',
+    'Livraison directe (négoce)': 'expedition', 'Expédition hors production': 'expedition',
+  };
+
   // ── Briques de mise en page ─────────────────────────────────────────
-  function table(colonnes, lignes, classe){
+  // Une colonne { t, cls, si } dont `si` vaut false n'est pas imprimée : pas de
+  // colonne vide ni de colonne qui répète la même valeur.
+  function table(colonnes, lignes){
     if(!lignes.length) return '';
-    var th = colonnes.map(function(c){
-      return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + (c.w ? ' style="width:' + c.w + '"' : '') + '>' + esc(c.t) + '</th>';
+    var garde = colonnes.map(function(c){ return c.si !== false; });
+    var visible = function(v, i){ return garde[i]; };
+    var th = colonnes.filter(visible).map(function(c){
+      return '<th' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + esc(c.t) + '</th>';
     }).join('');
+    var cols = colonnes.filter(visible);
     var tr = lignes.map(function(cells){
-      return '<tr>' + cells.map(function(v, i){
-        var c = colonnes[i] || {};
-        return '<td' + (c.cls ? ' class="' + c.cls + '"' : '') + '>' + (v == null ? '' : v) + '</td>';
+      return '<tr>' + cells.filter(visible).map(function(v, i){
+        return '<td' + (cols[i].cls ? ' class="' + cols[i].cls + '"' : '') + '>' + (v == null || v === '' ? '—' : v) + '</td>';
       }).join('') + '</tr>';
     }).join('');
-    return '<table class="t' + (classe ? ' ' + classe : '') + '"><thead><tr>' + th + '</tr></thead><tbody>' + tr + '</tbody></table>';
+    return '<div class="carte"><table class="t"><thead><tr>' + th + '</tr></thead><tbody>' + tr + '</tbody></table></div>';
+  }
+
+  // Tête de groupe : ce qui vaut pour toutes les lignes du tableau qui suit.
+  function groupe(titre, compte, details, contenu){
+    return '<div class="groupe"><div class="groupe-t"><strong>' + esc(titre) + '</strong>'
+      + (compte ? '<span>' + esc(compte) + '</span>' : '') + '</div>'
+      + (details.length ? '<div class="groupe-d">' + details.map(function(d){
+        var c = /^NON CONFORME/.test(d) ? 'non' : /^Conforme/.test(d) ? 'oui' : '';
+        return c ? '<span class="' + c + '">' + esc(d) + '</span>' : esc(d);
+      }).join(' · ') + '</div>' : '')
+      + contenu + '</div>';
   }
 
   function section(titre, compte, contenu, vide){
-    var tete = '<h3>' + esc(titre) + (compte != null ? ' <span class="compte">' + esc(compte) + '</span>' : '') + '</h3>';
+    var tete = '<h3>' + (PICTO_SECTION[titre] ? picto(PICTO_SECTION[titre]) : '') + esc(titre) + (compte != null ? ' <span class="compte">' + esc(compte) + '</span>' : '') + '</h3>';
     if(!contenu) return '<section class="bloc">' + tete + '<p class="vide">' + esc(vide || 'Aucun élément enregistré.') + '</p></section>';
     return '<section class="bloc">' + tete + contenu + '</section>';
   }
@@ -87,9 +154,9 @@
 
   function encartRuptures(ruptures){
     if(!ruptures || !ruptures.length) return '';
-    return '<div class="ruptures"><div class="ruptures-t">Ce que cette chaîne ne démontre pas</div><ul>'
+    return '<div class="ruptures">' + picto('alerte') + '<div><div class="ruptures-t">Ce que cette chaîne ne démontre pas</div><ul>'
       + ruptures.map(function(r){ return '<li>' + esc(r) + '</li>'; }).join('')
-      + '</ul></div>';
+      + '</ul></div></div>';
   }
 
   function grilleInfos(paires){
@@ -101,146 +168,227 @@
   }
 
   // ── Sections d'une branche (un dossier et tout ce qui en découle) ──
-  // Même ordre que traceurBranche() dans mysifa_prod_core.js.
-  function sectionMatieres(ch, ctx){
-    var lignes = (ch.matieres || []).map(function(m, i){
-      var notes = [];
-      if(m.herite_de_dossier) notes.push('Héritée du dossier ' + m.herite_de_dossier + ', reprise sans rescan');
-      if(m.reception_ambigue) notes.push('Code présent dans plusieurs réceptions : origine non démontrable');
-      if(m.fsc_warning) notes.push('Écart FSC' + (m.fsc_warning_note ? ' : ' + m.fsc_warning_note : ''));
-      return [
-        String(i + 1),
-        '<span class="mono">' + esc(code(m.code_barre) || '—') + '</span>'
-          + notes.map(function(n){ return '<div class="note">' + esc(n) + '</div>'; }).join(''),
-        esc(m.fournisseur || '—'),
-        esc(m.fsc_claim_label || (estFsc(m.fsc_type_claim) ? m.fsc_type_claim : 'Non FSC')),
-        deuxLignes(m.certificat_fsc, m.fournisseur_licence),
-        '<span class="mono wrap">' + esc(m.lot_numero || '—') + '</span>',
-        deuxLignes(date(m.scanned_at), m.operateur),
-      ];
-    });
-    var t = table([
-      { t: 'N°', cls: 'n', w: '4%' },
-      { t: 'Code-barre bobine', w: '20%' },
-      { t: 'Fournisseur', w: '15%' },
-      { t: 'Allégation', w: '11%' },
-      { t: 'Certificat / licence', w: '15%' },
-      { t: 'Lot de réception', w: '19%' },
-      { t: 'Scan / opérateur', w: '16%' },
-    ], lignes);
+  function sectionMatieres(ch){
+    var mat = ch.matieres || [];
+    var rang = 0;
+    var t = grouper(mat, function(m){
+      return [m.fournisseur, m.certificat_fsc, m.fournisseur_licence, m.fsc_type_claim, m.fsc_conforme, !!m.reception_id].join('|');
+    }).map(function(g){
+      var m0 = g[0];
+      var details = [
+        m0.certificat_fsc ? 'Certificat ' + m0.certificat_fsc : '',
+        m0.fournisseur_licence ? 'Licence ' + m0.fournisseur_licence : '',
+        'Allégation : ' + (m0.fsc_claim_label || (estFsc(m0.fsc_type_claim) ? m0.fsc_type_claim : 'Non FSC')),
+        m0.reception_id ? '' : 'Réception non enregistrée',
+        m0.fsc_conforme === true ? 'Conforme à l\'exigence' : m0.fsc_conforme === false ? 'NON CONFORME à l\'exigence' : '',
+      ].filter(Boolean);
+      return groupe(m0.fournisseur || 'Fournisseur non renseigné', pluriel(g.length, 'bobine'), details, table([
+        { t: 'N°', cls: 'n' }, { t: 'Code-barre' },
+        { t: 'Lot de réception', si: g.some(function(m){ return m.lot_numero; }) },
+        { t: 'Scannée le', cls: 'd' }, { t: 'Opérateur' },
+      ], g.map(function(m){
+        var notes = [];
+        if(m.herite_de_dossier) notes.push('Reprise du dossier ' + m.herite_de_dossier + ', sans nouveau scan');
+        if(m.reception_ambigue) notes.push('Code présent dans plusieurs réceptions : origine non démontrable');
+        if(m.fsc_warning) notes.push('Écart FSC' + (m.fsc_warning_note ? ' : ' + m.fsc_warning_note : ''));
+        rang++;
+        return [
+          String(rang),
+          '<span class="code">' + esc(code(m.code_barre) || '—') + '</span>'
+            + notes.map(function(n){ return '<div class="note">' + esc(n) + '</div>'; }).join(''),
+          esc(m.lot_numero), esc(date(m.scanned_at)), esc(personne(m.operateur)),
+        ];
+      })));
+    }).join('');
 
     // Aucune bobine scannée : la réponse de l'opérateur est l'étape amont.
-    var motifs = (ch.motifs_absence || []).filter(function(m){ return String(m && m.motif || '').trim(); });
-    var tm = motifs.length ? '<div class="sous-t">Aucun code matière scanné — réponse de l\'opérateur à la clôture</div>' + table([
-      { t: 'Réponse', w: '52%' }, { t: 'Opérateur', w: '18%' }, { t: 'Machine', w: '14%' }, { t: 'Saisie le', w: '16%' },
-    ], motifs.map(function(m){
-      return ['« ' + esc(String(m.motif).trim()) + ' »<div class="note">Déclaratif : non vérifiable par la chaîne.</div>',
-              esc(m.operateur || ''), esc(m.machine || ''), esc(date(m.date_operation))];
-    })) : '';
+    var tm = (ch.motifs_absence || []).filter(function(m){ return String(m && m.motif || '').trim(); }).map(function(m){
+      return '<div class="citation"><p>« ' + esc(String(m.motif).trim()) + ' »</p><div>'
+        + esc(['Réponse de l\'opérateur à la clôture, déclarative', personne(m.operateur), m.machine, date(m.date_operation)].filter(Boolean).join(' · '))
+        + '</div></div>';
+    }).join('');
 
     var nr = (ch.non_rattachees || []);
-    var tn = nr.length ? '<div class="sous-t">Bobines présentes sur la machine, volontairement non rattachées</div>' + table([
-      { t: 'Code-barre', w: '34%' }, { t: 'Machine', w: '18%' }, { t: 'Motif', w: '48%' },
+    var tn = nr.length ? groupe('Sur la machine, volontairement non rattachées', pluriel(nr.length, 'bobine'), [], table([
+      { t: 'Code-barre' }, { t: 'Machine' }, { t: 'Motif' },
     ], nr.map(function(b){
-      return ['<span class="mono">' + esc(code(b.code_barre) || '—') + '</span>', esc(b.machine_nom || ''), esc(b.motif_label || b.motif || '')];
-    })) : '';
+      return ['<span class="code">' + esc(code(b.code_barre) || '—') + '</span>', esc(b.machine_nom), esc(b.motif_label || b.motif)];
+    }))) : '';
 
-    return section('Matières consommées', (ch.matieres || []).length + ' bobine(s)', t + tm + tn,
+    return section('Matières consommées', mat.length ? pluriel(mat.length, 'bobine') : null, t + tm + tn,
       'Aucune bobine scannée sur ce dossier.');
   }
 
   // Production : résumée, pas listée. Le détail des arrêts et reprises ne
   // démontre rien de la chaîne ; il reste consultable dans MyProd › Saisies.
   function sectionProduction(ch){
-    var s = (ch.saisies || []).filter(function(x){ return x && x.date_operation; });
-    if(!s.length) return section('Production', null, '', 'Aucune saisie de production enregistrée.');
-    var uniq = function(cle){
-      var vus = {}, out = [];
-      s.forEach(function(x){ var v = String(x[cle] || '').trim(); if(v && !vus[v]){ vus[v] = 1; out.push(v); } });
-      return out;
-    };
-    var qte = s.reduce(function(n, x){ var v = parseFloat(x.quantite_traitee); return n + (isFinite(v) ? v : 0); }, 0);
-    return section('Production', s.length + ' saisie(s)', grilleInfos([
-      ['Début', date(s[0].date_operation)],
-      ['Dernière saisie', date(s[s.length - 1].date_operation)],
-      ['Machine', uniq('machine').join(', ')],
-      ['Quantité traitée', qte ? nombre(qte) : ''],
-      ['Opérateurs', uniq('operateur').join(', ')],
+    var p = ch.production;
+    if(!p) return section('Production', null, '', 'Aucune saisie de production enregistrée.');
+    return section('Production', null, grilleInfos([
+      ['Début', date(p.debut)],
+      ['Dernière saisie', date(p.fin)],
+      ['Machine', (p.machines || []).join(', ')],
+      ['Quantité saisie', p.quantite ? nombre(p.quantite) : ''],
+      ['Opérateurs', uniques((p.operateurs || []).map(personne)).join(', ')],
     ]));
+  }
+
+  // Emplacement d'origine des lots créés par un déplacement (et non par la
+  // production) : sans lui, une palette déplacée se lit comme une seconde.
+  function originesDeplacement(ch){
+    var out = {};
+    (ch.mouvements || []).forEach(function(m){
+      var d = m.type_mouvement === 'entree' && m.lot_id && String(m.note || '').match(/^Déplacement depuis (.+)$/);
+      if(d) out[m.lot_id] = d[1];
+    });
+    return out;
   }
 
   function sectionLots(ch, ctx){
     var lots = ch.lots || [];
-    return section('Lots produits', lots.length + ' lot(s)', table([
-      { t: 'Lot', w: '9%' }, { t: 'Produit', w: '24%' }, { t: 'FSC', w: '8%' },
-      { t: 'Produit (qté)', cls: 'r', w: '12%' }, { t: 'Reste', cls: 'r', w: '10%' },
-      { t: 'Emplacement', w: '11%' }, { t: 'Entré le', w: '12%' }, { t: 'Expédié sur', w: '14%' },
-    ], lots.map(function(l){
-      var u = l.unite ? ' ' + l.unite : '';
-      var departs = (l.departs || []).map(function(d){ return 'BL ' + (d.no_bl || ('#' + d.id)); });
-      return [
-        '#' + esc(l.id) + marqueR(l.reconstitue, ctx),
-        deuxLignes(l.produit_ref, l.designation),
-        l.fsc ? (l.fsc_ecart ? 'Écart' : 'Oui') : 'Non',
-        esc(nombre(l.quantite_initiale) + u),
-        esc(nombre(l.quantite_restante) + u),
-        esc(l.emplacement || '—'),
-        esc(date(l.created_at || l.date_entree)),
-        departs.length ? esc(departs.join(', ')) : '<span class="muted">—</span>',
-      ];
-    })), 'Aucun lot de produit fini rattaché.');
+    var origines = originesDeplacement(ch);
+    var voirFsc = !!(ch.synthese || {}).fsc_requis || lots.some(function(l){ return l.fsc; });
+    var t = grouper(lots, function(l){ return [l.produit_ref, l.designation, l.unite].join('|'); }).map(function(g){
+      var l0 = g[0];
+      return groupe(l0.produit_ref || 'Produit', pluriel(g.length, 'lot'), [l0.designation, l0.unite ? 'Quantités en ' + l0.unite : ''].filter(Boolean), table([
+        { t: 'Lot' }, { t: 'Entré le', cls: 'd' }, { t: 'Origine' }, { t: 'Emplacement' },
+        { t: 'FSC', si: voirFsc },
+        { t: 'Quantité', cls: 'r' }, { t: 'Reste', cls: 'r' },
+        { t: 'Expédié sur', cls: 'd', si: g.some(function(l){ return (l.departs || []).length; }) },
+      ], g.map(function(l){
+        return [
+          '<strong>#' + esc(l.id) + '</strong>' + marqueR(l.reconstitue, ctx),
+          esc(date(l.created_at || l.date_entree)),
+          origines[l.id] ? 'Déplacé de ' + esc(origines[l.id]) : 'Entrée',
+          esc(l.emplacement),
+          l.fsc ? (l.fsc_ecart ? '<strong>Écart</strong>' : 'Oui') : 'Non',
+          esc(nombre(l.quantite_initiale)), esc(nombre(l.quantite_restante)),
+          (l.departs || []).map(function(d){ return 'BL ' + esc(d.no_bl || ('#' + d.id)); }).join('<br>'),
+        ];
+      })));
+    }).join('');
+    return section('Lots de produit fini', lots.length ? pluriel(lots.length, 'lot') : null, t, 'Aucun lot de produit fini rattaché.');
+  }
+
+  // Un déplacement s'enregistre en deux mouvements simultanés (sortie de A,
+  // entrée en B) : il se lit en une ligne « A → B ».
+  function fusionnerDeplacements(mv){
+    var pris = {}, out = [];
+    mv.forEach(function(m, i){
+      if(pris[i]) return;
+      var vers = m.type_mouvement === 'sortie' && String(m.note || '').match(/^Déplacement vers (.+)$/);
+      var depuis = m.type_mouvement === 'entree' && String(m.note || '').match(/^Déplacement depuis (.+)$/);
+      if((vers || depuis) && !m.fsc_ecart){
+        for(var j = i + 1; j < mv.length && mv[j].created_at === m.created_at; j++){
+          var x = mv[j];
+          var pair = !pris[j] && !x.fsc_ecart && x.quantite === m.quantite && x.type_mouvement !== m.type_mouvement
+            && x.emplacement === (vers || depuis)[1]
+            && x.note === (vers ? 'Déplacement depuis ' : 'Déplacement vers ') + m.emplacement;
+          if(!pair) continue;
+          pris[j] = true;
+          out.push({ created_at: m.created_at, type: 'Déplacement', quantite: m.quantite, created_by_name: m.created_by_name,
+            emplacement: vers ? m.emplacement + ' → ' + x.emplacement : x.emplacement + ' → ' + m.emplacement,
+            reconstitue: m.reconstitue || x.reconstitue });
+          return;
+        }
+      }
+      out.push(m);
+    });
+    return out;
   }
 
   function sectionMouvements(ch, ctx){
-    var mv = ch.mouvements || [];
+    var mv = fusionnerDeplacements(ch.mouvements || []);
     if(!mv.length) return '';
-    return section('Mouvements de stock', mv.length + ' mouvement(s)', table([
-      { t: 'Date', w: '16%' }, { t: 'Type', w: '12%' }, { t: 'Emplacement', w: '14%' },
-      { t: 'Quantité', cls: 'r', w: '12%' }, { t: 'Par', w: '16%' }, { t: 'Note', w: '30%' },
+    // La note automatique d'une entrée de production répète le dossier et la date.
+    var note = function(m){ return m.fsc_ecart_note || (/^Production dossier /.test(m.note || '') ? '' : (m.note || '')); };
+    return section('Mouvements de stock', pluriel(mv.length, 'mouvement'), table([
+      { t: 'Date', cls: 'd' }, { t: 'Mouvement' }, { t: 'Emplacement' }, { t: 'Quantité', cls: 'r' }, { t: 'Par' },
+      { t: 'Note', si: mv.some(function(m){ return m.fsc_ecart || note(m); }) },
     ], mv.map(function(m){
-      var lbl = m.type_mouvement === 'entree' ? 'Entrée' : m.type_mouvement === 'sortie' ? 'Sortie' : (m.type_mouvement || '');
-      return [esc(date(m.created_at)), esc(lbl) + marqueR(m.reconstitue, ctx), esc(m.emplacement || ''),
-              esc(nombre(m.quantite)), esc(m.created_by_name || ''),
-              (m.fsc_ecart ? '<strong>Écart FSC</strong> ' : '') + esc(m.fsc_ecart_note || m.note || '')];
+      var lbl = m.type || (m.type_mouvement === 'entree' ? 'Entrée' : m.type_mouvement === 'sortie' ? 'Sortie' : (m.type_mouvement || ''));
+      return [esc(date(m.created_at)), esc(lbl) + marqueR(m.reconstitue, ctx), esc(m.emplacement),
+              esc(nombre(m.quantite)), esc(m.created_by_name),
+              (m.fsc_ecart ? '<strong>Écart FSC</strong> ' : '') + esc(note(m))];
     })));
   }
 
-  function tableExpeditions(exps, ctx){
-    return table([
-      { t: 'BL', w: '13%' }, { t: 'Client', w: '27%' }, { t: 'Transporteur', w: '18%' },
-      { t: 'Enlèvement', w: '13%' }, { t: 'Destination', w: '13%' }, { t: 'Palettes', cls: 'r', w: '16%' },
+  function sectionExpeditions(ch, ctx){
+    var exps = ch.expeditions || [];
+    return section('Expéditions', exps.length ? pluriel(exps.length, 'expédition') : null, table([
+      { t: 'Bon de livraison' }, { t: 'Client' }, { t: 'Enlèvement', cls: 'd' }, { t: 'Transporteur' },
+      { t: 'Destination' }, { t: 'Palettes', cls: 'r' },
     ], exps.map(function(e){
       return ['<strong>' + esc(e.no_bl || ('#' + e.id)) + '</strong>' + marqueR(e.reconstitue, ctx),
-              esc(e.client || ''), esc(e.transporteur || ''), esc(date(e.date_enlevement)),
-              esc(e.code_postal_destination || ''), esc(e.nb_palette != null ? nombre(e.nb_palette) : '')];
-    }));
+              esc(e.client), esc(date(e.date_enlevement)), esc(e.transporteur),
+              esc(e.code_postal_destination), esc(nombre(e.nb_palette))];
+    })), 'Aucune expédition rattachée.');
   }
 
-  function sectionExpeditions(ch, ctx){
-    var e = ch.expeditions || [];
-    return section('Expéditions', e.length + ' expédition(s)', tableExpeditions(e, ctx),
-      'Aucune expédition rattachée.');
+  // Exigence FSC et résultat, en toutes lettres. Rien si le dossier n'exige rien.
+  function verdict(s){
+    if(!s.fsc_requis) return '';
+    var n = s.nb_bobines || 0, ok = s.nb_bobines_conformes || 0;
+    var etat = !n ? 'Non démontré' : ok === n ? 'Conforme' : 'Non conforme';
+    var detail = !n ? 'aucune bobine scannée'
+      : ok === n ? pluriel(n, 'bobine') + ' sur ' + n + ' à l\'exigence'
+      : pluriel(n - ok, 'bobine') + ' sur ' + n + ' en écart';
+    return '<div class="verdict' + (etat === 'Conforme' ? '' : ' ecart') + '">' + picto(etat === 'Conforme' ? 'ok' : 'alerte') + '<strong>' + etat + '</strong>'
+      + '<span>' + esc((s.fsc_type_requis_label || 'FSC') + ' exigé — ' + detail) + '</span></div>';
   }
 
-  function corpsBranche(ch, ctx){
-    return sectionMatieres(ch, ctx) + sectionProduction(ch) + sectionLots(ch, ctx)
+  // La chaîne en une ligne : quatre étapes, une étape manquante se voit.
+  function frise(ch){
+    var mat = ch.matieres || [], p = ch.production, lots = ch.lots || [], exps = ch.expeditions || [];
+    var origines = originesDeplacement(ch);
+    var deplaces = lots.filter(function(l){ return origines[l.id]; }).length;
+    var jours = exps.map(function(e){ return String(e.date_enlevement || '').slice(0, 10); }).filter(Boolean).sort();
+    var etapes = [
+      ['Matières', 'matieres', mat.length && pluriel(mat.length, 'bobine'), uniques(mat.map(function(m){ return m.fournisseur; })).join(', ')],
+      ['Production', 'production', p && ((p.machines || []).join(', ') || 'Enregistrée'), p && plage(p.debut, p.fin)],
+      ['Stock', 'stock', lots.length && pluriel(lots.length, 'lot'), deplaces ? 'dont ' + deplaces + ' par déplacement' : ''],
+      ['Expédition', 'expedition', exps.length && pluriel(exps.length, 'BL', 'BL'), plage(jours[0], jours[jours.length - 1])],
+    ];
+    return '<div class="frise">' + etapes.map(function(e){
+      return '<div class="etape' + (e[2] ? '' : ' manque') + '">' + picto(e[1]) + '<div class="etape-l">' + e[0] + '</div><div class="etape-v">'
+        + esc(e[2] || 'Aucune trace') + '</div>' + (e[2] && e[3] ? '<div class="etape-d">' + esc(e[3]) + '</div>' : '') + '</div>';
+    }).join('') + '</div>';
+  }
+
+  function infosDossier(ch, ident){
+    var d = ch.dossier || {};
+    return grilleInfos([
+      ['Client', d.client],
+      ['Réf. produit', d.ref_produit || uniques((ch.lots || []).map(function(l){ return l.produit_ref; })).join(', ')],
+      d.numero_of && d.numero_of !== ident ? ['N° d\'OF', d.numero_of] : null,
+      ['Machine prévue', d.machine_nom],
+      ['Livraison prévue', date(d.date_livraison)],
+      ['Exigence FSC', (ch.synthese || {}).fsc_requis ? '' : 'Aucune'],
+      ['Désignation', d.description],
+    ]);
+  }
+
+  // Un dossier : l'essentiel d'abord, le détail ensuite.
+  function corpsBranche(ch, ctx, ident){
+    var s = ch.synthese || {};
+    return infosDossier(ch, ident) + verdict(s) + frise(ch) + encartRuptures(s.ruptures)
+      + sectionMatieres(ch) + sectionProduction(ch) + sectionLots(ch, ctx)
       + sectionMouvements(ch, ctx) + sectionExpeditions(ch, ctx);
   }
 
-  // ── Synthèse chiffrée ───────────────────────────────────────────────
-  function synthese(s){
-    var stats = [];
-    if(s.nb_bobines != null) stats.push(['Bobines', s.nb_bobines]);
-    if(s.nb_bobines_conformes != null) stats.push(['Dont conformes', s.nb_bobines_conformes]);
-    if(s.nb_lots != null) stats.push(['Lots produits', s.nb_lots]);
-    if(s.nb_lots_fsc != null) stats.push(['Dont FSC', s.nb_lots_fsc]);
-    if(s.nb_dossiers != null) stats.push(['Dossiers', s.nb_dossiers]);
-    if(s.nb_lots_expedies != null) stats.push(['Lots expédiés', s.nb_lots_expedies]);
-    if(s.nb_expeditions != null) stats.push(['Expéditions', s.nb_expeditions]);
-    if(!stats.length) return '';
-    return '<div class="kpis">' + stats.map(function(k){
-      return '<div class="kpi"><div class="kpi-l">' + esc(k[0]) + '</div><div class="kpi-v">' + esc(k[1]) + '</div></div>';
-    }).join('') + '</div>';
+  function refBranche(b){ return (b.racine && b.racine.id) || (b.dossier || {}).reference || '—'; }
+
+  // Plusieurs dossiers : la liste avant le détail, pour savoir ce qui suit.
+  function sommaire(branches){
+    if(branches.length < 2) return '';
+    return section('Dossiers concernés', pluriel(branches.length, 'dossier'), table([
+      { t: 'Dossier' }, { t: 'Client' }, { t: 'Production', cls: 'd' }, { t: 'Bobines', cls: 'r' }, { t: 'Lots', cls: 'r' }, { t: 'Expédié sur' },
+    ], branches.map(function(b){
+      var p = b.production || {};
+      return ['<strong>' + esc(refBranche(b)) + '</strong>', esc((b.dossier || {}).client), esc(plage(p.debut, p.fin)),
+              String((b.matieres || []).length), String((b.lots || []).length),
+              esc((b.expeditions || []).map(function(e){ return 'BL ' + (e.no_bl || ('#' + e.id)); }).join(', '))];
+    })));
   }
 
   // ── Point d'entrée autre qu'un dossier : ce qu'on a tracé ──────────
@@ -289,9 +437,9 @@
         ]));
       }
       var le = ch.lots_expedies || [];
-      out += section('Lots sortis sur ce BL', le.length + ' lot(s)', table([
-        { t: 'Lot', w: '10%' }, { t: 'Produit', w: '30%' }, { t: 'Dossier', w: '16%' }, { t: 'FSC', w: '8%' },
-        { t: 'Quantité', cls: 'r', w: '12%' }, { t: 'Sortie le', w: '12%' }, { t: 'Par', w: '12%' },
+      out += section('Lots sortis sur ce BL', le.length ? pluriel(le.length, 'lot') : null, table([
+        { t: 'Lot' }, { t: 'Produit' }, { t: 'Dossier' }, { t: 'FSC' },
+        { t: 'Quantité', cls: 'r' }, { t: 'Sortie le', cls: 'd' }, { t: 'Par' },
       ], le.map(function(l){
         return ['#' + esc(l.lot_id) + marqueR(l.lot_reconstitue, ctx), deuxLignes(l.produit_ref, l.designation),
                 esc(l.no_dossier || ''), l.fsc ? 'Oui' : 'Non', esc(nombre(l.quantite) + (l.unite ? ' ' + l.unite : '')),
@@ -305,11 +453,11 @@
       ]));
       var ng = ch.negoce || [];
       if(ng.length){
-        out += section('Réceptions de négoce', ng.length + ' réception(s)', table([
-          { t: 'Lot', w: '18%' }, { t: 'Fournisseur', w: '22%' }, { t: 'BL', w: '14%' }, { t: 'Allégation', w: '14%' },
-          { t: 'Licence', w: '12%' }, { t: 'Quantité', cls: 'r', w: '10%' }, { t: 'Reçue le', w: '10%' },
+        out += section('Réceptions de négoce', pluriel(ng.length, 'réception'), table([
+          { t: 'Lot' }, { t: 'Fournisseur' }, { t: 'BL' }, { t: 'Allégation' },
+          { t: 'Licence' }, { t: 'Quantité', cls: 'r' }, { t: 'Reçue le', cls: 'd' },
         ], ng.map(function(n){
-          return ['<span class="mono wrap">' + esc(n.lot_numero || '') + '</span>', esc(n.fournisseur_nom || ''), esc(n.bon_livraison || ''),
+          return ['<span class="code">' + esc(n.lot_numero || '') + '</span>', esc(n.fournisseur_nom || ''), esc(n.bon_livraison || ''),
                   esc(n.fsc_claim_label || ''), esc(n.licence_fournisseur || ''),
                   esc(nombre(n.quantite) + (n.unite ? ' ' + n.unite : '')), esc(date(n.date_reception))];
         })));
@@ -322,128 +470,130 @@
   // Sortie imprimée : niveaux de gris uniquement, lisibles en noir et blanc.
   function feuille(piedGauche){
     return [
-      ':root{--ink:#111;--text2:#333;--muted:#666;--line:#bbb;--soft:#f2f2f2;--strong:#000}', // hex-ok sortie PDF
-      '*{box-sizing:border-box}',
-      'html,body{margin:0;background:#fff;color:var(--ink);font:9.5px/1.4 "Segoe UI",Roboto,Helvetica,Arial,sans-serif}', // hex-ok sortie PDF
-      '@page{size:A4 portrait;margin:14mm 12mm 16mm 12mm;',
-      '  @bottom-left{content:' + cssStr(piedGauche) + ';font:8px "Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--muted)}',
-      '  @bottom-right{content:"Page " counter(page) " / " counter(pages);font:8px "Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--muted)}}',
-      '.page{max-width:186mm;margin:0 auto;padding:16px 0 24px}',
-      '.barre{position:sticky;top:0;z-index:2;display:flex;gap:12px;align-items:center;padding:10px 18px;background:var(--soft);border-bottom:1px solid var(--line);font-size:12px}',
-      '.barre button{font:inherit;font-weight:600;padding:6px 14px;border-radius:5px;border:1px solid var(--strong);background:var(--strong);color:#fff;cursor:pointer}', // hex-ok sortie PDF
+      ':root{--ink:#0f172a;--text2:#334155;--muted:#64748b;--line:#cbd5e1;--soft:#f1f5f9;--accent:#0891b2;--accent-bg:#e6f6fa;', // hex-ok sortie PDF
+      '  --ok:#047857;--ok-bg:#ecfdf5;--danger:#dc2626;--danger-bg:#fef2f2;--warn:#c2410c;--warn-bg:#fff7ed}', // hex-ok sortie PDF
+      '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
+      'html,body{margin:0;background:white;color:var(--ink);font:10pt/1.4 "Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif}',
+      '@page{size:A4 portrait;margin:12mm 13mm 16mm 13mm;',
+      '  @bottom-left{content:' + cssStr(piedGauche) + ';font:8pt "Segoe UI",system-ui,Arial,sans-serif;color:#64748b}', // hex-ok sortie PDF
+      '  @bottom-right{content:"Page " counter(page) " / " counter(pages);font:8pt "Segoe UI",system-ui,Arial,sans-serif;color:#64748b}}', // hex-ok sortie PDF
+      '.page{max-width:184mm;margin:0 auto}',
+      '.barre{position:sticky;top:0;z-index:2;display:flex;gap:12px;align-items:center;padding:10px 18px;background:white;border-bottom:1px solid var(--line)}',
+      '.barre button{font:inherit;font-weight:700;padding:8px 16px;border-radius:8px;border:0;background:var(--accent);color:white;cursor:pointer}',
       '.muted{color:var(--muted)}',
-      '.entete{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid var(--strong);padding-bottom:8px;margin-bottom:10px}',
-      '.doc-t{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted)}',
-      'h1{font-size:20px;line-height:1.15;margin:2px 0 0;font-weight:800;letter-spacing:.2px}',
-      'h1 .type{font-size:11px;font-weight:600;color:var(--text2);margin-left:8px;letter-spacing:0}',
-      '.edition{text-align:right;font-size:8.5px;color:var(--text2);line-height:1.5;white-space:nowrap}',
-      '.infos{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;margin:0 0 10px}',
+      '.picto{width:13pt;height:13pt;flex:none;color:var(--accent)}',
+      '.haut{display:flex;justify-content:space-between;align-items:center;margin-bottom:9pt}',
+      '.logo{font-size:13pt;font-weight:800;letter-spacing:-.3px}.logo span{color:var(--accent)}',
+      '.puce{border:1.2pt solid var(--accent);color:var(--accent);background:var(--accent-bg);border-radius:99pt;padding:2pt 10pt;font-size:8.5pt;font-weight:700}',
+      '.entete{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;border-bottom:2.2pt solid var(--accent);padding-bottom:8pt;margin-bottom:11pt}',
+      '.doc-t{font-size:8.5pt;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent)}',
+      'h1{font-size:21pt;line-height:1.1;margin:2pt 0 0;font-weight:800;letter-spacing:-.6px;overflow-wrap:anywhere}',
+      '.edition{text-align:right;font-size:8.5pt;color:var(--text2);white-space:nowrap}',
+      '.infos{display:grid;grid-template-columns:repeat(3,1fr);gap:7pt 16pt;margin:0 0 11pt;break-inside:avoid}',
       '.infos div{min-width:0}',
-      '.infos dt{font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}',
-      '.infos dd{margin:1px 0 0;font-size:10px;font-weight:600;overflow-wrap:anywhere}',
-      '.kpis{display:flex;border:1px solid var(--line);margin:0 0 10px}',
-      '.kpi{flex:1;padding:5px 9px;border-left:1px solid var(--line)}',
-      '.kpi:first-child{border-left:0}',
-      '.kpi-l{font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}',
-      '.kpi-v{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}',
-      '.ruptures{border:1.5px solid var(--strong);border-left-width:5px;padding:6px 10px;margin:0 0 12px;break-inside:avoid}',
-      '.ruptures-t{font-size:8.5px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}',
-      '.ruptures ul{margin:0;padding-left:14px}.ruptures li{margin:1px 0;font-size:9.5px}',
-      '.ras{font-size:9px;color:var(--text2);border:1px solid var(--line);padding:5px 10px;margin:0 0 12px}',
-      '.branche{margin-top:6px}',
-      '.branche+.branche{break-before:page}',
-      'h2{font-size:13px;margin:4px 0 6px;padding-bottom:3px;border-bottom:1px solid var(--strong)}',
-      'h2 .meta{font-size:9.5px;font-weight:500;color:var(--text2);margin-left:8px}',
-      '.bloc{margin:0 0 12px}',
-      'h3{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;margin:0 0 4px;break-after:avoid}',
-      'h3 .compte{font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted);margin-left:6px}',
-      '.sous-t{font-size:8.5px;font-weight:700;color:var(--text2);margin:7px 0 3px}',
-      '.vide{margin:0;color:var(--muted);font-style:italic}',
-      'table.t{border-collapse:collapse;width:100%;table-layout:fixed}',
+      '.infos dt{font-size:8.5pt;color:var(--muted)}',
+      '.infos dd{margin:0;font-size:10.5pt;font-weight:700;overflow-wrap:anywhere}',
+      '.verdict{display:flex;align-items:center;gap:9pt;border:1.2pt solid var(--ok);background:var(--ok-bg);border-radius:8pt;padding:8pt 11pt;margin:0 0 11pt;break-inside:avoid}',
+      '.verdict strong{font-size:14pt;font-weight:800;color:var(--ok)}.verdict .picto{width:17pt;height:17pt;color:var(--ok)}',
+      '.verdict.ecart{border-color:var(--danger);background:var(--danger-bg)}.verdict.ecart strong,.verdict.ecart .picto{color:var(--danger)}',
+      '.frise{display:grid;grid-template-columns:repeat(4,1fr);gap:16pt;margin:0 0 12pt;break-inside:avoid}',
+      '.etape{position:relative;min-width:0;border:1pt solid var(--line);border-radius:8pt;padding:8pt 9pt}',
+      '.etape .picto{position:absolute;right:7pt;top:7pt;width:19pt;height:19pt;padding:3.5pt;border-radius:5pt;background:var(--accent-bg)}',
+      '.etape+.etape::before{content:"→";position:absolute;left:-14pt;top:50%;transform:translateY(-50%);font-size:12pt;font-weight:700;color:var(--accent)}',
+      '.etape-l{font-size:8.5pt;font-weight:600;color:var(--muted);line-height:17pt}',
+      '.etape-v{font-size:12.5pt;font-weight:800;line-height:1.25;overflow-wrap:anywhere}',
+      '.etape-d{font-size:8.5pt;color:var(--text2);line-height:1.3;margin-top:1pt}',
+      '.etape.manque{border:1.2pt dashed var(--warn)}',
+      '.etape.manque .picto{color:var(--warn);background:var(--warn-bg)}',
+      '.etape.manque .etape-v{font-size:11pt;font-weight:700;color:var(--warn)}',
+      '.ruptures{display:flex;gap:9pt;border:1pt solid var(--warn);background:var(--warn-bg);border-radius:8pt;padding:8pt 11pt;margin:0 0 14pt;break-inside:avoid}',
+      '.ruptures .picto{width:16pt;height:16pt;color:var(--warn)}',
+      '.ruptures-t{font-size:10.5pt;font-weight:800;color:var(--warn);margin-bottom:1pt}',
+      '.ruptures ul{margin:0;padding-left:12pt}.ruptures li{margin:2pt 0}',
+      '.branche{margin-top:20pt}',
+      'h2.dossier{font-size:16pt;font-weight:800;letter-spacing:-.3px;margin:0 0 9pt;padding:9pt 0 0;border-top:2.2pt solid var(--accent);break-after:avoid}',
+      '.branche>.infos,.branche>.verdict{break-after:avoid}',
+      '.bloc{margin:0 0 14pt}',
+      'h3{display:flex;align-items:center;gap:6pt;font-size:12.5pt;font-weight:800;letter-spacing:-.2px;margin:0 0 5pt;break-after:avoid}',
+      'h3 .compte{font-size:10pt;font-weight:500;letter-spacing:0;color:var(--muted)}',
+      '.carte,.groupe,.bloc>.infos,.bloc>.vide{border:1pt solid var(--line);border-radius:8pt;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
+      '.bloc>.infos{padding:8pt 10pt;margin:0}.bloc>.vide{padding:7pt 10pt;border-style:dashed}',
+      '.groupe{margin:0 0 8pt}.groupe .carte{border:0;border-radius:0}',
+      '.groupe-t{display:flex;gap:8pt;align-items:baseline;padding:7pt 9pt 0;break-after:avoid}.groupe-t strong{font-size:11pt;font-weight:800}.groupe-t span{color:var(--muted)}',
+      '.groupe-t:has(+.carte){padding-bottom:6pt}',
+      '.groupe-d{font-size:9pt;color:var(--text2);padding:0 9pt 6pt;break-after:avoid}',
+      '.non{color:var(--danger);font-weight:700}.oui{color:var(--ok);font-weight:700}',
+      '.citation{border-left:3pt solid var(--accent);padding:1pt 0 1pt 9pt;margin:0 0 8pt;break-inside:avoid}.citation p{margin:0;font-weight:600}.citation div{font-size:9pt;color:var(--text2)}',
+      '.vide{margin:0;color:var(--text2)}',
+      'table.t{border-collapse:collapse;width:100%}',
       'thead{display:table-header-group}',
       'tr{break-inside:avoid}',
-      '.t th{text-align:left;font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.3px;color:var(--text2);background:var(--soft);border-top:1px solid var(--strong);border-bottom:1px solid var(--strong);padding:3px 4px}',
-      '.t td{padding:3px 4px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}',
-      '.t tbody tr:last-child td{border-bottom:1px solid var(--strong)}',
-      '.r{text-align:right}.n{text-align:right;color:var(--muted)}',
-      '.mono{font-family:Consolas,"SF Mono",Menlo,"Courier New",monospace;font-size:8.5px;white-space:nowrap}',
-      '.mono.wrap{white-space:normal;overflow-wrap:anywhere}',
-      '.sub{font-size:8px;color:var(--muted)}',
-      '.note{font-size:8px;font-style:italic;color:var(--text2);margin-top:1px}',
-      '.tag{display:inline-block;border:1px solid var(--strong);border-radius:2px;padding:0 3px;font-size:7px;font-weight:800;line-height:1.3;vertical-align:1px}',
-      '.legende{margin-top:12px;padding-top:5px;border-top:1px solid var(--line);font-size:8px;color:var(--text2)}',
-      '.legende p{margin:2px 0}',
-      '@media screen{body{background:var(--soft)}.page{background:#fff;padding:14mm 12mm;margin:16px auto;box-shadow:0 1px 4px rgba(0,0,0,.15);max-width:210mm}}', // hex-ok sortie PDF
-      '@media print{.barre{display:none}.page{padding:0;max-width:none}}',
+      // Jamais une ligne seule en bas ou en haut de page.
+      '.t tbody tr:first-child:not(:last-child),.t tbody tr:nth-last-child(2){break-after:avoid}',
+      // Coins arrondis portés par l'en-tête : masquer le débordement couperait une valeur trop large.
+      '.carte th:first-child{border-top-left-radius:7pt}.carte th:last-child{border-top-right-radius:7pt}.groupe .carte th{border-radius:0}',
+      '.t th{text-align:left;vertical-align:bottom;font-size:8.5pt;font-weight:700;color:var(--accent);background:var(--accent-bg);padding:4pt 9pt}',
+      '.t td{font-size:9.5pt;padding:4pt 9pt;border-top:.75pt solid var(--line);vertical-align:top;overflow-wrap:break-word}',
+      '.t tbody tr:first-child td{border-top:0}',
+      '.t th+th,.t td+td{padding-left:4pt}',
+      '.t .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}',
+      '.t .r+th:not(.r),.t .r+td:not(.r){padding-left:14pt}',
+      '.t .n{width:26pt;text-align:right;color:var(--muted);padding-right:5pt}',
+      '.t .d{white-space:nowrap}',
+      '.code{font-family:ui-monospace,Consolas,Menlo,"Courier New",monospace;font-size:10pt;font-weight:600}',
+      '.sub,.note{font-size:8.5pt;color:var(--text2)}.note{color:var(--warn)}',
+      '.tag{display:inline-block;border:1pt solid var(--warn);color:var(--warn);border-radius:99pt;padding:0 5pt;font-size:8pt;font-weight:600;white-space:nowrap}',
+      '.legende{margin-top:12pt;font-size:8.5pt;color:var(--muted);break-inside:avoid}',
+      '.legende p{margin:2pt 0}',
+      '@media screen{body{background:var(--soft)}.page{background:white;padding:13mm;margin:16px auto;box-shadow:0 1px 4px rgba(0,0,0,.15);max-width:210mm}}',
+      '@media print{.barre{display:none}.page{max-width:none}}',
     ].join('\n');
   }
 
   // ── Document complet ────────────────────────────────────────────────
+  var TYPES = { dossier: 'Dossier', bobine: 'Bobine', reception: 'Réception', expedition: 'Bon de livraison', produit: 'Produit' };
+
+  // Le titre porte la référence que le lecteur connaît, jamais un id de base.
+  function identifiant(ch){
+    var r = ch.racine || {};
+    if(r.type === 'reception' && ch.reception) return ch.reception.lot_numero || ('#' + r.id);
+    if(r.type === 'expedition' && ch.expedition) return ch.expedition.no_bl || ('#' + r.id);
+    if(r.type === 'produit' && ch.produit) return ch.produit.reference || ('#' + r.id);
+    return code(r.id || (ch.dossier || {}).reference);
+  }
+
   function html(ch, meta){
     meta = meta || {};
     var ctx = { reconstitue: false };
-    var racine = ch.racine || {};
-    var labels = meta.typeLabels || {};
-    var typeLbl = labels[racine.type] || racine.type || '';
+    var type = (ch.racine || {}).type;
     var syn = ch.synthese || {};
-    var estDossier = racine.type === 'dossier';
-    var dos = ch.dossier || {};
-    var ident = racine.id || dos.reference || '';
+    var ident = identifiant(ch);
+    var branches = type === 'dossier' ? [ch] : (ch.dossiers || []);
 
-    var infos = estDossier ? grilleInfos([
-      ['Client', dos.client],
-      ['Machine', dos.machine_nom],
-      ['Exigence FSC', syn.fsc_requis ? (syn.fsc_type_requis_label || syn.fsc_type_requis || 'FSC') : 'Aucune'],
-      ['Livraison prévue', date(dos.date_livraison)],
-      dos.numero_of && dos.numero_of !== ident ? ['N° d\'OF', dos.numero_of] : null,
-      dos.description ? ['Désignation', dos.description] : null,
-    ]) : '';
+    var corps = type === 'dossier'
+      ? corpsBranche(ch, ctx, ident)
+      : encartRuptures(syn.ruptures) + contexteRacine(ch, ctx) + sommaire(branches) + branches.map(function(b){
+          var ref = refBranche(b);
+          return '<div class="branche"><h2 class="dossier">Dossier ' + esc(ref) + '</h2>' + corpsBranche(b, ctx, ref) + '</div>';
+        }).join('');
 
-    var ruptures = syn.ruptures || [];
-    var blocRuptures = ruptures.length ? encartRuptures(ruptures)
-      : '<div class="ras">Aucune rupture relevée dans la chaîne enregistrée.</div>';
-    var tronque = syn.tronque
-      ? '<div class="ruptures"><ul><li>Résultat tronqué : seules les premières branches figurent dans ce document.</li></ul></div>' : '';
-
-    var corps;
-    if(estDossier){
-      corps = corpsBranche(ch, ctx);
-    }else{
-      var branches = ch.dossiers || [];
-      corps = contexteRacine(ch, ctx) + branches.map(function(b){
-        var d = b.dossier || {};
-        var ref = (b.racine && b.racine.id) || d.reference || '—';
-        var bs = b.synthese || {};
-        var meta2 = [d.client, d.machine_nom,
-          bs.fsc_requis ? ('FSC exigé : ' + (bs.fsc_type_requis_label || bs.fsc_type_requis || 'oui')) : null]
-          .filter(Boolean).join(' · ');
-        return '<div class="branche"><h2>Dossier ' + esc(ref) + (meta2 ? '<span class="meta">' + esc(meta2) + '</span>' : '') + '</h2>'
-          + synthese(bs) + encartRuptures(bs.ruptures) + corpsBranche(b, ctx) + '</div>';
-      }).join('');
-    }
-
+    var tronque = syn.tronque || branches.some(function(b){ return (b.synthese || {}).tronque; });
     var legende = '<div class="legende">'
-      + (ctx.reconstitue ? '<p><span class="tag">R</span> Lien reconstitué : déduit automatiquement (rapprochement par date ou par référence), et non saisi. À confirmer avant de l\'opposer à un tiers.</p>' : '')
-      + '<p>Ce document reproduit la chaîne enregistrée dans MySifa à la date d\'édition. Il ne contient aucune donnée qui ne figure pas à l\'écran du traceur.</p>'
-      + '</div>';
+      + (ctx.reconstitue ? '<p><span class="tag">reconstitué</span> Lien déduit automatiquement (date ou référence proche), et non saisi. À confirmer avant de l\'opposer à un tiers.</p>' : '')
+      + '<p>État des enregistrements MySifa à la date d\'édition.</p></div>';
 
     var titreDoc = 'Traçabilité ' + ident;
-    var pied = titreDoc + ' · édité le ' + (meta.editeLe || '');
-
     return '<!doctype html><html lang="fr"><head><meta charset="utf-8">'
-      + '<title>' + esc(titreDoc) + '</title><style>' + feuille(pied) + '</style></head><body>'
+      + '<title>' + esc(titreDoc) + '</title><style>' + feuille(titreDoc + ' · édité le ' + (meta.editeLe || '')) + '</style></head><body>'
       + '<div class="barre"><button type="button" onclick="window.print()">Imprimer / Enregistrer en PDF</button>'
       + '<span class="muted">Dans la fenêtre d\'impression, choisir « Enregistrer au format PDF » comme imprimante.</span></div>'
       + '<div class="page">'
+      + '<div class="haut"><div class="logo">My<span>Sifa</span></div><div class="puce">' + esc(TYPES[type] || (meta.typeLabels || {})[type] || type || '') + '</div></div>'
       + '<header class="entete"><div><div class="doc-t">Fiche de traçabilité</div>'
-      + '<h1>' + esc(ident) + '<span class="type">' + esc(typeLbl) + '</span></h1></div>'
+      + '<h1>' + esc(ident) + '</h1></div>'
       + '<div class="edition">Édité le ' + esc(meta.editeLe || '') + (meta.editePar ? '<br>par ' + esc(meta.editePar) : '') + '</div></header>'
-      + infos
-      + synthese(syn)
-      + blocRuptures
-      + tronque
-      + corps
-      + legende
+      + (tronque ? '<div class="ruptures">' + picto('alerte') + '<div><div class="ruptures-t">Document incomplet</div>La chaîne est trop large : seuls les premiers éléments figurent ici.</div></div>' : '')
+      + corps + legende
       + '</div></body></html>';
   }
 
@@ -455,5 +605,18 @@
     setTimeout(function(){ try { win.print(); } catch(e){} }, 400);
   }
 
-  window.MySifaTraceurPdf = { ecrire: ecrire, html: html };
+  // Point d'entrée des écrans. À appeler dans le clic même : un navigateur
+  // bloque une fenêtre ouverte après une attente.
+  function ouvrir(chaine, meta, surErreur){
+    var dire = surErreur || function(){};
+    if(!chaine){ dire('Traçabilité indisponible pour ce dossier.'); return; }
+    var win = window.open('', '_blank');
+    if(!win){ dire('Fenêtre bloquée par le navigateur — autoriser les fenêtres surgissantes pour MySifa.'); return; }
+    var now = new Date();
+    ecrire(win, chaine, Object.assign({
+      editeLe: now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
+    }, meta));
+  }
+
+  window.MySifaTraceurPdf = { ouvrir: ouvrir, html: html };
 })();

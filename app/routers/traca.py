@@ -182,6 +182,7 @@ def traca_resolve(request: Request, q: str = ""):
 def _dossier_row(conn, ref: str) -> Optional[dict]:
     r = conn.execute(
         """SELECT pe.reference, pe.numero_of, pe.client, pe.description, pe.statut,
+                  pe.ref_produit,
                   pe.date_livraison, COALESCE(pe.fsc_requis,0) AS fsc_requis,
                   COALESCE(pe.fsc_type_requis,'') AS fsc_type_requis,
                   m.nom AS machine_nom
@@ -250,6 +251,38 @@ def _saisies_du_dossier(conn, ref: str) -> list[dict]:
         (ref, _MAX_NOEUDS),
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def _production_du_dossier(conn, ref: str) -> Optional[dict]:
+    """Résumé de la production, calculé sur TOUTES les saisies.
+
+    `_saisies_du_dossier` s'arrête à _MAX_NOEUDS : la date de fin et la
+    quantité tirées de cette liste seraient fausses sur un dossier long.
+    Les saisies annulées ne comptent pas.
+    """
+    r = conn.execute(
+        """SELECT COUNT(*) AS nb_saisies, MIN(date_operation) AS debut,
+                  MAX(date_operation) AS fin,
+                  SUM(COALESCE(quantite_traitee,0)) AS quantite
+             FROM production_data
+            WHERE TRIM(COALESCE(no_dossier,''))=? AND COALESCE(est_annule,0)=0""",
+        (ref,),
+    ).fetchone()
+    if not r or not r["nb_saisies"]:
+        return None
+    d = dict(r)
+    for cle, col in (("machines", "machine"), ("operateurs", "operateur")):
+        d[cle] = [
+            x["v"] for x in conn.execute(
+                f"""SELECT TRIM({col}) AS v, MIN(date_operation) AS d
+                      FROM production_data
+                     WHERE TRIM(COALESCE(no_dossier,''))=? AND COALESCE(est_annule,0)=0
+                       AND TRIM(COALESCE({col},''))<>''
+                     GROUP BY TRIM({col}) ORDER BY d""",
+                (ref,),
+            ).fetchall()
+        ]
+    return d
 
 
 def motifs_absence_matiere(conn, ref: str) -> list[dict]:
@@ -586,9 +619,11 @@ def _chaine_dossier(conn, ref: str) -> dict:
         autorises = FSC_CLAIM_HIERARCHY.get((dossier or {}).get("fsc_type_requis") or "", set())
     except Exception:
         autorises = set()
-    nb_conformes = sum(
-        1 for m in matieres if (m.get("fsc_type_claim") or "non_fsc") in autorises
-    )
+    for m in matieres:
+        m["fsc_conforme"] = (
+            (m.get("fsc_type_claim") or "non_fsc") in autorises if fsc_requis else None
+        )
+    nb_conformes = sum(1 for m in matieres if m["fsc_conforme"])
 
     # Rupture de chaîne : ce que le traceur ne peut PAS démontrer. Une chaîne
     # incomplète affichée sans le dire vaut moins que pas de chaîne du tout.
@@ -633,6 +668,7 @@ def _chaine_dossier(conn, ref: str) -> dict:
         "motifs_absence": motifs_absence,
         "non_rattachees": non_rattachees,
         "saisies": saisies,
+        "production": _production_du_dossier(conn, ref_canon),
         "lots": lots,
         "mouvements": mouvements,
         "expeditions": expeditions,
@@ -652,7 +688,8 @@ def _chaine_dossier(conn, ref: str) -> dict:
             "quantite_en_stock": sum(float(l.get("quantite_restante") or 0) for l in lots),
             "ruptures": ruptures,
             "tronque": any(
-                len(x) >= _MAX_NOEUDS for x in (matieres, saisies, lots, expeditions)
+                # Pas les saisies : `production` les résume toutes.
+                len(x) >= _MAX_NOEUDS for x in (matieres, lots, expeditions)
             ),
         },
     }

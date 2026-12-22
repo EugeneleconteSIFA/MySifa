@@ -1209,6 +1209,7 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/planning_stock_matiere.js?v=13"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
+<script src="/static/mysifa_traceur_pdf.js?v=2"></script>
 <script>
 // Handler d'erreurs installé *avant* le script principal (capte aussi les erreurs de parsing).
 function showFatal(message, lineno, colno, extra){
@@ -6074,7 +6075,7 @@ async function openFscRapport(noDossier){
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap">
-              <button type="button" class="btn-s" style="font-size:12px" onclick="window.print()">Exporter PDF</button>
+              <button type="button" class="btn-s" id="fsc-rapport-pdf" style="font-size:12px">Exporter PDF</button>
               <button type="button" class="btn-s" style="font-size:12px" onclick="closeM()">Fermer</button>
             </div>
           </div>
@@ -6099,6 +6100,10 @@ async function openFscRapport(noDossier){
           </div>
         </div>
       </div>`;
+    document.getElementById("fsc-rapport-pdf").onclick=()=>{
+      if(!window.MySifaTraceurPdf){ showToast("Module PDF non chargé — recharger la page.","danger"); return; }
+      MySifaTraceurPdf.ouvrir(data.chaine,{editePar:window.__MYSIFA_NOM__||""},msg=>showToast(msg,"danger"));
+    };
   }catch(err){
     showToast(apiErrorMessage(err,"Rapport FSC indisponible."),"danger");
   }
