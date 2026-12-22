@@ -186,6 +186,9 @@ _CHAMPS = [
     ("outil_1_mag",           250.2, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_cp",            298.9, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_hauteur",       336.0, 443.4, 10,   True,  "g", _fmt_fr),
+    ("outil_1_nb_tours",      369.0, 443.4, 10,   True,  "g", _fmt),
+    ("outil_1_vitesse",       428.0, 443.4, 10,   True,  "g", _fmt),
+    ("outil_1_press_dec",     474.0, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_fournisseur",   521.4, 444.0, 10,   True,  "g", _fmt),
     # Outil 2
     ("outil_2_forme",          57.8, 480.2, 10,   True,  "g", _fmt),
@@ -194,6 +197,9 @@ _CHAMPS = [
     ("outil_2_mag",           250.1, 479.8, 10,   True,  "g", _fmt),
     ("outil_2_cp",            298.8, 480.1, 10,   True,  "g", _fmt),
     ("outil_2_hauteur",       335.9, 480.1, 10,   True,  "g", _fmt_fr),
+    ("outil_2_nb_tours",      369.0, 480.1, 10,   True,  "g", _fmt),
+    ("outil_2_vitesse",       428.0, 480.1, 10,   True,  "g", _fmt),
+    ("outil_2_press_dec",     474.0, 480.1, 10,   True,  "g", _fmt),
     ("outil_2_fournisseur",   521.4, 480.7, 10,   True,  "g", _fmt),
     # Réglages plieuse
     ("plieuse_pignon",        179.4, 639.4, 10,   True,  "g", _fmt),

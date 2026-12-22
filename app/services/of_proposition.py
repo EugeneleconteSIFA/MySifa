@@ -54,6 +54,7 @@ import math
 import re
 from typing import Any, Dict, List, Optional
 
+from app.services.access_brut import cases_outil
 from app.services.of_depuis_fiche import CORRESPONDANCES, HAUTEURS_OUTIL, hauteur_outil
 
 # Références MyStock : (colonne de la fiche, colonne de l'OF). La colonne
@@ -600,6 +601,10 @@ def proposer(conn, fiche_id: int, qte_etiquettes: Any = None,
     for col_h, col_num in HAUTEURS_OUTIL:
         if champs.get(col_num):
             poser(col_h, hauteur_outil(champs[col_num]), "outil RVGI")
+    # Angle, CP, vitesse, pression, fournisseur : la table d'outils d'Access.
+    for n in (1, 2):
+        for col, val in cases_outil(conn, n, champs.get("outil_%d_numero" % n)).items():
+            poser(col, val, "outil Access")
 
     # La fiche stocke la qté au mille en simple précision (2,7639999389…) :
     # on l'arrondit au dix-millième, la précision d'Access.

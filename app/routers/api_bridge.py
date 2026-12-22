@@ -8,6 +8,7 @@ Endpoints :
   GET  /api/bridge/of          → liste les OF importés (of:read)
   POST /api/bridge/of          → pousse un OF depuis Access (of:write)
   GET  /api/bridge/fiches      → liste les fiches techniques importées (of:read)
+  POST /api/bridge/access-table → copie d'une autre table Access (of:write)
   POST /api/bridge/passage     → compte rendu d'un passage (of:write, scan:write pour les scans)
 """
 import hashlib
@@ -17,7 +18,7 @@ import shutil
 import tempfile
 import zipfile
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional, Union
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
 from fastapi.responses import Response
@@ -25,6 +26,7 @@ from pydantic import BaseModel
 
 from config import BASE_DIR, ERP_MIRROR_DB
 from app.core.database import get_db
+from app.services import access_brut
 from app.services.documents_verite import appliquer_maj
 from app.services.fiche_pdf import generate_fiche_pdf
 
@@ -144,6 +146,8 @@ class OFPushIn(BaseModel):
     consommation_autre_carton: Optional[str] = None
     consommation_mandrins: Optional[str] = None
     consommation_tubes: Optional[str] = None
+    # La ligne entière de t_of (22/12/2026) : gardée dans access_brut.
+    brut: Optional[dict] = None
 
 
 _CONSOMMATIONS = (
@@ -182,6 +186,20 @@ def _retour_access(conn, of_id: int, body: "OFPushIn") -> dict:
                          origine="access_bridge", proteger_manuels=True)
 
 
+def _of_brut(conn, of_id: int, body: "OFPushIn") -> dict:
+    """Garde la ligne entière de t_of et complète les cases VIDES de l'OF."""
+    vide = {"remplis": [], "corriges": []}
+    if not body.brut:
+        return vide
+    access_brut.garder(conn, "of", body.numero_of, body.brut)
+    vals = access_brut.traduire(body.brut, access_brut.OF)
+    if not vals:
+        return vide
+    return appliquer_maj(conn, "of_imports", of_id, vals, origine="access_bridge",
+                         proteger_manuels=True,
+                         seulement_vides=not body.refresh_access_fields)
+
+
 # Colonnes que enrich_if_exists a le droit de compléter quand elles sont NULL.
 # of_numero, pdf_filename, date_import et statut en sont volontairement exclus.
 _ENRICHISSABLES = (
@@ -218,7 +236,9 @@ def bridge_health():
                      # sur un champ de calcul périme la validation du document.
                      "documents.champs_manuels", "documents.validation_perimable",
                      # 09/12/2026 : case « Terminé » et consommations d'Access.
-                     "of.retour_de_prod"],
+                     "of.retour_de_prod",
+                     # 22/12/2026 : lignes entières d'Access et autres tables.
+                     "of.brut", "fiche.brut", "access.tables"],
     }
 
 
@@ -326,13 +346,15 @@ def push_of(
                                      and not body.refresh_access_fields),
                 )
                 conn.commit()
+            maj_brut = _of_brut(conn, existing["id"], body)
+            conn.commit()
             # Le retour de prod ne remplace rien de ce qu'Access avait déjà
             # envoyé : il arrive après, à la fin du dossier.
             retour = _retour_access(conn, existing["id"], body)
             conn.commit()
 
-            enrichis = maj["remplis"]
-            rafraichis = maj["corriges"]
+            enrichis = maj["remplis"] + maj_brut["remplis"]
+            rafraichis = maj["corriges"] + maj_brut["corriges"]
             # `reason`, `enriched_fields` et `refreshed_fields` sont lus tels
             # quels par scripts/access_sync_of.py : on ne touche ni aux noms ni
             # au sens. `conflit_saisie_manuelle` est un cas nouveau — Access
@@ -399,6 +421,7 @@ def push_of(
         conn.commit()
         new_id = cur.lastrowid
         try:
+            _of_brut(conn, new_id, body)
             _retour_access(conn, new_id, body)
             conn.commit()
         except Exception:
@@ -502,6 +525,34 @@ def enregistrer_passage(body: PassageIn, x_api_key: Optional[str] = Header(defau
     return {"ok": True, "recu_le": now}
 
 
+class AccessTableIn(BaseModel):
+    table:   str
+    passage: str                 # identifiant du passage, commun à tous les lots
+    rang:    int = 0             # rang de la première ligne du lot
+    lignes:  List[dict]
+    fin:     bool = False        # dernier lot de la table
+
+
+_TABLE_ACCESS_RE = re.compile(r"^(?!MSys|USys|~)[^\x00-\x1f]{1,80}$", re.IGNORECASE)
+
+
+@router.post("/access-table")
+def push_access_table(body: AccessTableIn, x_api_key: Optional[str] = Header(default=None)):
+    """Copie d'une table Access autre que les fiches et les OF (outils,
+    adhésifs…), par lots de 500 lignes au plus. Scope requis : of:write"""
+    _require_scope(x_api_key, "of:write")
+    table = body.table.strip()
+    if not _TABLE_ACCESS_RE.match(table) or access_brut._SECRET.search(table):
+        raise HTTPException(status_code=400, detail="Table Access refusée.")
+    if len(body.lignes) > 500 or body.rang < 0:
+        raise HTTPException(status_code=400, detail="500 lignes au plus par envoi.")
+    with get_db() as conn:
+        n = access_brut.table_debut_fin(conn, "table:" + table, body.lignes, body.rang,
+                                        body.passage[:40], body.fin)
+        conn.commit()
+    return {"ok": True, "table": table, "lignes": n}
+
+
 class FicheTechniqueIn(BaseModel):
     # Identification
     reference:              str
@@ -579,8 +630,9 @@ class FicheTechniqueIn(BaseModel):
     mandrin_longueur:       Optional[float] = None
     enroulement:            Optional[str]   = None
     nb_etiq_bobin:          Optional[int]   = None
-    dia_ext:                Optional[float] = None
-    poids:                  Optional[float] = None
+    # Access y écrit aussi « Maxi 200 mm » : le texte est gardé tel quel.
+    dia_ext:                Union[float, str, None] = None
+    poids:                  Union[float, str, None] = None
     conditionnement:        Optional[str]   = None
     cales_sachets:          Optional[str]   = None
     cartons:                Optional[str]   = None
@@ -599,13 +651,16 @@ class FicheTechniqueIn(BaseModel):
     # renseignee dans MySifa (saisie manuelle, correction atelier) fait
     # autorite sur Access. Defaut False : l'upsert historique est conserve.
     enrich_if_exists:           bool            = False
+    # La ligne entière d'Access (22/12/2026). MySifa en tire les colonnes que
+    # le script ne convertit pas (access_brut.FICHE) et garde tout le reste.
+    brut:                       Optional[dict]  = None
 
 
 # Colonnes DB gérées manuellement (non mappées depuis le modèle)
 _FT_META_COLS = {"source", "date_import", "imported_by"}
 
 # Champs de pilotage du modele, jamais ecrits en base.
-_FT_FLAGS = {"enrich_if_exists"}
+_FT_FLAGS = {"enrich_if_exists", "brut"}
 
 
 @router.post("/fiche-technique")
@@ -631,8 +686,12 @@ def push_fiche_technique(
         if k != "reference" and v is not None
         and k not in _FT_META_COLS and k not in _FT_FLAGS
     }
+    for col, val in access_brut.traduire(body.brut, access_brut.FICHE).items():
+        data.setdefault(col, val)
 
     with get_db() as conn:
+        if body.brut:
+            access_brut.garder(conn, "fiches", ref, body.brut)
         existing = conn.execute(
             "SELECT * FROM fiches_techniques WHERE LOWER(TRIM(reference))=LOWER(TRIM(?)) LIMIT 1",
             (ref,)

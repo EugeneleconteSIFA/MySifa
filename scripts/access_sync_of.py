@@ -45,6 +45,9 @@ Usage :
     python scripts/access_sync_of.py --depuis 2025-09-01 --dry-run
     python scripts/access_sync_of.py --depuis 2025-09-01
 
+Depuis le 22/12/2026, chaque ligne de t_of part ENTIÈRE, et toutes les autres
+tables d'Access (outils, adhésifs…) sont copiées dans MySifa au même passage.
+
 `--depuis` sert aux rattrapages. La borne porte sur la date de CRÉATION de
 l'OF : viser les livraisons de novembre en partant du 1er novembre ne ramène
 rien, puisque ces OF ont été créés en septembre ou en octobre.
@@ -54,14 +57,21 @@ avant tout rattrapage de masse, qui écrit en production.
 """
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import pyodbc
 import requests
 from datetime import datetime
+from decimal import Decimal
 
 # ── Configuration ────────────────────────────────────────────────────
 ACCESS_DB_PATH  = r"\\IDEFIX\sifa_pub\Fiches techniques Access\of.mdb"
+# Seconde base, lue pour ses autres tables (les fiches ont leur propre script).
+FICHES_DB_PATH  = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sifa_fiches_techniques.mdb"
+# Empreinte de chaque table au dernier envoi réussi : inchangée, elle ne repart pas.
+TABLES_STATE_FILE = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sync_tables_empreintes.json"
 MYSIFA_BASE_URL = "https://mysifa.com"
 # Clé API : setx MYSIFA_API_KEY "msk_..." puis rouvrir le terminal.
 MYSIFA_API_KEY  = os.environ.get("MYSIFA_API_KEY", "")
@@ -125,6 +135,146 @@ SQL_OF = """
     WHERE  t_of.date_creation > ?
     ORDER  BY t_of.date_creation ASC
 """
+
+
+# ── Copie intégrale (22/12/2026) ─────────────────────────────────────
+# Rien n'est choisi ici : chaque ligne part entière, MySifa fait le tri. Une
+# colonne ajoutée demain dans Access arrive donc sans toucher à ce script.
+
+COLONNES_REFUSEES = re.compile(r"passw|passe\b|mot_?de_?passe|\bmdp\b|\bpwd\b|secret|token|iban|salaire", re.I)
+
+
+def colonnes_lisibles(cur, table: str) -> list:
+    """Toutes les colonnes, sauf objets OLE (images incorporées) et secrets."""
+    cur.execute(f"SELECT * FROM [{table}] WHERE 1=0")
+    return [d[0] for d in cur.description
+            if d[1] not in (bytes, bytearray) and not COLONNES_REFUSEES.search(d[0])]
+
+
+def valeur_brute(val):
+    if val is None or isinstance(val, (bool, int, float)):
+        return val
+    if isinstance(val, (bytes, bytearray)):
+        return None
+    if hasattr(val, "isoformat"):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return float(val)
+    return str(val).strip() or None
+
+
+def ligne_brute(noms, row) -> dict:
+    """Les cases remplies seulement."""
+    d = {n: valeur_brute(v) for n, v in zip(noms, row)}
+    return {n: v for n, v in d.items() if v is not None}
+
+
+def get_brut_of(depuis=None) -> dict:
+    """{numero_of: ligne entière de t_of}, pour les mêmes OF que SQL_OF."""
+    conn = pyodbc.connect(CONN_STR)
+    cur = conn.cursor()
+    noms = colonnes_lisibles(cur, "t_of")
+    cur.execute("SELECT %s FROM [t_of] WHERE [date_creation] > ?"
+                % ", ".join(f"[{n}]" for n in noms), (depuis or DATE_DEPUIS,))
+    out = {}
+    for row in cur.fetchall():
+        d = ligne_brute(noms, row)
+        out[str(d.get("numero_of") or "").strip()] = d
+    conn.close()
+    return out
+
+
+# ── Les autres tables d'Access : outils, adhésifs… ───────────────────
+# Angle, CP, vitesse, pression et fournisseur d'un outil ne sont ni dans t_of
+# ni sur la fiche : l'OF Access les imprime depuis une autre table.
+
+DEJA_ENVOYEES = {"t_of", "t_fiches_techniques", "fiches_techniques"}
+# Tables RVGI liées dans Access (mat_mat, out_dec…) : MySifa a son propre miroir.
+TABLE_RVGI = re.compile(r"^(cde|dev|fac|liv|mat|out|fic|gpr|gen|sto|ach|aof|cdf|bl)_[a-z0-9_]+$", re.I)
+LIGNES_MAX = 50000
+LOT = 200
+
+
+def lister_tables(cur) -> list:
+    """Tables locales et liées. TABLE = locale, SYNONYM = liée."""
+    noms = []
+    for t in cur.tables().fetchall():
+        nom, genre = t[2], str(t[3] or "").upper()
+        if genre not in ("TABLE", "SYNONYM") or re.match(r"^(MSys|USys|~)", nom, re.I):
+            continue
+        if nom.lower() in DEJA_ENVOYEES or TABLE_RVGI.match(nom) or COLONNES_REFUSEES.search(nom):
+            continue
+        noms.append(nom)
+    return sorted(set(noms), key=str.lower)
+
+
+def envoyer_table(source: str, lignes: list) -> None:
+    passage = datetime.now().isoformat()
+    for debut in range(0, len(lignes), LOT):
+        lot = lignes[debut:debut + LOT]
+        requests.post(
+            f"{MYSIFA_BASE_URL}/api/bridge/access-table",
+            json={"table": source, "passage": passage, "rang": debut, "lignes": lot,
+                  "fin": debut + LOT >= len(lignes)},
+            headers=HEADERS, timeout=60,
+        ).raise_for_status()
+
+
+def synchroniser_tables(envoyer: bool = True) -> int:
+    """Copie toutes les autres tables. Rend le nombre d'erreurs ; une table
+    illisible (lien cassé) n'empêche jamais les autres de partir."""
+    print("\nAutres tables d'Access")
+    try:
+        with open(TABLES_STATE_FILE, encoding="utf-8") as fic:
+            empreintes = json.load(fic)
+    except (OSError, ValueError):
+        empreintes = {}
+    erreurs, vues = 0, set()
+    for chemin in (ACCESS_DB_PATH, FICHES_DB_PATH):
+        base = re.split(r"[\\/]", chemin)[-1]
+        try:
+            conn = pyodbc.connect(
+                r"DRIVER={Microsoft Access Driver (*.mdb, *.accdb)};" + f"DBQ={chemin};")
+            tables = lister_tables(conn.cursor())
+        except Exception as e:
+            print(f"  [ERREUR]   {base} → {e}")
+            erreurs += 1
+            continue
+        for table in tables:
+            if table.lower() in vues:      # table de l'une liée dans l'autre
+                continue
+            source = f"{base}/{table}"
+            try:
+                cur = conn.cursor()
+                noms = colonnes_lisibles(cur, table)
+                cur.execute("SELECT %s FROM [%s]" % (", ".join(f"[{n}]" for n in noms), table))
+                rows = cur.fetchmany(LIGNES_MAX + 1)
+                if len(rows) > LIGNES_MAX:
+                    print(f"  [NON COPIÉE] {source} → plus de {LIGNES_MAX} lignes")
+                    continue
+                vues.add(table.lower())
+                lignes = [ligne_brute(noms, r) for r in rows]
+                emp = hashlib.sha1(json.dumps(lignes, ensure_ascii=False, sort_keys=True)
+                                   .encode("utf-8")).hexdigest()
+                if not envoyer:
+                    print(f"  {source} : {len(lignes)} ligne(s) — {', '.join(noms)}")
+                elif not lignes or empreintes.get(source) == emp:
+                    print(f"  [INCHANGÉE] {source} ({len(lignes)} lignes)")
+                else:
+                    envoyer_table(source, lignes)
+                    empreintes[source] = emp
+                    print(f"  [COPIÉE]   {source} ({len(lignes)} lignes)")
+            except Exception as e:
+                print(f"  [ERREUR]   {source} → {str(e)[:160]}")
+                erreurs += 1
+        conn.close()
+    if envoyer:
+        try:
+            with open(TABLES_STATE_FILE, "w", encoding="utf-8") as fic:
+                json.dump(empreintes, fic, ensure_ascii=False, indent=0, sort_keys=True)
+        except OSError as e:
+            print(f"  [AVERTISSEMENT] Empreintes des tables non enregistrées : {e}")
+    return erreurs
 
 
 def get_access_of(depuis=None):
@@ -194,7 +344,7 @@ def qte_adhesif_kg(grammage, metrage, laize_mm):
 
 # ── Envoi ────────────────────────────────────────────────────────────
 
-def push_of(row, rafraichir: bool = RAFRAICHIR_ACCESS) -> dict:
+def push_of(row, rafraichir: bool = RAFRAICHIR_ACCESS, brut: dict = None) -> dict:
     """Envoie un OF vers MySifa. Retourne la réponse JSON.
 
     `rafraichir` porte `refresh_access_fields`, et la nuance n'est pas
@@ -247,6 +397,7 @@ def push_of(row, rafraichir: bool = RAFRAICHIR_ACCESS) -> dict:
         "consommation_autre_carton":       to_str(row.c_autre_carton),
         "consommation_tubes":              to_str(row.c_tubes),
         "termine":          None if row.termine is None else bool(row.termine),
+        "brut":             brut,
         "enrich_if_exists":     ENRICHIR_EXISTANTS,
         "refresh_access_fields": rafraichir,
     }
@@ -332,7 +483,18 @@ def main():
 
     if args.dry_run:
         essai_a_blanc(rows, args.depuis)
+        synchroniser_tables(envoyer=False)
         return
+
+    try:
+        bruts = get_brut_of(args.depuis)
+    except Exception as e:
+        # Les champs habituels partent quand même.
+        print(f"  [AVERTISSEMENT] Lignes entières de t_of illisibles : {e}")
+        bruts = {}
+    # Avant les OF : leurs cases d'outil se lisent dans ces tables.
+    erreurs_tables = synchroniser_tables()
+    debut_passage = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
     rafraichir = RAFRAICHIR_ACCESS and not args.combler_seulement
     total_dispo = len(rows)
@@ -362,7 +524,7 @@ def main():
         if to_float(row.adhesif_grammage) is None:
             sans_adhesif += 1
         try:
-            result = push_of(row, rafraichir)
+            result = push_of(row, rafraichir, bruts.get(numero))
             if result.get("inserted"):
                 print(f"  [OK]       OF {numero} → importé (id MySifa : {result['id']})")
                 inserted += 1
@@ -406,6 +568,19 @@ def main():
     print(f"Sans métrage en base : {sans_metrage}  |  "
           f"Sans grammage adhésif : {sans_adhesif} "
           f"(normal quand matadhesif = « Permanent » sans référence)")
+    try:
+        requests.post(
+            f"{MYSIFA_BASE_URL}/api/bridge/passage",
+            json={"pont": "of", "debut": debut_passage,
+                  "fin": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+                  "lues": total_dispo, "envoyees": len(rows), "creees": inserted,
+                  "maj": enriched, "identiques": skipped, "conflits": conflits,
+                  "erreurs": errors + erreurs_tables,
+                  "poste": os.environ.get("COMPUTERNAME", "")},
+            headers=HEADERS, timeout=15,
+        ).raise_for_status()
+    except Exception as e:
+        print(f"  [AVERTISSEMENT] Compte rendu du passage non envoyé : {e}")
 
 
 if __name__ == "__main__":

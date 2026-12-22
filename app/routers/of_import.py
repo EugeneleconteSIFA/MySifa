@@ -67,6 +67,8 @@ OF_DATA_FIELDS = [
     "cartons_type", "nb_cartons", "mandrins_dia", "mandrin_longueur", "nb_mandrins",
     "nb_tubes", "bobinettes_completes", "outil_1_forme", "outil_1_numero",
     "outil_1_angle", "outil_1_mag", "outil_1_cp", "outil_1_hauteur", "outil_1_fournisseur",
+    "outil_1_nb_tours", "outil_1_vitesse", "outil_1_press_dec",
+    "outil_2_nb_tours", "outil_2_vitesse", "outil_2_press_dec",
     "outil_2_forme", "outil_2_numero", "outil_2_angle", "outil_2_cp",
     "outil_alt_forme", "outil_alt_numero", "outil_alt_angle", "outil_alt_fournisseur",
     # Le reste du papier atelier — saisissable dans MySifa, absent du parseur PDF.
@@ -1393,12 +1395,23 @@ def get_fiche(fiche_id: int, request: Request):
     _require_of_access(request)
     with get_db() as conn:
         row = conn.execute("SELECT * FROM fiches_techniques WHERE id = ?", (fiche_id,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Fiche technique introuvable.")
-    return _row_dict(row)
+        if not row:
+            raise HTTPException(status_code=404, detail="Fiche technique introuvable.")
+        from app.services.access_brut import autres_donnees_fiche
+        autres = autres_donnees_fiche(conn, row["reference"])
+    return {**_row_dict(row), "autres_access": autres}
 
 
-FICHE_EDITABLE = frozenset({
+# Cases de la fiche Access lues par le pont depuis le 22/12/2026.
+FICHE_ACCESS = frozenset({
+    "date_creation", "eti_coins", "mod_nb_avance", "support_remplacement",
+    "glassine_remplacement", "matiere_longueur", "matiere_protect", "matiere_divers",
+    "tete4_pantone", "tete4_couleur", "tete4_anilox", "tete4_composition",
+    "impression_divers", "enroulement_commentaires", "tolerance",
+    "bobinettes_completes", "nb_etiq_numerique", "problemes",
+})
+
+FICHE_EDITABLE = FICHE_ACCESS | frozenset({
     "reference","designation","client","format",
     "eti_laize","eti_longueur","eti_rayons","eti_perforations",
     "mod_laize","mod_longueur","mod_nb_front",
@@ -3239,7 +3252,7 @@ async def create_fiche(request: Request):
         "support_ref_id", "glassine_ref_id", "adhesif_ref_id",
         "carton_ref_id", "mandrin_ref_id", "palette_ref_id",
     }
-    champs = {k: v for k, v in body.items() if k in EDITABLES}
+    champs = {k: v for k, v in body.items() if k in EDITABLES or k in FICHE_ACCESS}
     champs["reference"] = reference
 
     # Résolution de l'article : ce que l'écran a explicitement choisi prime,
