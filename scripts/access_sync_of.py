@@ -38,7 +38,7 @@ Dépendances :
 
 Configuration :
     ACCESS_DB_PATH ci-dessous, et la clé API dans la variable
-    d'environnement MYSIFA_API_KEY (jamais en clair dans le fichier).
+    d'environnement MYSIFA_API_KEY_PONT (jamais en clair dans le fichier).
 
 Usage :
     python scripts/access_sync_of.py
@@ -61,10 +61,18 @@ import hashlib
 import json
 import os
 import re
+import sys
 import pyodbc
 import requests
 from datetime import datetime
 from decimal import Decimal
+
+# Sortie redirigée vers un fichier : Windows écrit en cp1252 et plante sur « → ».
+for _flux in (sys.stdout, sys.stderr):
+    try:
+        _flux.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 # ── Configuration ────────────────────────────────────────────────────
 ACCESS_DB_PATH  = r"\\IDEFIX\sifa_pub\Fiches techniques Access\of.mdb"
@@ -73,8 +81,10 @@ FICHES_DB_PATH  = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sifa_fiches_techn
 # Empreinte de chaque table au dernier envoi réussi : inchangée, elle ne repart pas.
 TABLES_STATE_FILE = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sync_tables_empreintes.json"
 MYSIFA_BASE_URL = "https://mysifa.com"
-# Clé API : setx MYSIFA_API_KEY "msk_..." puis rouvrir le terminal.
-MYSIFA_API_KEY  = os.environ.get("MYSIFA_API_KEY", "")
+# Clé API réservée au pont (droit of:write), dans la variable Windows
+# MYSIFA_API_KEY_PONT. MYSIFA_API_KEY sert aussi à l'import des devis, dont la
+# clé n'a pas ce droit : elle n'est lue qu'à défaut.
+MYSIFA_API_KEY  = os.environ.get("MYSIFA_API_KEY_PONT") or os.environ.get("MYSIFA_API_KEY", "")
 
 # Date de départ PAR DÉFAUT du passage quotidien. `--depuis` la surcharge pour
 # un rattrapage ponctuel : la borne porte sur la date de CRÉATION de l'OF, pas
@@ -474,8 +484,8 @@ def main():
     args = ap.parse_args()
 
     if not MYSIFA_API_KEY and not args.dry_run:
-        print("Clé API absente. Définir la variable d'environnement MYSIFA_API_KEY :")
-        print('  setx MYSIFA_API_KEY "msk_..."   puis rouvrir le terminal.')
+        print("Clé API absente. Définir la variable d'environnement MYSIFA_API_KEY_PONT :")
+        print('  setx MYSIFA_API_KEY_PONT "msk_..."   puis rouvrir le terminal.')
         return
 
     print(f"Connexion à Access : {ACCESS_DB_PATH}")
