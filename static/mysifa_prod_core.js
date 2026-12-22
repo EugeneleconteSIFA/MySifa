@@ -8378,7 +8378,7 @@ function openFscRapportModal(data, ref){
         h('div',{className:'contact-modal-head'},
           h('h3',null,'Rapport traçabilité FSC'),
           h('div',{style:{display:'flex',gap:'8px',flexShrink:0,flexWrap:'wrap'}},
-            h('button',{className:'btn btn-sm btn-ghost',style:{fontSize:'12px'},onClick:()=>window.print()},'Exporter PDF'),
+            h('button',{className:'btn btn-sm btn-ghost',style:{fontSize:'12px'},onClick:()=>tracaPdf(data && data.chaine)},'Exporter PDF'),
             h('button',{className:'btn btn-sm btn-ghost',style:{fontSize:'12px'},onClick:()=>overlay.remove()},'Fermer')
           )
         ),
@@ -8499,15 +8499,16 @@ async function traceurOuvrir(type, id){
 // affichée. Aucune requête : le PDF ne peut pas différer de l'écran.
 function traceurExportPdf(){
   if(!S.traceurChaine) return;
+  tracaPdf(S.traceurChaine);
+}
+
+// Même document depuis le Traceur et depuis le rapport d'un dossier.
+function tracaPdf(chaine){
   if(!window.MySifaTraceurPdf){ showToast('Module PDF non chargé — recharger la page.', 'danger'); return; }
-  const win = window.open('', '_blank');
-  if(!win){ showToast('Fenêtre bloquée par le navigateur — autoriser les fenêtres surgissantes pour MySifa.', 'danger'); return; }
-  const now = new Date();
-  MySifaTraceurPdf.ecrire(win, S.traceurChaine, {
+  MySifaTraceurPdf.ouvrir(chaine, {
     typeLabels: TRACEUR_TYPE_LABELS,
-    editeLe: now.toLocaleDateString('fr-FR') + ' à ' + now.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}),
     editePar: (S.user && S.user.nom) || '',
-  });
+  }, msg => showToast(msg, 'danger'));
 }
 
 function traceurReset(){
@@ -8626,9 +8627,10 @@ function traceurBranche(ch, idx){
       ],
     }));
   });
-  if((ch.saisies || []).length > 6){
+  const nbSaisies = (ch.production && ch.production.nb_saisies) || (ch.saisies || []).length;
+  if(nbSaisies > 6){
     etapes.push(h('div',{className:'trc-more'},
-      '+ ' + ((ch.saisies || []).length - 6) + ' autre(s) saisie(s) de production'));
+      '+ ' + (nbSaisies - 6) + ' autre(s) saisie(s) de production'));
   }
 
   // 3. Lots de produit fini
@@ -21196,7 +21198,7 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
       },
       {
         title: 'Sortir le PDF d\'audit',
-        body: `Le bouton <span class="mguide-tag">Export PDF</span> imprime la chaîne telle qu'elle est affichée, sans les commandes de recherche. C'est le document à joindre à une réponse d'audit FSC ou à une réclamation client. Les ruptures et les mentions « reconstitué » y figurent aussi : <strong>le PDF ne dit rien de plus que l'écran</strong>.`
+        body: `Le bouton <span class="mguide-tag">Export PDF</span> met la chaîne affichée en page, prête à imprimer ou à enregistrer. Le même document sort du rapport de traçabilité d'un dossier. C'est le document à joindre à une réponse d'audit FSC ou à une réclamation client. Les ruptures et les mentions « reconstitué » y figurent aussi : <strong>le PDF ne dit rien de plus que l'écran</strong>.`
       }
     ]},
 

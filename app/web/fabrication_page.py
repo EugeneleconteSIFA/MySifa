@@ -1510,6 +1510,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_machine_direct.js?v=15"></script>
 <script src="/static/mysifa_maint_saisie.js?v=6"></script>
 <script src="/static/mysifa_poids_colle.js?v=8"></script>
+<script src="/static/mysifa_traceur_pdf.js?v=2"></script>
 <script>
   // Dossier en cours pour le widget Poids de colle : lu à l'ouverture.
   window.mysifaPoidsColleContexte = function () {
@@ -6642,7 +6643,10 @@ function renderTracabiliteModal(data, noDossier){
             'Certification requise : ', typeReq) : null
         ),
         h('div',{style:{display:'flex',gap:'8px',flexShrink:'0'}},
-          h('button',{className:'fab-btn fab-btn-ghost fab-btn-sm',onClick:()=>window.print()},
+          h('button',{className:'fab-btn fab-btn-ghost fab-btn-sm',onClick:()=>{
+            if(!window.MySifaTraceurPdf){ showToast('Module PDF non chargé — recharger la page.','danger'); return; }
+            MySifaTraceurPdf.ouvrir(data.chaine, {editePar:(S.user && S.user.nom) || ''}, msg=>showToast(msg,'danger'));
+          }},
             'Exporter PDF'),
           h('button',{className:'fab-btn fab-btn-ghost fab-btn-sm',onClick:closeTracabiliteModal},
             'Fermer')
