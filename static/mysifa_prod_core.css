@@ -2029,4 +2029,3 @@ select.fce-case{cursor:pointer}
 .mst-direct-muet .mst-direct-l1{color:var(--muted);font-weight:600}
 .mst-direct-l2{display:flex;flex-wrap:wrap;gap:4px 14px;color:var(--muted);font-variant-numeric:tabular-nums}
 .mst-direct-l2 b{color:var(--text)}
-.mst-direct-alerte{color:var(--warn);font-weight:700}

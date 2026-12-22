@@ -325,7 +325,11 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      un) comparés au métrage habituel d'une bobine, mesuré sur l'automate
      entre deux scans ; au-delà de 1,3 fois, bobine changée sans scan.
      Arrêts saisis. Une saisie au code hors référentiel (mouvement de stock
-     recopié) est ignorée par le journal.
+     recopié) est ignorée par le journal. Sans donnée machine sur le poste, ni TRS ni
+     qualité : un facteur inconnu rend le TRS inconnu. Champ compteur non
+     rempli : la raison s'affiche dessous (collecteur muet, automate
+     injoignable, aucun relevé pour caler). v1 ne reçoit les valeurs que si
+     le poste collecteur a MYSIFA_MACHINE_COPIE_URL.
    - **Arrêt écrit automatiquement** (21/12) : un arrêt terminé au-delà du
      seuil de saisie de la source s'écrit seul dans la saisie, à l'heure de
      la machine, avec le code « Arrêt à préciser »
@@ -337,17 +341,14 @@ Noms vérifiés : aucune table, route ou module existant ne porte `signaux`,
      signaux (une fois par minute) et à l'ouverture de la saisie
      (`arrets_detectes.ecrire_auto`). Les arrêts sous le seuil restent
      comptés, jamais écrits.
-   - **MyProd › Vue d'ensemble** (21/12) : la carte d'une machine qui a une
-     source active ajoute un bloc temps réel sous le statut des saisies —
-     en marche / à l'arrêt depuis HH:MM d'après l'automate, vitesse,
-     mètres du dossier et du poste, TRS du conducteur, arrêts sans cause
-     (`machine_suivi.resume`, gardé 15 s, posé en `direct` par
-     /api/production/machine-status). Visible de tous ceux qui voient la
-     vue d'ensemble ; la vue En direct reste à ROLES_MACHINE_DIRECT. Sans donnée machine sur le poste, ni TRS ni
-     qualité : un facteur inconnu rend le TRS inconnu. Champ compteur non
-     rempli : la raison s'affiche dessous (collecteur muet, automate
-     injoignable, aucun relevé pour caler). v1 ne reçoit les valeurs que si
-     le poste collecteur a MYSIFA_MACHINE_COPIE_URL.
+   - **MyProd › Vue d'ensemble** (21/12, allégé le 22/12) : la carte d'une
+     machine qui a une source active ajoute l'état temps réel sous le statut
+     des saisies. L'essentiel seulement : en calage, en changement ou à
+     l'arrêt, l'état et sa durée ; en marche, la vitesse, le métrage du
+     dossier et le TRS (jamais de TRS en calage). `machine_suivi.resume`,
+     gardé 15 s, posé en `direct` par /api/production/machine-status.
+     Visible de tous ceux qui voient la vue d'ensemble ; la vue En direct
+     reste à ROLES_MACHINE_DIRECT.
    - **Compteurs du dossier** (Poste en cours, dossiers du jour) : compteur
      au début, mètres depuis le début calage compris, levées (compteur dont
      l'unité est « levées » : `iAutomaticCutsCount_mmi`, une coupe de la
