@@ -488,9 +488,10 @@
         else if(/^dossier-[0-9]+$/.test(id)) openOfDepuisDossier(Number(id.slice(8)));
       },
       fermer:function(){ if(S.ofEditModal) closeOfEditModal(); }},
-    // Comparaison de deux OF qui se ressemblent (22/12/2026) : « 1702-1713 ».
+    // Comparaison de deux OF qui se ressemblent (22/12/2026) : « 1702-1713 »,
+    // ou la liste des doublons presque sûrs : « surs ».
     doublons:{page:'of',
-      ouvrir:function(v){ var m=/^([0-9]+)-([0-9]+)$/.exec(v); if(m) ouvrirDoublonOf(Number(m[1]),Number(m[2])); },
+      ouvrir:function(v){ var m=/^([0-9]+)-([0-9]+)$/.exec(v); if(m) ouvrirDoublonOf(Number(m[1]),Number(m[2])); else if(v==='surs') ouvrirDoublonsSurs(); },
       fermer:function(){ fermerDoublonOf(true); }},
     fiche:{page:'fiches',
       ouvrir:function(id){
@@ -1145,6 +1146,7 @@ async function loadOfImports(){
       ofImports: Array.isArray(data.rows)?data.rows:[],
       ofTotal:   data.total||0,
       ofCompte:  data.compte||null,
+      ofDoublonsSurs: data.doublons_surs||0,
       ofSuiviDepuis: data.suivi_depuis||'',
       ofMachines:Array.isArray(data.machines)?data.machines:[],
       ofImportsLoading:false,
@@ -7603,21 +7605,25 @@ function fermerDoublonOf(sansAdresse){
   m.remove();
   if(sansAdresse!==true && S.urlModale && S.urlModale.cle==='doublons'){ S.urlModale=null; prodSyncUrl(); }
 }
-async function ouvrirDoublonOf(a,b,autres){
+function _doublonFenetre(titre,sous,corps,cle){
   fermerDoublonOf(true);
-  const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
-  const form=h('div',{className:'add-row-form',role:'dialog','aria-modal':'true','aria-label':'Doublon possible',
+  const form=h('div',{className:'add-row-form',role:'dialog','aria-modal':'true','aria-label':titre,
       style:{width:'min(760px,94vw)',maxHeight:'90vh',overflowY:'auto',boxSizing:'border-box'}},
     h('button',{type:'button',className:'add-row-close',title:'Fermer',onClick:e=>{ e.stopPropagation(); fermerDoublonOf(); }},'×'),
-    h('h3',{style:{marginBottom:'4px'}},'Doublon possible'),
-    h('p',{style:{fontSize:'12px',color:'var(--muted)',margin:'0 0 12px'}},'Même produit, même quantité, même commande. Est-ce le même OF ?'),
+    h('h3',{style:{marginBottom:'4px'}},titre),
+    h('p',{style:{fontSize:'12px',color:'var(--muted)',margin:'0 0 12px'}},sous),
     corps);
   const modal=h('div',{className:'add-row-modal of-doublon-modal',style:'z-index:10050',onClick:e=>{ if(e.target===modal) fermerDoublonOf(); }},form);
   modal._clavier=e=>{ if(e.key==='Escape'){ e.stopPropagation(); fermerDoublonOf(); } };
   document.addEventListener('keydown',modal._clavier,true);
   // Hors de #root : la liste se redessine pendant que la fenêtre est ouverte.
   document.body.appendChild(modal);
-  S.urlModale={cle:'doublons',id:a+'-'+b}; prodSyncUrl();
+  S.urlModale={cle:'doublons',id:cle}; prodSyncUrl();
+  return modal;
+}
+async function ouvrirDoublonOf(a,b,autres){
+  const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
+  const modal=_doublonFenetre('Doublon possible','Même produit, même quantité, même commande. Est-ce le même OF ?',corps,a+'-'+b);
   let d;
   try{ d=await api('/api/of/doublons/apercu?a='+a+'&b='+b); }
   catch(e){ corps.textContent=(e&&e.message)||'Comparaison indisponible.'; return; }
@@ -7681,6 +7687,58 @@ async function ouvrirDoublonOf(a,b,autres){
   }
   peindre();
 }
+/* Doublons presque sûrs (22/12/2026) : un OF d'Access et un seul autre, même
+   produit, même quantité, même délai. On relit la liste, on décoche, on réunit
+   d'un coup. Une paire à relire (machine, chiffres, dossiers d'une autre ligne)
+   n'est pas cochée. */
+async function ouvrirDoublonsSurs(){
+  const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
+  const modal=_doublonFenetre('Doublons presque sûrs','Un OF venu d\'Access et un seul autre : même produit, même quantité, même délai.',corps,'surs');
+  let l;
+  try{ l=(await api('/api/of/doublons/surs')).paires||[]; }
+  catch(e){ corps.textContent=(e&&e.message)||'Liste indisponible.'; return; }
+  if(!modal.isConnected) return;
+  const coches=new Set(l.filter(p=>!p.a_relire.length).map(p=>p.garde+'-'+p.retire));
+  let occupe=false, erreur='';
+  async function reunir(){
+    if(occupe||!coches.size) return;
+    occupe=true; erreur=''; peindre();
+    try{
+      const r=await api('/api/of/doublons/reunir-surs',{method:'POST',body:JSON.stringify({paires:l.filter(p=>coches.has(p.garde+'-'+p.retire)).map(p=>({garde:p.garde,retire:p.retire}))})});
+      fermerDoublonOf();
+      toast(r.reunis+' doublon'+(r.reunis>1?'s':'')+' réuni'+(r.reunis>1?'s':'')+(r.refuses?', '+r.refuses+' laissé'+(r.refuses>1?'s':'')+' de côté':'')+'.');
+      await loadOfImports(); render();
+    }catch(e){ occupe=false; erreur=(e&&e.message)||'Réunion impossible.'; peindre(); }
+  }
+  function peindre(){
+    corps.style.cssText='font-size:13px;color:var(--text)';
+    corps.innerHTML='';
+    if(!l.length){ corps.appendChild(h('div',{style:'padding:18px 0;color:var(--muted)'},'Aucun doublon presque sûr.')); return; }
+    corps.appendChild(h('div',{style:'display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--muted)'},
+      ...[['Tout cocher',()=>l.forEach(p=>coches.add(p.garde+'-'+p.retire))],['Tout décocher',()=>coches.clear()]].map(x=>
+        h('button',{type:'button',onClick:()=>{ if(occupe) return; x[1](); peindre(); },style:'background:none;border:none;padding:0;font:inherit;font-weight:600;color:var(--accent);cursor:pointer;text-decoration:underline'},x[0])),
+      'Le premier OF est gardé et reprend ce que l\'autre a en plus.'));
+    corps.appendChild(h('div',{style:'max-height:52vh;overflow-y:auto;border:1px solid var(--border);border-radius:10px'},...l.map((p,i)=>{
+      const cle=p.garde+'-'+p.retire;
+      return h('label',{style:'display:flex;gap:10px;align-items:flex-start;padding:10px 12px;cursor:pointer;font-weight:400;text-transform:none;letter-spacing:0;'+(i?'border-top:1px solid var(--border)':'')},
+        h('input',{type:'checkbox',checked:coches.has(cle),disabled:occupe,style:'width:auto;flex:none;margin:3px 0 0',
+          onChange:e=>{ if(e.target.checked) coches.add(cle); else coches.delete(cle); btn.textContent=lib(); btn.disabled=!coches.size; }}),
+        h('span',{style:'flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.45'},
+          h('span',{style:'display:block;font-size:13px;color:var(--text)'},h('b',null,p.numero_garde||'Sans numéro'),' ('+p.origine_garde+') et ',h('b',null,p.numero_retire||'Sans numéro'),' ('+p.origine_retire+')'),
+          h('span',{style:'display:block;font-size:12px;color:var(--muted)'},(p.produit||'')+' · '+Number(p.qte_etiquettes||0).toLocaleString('fr-FR')+' étiquettes · délai '+(ofDateCourte(p.delai_client)[1]||'—')+
+            (p.numero!==p.numero_garde?' · s\'appellera « '+p.numero+' »':'')),
+          p.a_relire.length?h('span',{style:'display:block;font-size:12px;font-weight:600;color:var(--danger)'},'À relire : '+p.a_relire.join(', ')+'.'):null,
+          p.perdus.length?h('span',{style:'display:block;font-size:12px;color:var(--muted)'},'Valeurs gardées : '+
+            p.perdus.map(x=>x.libelle+' '+x.garde+' (au lieu de '+x.retire+')').join(' ; ')):null));
+    })));
+    if(erreur) corps.appendChild(h('div',{role:'alert',style:'margin-top:12px;color:var(--danger);font-weight:600'},erreur));
+    corps.appendChild(h('div',{style:'display:flex;justify-content:flex-end;margin-top:16px'},btn));
+    btn.textContent=lib(); btn.disabled=occupe||!coches.size;
+  }
+  const lib=()=>occupe?'Réunion en cours…':(coches.size>1?'Réunir les '+coches.size+' doublons cochés':coches.size?'Réunir le doublon coché':'Aucun doublon coché');
+  const btn=h('button',{type:'button',onClick:reunir,style:'padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:var(--accent-fg,#fff);font:inherit;font-size:13px;font-weight:700;cursor:pointer'});
+  peindre();
+}
 function ofBarreFiltres(){
   const c=S.ofCompte||{};
   const choisi=S.ofEtat||'';
@@ -7716,7 +7774,10 @@ function ofBarreFiltres(){
       sel('of-filtre-machine','Machine',S.ofMachine||'',[['','Toutes']].concat(machines),v=>ofFiltrer({ofMachine:v})),
       actifs?h('button',{type:'button',onClick:()=>ofFiltrer({ofEtat:'',ofSource:'',ofMachine:''}),
         style:'background:none;border:none;padding:0;font:inherit;font-size:12px;font-weight:600;color:var(--accent);cursor:pointer;text-decoration:underline'},'Effacer les filtres'):null),
-    aide?h('div',{style:'font-size:12px;color:var(--muted);margin:8px 2px 0'},aide):null);
+    aide?h('div',{style:'font-size:12px;color:var(--muted);margin:8px 2px 0'},aide):null,
+    choisi==='doublon'&&S.ofDoublonsSurs?h('button',{type:'button',onClick:()=>ouvrirDoublonsSurs(),
+      style:'margin-top:10px;padding:9px 14px;border-radius:10px;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer'},
+      'Réunir les doublons presque sûrs ('+S.ofDoublonsSurs+')'):null);
 }
 function renderOfTab(){
   const PAGE_SIZE=50;

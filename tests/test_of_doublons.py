@@ -162,6 +162,71 @@ def test_pont_ne_recree_pas():
         assert c.execute("SELECT COUNT(*) FROM of_imports").fetchone()[0] == 3
 
 
+def test_access_complete_le_pdf_deja_importe():
+    pdf = dict(delai_client="08/01/2027", imported_by="Zoé", pdf_filename="a.pdf")
+    def cas(numero_pdf, numero_access, ref="954/0110 - COHESIO 1", qte=784000, delai="2027-01-08", extra=()):
+        with get_db() as c:
+            vider(c); c.execute("DELETE FROM access_brut")
+            of(c, numero_pdf, "954/0110", 784000, champs_manuels='["of_numero"]', **pdf)
+            for n, k in extra:
+                of(c, n, "954/0110", 784000, **k)
+            c.commit(); avant = c.execute("SELECT COUNT(*) FROM of_imports").fetchone()[0]
+        _pousser(numero_of=numero_access, reference=ref, qte_etiquettes=qte, delai_client=delai)
+        with get_db() as c:
+            l = [r[0] for r in c.execute("SELECT of_numero FROM of_imports ORDER BY id")]
+        return "complété" if len(l) == avant and l[0] == numero_access else "créé"
+    assert cas("9932980", "9932980 - L12") == "complété"
+    assert cas(None, "Marché 770 - L1", "Marché 770 - L1") == "créé"      # produit inconnu
+    assert cas(None, "Marché 770 - L1") == "complété"
+    assert cas("9932980", "9932980 - L12", ref="954/0111") == "créé"
+    assert cas("9932980", "9932980 - L12", qte=5) == "créé"
+    assert cas("9932980", "9932980 - L12", delai="2027-01-09") == "créé"
+    assert cas("9932980", "9932980 - L12", delai=None) == "créé"
+    assert cas("9932980", "Reliquat 9932980") == "créé"
+    assert cas("9932980", "9932980 (2)") == "créé"
+    assert cas("9932980 - L1", "9932980 - L2") == "créé"
+    assert cas("9932980", "9932980 - L12", extra=[(None, pdf)]) == "créé"  # deux candidats
+    # Déjà connu d'Access sous son propre numéro.
+    with get_db() as c:
+        vider(c); of(c, "9932980", "954/0110", 784000, **pdf)
+        c.execute("INSERT INTO access_brut (source, cle, donnees, recu_le) VALUES ('of','9932980','{}',?)", (LE,))
+        assert d.adoptable_par_access(c, "9932980 - L12", "954/0110", None, 784000, "2027-01-08") is None
+        c.rollback()
+
+
+def test_a_relire():
+    with get_db() as c:
+        vider(c)
+        a = of(c, "9932980", "1/0001", 10)
+        for i, ref in enumerate(("9932980 - L12", "9932980 - L8", "9932980")):
+            c.execute("INSERT INTO planning_entries (id, machine_id, reference, statut, position, of_import_id) "
+                      "VALUES (?,1,?,'attente',?,?)", (i + 1, ref, i, a))
+        assert d.dossiers_autre_ligne(c, a, "9932980 - L12") == ["9932980 - L8"]
+        assert d.dossiers_autre_ligne(c, a, "9932980") == []
+        c.rollback()
+    assert not d.autre_machine("COHESIO 1", "Cohésio 1") and not d.autre_machine(None, "DSI")
+    assert d.autre_machine("COHESIO 1", "COHESIO 2")
+    for a, b, meme in ((19.8, 19.757, True), (8435, 8434.5, True), (106.0, 106.3625, True), (22.0, 19.0, False),
+                       (24231, 19385.08, False), (63.1, 50.48, False), (5, 6, False)):
+        assert d._meme_arrondi(a, b) is meme, (a, b)
+
+
+def test_paires_sures():
+    h = dict(delai_client="08/01/2027", imported_by="Zoé", pdf_filename="a.pdf")
+    p = dict(source="access", imported_by="access_bridge", delai_client="2027-01-08")
+    with get_db() as c:
+        vider(c)
+        a, b = of(c, "9932980", "1/0001", 10, **h), of(c, "9932980 - L12", "1/0001", 10, **p)
+        of(c, "9932981", "1/0002", 10, **h); of(c, "9932981 - L1", "1/0002", 10, **dict(p, delai_client=None))
+        of(c, "9932982", "1/0003", 10, **h); of(c, "9932982", "1/0003", 10, **h); of(c, "9932982 - L1", "1/0003", 10, **p)
+        of(c, "Marché 792/2", "1/0004", 10, **h); of(c, "Marché 797/2", "1/0004", 10, **p)
+        assert [(x["a"]["id"], x["b"]["id"]) for x in d.paires_sures(c)] == [(a, b)]
+        x = d.paires_sures(c)[0]
+        e = d.ecarts(x["a"], x["b"])
+        assert not e["perdus"] and not any(k.startswith("_") for k in e["repris"])
+        c.rollback()
+
+
 if __name__ == "__main__":
     for n, f in list(globals().items()):
         if n.startswith("test_"):

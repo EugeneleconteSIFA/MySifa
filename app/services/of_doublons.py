@@ -116,6 +116,84 @@ def _semblables(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     return bool(a["_delai"]) and a["_delai"] == b["_delai"]
 
 
+def _preparer(o: Dict[str, Any]) -> Dict[str, Any]:
+    o["_jetons"] = _jetons(o["of_numero"])
+    o["_commandes"] = set(_COMMANDE.findall(str(o["of_numero"] or "")))
+    o["_delai"] = _jour(o["delai_client"])
+    return o
+
+
+def _nombre(v: Any) -> float:
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _lignes(numero: Any) -> set:
+    return {j for j in _jetons(numero) if re.match(r"l\d", j)}
+
+
+def dossiers_autre_ligne(conn, of_id: int, numero: Any) -> List[str]:
+    """Dossiers reliés à l'OF mais qui nomment une autre ligne de commande : un
+    PDF au numéro coupé (« 9932980 ») a attiré ceux de toute la commande."""
+    voulu = _lignes(numero)
+    if not voulu:
+        return []
+    refs = [r[0] for r in conn.execute(
+        "SELECT reference FROM planning_entries WHERE of_import_id = ? OR id IN "
+        "(SELECT planning_entry_id FROM planning_of_links WHERE of_import_id = ?) ORDER BY id", (of_id, of_id))]
+    return [r for r in refs if _lignes(r) and not _lignes(r) & voulu]
+
+
+def autre_machine(a: Any, b: Any) -> bool:
+    from app.services.fiche_choix import cle_machine
+    ca, cb = cle_machine(a), cle_machine(b)
+    return bool(ca and cb and ca != cb)
+
+
+def _meme_arrondi(a: Any, b: Any) -> bool:
+    """Le PDF imprime « 19,8 » là où Access envoie 19,757."""
+    if not all(isinstance(x, (int, float)) for x in (a, b)):
+        return False
+    return abs(a - b) <= max(0.1, 0.02 * max(abs(a), abs(b))) if a % 1 or b % 1 else a == b
+
+
+def adoptable_par_access(conn, numero: Any, reference: Any, format_: Any, quantite: Any,
+                         delai: Any, machine: Any = None) -> Optional[Dict[str, Any]]:
+    """Un OF d'Access au numéro inconnu : l'OF déjà importé qu'il doit compléter.
+
+    Même produit, même quantité, même délai, même machine, numéro vide ou plus court que celui
+    d'Access, jamais vu dans Access, et SEUL dans ce cas. Au moindre doute rien :
+    l'OF est créé et la paire reste signalée « Doublon possible »."""
+    neuf = _preparer({"of_numero": numero, "reference": reference, "format": format_,
+                      "delai_client": delai, "source": "access"})
+    p, q = produit(neuf), _nombre(quantite)
+    if not p or q <= 0 or not neuf["_delai"] or not neuf["_jetons"]:
+        return None
+    try:
+        # `access_brut` garde tous les numéros reçus : un OF qu'Access connaît
+        # déjà sous son propre numéro n'est pas celui-ci.
+        connus = {cle_numero(r[0]) for r in conn.execute("SELECT cle FROM access_brut WHERE source = 'of'")}
+    except Exception:
+        connus = set()
+    trouves = []
+    for r in conn.execute("SELECT id, of_numero, reference, format, qte_etiquettes, delai_client, source, "
+                          "machine, imported_by, pdf_filename, date_import FROM of_imports WHERE qte_etiquettes = ?", (q,)):
+        o = _preparer(dict(r))
+        if o["source"] == "access" or o["imported_by"] == "access_bridge" or produit(o) != p:
+            continue
+        if o["_delai"] != neuf["_delai"] or not set(o["_jetons"]) < set(neuf["_jetons"]):
+            continue
+        if o["_jetons"] and cle_numero(o["of_numero"]) in connus:
+            continue
+        if autre_machine(o["machine"], machine) or dossiers_autre_ligne(conn, o["id"], numero):
+            continue
+        if _semblables(o, neuf):
+            trouves.append(o)
+    return trouves[0] if len(trouves) == 1 else None
+
+
 def paires(conn) -> List[Dict[str, int]]:
     """[{a, b}] : doublons possibles, hors paires écartées et OF tous deux
     terminés (l'affaire est close, les réunir n'apporterait rien)."""
@@ -127,10 +205,7 @@ def paires(conn) -> List[Dict[str, int]]:
         p = produit(o)
         if not p:
             continue
-        o["_jetons"] = _jetons(o["of_numero"])
-        o["_commandes"] = set(_COMMANDE.findall(str(o["of_numero"] or "")))
-        o["_delai"] = _jour(o["delai_client"])
-        groupes.setdefault((p, float(o["qte_etiquettes"])), []).append(o)
+        groupes.setdefault((p, float(o["qte_etiquettes"])), []).append(_preparer(o))
     try:
         ecartees = {(int(r[0]), int(r[1])) for r in conn.execute("SELECT of_a, of_b FROM of_doublons_ecartes")}
     except Exception:
@@ -143,6 +218,28 @@ def paires(conn) -> List[Dict[str, int]]:
                     continue
                 if (a["id"], b["id"]) not in ecartees and _semblables(a, b):
                     out.append({"a": a["id"], "b": b["id"]})
+    return out
+
+
+def paires_sures(conn, connues: Optional[List[Dict[str, int]]] = None) -> List[Dict[str, Any]]:
+    """Les paires qu'on peut réunir en groupe : un OF d'Access et un seul autre,
+    même délai, et un numéro qui prolonge l'autre (ou vide)."""
+    toutes = paires(conn) if connues is None else connues
+    n: Dict[int, int] = {}
+    for p in toutes:
+        for i in (p["a"], p["b"]):
+            n[i] = n.get(i, 0) + 1
+    out = []
+    for p in toutes:
+        if n[p["a"]] > 1 or n[p["b"]] > 1:
+            continue
+        a, b = (_preparer(dict(conn.execute("SELECT * FROM of_imports WHERE id=?", (i,)).fetchone()))
+                for i in (p["a"], p["b"]))
+        if (a["imported_by"] == "access_bridge") == (b["imported_by"] == "access_bridge"):
+            continue
+        ja, jb = set(a["_jetons"]), set(b["_jetons"])
+        if a["_delai"] and a["_delai"] == b["_delai"] and (ja <= jb or jb <= ja):
+            out.append({"a": a, "b": b})
     return out
 
 
@@ -194,7 +291,7 @@ def ecarts(garde: Dict[str, Any], retire: Dict[str, Any]) -> Dict[str, List[str]
     from app.services.documents_verite import valeur_differente
     repris, perdus = [], []
     for c, v in retire.items():
-        if c in _HORS_REPORT or c not in garde or _vide(v):
+        if c.startswith("_") or c in _HORS_REPORT or c not in garde or _vide(v):
             continue
         if _vide(garde[c]) or (c in ("reference", "format") and _mieux(c, garde[c], v)):
             repris.append(c)
@@ -202,7 +299,7 @@ def ecarts(garde: Dict[str, Any], retire: Dict[str, Any]) -> Dict[str, List[str]
             continue
         elif c in ("delai_client", "date_creation") and _jour(garde[c]) == _jour(v):
             continue
-        elif valeur_differente(garde[c], v):
+        elif valeur_differente(garde[c], v) and not _meme_arrondi(garde[c], v):
             perdus.append(c)
     return {"repris": repris, "perdus": perdus}
 

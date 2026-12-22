@@ -699,9 +699,10 @@ def list_of_imports(request: Request):
                 scans_id.add(int(d["oid"]))
 
         # Doublons possibles (22/12/2026) : chaque OF et ceux qui lui ressemblent.
-        from app.services.of_doublons import origine, paires
+        from app.services.of_doublons import origine, paires, paires_sures
         doubles: dict = {}
-        for p in paires(conn):
+        toutes = paires(conn)
+        for p in toutes:
             doubles.setdefault(p["a"], []).append(p["b"])
             doubles.setdefault(p["b"], []).append(p["a"])
 
@@ -764,6 +765,7 @@ def list_of_imports(request: Request):
         except Exception:
             pass
         machines = _machines_des_of(conn)
+        n_surs = len(paires_sures(conn, toutes)) if etat == "doublon" else 0
         lies = sorted({j for i in ids for j in doubles.get(i, [])})
         numeros = {int(r["id"]): r["of_numero"] for r in conn.execute(
             "SELECT id, of_numero FROM of_imports WHERE id IN (%s)" % ",".join("?" * len(lies)), lies)} if lies else {}
@@ -773,6 +775,7 @@ def list_of_imports(request: Request):
         "offset": offset,
         "limit":  limit,
         "compte": compte,
+        "doublons_surs": n_surs,
         "suivi_depuis": depuis,
         "machines": machines,
         "rows":   [{**_row_dict(r), "lie": bool(r["nb_dossiers"]),
