@@ -1,9 +1,13 @@
 """
 Synchronisation Access → MySifa : fiches techniques
 ----------------------------------------------------
-Lit TOUTES les fiches de sifa_fiches_techniques.mdb et pousse vers MySifa
-(upsert par référence) celles dont le CONTENU a changé depuis le dernier
-passage.
+Lit les fiches de sifa_fiches_techniques.mdb modifiées depuis DATE_DEPUIS et
+pousse vers MySifa (upsert par référence) celles dont le CONTENU a changé
+depuis le dernier passage.
+
+La borne est fixe : elle écarte l'historique (5 241 fiches depuis 2001, dont
+1 059 depuis 2025, comptées le 22/12/2026), que MySifa n'a jamais repris. Elle
+ne suit pas la date du dernier passage, à cause du défaut décrit ci-dessous.
 
 Pourquoi plus de filtre sur `modif` (17/09/2026)
 -----------------------------------------------
@@ -27,6 +31,7 @@ Usage :
     python scripts/access_sync_fiches.py
     python scripts/access_sync_fiches.py --tout        renvoyer toutes les fiches
     python scripts/access_sync_fiches.py --ref 1341/0012
+    python scripts/access_sync_fiches.py --ref 24/0001 --depuis 2001-01-01
 
 Dépendances :
     pip install pyodbc requests
@@ -59,6 +64,7 @@ LAST_RUN_FILE   = r"\\IDEFIX\sifa_pub\Fiches techniques Access\last_sync_fiches.
 # Empreinte du contenu de chaque fiche au dernier envoi réussi.
 SYNC_STATE_FILE = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sync_fiches_empreintes.json"
 TABLE_NAME      = "fiches_techniques"
+DATE_DEPUIS     = "2025-01-01"   # fiches modifiées avant cette date, ou sans date : pas envoyées
 MYSIFA_BASE_URL = "https://mysifa.com"
 # Clé API réservée au pont (droit of:write), dans la variable Windows
 # MYSIFA_API_KEY_PONT. MYSIFA_API_KEY sert aussi à l'import des devis, dont la
@@ -186,7 +192,7 @@ def nombre_ou_texte(val):
 
 def get_access_fiches() -> list:
     """Toutes les fiches, colonnes entières (sauf l'objet OLE `fichier`).
-    Pas de filtre sur `modif` : voir l'en-tête."""
+    La borne DATE_DEPUIS s'applique dans main(), qui dit combien elle écarte."""
     conn = pyodbc.connect(CONN_STR)
     cur  = conn.cursor()
     noms = ", ".join(f"[{c}]" for c in colonnes_lisibles(cur, TABLE_NAME))
@@ -324,6 +330,10 @@ def main():
                     help="Renvoyer toutes les fiches, même celles dont l'empreinte n'a pas changé.")
     ap.add_argument("--ref", metavar="REFERENCE",
                     help="Ne traiter que les fiches dont la référence contient ce texte.")
+    ap.add_argument("--depuis", default=DATE_DEPUIS, metavar="AAAA-MM-JJ",
+                    help="Fiches modifiées à partir de cette date "
+                         f"(défaut : {DATE_DEPUIS}). Remonter plus loin CRÉE les "
+                         "anciennes fiches dans MySifa.")
     args = ap.parse_args()
 
     if not MYSIFA_API_KEY:
@@ -338,7 +348,10 @@ def main():
         print("Aucune empreinte enregistrée : toutes les fiches seront envoyées.")
 
     rows = get_access_fiches()
-    print(f"{len(rows)} fiche(s) lue(s) dans Access.\n")
+    total = len(rows)
+    rows = [r for r in rows if (fmt_date(r.modif) or "") >= args.depuis]
+    print(f"{total} fiche(s) lue(s) dans Access, {len(rows)} modifiée(s) depuis le "
+          f"{args.depuis} ({total - len(rows)} plus anciennes ou sans date, ignorées).\n")
 
     created = updated = errors = conflits = devalides = identiques = 0
     a_envoyer = 0

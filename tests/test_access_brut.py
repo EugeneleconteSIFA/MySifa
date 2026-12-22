@@ -86,7 +86,10 @@ BASES = {
             {"Numéro outil": "77", "Forme": "Rect", "Angle": "75°", "Vitesse": 120},
         ] + [{"Numéro outil": "X%d" % i, "Angle": "60°", "CP": "1"} for i in range(450)],
     },
-    "sifa_fiches_techniques.mdb": {"fiches_techniques": [fiche], "machines": [{"nom": "COHESIO 2"}]},
+    # Access garde des fiches depuis 2001 : elles ne doivent pas partir.
+    "sifa_fiches_techniques.mdb": {"fiches_techniques": [
+        fiche, dict(fiche, reference="1/2012", modif=dt.datetime(2024, 12, 31)),
+        dict(fiche, reference="1/sans date", modif=None)], "machines": [{"nom": "COHESIO 2"}]},
 }
 
 
@@ -203,6 +206,8 @@ lancer(s_fiches)
 lancer(s_of)
 
 with get_db() as conn:
+    verifier("fiches d'avant 2025 ou sans date : pas envoyées", [r[0] for r in conn.execute(
+        "SELECT reference FROM fiches_techniques")], ["931/0002 - COHESIO2"])
     ft = dict(conn.execute("SELECT * FROM fiches_techniques").fetchone())
     for col, val in (("dia_ext", "Maxi 200 mm"), ("poids", 12.5), ("nb_etiq_bobin", 3500), ("tolerance", "+/- 5 %"),
                      ("bobinettes_completes", "Oui"), ("nb_etiq_numerique", "3500"), ("impression_divers", "Repère noir"),
