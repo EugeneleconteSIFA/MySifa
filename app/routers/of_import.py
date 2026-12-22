@@ -159,10 +159,10 @@ _PATTERNS = {
     "qte_etiquettes": r"Quantit[eé] [eé]tiq\.\s+([\d\s]+)",
     "qte_bobines": r"Quantit[eé] bobines\s+" + _NOMBRE,
     "metrage": r"M[eé]trage\s+([\d\s]+)",
-    "conditionnement": r"Conditionnement\s+(.+?)(?:\n|$)",
-    "tolerance": r"Tol[eé]rance\s+(.+?)(?:\n|$)",
+    "conditionnement": r"Conditionnement[ \t]+(.+?)(?:\n|$)",
+    "tolerance": r"Tol[eé]rance[ \t]+(.+?)(?:\n|$)",
     "cartons_type": r"Cartons\s+(Carton.+?)(?:\n|$)",
-    "mandrins_dia": r"Mandrins dia\.\s+(.+?)(?:Long\.|$)",
+    "mandrins_dia": r"Mandrins dia\.[ \t]+(.+?)(?:Long\.|$)",
     "mandrin_longueur": r"Long\.\s+([\d,\.]+)",
     "nb_cartons": r"Cartons\s+(\d+)(?!\s*x)",
     "nb_mandrins": r"Mandrins\s+(\d+)",
@@ -200,6 +200,7 @@ _SQL_DATE_CREATION_ISO = (
 # par l'identifiant de l'OF, sinon par son numéro. Le dernier en date.
 # Un scan écarté n'est plus celui de l'OF (29/11/2026 : il restait « Scan reçu »).
 # Règle scan → OF : vit dans of_scan_lecture (importable sans FastAPI).
+from app.services.of_texte_colonnes import sans_libelle_voisin  # noqa: E402
 from app.services.of_scan_lecture import SQL_SCAN_DE_OF as _SQL_SCAN_DE_OF  # noqa: E402
 # Les dossiers d'un OF : `of_import_id` (premier OF) OU un lien de
 # `planning_of_links` (OF en second sur un dossier). Une seule définition
@@ -282,7 +283,8 @@ def parse_of_pdf(content: bytes) -> dict[str, Any]:
     for key, pattern in _PATTERNS.items():
         m = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
         if m:
-            result[key] = _normalize_field(key, m.group(1))
+            # Sans le libellé de la colonne de droite, lu sur la même ligne.
+            result[key] = _normalize_field(key, sans_libelle_voisin(key, m.group(1)))
     return result
 
 
