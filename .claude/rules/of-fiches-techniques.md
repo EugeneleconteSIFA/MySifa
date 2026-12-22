@@ -413,6 +413,10 @@ au poste Windows. Sans case sur la feuille, une donnée se montre dans « Hors f
 pas copié ; tables système, tables RVGI liées (miroir existant) et colonnes de mots de
 passe non plus. `dia_ext` et `poids` acceptent du texte (« Maxi 200 mm »).
 
+Les deux scripts lisent leur clé dans `MYSIFA_API_KEY_PONT` (droit `of:write`), à
+défaut dans `MYSIFA_API_KEY` : sur le poste, celle-ci porte la clé de l'import des
+devis, refusée par le pont (403 constaté le 22/12/2026).
+
 `access_sync_of.py` copie aussi toutes les autres tables d'`of.mdb` et de la base des
 fiches. Angle, CP, hauteur, nb tours, vitesse, pression et fournisseur d'un outil
 viennent de là (`outil_access`) : tables `outil_COHESIO` et `outil_DSI`, reconnues à

@@ -33,17 +33,25 @@ Dépendances :
 
 Configuration :
     ACCESS_DB_PATH et TABLE_NAME ci-dessous, et la clé API dans la variable
-    d'environnement MYSIFA_API_KEY (jamais en clair dans le fichier).
+    d'environnement MYSIFA_API_KEY_PONT (jamais en clair dans le fichier).
 """
 import argparse
 import hashlib
 import json
 import os
 import re
+import sys
 import pyodbc
 import requests
 from datetime import datetime
 from decimal import Decimal
+
+# Sortie redirigée vers un fichier : Windows écrit en cp1252 et plante sur « → ».
+for _flux in (sys.stdout, sys.stderr):
+    try:
+        _flux.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
 
 # ── Configuration ────────────────────────────────────────────────────
 ACCESS_DB_PATH  = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sifa_fiches_techniques.mdb"
@@ -52,8 +60,10 @@ LAST_RUN_FILE   = r"\\IDEFIX\sifa_pub\Fiches techniques Access\last_sync_fiches.
 SYNC_STATE_FILE = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sync_fiches_empreintes.json"
 TABLE_NAME      = "fiches_techniques"
 MYSIFA_BASE_URL = "https://mysifa.com"
-# Clé API : setx MYSIFA_API_KEY "msk_..." puis rouvrir le terminal.
-MYSIFA_API_KEY  = os.environ.get("MYSIFA_API_KEY", "")
+# Clé API réservée au pont (droit of:write), dans la variable Windows
+# MYSIFA_API_KEY_PONT. MYSIFA_API_KEY sert aussi à l'import des devis, dont la
+# clé n'a pas ce droit : elle n'est lue qu'à défaut.
+MYSIFA_API_KEY  = os.environ.get("MYSIFA_API_KEY_PONT") or os.environ.get("MYSIFA_API_KEY", "")
 
 HEADERS = {
     "X-Api-Key":    MYSIFA_API_KEY,
@@ -317,8 +327,8 @@ def main():
     args = ap.parse_args()
 
     if not MYSIFA_API_KEY:
-        print("Clé API absente. Définir la variable d'environnement MYSIFA_API_KEY :")
-        print('  setx MYSIFA_API_KEY "msk_..."   puis rouvrir le terminal.')
+        print("Clé API absente. Définir la variable d'environnement MYSIFA_API_KEY_PONT :")
+        print('  setx MYSIFA_API_KEY_PONT "msk_..."   puis rouvrir le terminal.')
         return
     empreintes = lire_empreintes()
     debut = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")

@@ -185,6 +185,18 @@ def lancer(m):
     return sortie.getvalue()
 
 
+for nom in ("access_sync_fiches", "access_sync_of"):
+    # Sortie redirigée vers un fichier sous Windows : cp1252, qui n'a pas « → ».
+    console, sys.stdout = sys.stdout, io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    os.environ["MYSIFA_API_KEY_PONT"] = "cle_pont"
+    try:
+        cle, codage = script(nom).HEADERS["X-Api-Key"], sys.stdout.encoding
+    finally:
+        sys.stdout = console
+        del os.environ["MYSIFA_API_KEY_PONT"]
+    verifier(nom + " : clé du pont d'abord, sortie en UTF-8", (cle, codage), ("cle_pont", "utf-8"))
+    verifier(nom + " : à défaut, MYSIFA_API_KEY", script(nom).HEADERS["X-Api-Key"], "essai")
+
 s_fiches = script("access_sync_fiches", LAST_RUN_FILE=os.path.join(TMP, "l"), SYNC_STATE_FILE=os.path.join(TMP, "e"))
 s_of = script("access_sync_of", TABLES_STATE_FILE=os.path.join(TMP, "t"))
 lancer(s_fiches)
