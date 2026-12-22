@@ -55,8 +55,26 @@ fiche.update(reference="931/0002 - COHESIO2", modif=dt.datetime(2026, 12, 1), da
 OF_L = {"id_of": 1, "numero_of": "9939999", "date_creation": dt.datetime(2026, 12, 2), "date_delai": None,
         "format": "931/0002 - COHESIO2", "numero_plaque": "12", "observations": "Palettes filmées",
         "terminé": False, "galets_pression": True}
+
+
+def outil_reel(code, **autres):
+    """Une ligne d'outil_COHESIO, avec les vrais noms de colonnes d'Access."""
+    d = {"Code outil": code, "Libellé outil": "Plaque", "Forme": "Rect", "Type ": "Synthétique", "hauteur": 445.0,
+         "Nb_Dents": 201.0, "ID Fourn": "Wink", "Angles coupe": "70°", "N° Magnétique": "201-P",
+         "N de tour": 168903.5, "Pression-1": 500.0, "vitesse-1": 130.0, "CP": "CP0", "autre 1": "1986-P",
+         "hauteur théorique": 444.0, "CP théorique": "CP+1"}
+    d.update(autres)
+    return d
+
+
 BASES = {
     "of.mdb": {
+        # « 20 » vient après 600 lignes qui contiennent toutes ces deux chiffres
+        # (201 dents) : il doit être trouvé quand même.
+        "outil_COHESIO": [outil_reel("5%03d" % i) for i in range(600)] + [
+            outil_reel("1874", **{"Pression-1": 0.0}),
+            outil_reel("2223", **{"Pression-1": 0.0}), outil_reel("2223"),
+            outil_reel("20")],
         "t_of": [OF_L], "MSysObjects": [{"a": 1}], "mat_mat": [{"CODE1": 1}],
         "Mots de passe": [{"a": 1}],
         "t_outils": [
@@ -192,7 +210,7 @@ with get_db() as conn:
 
     sources = {r[0] for r in conn.execute("SELECT DISTINCT source FROM access_brut WHERE source LIKE 'table:%'")}
     verifier("tables : ni système, ni RVGI, ni mots de passe", sources,
-             {"table:of.mdb/t_outils", "table:sifa_fiches_techniques.mdb/machines"})
+             {"table:of.mdb/outil_COHESIO", "table:of.mdb/t_outils", "table:sifa_fiches_techniques.mdb/machines"})
     verifier("tables : toutes les lignes, par lots", conn.execute(
         "SELECT COUNT(*) FROM access_brut WHERE source='table:of.mdb/t_outils'").fetchone()[0], 454)
     verifier("tables : aucun secret", conn.execute(
@@ -208,6 +226,11 @@ with get_db() as conn:
     verifier("deux lignes contradictoires : vitesse vide, angle gardé", access_brut.outil_access(conn, "77"),
              {"forme": "Rect", "angle": "75°"})
     verifier("outil inconnu : rien", access_brut.outil_access(conn, "198"), {})
+    reel = {"forme": "Rect", "angle": "70°", "mag": "201-P", "cp": "CP0", "hauteur": "445",
+            "nb_tours": "168903,5", "vitesse": "130", "fournisseur": "Wink"}
+    verifier("vrais noms de colonnes, pression à 0 laissée vide", access_brut.outil_access(conn, "1874"), reel)
+    verifier("pression 0 contre 500 : contradiction, vide", access_brut.outil_access(conn, "2223"), reel)
+    verifier("numéro court noyé dans 600 lignes", access_brut.outil_access(conn, "20"), dict(reel, press_dec="500"))
     from app.services.fiche_pdf import generate_fiche_pdf
     from app.services.of_pdf_generator import generate_of_pdf
     import pdfplumber
