@@ -1,6 +1,13 @@
 """
 Générateur PDF — Fiche technique SIFA
-Reproduit fidèlement le modèle sifa_pdf_gpr_ff.pdf avec les données remplies.
+Reprend la mise en page de la fiche technique Access (22/12/2026) : mêmes
+filets, mêmes aplats, mêmes libellés, mêmes positions, relevées au dixième de
+point sur les fiches 1027/0008 et 965/0003. S'y ajoutent les apports de
+MySifa : la teinte des encres, le grammage et le bandeau d'écart avec l'OF.
+
+Les libellés Access dont MySifa n'a pas la valeur (Coins, Tolerance,
+Bobinettes complètes…) sont imprimés sans valeur : la case reste à remplir à
+la main tant que le pont n'apporte pas la colonne.
 """
 from __future__ import annotations
 
@@ -11,18 +18,21 @@ from typing import Any, Optional
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
+from reportlab.lib.utils import simpleSplit
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 from reportlab.platypus import Paragraph
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.enums import TA_LEFT
 
 
-# ── Couleurs (reprises du modèle) ────────────────────────────────────
-_YELLOW   = colors.HexColor("#FFFF00")
-_LAVENDER = colors.HexColor("#E8CFEC")
-_WHITE    = colors.white
-_BLACK    = colors.black
-_LIGHT_GRAY = colors.HexColor("#F5F5F5")
+# ── Couleurs (relevées sur la fiche Access) ──────────────────────────
+_ORANGE  = colors.Color(1.0, 0.92549, 0.623529)        # Nb front
+_ROSE    = colors.Color(0.992157, 0.854902, 0.996078)  # matière, comptages
+_JAUNE   = colors.Color(1.0, 1.0, 0.62)                # mandrin, enroulement
+_WHITE   = colors.white
+_BLACK   = colors.black
+_GRIS    = colors.Color(0.6, 0.6, 0.6)                 # pointillés impression
 _ALERTE    = colors.HexColor("#B91C1C")  # hex-ok : bandeau d'écart OF / fiche (PDF)
 
 # Champ de la fiche remplacé par l'OF → colonnes imprimées concernées
@@ -37,80 +47,47 @@ _COLONNES_SUBSTITUEES = {
 
 W, H = A4  # 595.28 x 841.89 pt
 
+# Feuille de saisie à l'écran : la fiche Access n'occupe que la gauche de
+# l'A4, le blanc de droite est coupé ; elle est plus haute que l'A4 parce que
+# Particularités et Remarques y gardent la place de plusieurs lignes.
+_MODELE_L, _MODELE_H = 516.0, 905.0
 
-def _v(val: Any, suffix: str = "") -> str:
-    """Formate une valeur : None → '', sinon str + suffix."""
+_REGULIER, _GRAS = "Helvetica", "Helvetica-Bold"
+
+
+def _v(val: Any) -> str:
+    """Une valeur telle qu'Access l'imprime : « 46,568 », jamais
+    « 46.56800079345703 » (Access range ses réels en simple précision)."""
     if val is None or val == "":
         return ""
-    return f"{val}{suffix}"
+    if isinstance(val, float):
+        txt = ("%.4f" % val).rstrip("0").rstrip(".").replace(".", ",")
+        return "0" if txt in ("-0", "") else txt
+    return " ".join(str(val).split())
 
 
-def _draw_cell(
-    c: canvas.Canvas,
-    x: float, y: float, w: float, h: float,
-    label: str = "", value: str = "",
-    bg: Optional[colors.Color] = None,
-    bold_label: bool = False,
-    bold_value: bool = False,
-    font_size: float = 7,
-    border: bool = True,
-    label_color: colors.Color = _BLACK,
-    align_value: str = "left",
-) -> None:
-    """Dessine une cellule avec label et valeur."""
-    if bg:
-        c.setFillColor(bg)
-        c.rect(x, y, w, h, fill=1, stroke=0)
-        c.setFillColor(_BLACK)
-    if border:
-        c.setStrokeColor(_BLACK)
-        c.setLineWidth(0.3)
-        c.rect(x, y, w, h, fill=0, stroke=1)
+def _date(val: Any) -> str:
+    """« 2026-04-13 » (heure éventuelle ignorée) → « 13/04/2026 »."""
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", str(val or ""))
+    return "%s/%s/%s" % (m.group(3), m.group(2), m.group(1)) if m else _v(val)
 
-    pad = 1.5 * mm
-    text_y = y + h / 2 - font_size * 0.35
 
-    if label:
-        c.setFont("Helvetica-Bold" if bold_label else "Helvetica", font_size - 0.5)
-        c.setFillColor(label_color)
-        c.drawString(x + pad, text_y, label)
-        c.setFillColor(_BLACK)
-
-    if value:
-        c.setFont("Helvetica-Bold" if bold_value else "Helvetica", font_size)
-        val_x = x + pad + (c.stringWidth(label, "Helvetica-Bold" if bold_label else "Helvetica", font_size - 0.5) + 1 * mm if label else 0)
-        if align_value == "right":
-            val_x = x + w - pad - c.stringWidth(value, "Helvetica-Bold" if bold_value else "Helvetica", font_size)
-        _relever(c, value, val_x, x + w - pad, y, h, label, font_size, bold_value)
-        c.drawString(val_x, text_y, value)
+def _milliers(val: Any) -> str:
+    """8000 → « 8 000 »."""
+    try:
+        return "{:,}".format(int(val)).replace(",", " ")
+    except (TypeError, ValueError):
+        return _v(val)
 
 
 # ── Relevé des cases pour la feuille modifiable à l'écran ──────────────
 #
-# La fiche n'a pas de modèle figé comme l'OF : chaque case est dessinée par
-# le code ci-dessus. Plutôt que de recopier ses positions à la main (et de
+# La fiche n'a pas de modèle figé comme l'OF : ses blocs descendent quand un
+# texte s'allonge, et chaque case est dessinée par le code. Plutôt que de recopier ses positions à la main (et de
 # les voir diverger au premier réglage), on fait dessiner une fiche dont
-# chaque valeur est un marqueur « §colonne§ », et _draw_cell note où il
+# chaque valeur est un marqueur « §colonne§ », et _Feuille note où elle
 # l'écrit. Une case déplacée dans le PDF bouge donc aussi à l'écran.
 _MARQUEUR = re.compile(r"§([a-z0-9_]+)§")
-
-
-def _relever(c, value: str, x0: float, x1: float, y: float, h: float,
-             label: str, taille: float, gras: bool) -> None:
-    releve = getattr(c, "_mysifa_releve", None)
-    if releve is None:
-        return
-    m = _MARQUEUR.search(value or "")
-    if not m:
-        return
-    releve.append({
-        "cle": m.group(1),
-        # Coordonnées de l'écran : origine en haut à gauche, comme l'OF.
-        "x": round(x0 - 1, 1), "y": round(H - (y + h) + 0.6, 1),
-        "l": round(max(12.0, x1 - x0 + 1), 1), "h": round(h - 1.2, 1),
-        "taille": taille, "gras": bool(gras),
-        "libelle": (label or "").strip().rstrip(":").strip(),
-    })
 
 
 class _FicheMarqueurs(dict):
@@ -127,7 +104,7 @@ def cases_du_modele() -> dict:
     origine en haut à gauche. `multi` = zone de texte sur plusieurs lignes.
     """
     releve: list = []
-    generate_fiche_pdf(_FicheMarqueurs(), _releve=releve)
+    generate_fiche_pdf(_FicheMarqueurs(), _releve=releve, _modele=True)
     vus = set()
     cases = []
     for r in releve:
@@ -135,10 +112,7 @@ def cases_du_modele() -> dict:
             continue
         vus.add(r["cle"])
         cases.append(r)
-    # La fiche n'occupe que le haut de l'A4 : la feuille à l'écran s'arrête
-    # sous la dernière case, sans le blanc du bas de page.
-    bas = max((r["y"] + r["h"] for r in cases), default=H)
-    return {"page": {"l": round(W, 2), "h": round(min(H, bas + 24), 1)}, "cases": cases}
+    return {"page": {"l": _MODELE_L, "h": _MODELE_H}, "cases": cases}
 
 
 _FOND_CACHE: dict = {}
@@ -159,33 +133,16 @@ def fond_png(echelle: float = 4.0) -> bytes:
     if cle in _FOND_CACHE:
         return _FOND_CACHE[cle]
     import pypdfium2  # dépendance de pdfplumber, déjà installée
-    doc = pypdfium2.PdfDocument(generate_fiche_pdf({}))
+    doc = pypdfium2.PdfDocument(generate_fiche_pdf({}, _modele=True))
     try:
         image = doc[0].render(scale=echelle).to_pil()
     finally:
         doc.close()
-    hauteur = cases_du_modele()["page"]["h"]
-    image = image.crop((0, 0, image.width, int(round(hauteur * echelle))))
     out = BytesIO()
     image.save(out, format="PNG", optimize=True)
     _FOND_CACHE.clear()
     _FOND_CACHE[cle] = out.getvalue()
     return _FOND_CACHE[cle]
-
-
-def _hline(c: canvas.Canvas, x: float, y: float, w: float) -> None:
-    c.setStrokeColor(_BLACK)
-    c.setLineWidth(0.5)
-    c.line(x, y, x + w, y)
-
-
-def _section_header(c: canvas.Canvas, x: float, y: float, w: float, h: float, text: str) -> None:
-    c.setFillColor(_BLACK)
-    c.rect(x, y, w, h, fill=1, stroke=0)
-    c.setFillColor(_WHITE)
-    c.setFont("Helvetica-Bold", 7.5)
-    c.drawString(x + 2 * mm, y + h / 2 - 3, text)
-    c.setFillColor(_BLACK)
 
 
 def _teinte(fiche: dict, pref: str, cref: str, encres: Optional[dict]) -> Optional[str]:
@@ -214,316 +171,436 @@ def _bandeau(c: canvas.Canvas, x: float, y: float, w: float, texte: str) -> floa
     return hauteur
 
 
+def _couper(texte: str, largeur: float, police: str, taille: float) -> list:
+    """Le texte en lignes ; les retours saisis sont gardés, et un mot plus
+    large que la colonne (chemin réseau) est coupé au lieu de déborder."""
+    lignes: list = []
+    for ligne in simpleSplit(texte, police, taille, largeur):
+        while stringWidth(ligne, police, taille) > largeur and len(ligne) > 1:
+            n = len(ligne) - 1
+            while n > 1 and stringWidth(ligne[:n], police, taille) > largeur:
+                n -= 1
+            lignes.append(ligne[:n])
+            ligne = ligne[n:]
+        lignes.append(ligne)
+    return lignes
+
+
+class _Feuille:
+    """Pose textes et aplats aux ordonnées relevées sur Access.
+
+    `top` est toujours celui de la fiche Access de référence (1027/0008),
+    compté depuis le haut de la page. `d` est le décalage courant : il grandit
+    quand un texte prend plusieurs lignes, et tout ce qui suit descend."""
+
+    def __init__(self, c: canvas.Canvas, hauteur: float, releve: Optional[list]):
+        self.c, self.h, self.releve, self.d = c, hauteur, releve, 0.0
+
+    def y(self, top: float) -> float:
+        return self.h - top - self.d
+
+    def ecrire(self, x: float, top: float, texte: str, taille: float = 10,
+               gras: bool = False, souligne: bool = False, droite: bool = False) -> None:
+        police = _GRAS if gras else _REGULIER
+        base = self.y(top) - 0.79 * taille
+        self.c.setFont(police, taille)
+        if droite:
+            self.c.drawRightString(x, base, texte)
+        else:
+            self.c.drawString(x, base, texte)
+        if souligne:
+            self.c.setLineWidth(0.9)
+            self.c.line(x, base - 1.6, x + stringWidth(texte, police, taille), base - 1.6)
+
+    def libelle(self, x: float, top: float, texte: str, deux_points: Optional[float] = None,
+                taille: float = 10, gras: bool = False) -> None:
+        self.ecrire(x, top, texte, taille, gras)
+        if deux_points is not None:
+            self.ecrire(deux_points, top, ":", taille, gras)
+
+    def valeur(self, x: float, top: float, texte: str, droite: float, nom: str,
+               taille: float = 10, lignes: int = 1, a_droite: bool = False,
+               multi: bool = False, ecran: Optional[float] = None) -> int:
+        """Écrit une valeur en gras entre x et `droite`. Une ligne trop longue
+        se resserre jusqu'à 6 pt, puis se coupe avec « … » : elle n'écrit
+        jamais sur la case voisine. `lignes` > 1 : retour à la ligne permis.
+        `ecran` : police de la case à l'écran, qui ne se resserre pas seule.
+        Rend le nombre de lignes écrites."""
+        m = _MARQUEUR.search(texte or "")
+        if m:
+            if self.releve is not None:
+                self.releve.append({
+                    "cle": m.group(1),
+                    # Coordonnées de l'écran : origine en haut à gauche, comme l'OF.
+                    "x": round(x - 1.5, 1), "y": round(top + self.d - 1.6, 1),
+                    "l": round(droite - x + 1.5, 1),
+                    "h": round(lignes * taille * 1.18 + 1.6 if multi else taille + 3.2, 1),
+                    "taille": ecran or taille, "gras": True, "libelle": nom,
+                    **({"multi": True} if multi else {}),
+                })
+            return 1
+        if not texte:
+            return 1
+        largeur = droite - x
+        if lignes > 1:
+            morceaux = _couper(texte, largeur, _GRAS, taille)
+            for i, ligne in enumerate(morceaux):
+                self.ecrire(x, top + i * _INTERLIGNE, ligne, taille, True)
+            return max(1, len(morceaux))
+        while taille > 6 and stringWidth(texte, _GRAS, taille) > largeur:
+            taille -= 0.25
+        if stringWidth(texte, _GRAS, taille) > largeur:
+            while texte and stringWidth(texte + "…", _GRAS, taille) > largeur:
+                texte = texte[:-1]
+            texte += "…"
+        self.ecrire(droite if a_droite else x, top, texte, taille, True, droite=a_droite)
+        return 1
+
+    def aplat(self, x0: float, top0: float, x1: float, top1: float, couleur) -> None:
+        self.c.setFillColor(couleur)
+        self.c.rect(x0, self.y(top1), x1 - x0, top1 - top0, fill=1, stroke=0)
+        self.c.setFillColor(_BLACK)
+
+    def cadre(self, x0: float, top0: float, x1: float, top1: float) -> None:
+        self.c.setStrokeColor(_BLACK)
+        self.c.setLineWidth(0.5)
+        self.c.rect(x0, self.y(top1), x1 - x0, top1 - top0, fill=0, stroke=1)
+
+    def filet(self, top: float) -> None:
+        self.c.setFillColor(_BLACK)
+        self.c.rect(24.5, self.y(top + 2), 467.5, 2, fill=1, stroke=0)
+
+    def place(self, top: float, hauteur: float) -> None:
+        """Page suivante si ce qui vient ne tient pas en bas de celle-ci."""
+        if top + self.d + hauteur > self.h - 14:
+            self.c.showPage()
+            self.d = 28.0 - top
+
+
+_INTERLIGNE = 11.85
+
+
 def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
                        avertissement: Optional[str] = None,
-                       _releve: Optional[list] = None) -> bytes:
+                       _releve: Optional[list] = None, _modele: bool = False) -> bytes:
     """
     Génère le PDF d'une fiche technique à partir d'un dict de données.
     Retourne les bytes du PDF.
 
     ``encres`` : référentiel {clé: hex} (app.services.encres_couleurs.charger).
-    Fourni, chaque tête porte une pastille à la teinte de son encre.
+    Fourni, chaque ligne d'impression porte une pastille à la teinte de son encre.
 
     ``avertissement`` : écart avec l'OF du dossier, imprimé en bandeau sous le
     titre. Les colonnes listées dans ``fiche["_substitutions"]`` portent la
     mention « (OF) » : la valeur imprimée n'est pas celle de la fiche en base.
+
+    ``_modele`` : la feuille de saisie à l'écran (cases_du_modele, fond_png).
     """
     buf = BytesIO()
-    c = canvas.Canvas(buf, pagesize=A4)
-    c._mysifa_releve = _releve  # cases_du_modele()
-
-    # Marges
-    ml = 10 * mm   # left
-    mr = 10 * mm   # right
-    mt = 10 * mm   # top (from top of page)
-    pw = W - ml - mr  # page width usable
-
-    y = H - mt  # current y (top-down)
-    row_h = 5.5 * mm
-    sh = 5 * mm  # section header height
+    page = (W, H) if not _modele else (_MODELE_L, _MODELE_H)
+    c = canvas.Canvas(buf, pagesize=page)
+    p = _Feuille(c, page[1], _releve)
 
     substituees = {col for champ in (fiche.get("_substitutions") or [])
                    for col in _COLONNES_SUBSTITUEES.get(champ, ())}
 
-    def _f(key: str, suffix: str = "") -> str:
-        val = _v(fiche.get(key), suffix)
-        return f"{val} (OF)" if val and key in substituees else val
+    def _f(cle: str, forme=_v) -> str:
+        brut = fiche.get(cle)
+        if isinstance(brut, str) and _MARQUEUR.search(brut):
+            return brut
+        val = forme(brut)
+        return f"{val} (OF)" if val and cle in substituees else val
 
-    # ── Titre ────────────────────────────────────────────────────────
-    c.setFont("Helvetica-Bold", 11)
-    c.drawCentredString(W / 2, y - 6 * mm, "FICHE TECHNIQUE")
-    y -= 10 * mm
+    # ── En-tête ──────────────────────────────────────────────────────
+    p.ecrire(213.5, 34.7, "Fiche technique", 14, True)
+    p.libelle(26, 39.6, "Date création")
+    # Connue seulement des fiches créées dans MySifa : hors relevé, elle ne
+    # se corrige pas à l'écran.
+    cree = fiche.get("cree_le")
+    if cree and not _MARQUEUR.search(str(cree)):
+        p.ecrire(100.2, 39.3, _date(cree), 10, True)
+    p.libelle(26, 53.5, "REFERENCE", gras=True)
+    p.valeur(100.2, 53.7, _f("reference"), 292, "Référence")
+    p.libelle(295.2, 56.2, "Dernière modification le")
+    p.valeur(448.3, 56.7, _f("date_modif", _date), 506, "Dernière modification le")
 
     if avertissement:
-        y -= _bandeau(c, ml, y, pw, avertissement) + 1.5 * mm
+        p.d += _bandeau(c, 25, p.y(70), 467, avertissement) + 4
 
-    # ── REF / Dernière modif ─────────────────────────────────────────
-    ref_w = pw * 0.45
-    mod_w = pw - ref_w
-    _draw_cell(c, ml, y - row_h, ref_w, row_h,
-               label="REF : ", value=_f("reference"), bold_label=True, bold_value=True, font_size=8)
-    _draw_cell(c, ml + ref_w, y - row_h, mod_w, row_h,
-               label="Dernière modification le : ", value=_f("date_modif"), font_size=7.5)
-    y -= row_h
+    # ── Format : étiquette, module, échenillage ──────────────────────
+    p.filet(71.3)
+    p.ecrire(29, 77.9, "FORMAT", 10, True, souligne=True)
+    p.valeur(91.6, 77.9, _f("format"), 488, "Format")
+    p.ecrire(29.3, 91, "ETIQUETTE", souligne=True)
+    p.ecrire(153.5, 91, "MODULE", souligne=True)
+    p.ecrire(275.8, 91, "ECHENILLAGE", souligne=True)
+    p.aplat(153, 137.8, 274.8, 154.8, _ORANGE)
 
-    # ── FORMAT ──────────────────────────────────────────────────────
-    _draw_cell(c, ml, y - row_h, pw, row_h,
-               label="FORMAT : ", value=_f("format"), bold_label=True, font_size=8)
-    y -= row_h + 1 * mm
+    p.libelle(29, 105.3, "Laize", 89)
+    p.valeur(98.6, 105.7, _f("eti_laize"), 150, "Laize")
+    p.libelle(29, 122.1, "Longueur", 89)
+    p.valeur(98.6, 122.5, _f("eti_longueur"), 150, "Longueur")
+    p.libelle(29, 140.1, "Rayons", 89)
+    p.valeur(98.6, 140.5, _f("eti_rayons"), 150, "Rayons")
 
-    # ── En-têtes colonnes ETIQUETTE / MODULE / ECHENILLAGE ──────────
-    col1 = pw * 0.28
-    col2 = pw * 0.28
-    col3 = pw - col1 - col2
+    p.libelle(153.5, 105.7, "Laize", 209.8)
+    p.valeur(221, 106.1, _f("mod_laize"), 272, "Laize")
+    p.libelle(153.5, 122.1, "Longueur", 209.8)
+    p.valeur(221, 122.5, _f("mod_longueur"), 272, "Longueur")
+    p.libelle(153.5, 140.9, "Nb front", 209.8, 12, True)
+    p.valeur(221, 141, _f("mod_nb_front"), 272, "Nb front", 12)
 
-    c.setFont("Helvetica-Bold", 7.5)
-    c.setFillColor(_BLACK)
-    # Underline headers
-    for label, cx, cw in [("ETIQUETTE", ml, col1), ("MODULE", ml + col1, col2), ("ECHENILLAGE", ml + col1 + col2, col3)]:
-        c.drawCentredString(cx + cw / 2, y - 4 * mm, label)
-        c.setLineWidth(0.5)
-        c.line(cx + 2 * mm, y - 5 * mm, cx + cw - 2 * mm, y - 5 * mm)
-    y -= 6 * mm
+    p.libelle(278, 103.1, "Latéral ext.", 349.2, 12, True)
+    p.valeur(357.4, 103.1, _f("lateral_ext"), 418, "Latéral ext.", 12)
+    p.libelle(278, 120.6, "Horizontal", 349.2)
+    p.valeur(357.4, 120.6, _f("horizontal"), 418, "Horizontal")
+    p.libelle(278, 140.9, "Latéral int.", 349.2, 12, True)
+    p.valeur(357.4, 141, _f("lateral_int"), 418, "Latéral int.", 12)
 
-    # Lignes Etiquette / Module / Echenillage
-    eti_rows = [
-        ("Laize",        _f("eti_laize"),       "Laize",       _f("mod_laize"),    "Latéral ext.",  _f("lateral_ext")),
-        ("Longueur",     _f("eti_longueur"),     "Longueur",    _f("mod_longueur"), "Horizontal",    _f("horizontal")),
-        ("Coin arrondi", _f("eti_rayons"),       "Nb de front", _f("mod_nb_front"), "Latéral int.",  _f("lateral_int")),
-        ("Perforations", _f("eti_perforations"), "",            "",                  "",              ""),
-    ]
+    p.libelle(423.1, 102.5, "Coins")
+    p.libelle(423.1, 131.2, "Nb avance")
 
-    nb_front_highlight = _YELLOW
-    lat_int_highlight = _YELLOW
+    p.libelle(29, 156.6, "Perforations", 89)
+    p.valeur(98.4, 157.1, _f("eti_perforations"), 488, "Perforations")
 
-    for i, (l1, v1, l2, v2, l3, v3) in enumerate(eti_rows):
-        bg2 = nb_front_highlight if l2 == "Nb de front" else None
-        bg3 = lat_int_highlight if l3 in ("Latéral int.",) else None
-        _draw_cell(c, ml, y - row_h, col1, row_h, label=l1 + " : ", value=v1, font_size=7)
-        _draw_cell(c, ml + col1, y - row_h, col2, row_h, label=l2 + (" : " if l2 else ""), value=v2, bg=bg2, bold_label=bool(bg2), font_size=7)
-        _draw_cell(c, ml + col1 + col2, y - row_h, col3, row_h, label=l3 + (" : " if l3 else ""), value=v3, bg=bg3, bold_label=bool(bg3), font_size=7)
-        y -= row_h
+    # ── Outils ───────────────────────────────────────────────────────
+    # Le N° SIFA tient sur deux lignes au plus large (« 176-12-3 SH CO2 »).
+    p.filet(170.3)
+    p.ecrire(26, 176.8, "OUTIL 1", 10, True, souligne=True)
+    p.valeur(100.6, 176.9, _f("outil1_forme"), 196, "Outil 1 — Forme")
+    p.libelle(199.6, 177, "N° SIFA", 255.5)
+    p.libelle(344, 176.4, "Laize", 417.5)
+    p.valeur(428.8, 176.9, _f("outil1_laize"), 488, "Outil 1 — Laize")
+    n = p.valeur(266.5, 177.5, _f("outil1_numero_sifa"), 341, "Outil 1 — N° SIFA", lignes=2, ecran=8.5)
+    p.d += (n - 1) * _INTERLIGNE
+    p.libelle(26, 191.9, "Machine", 89)
+    p.valeur(100.2, 191.9, _f("machine"), 196, "Machine")
+    p.libelle(344, 191.9, "Epaisseur", 417.5)
+    p.valeur(428.8, 192.3, _f("outil1_epaisseur"), 488, "Outil 1 — Epaisseur")
+    p.libelle(26, 208.4, "Nb dents", 89)
+    p.valeur(100.2, 208.8, _f("outil1_nb_dents"), 196, "Outil 1 — Nb dents")
+    p.libelle(199.4, 207, "Nb de front", 255.5)
+    p.valeur(266.5, 207.2, _f("outil1_nb_front"), 341, "Outil 1 — Nb de front")
+    p.libelle(344, 209.1, "Nb avance", 417.5)
+    p.valeur(428.8, 209.4, _f("outil1_nb_avance"), 488, "Outil 1 — Nb avance")
 
-    y -= 1 * mm
+    # La fiche de référence a un N° SIFA sur deux lignes à l'outil 2 et un
+    # outil 3 vide : les ordonnées sont ramenées au cas d'une seule ligne.
+    for i, dessus in ((2, 220.8), (3, 257.3)):
+        p.filet(dessus)
+        p.ecrire(26, dessus + 6.3, f"OUTIL {i}", 10, True, souligne=True)
+        p.valeur(100.6, dessus + 6.5, _f(f"outil{i}_forme"), 196, f"Outil {i} — Forme")
+        p.libelle(199.6, dessus + 6.1, "N° SIFA", 255.5)
+        p.libelle(347, dessus + 6.1, "Epaisseur", 417.5)
+        p.valeur(428.8, dessus + 6.5, _f(f"outil{i}_epaisseur"), 460, f"Outil {i} — Epaisseur")
+        p.ecrire(462.7, dessus + 6.5, "µm")
+        n = p.valeur(266.5, dessus + 6.5, _f(f"outil{i}_numero_sifa"), 341, f"Outil {i} — N° SIFA", lignes=2, ecran=8.5)
+        p.d += (n - 1) * _INTERLIGNE
+        p.libelle(26, dessus + 21.6, "Nb dents", 89)
+        p.valeur(100.2, dessus + 21.8, _f(f"outil{i}_nb_dents"), 196, f"Outil {i} — Nb dents")
+        p.libelle(199.4, dessus + 20.6, "Nb de front", 255.5)
+        p.valeur(266.5, dessus + 20.8, _f(f"outil{i}_nb_front"), 341, f"Outil {i} — Nb de front")
+        p.libelle(347, dessus + 20.4, "Nb avance", 417.5)
+        p.valeur(428.8, dessus + 20.8, _f(f"outil{i}_nb_avance"), 488, f"Outil {i} — Nb avance")
+    p.d -= 12.6  # le filet suivant : 306.6 sur la référence, 294.0 sur une ligne
 
-    # ── OUTILS ──────────────────────────────────────────────────────
-    # Colonnes : étiquette RECTO/VERSO | Outil | N°SIFA | Laize/Epaisseur | suite
-    lbl_w = 8 * mm
-    o_w1  = pw * 0.16
-    o_w2  = pw * 0.16
-    o_w3  = pw * 0.14
-    o_w4  = pw * 0.12
-    o_w5  = pw * 0.12
-    o_rest = pw - lbl_w - o_w1 - o_w2 - o_w3 - o_w4 - o_w5
+    # ── Matière ──────────────────────────────────────────────────────
+    p.filet(306.6)
+    support = _f("support") or _f("matiere")
+    marque = _MARQUEUR.search(support)
+    n = 1 if marque else max(1, len(_couper(support, 266, _GRAS, 10)))
+    plus = (n - 1) * _INTERLIGNE
+    p.aplat(25.4, 310.8, 488.2, 325 + plus, _ROSE)
+    p.cadre(67.9, 310.4, 337.6, 324.4 + plus)
+    p.libelle(26, 312.7, "Support")
+    p.valeur(69.5, 313.1, support, 335.5, "Support", lignes=4)
+    p.libelle(344, 312.7, "Gl :")
+    p.valeur(368, 313.1, _f("glassine"), 487, "Glassine")
+    p.d += plus
+    p.libelle(26, 327, "Rempl :")
+    p.libelle(344, 327, "Rempl :")
 
-    def _outil_row(label_side: str, outil_label: str, forme: str, num_sifa: str,
-                   laize_ep_label: str, laize_ep_val: str,
-                   epaisseur_label: str, epaisseur_val: str, epaisseur_unit: str):
-        nonlocal y
-        # Colonne gauche : RECTO/VERSO
-        if label_side:
-            c.setFont("Helvetica-Bold", 6.5)
-            c.saveState()
-            c.translate(ml + lbl_w / 2, y - row_h * 1.5)
-            c.rotate(90)
-            c.drawCentredString(0, 0, label_side)
-            c.restoreState()
+    # Les deux laizes sont croisées par rapport au nom des colonnes, et c'est
+    # voulu : `laize_optimale` reçoit `matlaizestandard`, la largeur de la
+    # bobine, qu'Access imprime sous « L. optionnelle » (470 sur 1027/0008) ;
+    # `laize_optionnelle` reçoit `matlaize`, imprimé « Laize optimale » (464).
+    # Les colonnes ne s'échangent pas : besoins matières et OF lisent
+    # `laize_optimale` comme largeur de bobine.
+    p.libelle(26.5, 341.4, "Laize optimale", 92)
+    p.valeur(100.8, 341.7, _f("laize_optionnelle"), 196, "Laize optimale")
+    p.libelle(202.6, 340.7, "L. optionnelle", 275.8)
+    p.valeur(289.9, 340.8, _f("laize_optimale"), 380, "L. optionnelle (bobine)")
+    p.aplat(201.8, 352.3, 267, 366, _ROSE)
+    p.aplat(287, 352.3, 487.4, 366, _ROSE)
+    p.libelle(26.2, 356.1, "Longueur", 89)
+    p.libelle(202, 354.5, "Adhésif", 275.8)
+    p.valeur(289.9, 355, _f("adhesif"), 486, "Adhésif")
+    p.aplat(201.8, 368, 367.3, 382, _ROSE)
+    p.libelle(26.8, 370.3, "Protect", 89)
+    p.libelle(202.8, 370.1, "Qté", 275.8)
+    p.ecrire(225.4, 372.1, "au mille", 8)
+    p.valeur(289.9, 370.6, _f("qte_au_mille"), 332, "Qté au mille", a_droite=True)
+    p.ecrire(336.4, 370.6, "ml", 10, True)
+    p.libelle(26.5, 386.5, "Epaisseur", 89)
+    p.valeur(100.8, 386.6, _f("epaisseur"), 135, "Epaisseur")
+    p.ecrire(137.5, 386.5, "µm")
+    # Ajout de MySifa : absent de la fiche Access, imprimé s'il est connu.
+    if _modele or _f("grammage"):
+        p.libelle(202.8, 386.5, "Grammage", 275.8)
+        p.valeur(289.9, 386.6, _f("grammage"), 332, "Grammage", a_droite=True)
+        p.ecrire(336.4, 386.5, "g/m²")
+    p.libelle(26.2, 401, "Divers", 89)
 
-        _draw_cell(c, ml + lbl_w, y - row_h, o_w1, row_h, label=outil_label + " : ", value=forme, bold_label=True, font_size=7)
-        _draw_cell(c, ml + lbl_w + o_w1, y - row_h, o_w2, row_h, label="N° SIFA : ", value=num_sifa, font_size=7)
-        _draw_cell(c, ml + lbl_w + o_w1 + o_w2, y - row_h, o_w3, row_h, label=laize_ep_label + " : ", value=laize_ep_val, font_size=7)
-        _draw_cell(c, ml + lbl_w + o_w1 + o_w2 + o_w3, y - row_h, o_w4 + o_w5 + o_rest, row_h,
-                   label=epaisseur_label + " : ", value=epaisseur_val + (" µm" if epaisseur_val and epaisseur_unit else ""), font_size=7)
-        y -= row_h
+    # ── Impression ───────────────────────────────────────────────────
+    p.filet(414.1)
+    p.ecrire(26.8, 417.7, "IMPRESSION", 10, True, souligne=True)
+    p.libelle(109.2, 419.5, "Nb couleurs", 172.2)
+    p.valeur(183, 419.9, _f("nb_couleurs"), 228, "Nb couleurs")
+    p.libelle(231, 419.5, "Recto", 273.6)
+    p.valeur(284.8, 419.9, _f("recto"), 340, "Recto")
+    p.libelle(367.2, 419.5, "Verso", 412.9)
+    p.valeur(424.2, 419.9, _f("verso"), 480, "Verso")
+    for x, titre in ((66, "Pantone"), (138, "Couleur"), (200, "Anilox"), (264, "Composition")):
+        p.ecrire(x, 430.8, titre)
 
-    def _outil_dents_row(nb_dents: str, nb_front: str, nb_avance: str):
-        nonlocal y
-        w3 = (pw - lbl_w) / 3
-        _draw_cell(c, ml + lbl_w, y - row_h, w3, row_h, label="Nb dents : ", value=nb_dents, font_size=7)
-        _draw_cell(c, ml + lbl_w + w3, y - row_h, w3, row_h, label="Nb de front : ", value=nb_front, font_size=7)
-        _draw_cell(c, ml + lbl_w + w3 * 2, y - row_h, w3, row_h, label="Nb avance : ", value=nb_avance, font_size=7)
-        y -= row_h
+    c.setStrokeColor(_GRIS)
+    c.setLineWidth(0.4)
+    c.setDash(1.6, 3.4)
+    for top in (443.8, 458.2, 472.4, 486.6, 502.6):
+        c.line(65, p.y(top), 489, p.y(top))
+    c.line(261, p.y(431), 261, p.y(503))
+    c.setDash()
+    p.cadre(25.3, 446.5, 62.9, 475)
+    p.cadre(25.3, 475, 62.9, 503.3)
+    p.ecrire(26.3, 448.8, "Tête 1")
+    p.ecrire(26.3, 477, "Tête 2")
 
-    # Outil 1
-    _outil_row("RECTO", "OUTIL 1", _f("outil1_forme"), _f("outil1_numero_sifa"),
-               "Laize", _f("outil1_laize"), "Epaisseur", _f("outil1_epaisseur"), "µm")
-    # Machine row
-    w_mach = (pw - lbl_w) / 2
-    _draw_cell(c, ml + lbl_w, y - row_h, w_mach, row_h, label="Machine : ", value=_f("machine"), font_size=7)
-    _draw_cell(c, ml + lbl_w + w_mach, y - row_h, w_mach, row_h, font_size=7)
-    y -= row_h
-    _outil_dents_row(_f("outil1_nb_dents"), _f("outil1_nb_front"), _f("outil1_nb_avance"))
-
-    # Outil 2
-    _outil_row("VERSO", "OUTIL 2", _f("outil2_forme"), _f("outil2_numero_sifa"),
-               "", "", "Epaisseur", _f("outil2_epaisseur"), "µm")
-    _outil_dents_row(_f("outil2_nb_dents"), _f("outil2_nb_front"), _f("outil2_nb_avance"))
-
-    # Outil 3
-    _outil_row("", "OUTIL 3", _f("outil3_forme"), _f("outil3_numero_sifa"),
-               "", "", "Epaisseur", _f("outil3_epaisseur"), "µm")
-    _outil_dents_row(_f("outil3_nb_dents"), _f("outil3_nb_front"), _f("outil3_nb_avance"))
-
-    y -= 1 * mm
-
-    # ── MATIÈRE ──────────────────────────────────────────────────────
-    half = pw / 2
-
-    _draw_cell(c, ml, y - row_h, half, row_h, label="Support : ",
-               value=_f("support") or _f("matiere"), bg=_LAVENDER, font_size=7)
-    _draw_cell(c, ml + half, y - row_h, half, row_h, label="Glassine : ",
-               value=_f("glassine"), bg=_LAVENDER, font_size=7)
-    y -= row_h
-
-    _draw_cell(c, ml, y - row_h, half, row_h, label="Laize optimale : ", value=_f("laize_optimale"), font_size=7)
-    _draw_cell(c, ml + half, y - row_h, half, row_h, label="Laize optionnelle : ", value=_f("laize_optionnelle"), font_size=7)
-    y -= row_h
-
-    ep_w = pw * 0.4
-    adh_w = pw - ep_w
-    _draw_cell(c, ml, y - row_h, ep_w, row_h, label="Epaisseur : ", value=_f("epaisseur", " µm"), font_size=7)
-    _draw_cell(c, ml + ep_w, y - row_h, adh_w, row_h, label="Adhésif : ", value=_f("adhesif"), bg=_LAVENDER, font_size=7)
-    y -= row_h
-
-    # La case « Grammage » affichait `qte_au_mille`, en millilitres — deux
-    # grandeurs sans rapport, sous une étiquette qui annonçait la première.
-    # Le grammage de la matière (149 g sur la fiche 623/0014) a désormais sa
-    # colonne ; la quantité au mille garde la sienne, à côté.
-    _draw_cell(c, ml, y - row_h, ep_w, row_h, label="Qté au mille : ", value=_f("qte_au_mille", " ml"), font_size=7)
-    _draw_cell(c, ml + ep_w, y - row_h, adh_w, row_h, label="Grammage : ", value=_f("grammage", " g"), bg=_LAVENDER, font_size=7)
-    y -= row_h + 1 * mm
-
-    # ── IMPRESSION ────────────────────────────────────────────────────
-    _section_header(c, ml, y - sh, pw, sh, "IMPRESSION")
-    y -= sh
-
-    nc_w = pw * 0.33
-    r_w  = pw * 0.33
-    v_w  = pw - nc_w - r_w
-    _draw_cell(c, ml, y - row_h, nc_w, row_h, label="Nb couleurs : ", value=_f("nb_couleurs"), font_size=7)
-    _draw_cell(c, ml + nc_w, y - row_h, r_w, row_h, label="Recto : ", value=_f("recto"), font_size=7)
-    _draw_cell(c, ml + nc_w + r_w, y - row_h, v_w, row_h, label="Verso : ", value=_f("verso"), font_size=7)
-    y -= row_h
-
-    # En-têtes tableau impression
-    col_p = pw * 0.08
-    col_coul = pw * 0.15
-    col_ani  = pw * 0.12
-    col_comp = pw - col_p - col_coul - col_ani
-    thead_h  = 4 * mm
-
-    for lbl, cx, cw in [("Pantone", ml, col_p), ("Couleur", ml + col_p, col_coul),
-                         ("Anilox", ml + col_p + col_coul, col_ani),
-                         ("Composition", ml + col_p + col_coul + col_ani, col_comp)]:
-        c.setFillColor(_LIGHT_GRAY)
-        c.rect(cx, y - thead_h, cw, thead_h, fill=1, stroke=1)
-        c.setFillColor(_BLACK)
-        c.setFont("Helvetica-Bold", 6.5)
-        c.drawCentredString(cx + cw / 2, y - thead_h + 1.2 * mm, lbl)
-    y -= thead_h
-
-    tete_row_h = 7 * mm
-    for i, (pref, cref, aref, compref) in enumerate([
-        ("tete1_pantone", "tete1_couleur", "tete1_anilox", "tete1_composition"),
-        ("tete2_pantone", "tete2_couleur", "tete2_anilox", "tete2_composition"),
-        ("tete3_pantone", "tete3_couleur", "tete3_anilox", "tete3_composition"),
-    ], start=1):
-        _draw_cell(c, ml, y - tete_row_h, col_p, tete_row_h, value=_f(pref), font_size=7)
-        _draw_cell(c, ml + col_p, y - tete_row_h, col_coul, tete_row_h, value=_f(cref), font_size=7)
-        hx = _teinte(fiche, pref, cref, encres)
+    # Chaque tête a deux lignes sur la fiche. Access range la première dans
+    # pant1, la seconde (nom de la teinte, suite de la composition) dans
+    # pant2, et la Tête 2 commence à pant3 : `tete2_*` est donc la seconde
+    # ligne de la Tête 1, et `tete3_*` la première de la Tête 2.
+    for i, top, nom in ((1, 446, "Tête 1"), (2, 460.4, "Tête 1, ligne 2"), (3, 474.6, "Tête 2")):
+        p.valeur(66, top, _f(f"tete{i}_pantone"), 135, f"{nom} — Pantone")
+        hx = _teinte(fiche, f"tete{i}_pantone", f"tete{i}_couleur", encres)
+        p.valeur(138, top, _f(f"tete{i}_couleur"), 197 if _modele else 185, f"{nom} — Couleur")
+        p.valeur(200, top, _f(f"tete{i}_anilox"), 259, f"{nom} — Anilox")
+        p.valeur(264, top, _f(f"tete{i}_composition"), 489, f"{nom} — Composition", ecran=8)
         if hx:
-            sw = 3.2 * mm
+            cote = 3.2 * mm
             try:
                 c.setFillColor(colors.HexColor(hx))
-                c.setStrokeColor(_BLACK)
-                c.setLineWidth(0.3)
-                c.rect(ml + col_p + col_coul - sw - 1.2 * mm, y - tete_row_h / 2 - sw / 2,
-                       sw, sw, fill=1, stroke=1)
-                c.setFillColor(_BLACK)
             except ValueError:
-                pass
-        _draw_cell(c, ml + col_p + col_coul, y - tete_row_h, col_ani, tete_row_h, value=_f(aref), font_size=7)
-        _draw_cell(c, ml + col_p + col_coul + col_ani, y - tete_row_h, col_comp, tete_row_h, value=_f(compref), font_size=7)
-        # Label Tête N sur le côté gauche
-        c.setFont("Helvetica", 6)
-        c.drawString(ml - 7 * mm, y - tete_row_h / 2 - 2, f"Tête {i}")
-        y -= tete_row_h
+                continue
+            c.setStrokeColor(_BLACK)
+            c.setLineWidth(0.3)
+            c.rect(197 - cote, p.y(top + 5) - cote / 2, cote, cote, fill=1, stroke=1)
+            c.setFillColor(_BLACK)
+    # La remarque d'impression d'Access n'est pas transmise par le pont : la
+    # colonne `remarque` est le bloc REMARQUES du bas de la fiche.
+    p.libelle(29.4, 505, "Remarques", 108.8)
 
-    _draw_cell(c, ml, y - row_h, pw, row_h, label="Remarque : ", value=_f("remarque"), font_size=7)
-    y -= row_h + 1 * mm
+    # ── Conditionnement ──────────────────────────────────────────────
+    p.filet(517.9)
+    p.ecrire(26.2, 521.4, "CONDITIONNEMENT", 10, True, souligne=True)
+    p.aplat(25.4, 533.6, 187, 546.8, _JAUNE)
+    p.aplat(360, 533.6, 490.4, 546.8, _JAUNE)
+    p.aplat(25.4, 548.5, 490.4, 562.4, _JAUNE)
+    p.libelle(26.2, 535.6, "Mandrin dia", 97.4, 11, True)
+    mandrin = _f("mandrin_dia")
+    if mandrin:
+        p.cadre(104.6, 533.5, 243.8, 548.4)
+    p.valeur(106, 535.6, mandrin, 242, "Mandrin dia", 11)
+    p.libelle(247.2, 535.7, "Mandrin long.")
+    p.valeur(315.8, 536.1, _f("mandrin_longueur"), 357, "Mandrin long.")
+    p.libelle(361.2, 535.7, "Nb étiq/bobin")
+    p.valeur(432.2, 536.1, _f("nb_etiq_bobin", _milliers), 489, "Nb étiq/bobin")
+    p.libelle(26.2, 550.6, "Enroulement", 97.4, 11, True)
+    enroulement = _f("enroulement")
+    if enroulement:
+        p.cadre(104.6, 548.4, 241.6, 563.5)
+    p.valeur(106, 550.6, enroulement, 240, "Enroulement", 11)
+    p.libelle(250.2, 549.4, "Commentaires", taille=11)
+    p.libelle(26.4, 567.5, "Dia. ext.", 97.4)
+    p.valeur(105.8, 567.9, _f("dia_ext"), 193, "Dia. ext.")
+    p.libelle(196.2, 566.7, "Poids", 258.5)
+    p.valeur(267, 567, _f("poids"), 336, "Poids")
+    p.aplat(340.2, 564, 489.8, 578, _ROSE)
+    p.libelle(340.8, 566.3, "Nb étiq (numéri)")
+    p.libelle(26.2, 581.8, "Conditionnemnt", 97.4)
+    p.valeur(105.8, 582.2, _f("conditionnement"), 488, "Conditionnement")
+    p.libelle(26.4, 596.1, "Tolerance", 97.4)
+    p.libelle(301.4, 596.1, "Bobinettes complètes", 400.4)
+    p.libelle(26.4, 612.6, "Cartons", 97.4)
+    p.libelle(267.1, 612.5, "Cales et sachets :")
+    p.valeur(350, 612.8, _f("cales_sachets"), 488, "Cales et sachets")
+    cartons = _f("cartons")
+    n = p.valeur(106.4, 612.8, cartons, 256.5, "Cartons", lignes=3)
+    plus = (n - 1) * _INTERLIGNE
+    if cartons:
+        p.cadre(105, 610.3, 257.8, 624.2 + plus)
+    p.d += plus
+    p.aplat(323.2, 625, 399.6, 639.1, _ROSE)
+    p.aplat(405.6, 624.8, 491.2, 638.4, _ROSE)
+    p.libelle(26.2, 626.9, "Nb au sol", 97.4)
+    p.valeur(105.8, 627.2, _f("nb_au_sol"), 182, "Nb au sol")
+    p.libelle(185.2, 626.9, "Nb étage", 247.4)
+    p.valeur(258.6, 627.2, _f("nb_etage"), 320, "Nb étage")
+    p.libelle(323.9, 627, "Nb / carton", 400.4)
+    p.valeur(406.8, 627.1, _f("nb_bobines_carton"), 489, "Nb / carton")
 
-    # ── CONDITIONNEMENT ───────────────────────────────────────────────
-    _section_header(c, ml, y - sh, pw, sh, "CONDITIONNEMENT")
-    y -= sh
+    # ── Palettisation ────────────────────────────────────────────────
+    p.filet(641.8)
+    p.ecrire(26, 645.3, "Palettisation", 10, True)
+    p.ecrire(182, 644.9, "Carton")
+    p.ecrire(284.1, 644.9, "Carton")
+    p.libelle(26, 659.2, "Type Palette", 94.2)
+    p.valeur(105.7, 659, _f("palette_type"), 171, "Type Palette")
+    p.libelle(173.4, 659.2, "Nbre au sol", 227.7)
+    p.valeur(233, 659, _f("palette_nb_cartons_sol"), 258.4, "Cartons au sol", a_droite=True)
+    p.libelle(261.5, 659.2, "Nbre en Hauteur", 338)
+    p.valeur(343, 659, _f("palette_nb_cartons_hauteur"), 368.4, "Cartons en hauteur", a_droite=True)
+    p.libelle(375.4, 659.2, "Hauteur Max", 435.4)
+    p.valeur(441, 659, _f("palette_hauteur_max"), 476.5, "Hauteur Max", a_droite=True)
+    p.ecrire(479.8, 659, "m")
 
-    mw = pw * 0.5
-    _draw_cell(c, ml, y - row_h, mw, row_h, label="Mandrin dia. : ", value=_f("mandrin_dia"), bg=_YELLOW, bold_label=True, font_size=7)
-    _draw_cell(c, ml + mw, y - row_h, pw - mw, row_h, label="Mandrin longueur : ", value=_f("mandrin_longueur"), font_size=7)
-    y -= row_h
+    p.libelle(26.2, 677.5, "Particularités", 97.4)
+    particularite = _texte(fiche, "particularite") or _texte(fiche, "notes")
+    if _modele:
+        # Six lignes à l'écran, la plus longue particularité connue.
+        p.valeur(105.2, 677.8, particularite, 489, "Particularité", lignes=6, multi=True)
+        p.d += 5 * _INTERLIGNE
+    else:
+        lignes = _couper(particularite, 372, _GRAS, 10) if particularite else []
+        for i, ligne in enumerate(lignes):
+            if i:
+                p.d += _INTERLIGNE
+            p.place(677.8, 10)
+            p.ecrire(105.2, 677.8, ligne, 10, True)
 
-    _draw_cell(c, ml, y - row_h, mw, row_h, label="Enroulement : ", value=_f("enroulement"), bg=_YELLOW, bold_label=True, font_size=7)
-    _draw_cell(c, ml + mw, y - row_h, pw - mw, row_h, label="Nb etiq / bobin : ", value=_f("nb_etiq_bobin"), bg=_YELLOW, bold_label=True, font_size=7)
-    y -= row_h
-
-    _draw_cell(c, ml, y - row_h, mw, row_h, label="Dia. Ext. : ", value=_f("dia_ext"), font_size=7)
-    _draw_cell(c, ml + mw, y - row_h, pw - mw, row_h, label="Poids : ", value=_f("poids"), font_size=7)
-    y -= row_h
-
-    _draw_cell(c, ml, y - row_h, pw, row_h, label="Condi. : ", value=_f("conditionnement"), font_size=7)
-    y -= row_h
-
-    _draw_cell(c, ml, y - row_h, pw, row_h, label="Cales et sachets : ", value=_f("cales_sachets"), font_size=7)
-    y -= row_h
-
-    _draw_cell(c, ml, y - row_h, pw, row_h, label="Cartons : ", value=_f("cartons"), font_size=7)
-    y -= row_h
-
-    sol_w = pw * 0.3
-    et_w  = pw * 0.3
-    bob_w = pw - sol_w - et_w
-    _draw_cell(c, ml, y - row_h, sol_w, row_h, label="Nb au sol : ", value=_f("nb_au_sol"), font_size=7)
-    _draw_cell(c, ml + sol_w, y - row_h, et_w, row_h, label="Nb étage : ", value=_f("nb_etage"), font_size=7)
-    _draw_cell(c, ml + sol_w + et_w, y - row_h, bob_w, row_h, label="Nb bobines / carton : ",
-               value=_f("nb_bobines_carton"), bg=_YELLOW, bold_label=True, font_size=7)
-    y -= row_h + 1 * mm
-
-    # ── PALETTISATION ─────────────────────────────────────────────────
-    _section_header(c, ml, y - sh, pw, sh, "PALETTISATION")
-    y -= sh
-
-    _draw_cell(c, ml, y - row_h, pw, row_h, label="Type de palette : ", value=_f("palette_type"), font_size=7)
-    y -= row_h
-
-    p1 = pw * 0.33
-    p2 = pw * 0.33
-    p3 = pw - p1 - p2
-    _draw_cell(c, ml, y - row_h, p1, row_h, label="Nb cartons sol : ", value=_f("palette_nb_cartons_sol"), font_size=7)
-    _draw_cell(c, ml + p1, y - row_h, p2, row_h, label="Nb cartons en hauteur : ", value=_f("palette_nb_cartons_hauteur"), font_size=7)
-    _draw_cell(c, ml + p1 + p2, y - row_h, p3, row_h, label="Hauteur Max : ", value=_f("palette_hauteur_max"), font_size=7)
-    y -= row_h + 1 * mm
-
-    # ── PARTICULARITÉ ─────────────────────────────────────────────────
-    _section_header(c, ml, y - sh, pw, sh, "Particularité")
-    y -= sh
-
-    part_h = 18 * mm
-    c.setStrokeColor(_BLACK)
-    c.setLineWidth(0.3)
-    c.rect(ml, y - part_h, pw, part_h, fill=0, stroke=1)
-
-    part_text = _f("particularite") or _f("notes")
-    if _releve is not None:
-        _releve.append({"cle": "particularite", "x": round(ml + 1.5 * mm, 1),
-                        "y": round(H - y + 1.5 * mm, 1), "l": round(pw - 3 * mm, 1),
-                        "h": round(part_h - 3 * mm, 1), "taille": 7, "gras": False,
-                        "libelle": "Particularité", "multi": True})
-        part_text = ""
-    if part_text:
-        style = ParagraphStyle("pt", fontName="Helvetica", fontSize=7, leading=9)
-        p = Paragraph(part_text.replace("\n", "<br/>"), style)
-        pw_inner = pw - 4 * mm
-        p.wrapOn(c, pw_inner, part_h - 2 * mm)
-        p.drawOn(c, ml + 2 * mm, y - part_h + 2 * mm)
+    # ── Remarques, problèmes rencontrés : en page 2 s'il le faut ─────
+    p.place(704.4, 30)
+    p.filet(704.4)
+    p.ecrire(26, 707.9, "REMARQUES", 10, True, souligne=True)
+    remarque = _texte(fiche, "remarque")
+    if _modele:
+        p.valeur(26, 722.7, remarque, 489, "Remarques", 12, lignes=5, multi=True)
+        p.d += 5 * 14.2 - 28.4
+    else:
+        for ligne in (_couper(remarque, 385, _GRAS, 12) if remarque else []):
+            p.place(722.7, 12)
+            p.ecrire(26, 722.7, ligne, 12, True)
+            p.d += 14.2
+        # Une fiche sans remarque garde le blanc d'Access ; remplie, le titre
+        # suivant vient juste dessous.
+        p.d -= 28.4 if remarque else 0
+    p.place(759.5, 12)
+    p.ecrire(26, 759.5, "DIFFERENTS PROBLEMES RENCONTRES", 10, True, souligne=True)
 
     c.save()
     return buf.getvalue()
+
+
+def _texte(fiche: dict, cle: str) -> str:
+    """Texte libre : retours à la ligne gardés, contrairement à _v."""
+    lignes = str(fiche.get(cle) or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    return "\n".join(" ".join(l.split()) for l in lignes).strip()

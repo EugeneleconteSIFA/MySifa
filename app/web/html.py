@@ -9107,8 +9107,8 @@ function renderFicheEditModal(){
         _f('fce-matiere','Matière',m.matiere),
         _f('fce-adhesif','Adhésif',m.adhesif),
         _f('fce-glassine','Glassine',m.glassine),
-        _f('fce-laize-opt','Laize optimale',m.laize_optimale,'number'),
-        _f('fce-laize-optn','Laize optionnelle',m.laize_optionnelle,'number'),
+        _f('fce-laize-opt','L. optionnelle (bobine)',m.laize_optimale,'number'),
+        _f('fce-laize-optn','Laize optimale',m.laize_optionnelle,'number'),
         _f('fce-epaisseur','Épaisseur',m.epaisseur,'number'),
         _f('fce-qte-mille','Qté au mille',m.qte_au_mille,'number'),
       ].join(''))}
@@ -9145,14 +9145,14 @@ function renderFicheEditModal(){
         _f('fce-t1-couleur','Tête 1 — Couleur',m.tete1_couleur),
         _f('fce-t1-anilox','Tête 1 — Anilox',m.tete1_anilox),
         _f('fce-t1-compo','Tête 1 — Composition',m.tete1_composition),
-        _f('fce-t2-pantone','Tête 2 — Pantone',m.tete2_pantone),
-        _f('fce-t2-couleur','Tête 2 — Couleur',m.tete2_couleur),
-        _f('fce-t2-anilox','Tête 2 — Anilox',m.tete2_anilox),
-        _f('fce-t2-compo','Tête 2 — Composition',m.tete2_composition),
-        _f('fce-t3-pantone','Tête 3 — Pantone',m.tete3_pantone),
-        _f('fce-t3-couleur','Tête 3 — Couleur',m.tete3_couleur),
-        _f('fce-t3-anilox','Tête 3 — Anilox',m.tete3_anilox),
-        _f('fce-t3-compo','Tête 3 — Composition',m.tete3_composition),
+        _f('fce-t2-pantone','Tête 1, ligne 2 — Pantone',m.tete2_pantone),
+        _f('fce-t2-couleur','Tête 1, ligne 2 — Couleur',m.tete2_couleur),
+        _f('fce-t2-anilox','Tête 1, ligne 2 — Anilox',m.tete2_anilox),
+        _f('fce-t2-compo','Tête 1, ligne 2 — Composition',m.tete2_composition),
+        _f('fce-t3-pantone','Tête 2 — Pantone',m.tete3_pantone),
+        _f('fce-t3-couleur','Tête 2 — Couleur',m.tete3_couleur),
+        _f('fce-t3-anilox','Tête 2 — Anilox',m.tete3_anilox),
+        _f('fce-t3-compo','Tête 2 — Composition',m.tete3_composition),
         _f('fce-remarque','Remarque',m.remarque),
       ].join(''))}
       ${_sec('Conditionnement',[
@@ -9173,7 +9173,7 @@ function renderFicheEditModal(){
         _f('fce-palette-type','Type palette',m.palette_type),
         _f('fce-palette-sol','Nb cartons/sol',m.palette_nb_cartons_sol,'number'),
         _f('fce-palette-hauteur','Nb cartons/hauteur',m.palette_nb_cartons_hauteur,'number'),
-        _f('fce-palette-hmax','Hauteur max. (cm)',m.palette_hauteur_max,'number'),
+        _f('fce-palette-hmax','Hauteur max. (m)',m.palette_hauteur_max,'number'),
         _f('fce-particularite','Particularité',m.particularite),
       ].join(''))}
       ${_sec('Notes',[
