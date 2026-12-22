@@ -2911,9 +2911,35 @@ function feuilleMesurer(){
     if(_feuilleObs&&!f._mesuree){ f._mesuree=true; _feuilleObs.observe(f); }
     if(f.clientWidth) f.style.setProperty('--fu',(f.clientWidth/100)+'px');
   });
+  feuilleTextesLongs();
 }
+/* Texte libre trop long pour sa case : la police se resserre jusqu'à ce que
+   tout se voie, sans barre de défilement. L'OF imprimé fait de même
+   (generate_of_pdf, _ZONES), jusqu'à 6 pt ; en dessous seulement, la fin
+   serait coupée au papier, et la case le dit. */
+function feuilleTextesLongs(seule){
+  (seule?[seule]:document.querySelectorAll('textarea.ofe-case')).forEach(function(t){
+    if(!t.clientHeight) return;
+    const min=6/(Number(t.dataset.pt)||10);
+    let z=1;
+    t.style.transition='none'; // sinon la hauteur se mesure avant le changement de police
+    t.style.overflow='hidden';
+    t.style.setProperty('--zt','1');
+    while(z>min&&t.scrollHeight>t.clientHeight+1){
+      z=Math.max(min,z-0.05);
+      t.style.setProperty('--zt',z.toFixed(3));
+    }
+    const trop=t.scrollHeight>t.clientHeight+1;
+    t.style.overflow=trop?'auto':'hidden';
+    t.classList.toggle('ofe-trop-long',trop);
+    t.title=trop?'Texte trop long pour la feuille, à raccourcir.':'';
+  });
+}
+document.addEventListener('input',function(e){
+  if(e.target&&e.target.matches&&e.target.matches('textarea.ofe-case')) feuilleTextesLongs(e.target);
+});
 const _feuilleObs=window.ResizeObserver?new ResizeObserver(feuilleMesurer):null;
-function feuilleTaille(pt,largeur){ return 'calc('+(pt/largeur*100)+' * var(--fu,1cqw))'; }
+function feuilleTaille(pt,largeur){ return 'calc('+(pt/largeur*100)+' * var(--zt,1) * var(--fu,1cqw))'; }
 let _ofeModele=null, _ofeModeleEnCours=false;
 function ofeSurFeuille(){ return window.innerWidth>=900; }
 function ofeChargerModele(){
@@ -3044,7 +3070,7 @@ function ofeFeuilleHtml(m){
     }
     const b=d.split(':'), id=b[0], type=b[1]||'text';
     if(c.cle==='particularites'||c.cle==='observations'){
-      return '<textarea id="'+id+'" class="ofe-case" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
+      return '<textarea id="'+id+'" class="ofe-case" data-pt="'+c.taille+'" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
     }
     let v=type==='date'?ofeIso(val(id,c.cle)):val(id,c.cle);
     const arr=ofeArrondiFeuille(c.cle,v);
@@ -3100,6 +3126,7 @@ const OFE_SVG_OUVERT='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
 function ofeLibre(m,id){ return !!((m._manuels||{})[id]||(m._deverrouilles||{})[id]); }
 /* Les cases corrigées se voient d'un coup d'œil. */
 function ofePeindreCases(m){
+  feuilleTextesLongs();
   Object.values(OFE_CORRIGEABLES).forEach(function(id){
     const el=document.getElementById(id);
     // Une matière de MyStock : c'est le bouton posé devant son champ caché.
@@ -6176,7 +6203,7 @@ function fceFeuilleHtml(m){
     }
     const b=d.split(':'), id=b[0], type=b[1]||'';
     if(c.multi){
-      return '<textarea id="'+id+'" class="ofe-case fce-case" data-libelle="'+lib+'" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
+      return '<textarea id="'+id+'" class="ofe-case fce-case" data-pt="'+c.taille+'" data-libelle="'+lib+'" style="'+pos(c)+'">'+escHtml(val(id,c.cle))+'</textarea>';
     }
     if(type==='oui'){
       const v=val(id,c.cle);
@@ -6420,6 +6447,7 @@ function fceModifs(m){
   return l;
 }
 function fcePeindreModifs(m){
+  feuilleTextesLongs();
   if(m&&m._integre) ofePeindreAttente();
   const z=document.getElementById('fce-modifs'), pied=document.getElementById('fce-modifs-pied');
   if(!z) return;

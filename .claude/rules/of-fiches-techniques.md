@@ -914,6 +914,10 @@ et arrondi, la valeur exacte reste dans `data-exact` et se lit par
 l'affichage. Dans le PDF : `_fmt_fr`, `_fmt_tours` (3 décimales), `fiche_pdf._v`.
 Une case `type=number` exige le point : c'est le navigateur qui pose la virgule.
 
+**Textes longs (22/12/2026).** Une feuille se lit et s'imprime d'un coup : jamais
+de barre de défilement. À l'écran `feuilleTextesLongs` resserre la police de la
+case, comme `_ZONES` dans l'OF imprimé (6 pt au minimum).
+
 **OF créé dans MySifa, cases vides (22/12/2026).** `ofeCompleterDepuisFiche` ne
 lui remplit que ce qui manquait avant la copie intégrale (`OFE_COMPLETER_MYSIFA` :
 outillage, tolérance, bobinettes, plieuse), jamais une case saisie ni un OF
