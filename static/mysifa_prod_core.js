@@ -1114,12 +1114,29 @@ function ofFiltresQuery(){
   if(S.ofMachine) s+='&machine='+encodeURIComponent(S.ofMachine);
   return s;
 }
+/* Recherche d'une liste chargée par le serveur. La frappe ne touche qu'à l'état :
+   la liste se recharge 200 ms après la dernière touche, jamais au milieu d'un
+   accent (touche morte ^ ¨), et le chargeur ignore les réponses en retard. */
+const _rechercheMinuteurs={};
+function brancherRecherche(cle, etatSuivi, charger){
+  const lancer=function(){ clearTimeout(_rechercheMinuteurs[cle]); _rechercheMinuteurs[cle]=setTimeout(charger,200); };
+  const noter=function(v){ Object.assign(S, etatSuivi||{}); S[cle]=v; };
+  return {
+    oninput:function(e){ noter(e.target.value); if(!e.isComposing) lancer(); },
+    oncompositionstart:function(){ clearTimeout(_rechercheMinuteurs[cle]); },
+    oncompositionend:function(e){ noter(e.target.value); lancer(); },
+    onkeydown:function(e){ if(e.key==='Escape'&&!e.isComposing){ e.target.value=''; noter(''); lancer(); } },
+  };
+}
+let _ofListeJeton=0, _fichesListeJeton=0, _fichesOrphJeton=0;
 async function loadOfImports(){
+  const jeton=++_ofListeJeton;
   set({ofImportsLoading:true});
   try{
     const offset=(S.ofPage||0)*50;
     const url='/api/of/list?limit=50&offset='+offset+ofFiltresQuery();
     const data=await api(url);
+    if(jeton!==_ofListeJeton) return;
     set({
       ofImports: Array.isArray(data.rows)?data.rows:[],
       ofTotal:   data.total||0,
@@ -1129,6 +1146,7 @@ async function loadOfImports(){
       ofImportsLoading:false,
     });
   }catch(e){
+    if(jeton!==_ofListeJeton) return;
     set({ofImportsLoading:false});
     toast(e.message||'Erreur chargement des OF','error');
   }
@@ -1187,6 +1205,7 @@ async function ofSupprimerScan(row){
 }
 
 async function loadFiches(){
+  const jeton=++_fichesListeJeton;
   set({fichesLoading:true});
   try{
     const q=encodeURIComponent(S.ficheSearch||'');
@@ -1199,8 +1218,10 @@ async function loadFiches(){
       if(JSON.stringify(a||null)!==avant&&S.page==='fiches') render();
     }).catch(function(){});
     const data=await api(url);
+    if(jeton!==_fichesListeJeton) return;
     set({fiches:Array.isArray(data.rows)?data.rows:[],ficheTotal:data.total||0,fichesLoading:false});
   }catch(e){
+    if(jeton!==_fichesListeJeton) return;
     set({fichesLoading:false});
     toast(e.message||'Erreur chargement fiches techniques','error');
   }
@@ -1355,46 +1376,15 @@ async function relancerMappingAuto(){
 
 async function searchOfsForAttach(planningId, term){
   const key='attach-'+planningId;
-  const inputId='attach-search-'+planningId;
-  // Helpers focus : capture la position du caret avant chaque render,
-  // restaure après. Évite l'inversion des caractères en saisie rapide.
-  function captureFocus(){
-    const ae=document.activeElement;
-    if(ae && ae.id===inputId){
-      return {focused:true, start:ae.selectionStart, end:ae.selectionEnd, value:ae.value};
-    }
-    return null;
-  }
-  function restoreFocus(snap){
-    if(!snap||!snap.focused) return;
-    requestAnimationFrame(()=>{
-      const el=document.getElementById(inputId);
-      if(!el) return;
-      try{
-        el.focus();
-        if(snap.start!=null){
-          const end=snap.end!=null?snap.end:snap.start;
-          el.setSelectionRange(snap.start, end);
-        }
-      }catch(e){}
-    });
-  }
-  let snap=captureFocus();
   S[key+'-loading']=true; render();
-  restoreFocus(snap);
   try{
     const q=encodeURIComponent(term||'');
     const data=await api('/api/of/search?limit=20'+(q?'&q='+q:''));
-    // Recapture juste avant le 2e render (l'utilisateur a pu taper pendant le fetch)
-    snap=captureFocus()||snap;
     S[key+'-results']=Array.isArray(data&&data.items)?data.items:[];
     S[key+'-loading']=false;
     render();
-    restoreFocus(snap);
   }catch(e){
-    snap=captureFocus()||snap;
     S[key+'-loading']=false; render();
-    restoreFocus(snap);
     toast(e.message||'Erreur de recherche','error');
   }
 }
@@ -7668,20 +7658,7 @@ function renderOfTab(){
       placeholder:'Rechercher (OF n°, référence, machine…)',
       value:S.ofSearch||'',
       style:'flex:1;min-width:200px;max-width:320px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:inherit;outline:none',
-      oninput:async function(e){
-        const v=e.target.value;
-        const ss=e.target.selectionStart, se=e.target.selectionEnd;
-        set({ofSearch:v,ofPage:0});
-        await loadOfImports();
-        render();
-        requestAnimationFrame(()=>{
-          const el=document.getElementById('of-search-html');
-          if(el){el.focus();try{el.setSelectionRange(ss,se);}catch(x){}}
-        });
-      },
-      onkeydown:function(e){
-        if(e.key==='Escape'){set({ofSearch:'',ofPage:0});loadOfImports().then(()=>render());e.target.value='';}
-      },
+      ...brancherRecherche('ofSearch',{ofPage:0},loadOfImports),
     }),
     h('button',{
       style:'padding:9px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:13px;font-weight:700;white-space:nowrap',
@@ -7922,19 +7899,7 @@ function renderFichesTab(){
       placeholder:'Rechercher (référence, désignation, client…)',
       value:S.ficheSearch||'',
       style:'flex:1;min-width:200px;max-width:320px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:inherit;outline:none',
-      oninput:async function(e){
-        const v=e.target.value;
-        const ss=e.target.selectionStart,se=e.target.selectionEnd;
-        set({ficheSearch:v,fichePage:0});
-        await loadFiches();render();
-        requestAnimationFrame(()=>{
-          const el=document.getElementById('fiche-search-html');
-          if(el){el.focus();try{el.setSelectionRange(ss,se);}catch(x){}}
-        });
-      },
-      onkeydown:function(e){
-        if(e.key==='Escape'){set({ficheSearch:'',fichePage:0});loadFiches().then(()=>render());e.target.value='';}
-      },
+      ...brancherRecherche('ficheSearch',{fichePage:0},loadFiches),
     }),
     h('button',{
       style:'padding:9px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-size:13px;font-weight:700;white-space:nowrap',
@@ -8080,8 +8045,9 @@ function renderFichesTab(){
 // n'existait pas : les fiches que rien ne rejoint.
 async function loadFichesOrphelines(){
   const q = S.fichesOrphQ || '';
+  const jeton = ++_fichesOrphJeton;
   const d = await api('/api/produits/fiches-non-reliees?q=' + encodeURIComponent(q));
-  if(d) S.fichesOrphelines = d.fiches || [];
+  if(d && jeton===_fichesOrphJeton) S.fichesOrphelines = d.fiches || [];
 }
 
 function renderFichesOrphelinesTab(){
@@ -8128,15 +8094,7 @@ function renderFichesOrphelinesTab(){
     id:'fiche-orph-search', type:'text', value:S.fichesOrphQ||'',
     placeholder:'Rechercher (référence, désignation)…',
     style:'flex:1;min-width:200px;max-width:320px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-size:13px;font-family:inherit;outline:none',
-    oninput:async function(e){
-      const v=e.target.value; const ss=e.target.selectionStart, se=e.target.selectionEnd;
-      set({fichesOrphQ:v});
-      await loadFichesOrphelines(); render();
-      requestAnimationFrame(()=>{
-        const el=document.getElementById('fiche-orph-search');
-        if(el){el.focus();try{el.setSelectionRange(ss,se);}catch(x){}}
-      });
-    },
+    ...brancherRecherche('fichesOrphQ',null,()=>loadFichesOrphelines().then(render)),
   });
 
   return h('div',{className:'card',style:{padding:'18px 20px'}},
@@ -10708,24 +10666,8 @@ async function rentSuggestNoDossiers(q){
   }catch(e){return [];}
 }
 
-/* Une searchbar qui déclenche un `render()` global perd le focus à chaque
-   caractère : `render()` vide `#root` et le champ disparaît avec lui. Le
-   scroll était restauré, pas le focus — d'où la saisie impossible signalée
-   dans `frontend-comportement.md`. On rend la main au champ juste après le
-   rendu, curseur compris. */
-function rentSetGardeFocus(patch, inputId){
-  const ae = document.activeElement;
-  const snap = (ae && ae.id===inputId)
-    ? {start:ae.selectionStart, end:ae.selectionEnd} : null;
-  set(patch);
-  if(!snap) return;
-  requestAnimationFrame(()=>{
-    const el=document.getElementById(inputId);
-    if(!el) return;
-    el.focus();
-    try{ el.setSelectionRange(snap.start, snap.end); }catch(_){}
-  });
-}
+// Le focus et le curseur sont rendus par render() lui-même (__rendreChamp).
+function rentSetGardeFocus(patch){ set(patch); }
 
 function rentFmtFormat(e){
   const l=e.format_l!=null?String(e.format_l):'';
@@ -20826,7 +20768,29 @@ function kernseConnexion(){try{if(window.kernse)return window.kernse.track('conn
     requestAnimationFrame(apply);                // apres calcul des largeurs de table
   }
 
+  /* render() remplace tout #root : le champ où l'on tape disparaît avec lui.
+     On rend la main au nouveau champ AVANT de quitter render(), curseur compris.
+     Le faire plus tard (requestAnimationFrame, après une requête) laisse un
+     trou pendant lequel les frappes rapides se perdent (22/12/2026). */
+  function __champActif(){
+    const a = document.activeElement;
+    if(!a || !a.id || !a.closest('#root')) return null;
+    if(!(a.tagName==='TEXTAREA' || (a.tagName==='INPUT' && /^(text|search)$/.test(a.type)))) return null;
+    return {id:a.id, debut:a.selectionStart, fin:a.selectionEnd};
+  }
+  function __rendreChamp(f){
+    if(!f) return;
+    const a = document.activeElement;
+    if(a && a !== document.body) return;         // le focus est parti ailleurs, exprès
+    const el = document.getElementById(f.id);
+    if(!el || !el.focus) return;
+    try{ el.focus({preventScroll:true}); el.setSelectionRange(f.debut, f.fin); }catch(e){}
+  }
   function render(){
+    const champ = __champActif();
+    try{ __render(); }finally{ __rendreChamp(champ); }
+  }
+  function __render(){
     const root = document.getElementById('root');
     if(!root) return;
     const __keepScroll = __captureScroll();
