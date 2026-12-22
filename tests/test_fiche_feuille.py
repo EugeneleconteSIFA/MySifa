@@ -45,8 +45,9 @@ def main():
         ids.add(p[2] if p[0] == "ref" else p[0])
     # Hors fiche imprimée : section au-dessus de la feuille.
     ids |= {"fce-desig", "fce-client", "fce-matiere", "fce-notes"}
-    i = JS.index("async function saveFicheEdit")
-    payload = set(re.findall(r"[tnibv]v\('(fce-[a-z0-9-]+)'\)", JS[i:JS.index("try{", i)]))
+    # La charge se lit dans fceLirePayload depuis qu'elle sert aussi à l'OF.
+    payload = set(re.findall(r"[tnib]v\('(fce-[a-z0-9-]+)'\)", _bloc("function fceLirePayload", "\nfunction ")))
+    assert len(payload) > 60, "charge d'enregistrement introuvable : %d champs" % len(payload)
     absents = sorted(payload - ids)
     assert not absents, "champs enregistrés absents de la feuille : %s" % absents
     print("  OK  les %d champs enregistrés existent sur la feuille" % len(payload))
@@ -55,9 +56,40 @@ def main():
     # marqueurs « §colonne§ » le font.
     releve = []
     fiche_pdf.generate_fiche_pdf({"reference": "914/0001", "eti_laize": 67.54}, _releve=releve)
-    assert [r["cle"] for r in releve] == ["particularite"], releve
+    assert releve == [], releve
     assert fiche_pdf.generate_fiche_pdf({"reference": "914/0001"})[:5] == b"%PDF-"
     print("  OK  une fiche réelle n'est pas prise pour un marqueur")
+
+    for c in cases:
+        assert c["x"] >= 0 and c["x"] + c["l"] <= fiche_pdf._MODELE_L, c
+        assert c["y"] >= 0 and c["y"] + c["h"] <= fiche_pdf._MODELE_H, c
+    for i, a in enumerate(cases):
+        for b in cases[i + 1:]:
+            large = min(a["x"] + a["l"], b["x"] + b["l"]) - max(a["x"], b["x"])
+            haut = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+            assert large <= 1 or haut <= 1.5, (a["cle"], b["cle"])
+    print("  OK  aucune case ne sort de la feuille ni n'en recouvre une autre")
+
+    # Écriture d'Access (22/12/2026) : réels en simple précision, dates ISO.
+    assert fiche_pdf._v(46.56800079345703) == "46,568"
+    assert fiche_pdf._v(1.7000000476837158) == "1,7"
+    assert fiche_pdf._v(110.0) == "110" and fiche_pdf._v(0.0) == "0" and fiche_pdf._v(None) == ""
+    assert fiche_pdf._date("2026-04-13") == "13/04/2026"
+    assert fiche_pdf._milliers(8000) == "8 000"
+
+    # 1027/0008 : la bobine (colonne laize_optimale, 470) s'imprime sous
+    # « L. optionnelle », l'autre (464) sous « Laize optimale ».
+    import io
+    import pdfplumber
+    longue = "ATTENTION : bobines bien serrées, sans raccord. " * 12
+    pdf = pdfplumber.open(io.BytesIO(fiche_pdf.generate_fiche_pdf({
+        "reference": "1027/0008", "laize_optimale": 470.0, "laize_optionnelle": 464.0,
+        "particularite": longue, "remarque": longue})))
+    texte = pdf.pages[0].extract_text()
+    assert re.search(r"Laize optimale\s*:\s*464\s+L\. optionnelle\s*:\s*470", texte), texte
+    tout = " ".join(" ".join(pg.extract_text() for pg in pdf.pages).split())
+    assert len(pdf.pages) == 2 and tout.count("sans raccord.") == 24, tout
+    print("  OK  écriture des nombres, laizes, textes longs imprimés en entier")
 
     print("\nTous les cas passent.")
 

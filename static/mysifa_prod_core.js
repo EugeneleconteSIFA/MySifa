@@ -2363,6 +2363,10 @@ function _fceEncresFiltrer(q, rows){
   out.sort((a,b)=>(a.s-b.s)||(a.r.c.length-b.r.c.length)||(a.r.c<b.r.c?-1:1));
   return out.map(x=>x.r);
 }
+/* Chaque tête a deux lignes sur la fiche (mise en page Access, 22/12/2026) :
+   les colonnes tete2_* sont la seconde ligne de la Tête 1 (nom de la teinte,
+   suite de la composition), tete3_* la première de la Tête 2. */
+const FCE_TETES={1:'Tête 1',2:'Tête 1, ligne 2',3:'Tête 2'};
 function fceChoisirEncre(n){
   const m=S.ficheEditModal;
   if(!m) return;
@@ -2377,7 +2381,7 @@ function fceChoisirEncre(n){
   const bt='padding:9px 14px;border-radius:9px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap';
   ov.innerHTML='<div style="background:var(--card);border:1px solid var(--border);border-radius:14px;width:100%;max-width:640px;max-height:min(720px,calc(100vh - 40px));display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.45);overflow:hidden">'+
     '<div style="display:flex;align-items:flex-start;gap:12px;padding:16px 20px 12px">'+
-      '<div style="flex:1"><div style="font-size:16px;font-weight:700;color:var(--text)">Tête '+n+' — Pantone</div>'+
+      '<div style="flex:1"><div style="font-size:16px;font-weight:700;color:var(--text)">'+FCE_TETES[n]+' — Pantone</div>'+
       '<div style="font-size:12px;color:var(--accent);margin-top:3px">Référentiel des teintes : le carré de la fiche et du BAT suit le code choisi.</div>'+
       (actuel?'<div style="font-size:12px;color:var(--muted);margin-top:3px">Sur la fiche : <strong style="color:var(--text)">'+escHtml(actuel)+'</strong></div>':'')+'</div>'+
       '<button type="button" data-e="fermer" aria-label="Fermer" style="'+bt+';border:1px solid var(--border);background:transparent;color:var(--text);padding:6px 10px">×</button>'+
@@ -2436,7 +2440,7 @@ function fceChoisirEncre(n){
     set({ficheEditModal:mm});
     renderFicheEditModal();
     if(change){
-      toast('Tête '+n+' : Pantone modifié — '+(videes.length?'composition retirée, ':'')+'saisissez la composition à la main.','warn');
+      toast(FCE_TETES[n]+' : Pantone modifié — '+(videes.length?'composition retirée, ':'')+'saisissez la composition à la main.','warn');
       const c=document.getElementById('fce-t'+n+'-compo');
       if(c){ c.scrollIntoView({block:'center'}); c.focus(); }
     }
@@ -6046,7 +6050,7 @@ function fceSurFeuille(){ return window.innerWidth>=900&&_fceModele!==false; }
 function fceChargerModele(){
   if(_fceModele!==null) return Promise.resolve(_fceModele);
   if(_fceModeleEnCours) return _fceModeleEnCours;
-  const fond=fetch('/api/fiches-techniques/modele.png?e=4',{credentials:'include'})
+  const fond=fetch('/api/fiches-techniques/modele.png?e=5',{credentials:'include'})
     .then(function(r){ if(!r.ok) throw new Error('Fond de la fiche indisponible.'); return r.blob(); })
     .then(function(b){
       const url=URL.createObjectURL(b);
@@ -6121,9 +6125,9 @@ function fceFeuilleHtml(m){
       (type==='num'?' inputmode="decimal"':type==='int'?' inputmode="numeric"':'')+
       (type==='lect'?' readonly tabindex="-1" title="Date de la fiche, non modifiable ici"':'')+
       (encre?' title="'+escAttr(val(id,c.cle))+'"':'')+
-      ' value="'+escAttr(val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+((FCE_TEINTE_PT+3)/P.l*100)+'cqw':'')+'">'+cadenas+teinte;
+      ' value="'+escAttr(type==='lect'?val(id,c.cle).replace(/^(\d{4})-(\d\d)-(\d\d).*$/,'$3/$2/$1'):val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+((FCE_TEINTE_PT+3)/P.l*100)+'cqw':'')+'">'+cadenas+teinte;
   }).join('');
-  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url('+(_fceFondUrl||'/api/fiches-techniques/modele.png?e=4')+')">'+cases+'</div>';
+  return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url('+(_fceFondUrl||'/api/fiches-techniques/modele.png?e=5')+')">'+cases+'</div>';
 }
 
 async function fceChoisirArticle(code1,code2){
@@ -6180,7 +6184,7 @@ const FCE_REF_TXT={support_ref_id:'support',glassine_ref_id:'glassine',adhesif_r
   mandrin_ref_id:'mandrin_dia',carton_ref_id:'cartons',palette_ref_id:'palette_type'};
 const FCE_ARTICLE=['article_code1','article_code2','article_libelle','_rvgi'];
 const FCE_PREFIXES=[['eti_','Étiquette'],['mod_','Module'],['outil1_','Outil 1'],['outil2_','Outil 2'],
-  ['outil3_','Outil 3'],['tete1_','Tête 1'],['tete2_','Tête 2'],['tete3_','Tête 3']];
+  ['outil3_','Outil 3'],['tete1_',FCE_TETES[1]],['tete2_',FCE_TETES[2]],['tete3_',FCE_TETES[3]]];
 function _fceColDeId(id){
   for(const c in FCE_FEUILLE){
     const d=FCE_FEUILLE[c];
@@ -6703,7 +6707,7 @@ function fceControles(m){
   });
   // Pantone changé dans le sélecteur : la composition est à ressaisir.
   Object.keys(m._compoAVider||{}).forEach(function(k){
-    if(!txt('fce-t'+k+'-compo')) l.push({message:'Tête '+k+' — Pantone modifié : composition à saisir à la main'});
+    if(!txt('fce-t'+k+'-compo')) l.push({message:FCE_TETES[k]+' — Pantone modifié : composition à saisir à la main'});
   });
   // Nombre de fronts : même règle que coherence_fiche.controler côté serveur.
   const laize=n('fce-laize-opt')||n('fce-o1-laize'), mod=n('fce-mod-laize'), fronts=n('fce-o1-front');
@@ -6721,15 +6725,17 @@ function fceControles(m){
     const ok=(Math.abs(f[0]-el_)<=tol&&Math.abs(f[1]-lo)<=tol)||(Math.abs(f[0]-lo)<=tol&&Math.abs(f[1]-el_)<=tol);
     if(!ok) l.push({message:'Format « '+txt('fce-format')+' » et étiquette '+el_+' x '+lo+' mm ne correspondent pas'});
   }
-  // Couleurs annoncées et têtes renseignées (une tête sans pantone ni couleur
-  // sert souvent de suite à la composition de la précédente).
+  // Couleurs annoncées et lignes d'encre renseignées. La ligne 2 de la Tête 1
+  // porte tantôt une couleur, tantôt le nom de celle du dessus : les deux
+  // comptes sont acceptés.
   const nb=n('fce-nb-couleurs');
   if(nb!=null&&nb<=3){
-    const tetes=[1,2,3].filter(i=>txt('fce-t'+i+'-pantone')||txt('fce-t'+i+'-couleur')).length;
-    if(tetes!==nb) l.push({message:nb+' couleur'+(nb>1?'s':'')+' annoncée'+(nb>1?'s':'')+', '+tetes+' tête'+(tetes>1?'s':'')+' renseignée'+(tetes>1?'s':'')});
+    const encre=i=>!!(txt('fce-t'+i+'-pantone')||txt('fce-t'+i+'-couleur'));
+    const tetes=[1,2,3].filter(encre).length, mini=[1,3].filter(encre).length;
+    if(nb<mini||nb>tetes) l.push({message:nb+' couleur'+(nb>1?'s':'')+' annoncée'+(nb>1?'s':'')+', '+tetes+' ligne'+(tetes>1?'s':'')+' d\'encre renseignée'+(tetes>1?'s':'')});
   }
   const lopt=n('fce-laize-opt'), lout=n('fce-o1-laize');
-  if(lopt&&lout&&lopt<lout) l.push({message:'Laize optimale ('+lopt+') plus étroite que l\'outil 1 ('+lout+')'});
+  if(lopt&&lout&&lopt<lout) l.push({message:'L. optionnelle, celle de la bobine ('+lopt+'), plus étroite que l\'outil 1 ('+lout+')'});
   return l;
 }
 async function fceDemanderFermeture(){
@@ -6936,13 +6942,13 @@ function renderFicheEditModal(){
   const _enc=n=>{
     const id='fce-t'+n+'-pantone', txt=String(_v(id,m['tete'+n+'_pantone'])||'');
     return `<div>
-    <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Tête ${n} — Pantone</label>
+    <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">${FCE_TETES[n]} — Pantone</label>
     <button type="button" onclick="fceChoisirEncre(${n})" title="Pantone — choisir dans le référentiel des teintes"
       style="width:100%;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:${txt?'var(--text)':'var(--muted)'};font-size:13px;font-family:inherit;cursor:pointer;text-align:left;box-sizing:border-box;min-height:36px">
       <span id="fce-t${n}-teinte" style="display:none;width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.25);flex:none"></span>
       <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${txt?escHtml(txt):'Choisir'}</span>
     </button>
-    <input type="hidden" id="${id}" data-libelle="Tête ${n} — Pantone" value="${escAttr(txt)}">
+    <input type="hidden" id="${id}" data-libelle="${FCE_TETES[n]} — Pantone" value="${escAttr(txt)}">
   </div>`;
   };
   const _cb=(id,lbl,val)=>`<div>
@@ -7075,8 +7081,8 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
         _ref('adhesif_ref_id','fce-adhesif','adhesif','adhesif','Adhésif'),
         _ref('glassine_ref_id','fce-glassine','glassine','glassine','Glassine'),
         _f('fce-matiere','Matière (libellé libre)',m.matiere),
-        _f('fce-laize-opt','Laize optimale',m.laize_optimale,'number'),
-        _f('fce-laize-optn','Laize optionnelle',m.laize_optionnelle,'number'),
+        _f('fce-laize-opt','L. optionnelle (bobine)',m.laize_optimale,'number'),
+        _f('fce-laize-optn','Laize optimale',m.laize_optionnelle,'number'),
         _f('fce-epaisseur','Épaisseur',m.epaisseur,'number'),
         _f('fce-grammage','Grammage (g)',m.grammage,'number'),
         _f('fce-qte-mille','Qté au mille',m.qte_au_mille,'number'),
@@ -7115,13 +7121,13 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
         _f('fce-t1-anilox','Tête 1 — Anilox',m.tete1_anilox),
         _f('fce-t1-compo','Tête 1 — Composition',m.tete1_composition),
         _enc(2),
-        _f('fce-t2-couleur','Tête 2 — Couleur',m.tete2_couleur),
-        _f('fce-t2-anilox','Tête 2 — Anilox',m.tete2_anilox),
-        _f('fce-t2-compo','Tête 2 — Composition',m.tete2_composition),
+        _f('fce-t2-couleur','Tête 1, ligne 2 — Couleur',m.tete2_couleur),
+        _f('fce-t2-anilox','Tête 1, ligne 2 — Anilox',m.tete2_anilox),
+        _f('fce-t2-compo','Tête 1, ligne 2 — Composition',m.tete2_composition),
         _enc(3),
-        _f('fce-t3-couleur','Tête 3 — Couleur',m.tete3_couleur),
-        _f('fce-t3-anilox','Tête 3 — Anilox',m.tete3_anilox),
-        _f('fce-t3-compo','Tête 3 — Composition',m.tete3_composition),
+        _f('fce-t3-couleur','Tête 2 — Couleur',m.tete3_couleur),
+        _f('fce-t3-anilox','Tête 2 — Anilox',m.tete3_anilox),
+        _f('fce-t3-compo','Tête 2 — Composition',m.tete3_composition),
         _f('fce-remarque','Remarque',m.remarque),
       ].join(''))}
       ${_sec('Conditionnement',[
@@ -7142,7 +7148,7 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
         _ref('palette_ref_id','fce-palette-type','palette_type','palette','Type de palette'),
         _f('fce-palette-sol','Nb cartons/sol',m.palette_nb_cartons_sol,'number'),
         _f('fce-palette-hauteur','Nb cartons/hauteur',m.palette_nb_cartons_hauteur,'number'),
-        _f('fce-palette-hmax','Hauteur max. (cm)',m.palette_hauteur_max,'number'),
+        _f('fce-palette-hmax','Hauteur max. (m)',m.palette_hauteur_max,'number'),
         _f('fce-particularite','Particularité',m.particularite),
       ].join(''))}
       ${_sec('Notes',[

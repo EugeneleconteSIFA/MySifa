@@ -849,3 +849,24 @@ bobine) et ne corrige que si la valeur est encore exactement l'ancienne
 lecture, par `appliquer_maj` (validation retirée : la valeur de calcul change).
 « Qté totale … kg » à milliers ne se lisait pas du tout : corrigé pour les
 imports à venir, rien à reprendre. Test : `tests/test_of_nombres_milliers.py`.
+
+---
+
+## La fiche technique imprimée — `app/services/fiche_pdf.py` (22/12/2026)
+
+Même mise en page que la fiche Access : positions, filets et aplats relevés
+sur 1027/0008 et 965/0003. Pas de modèle figé comme l'OF, parce que les blocs
+descendent quand un texte s'allonge. La feuille de saisie de l'écran en
+découle (`cases_du_modele`). Ajouts de MySifa gardés : pastille d'encre,
+colonne Couleur, grammage, bandeau d'écart avec l'OF.
+
+- **Laizes croisées, voulu.** La colonne `laize_optimale` (`matlaizestandard`)
+  est la largeur de la BOBINE, imprimée « L. optionnelle » par Access ;
+  `laize_optionnelle` (`matlaize`) s'imprime « Laize optimale ». Ne jamais
+  échanger les colonnes : besoins matières et OF lisent `laize_optimale`.
+- **Une tête = deux lignes.** `tete2_*` est la seconde ligne de la Tête 1,
+  `tete3_*` la première de la Tête 2.
+- `remarque` est le bloc REMARQUES du bas, pas la remarque d'impression, que
+  le pont ne transmet pas.
+- Libellés sans valeur (Tolerance, Bobinettes complètes, Coins, Rempl…) : le
+  pont n'envoie pas ces colonnes.

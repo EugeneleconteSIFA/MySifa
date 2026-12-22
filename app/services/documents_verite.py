@@ -105,7 +105,7 @@ _LIBELLES = {
     "mod_laize": "laize module",
     "mod_longueur": "longueur module",
     "mod_nb_front": "nombre de fronts",
-    "laize_optimale": "laize optimale",
+    "laize_optimale": "laize bobine (L. optionnelle)",
     "nb_etiq_bobin": "étiquettes par bobine",
     "nb_bobines_carton": "bobines par carton",
     "palette_type": "type de palette",
