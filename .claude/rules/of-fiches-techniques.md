@@ -870,3 +870,9 @@ colonne Couleur, grammage, bandeau d'écart avec l'OF.
   le pont ne transmet pas.
 - Libellés sans valeur (Tolerance, Bobinettes complètes, Coins, Rempl…) : le
   pont n'envoie pas ces colonnes.
+
+**Libellés de la feuille à l'écran (22/12/2026).** L'image du fond (OF et fiche)
+n'a plus de texte : `feuilleTextes` écrit les libellés (`textes` du modèle) dans
+la police des cases. Taille des textes : `feuilleTaille`, jamais `cqw` seul,
+Safari lui applique deux fois le zoom de la page. Si `of_template.pdf` change,
+relancer `scripts/of_modele_ecran.py` et commiter aussi `of_modele_fond.png`.

@@ -102,9 +102,13 @@ def cases_du_modele() -> dict:
 
     Mêmes conventions que `of_pdf_generator.cases_du_modele` : points PDF,
     origine en haut à gauche. `multi` = zone de texte sur plusieurs lignes.
+
+    `textes` : les libellés, `y` étant leur ligne de base. L'écran les écrit
+    lui-même, dans la police des cases ; dans l'image, ils se voyaient.
     """
     releve: list = []
-    generate_fiche_pdf(_FicheMarqueurs(), _releve=releve, _modele=True)
+    textes: list = []
+    generate_fiche_pdf(_FicheMarqueurs(), _releve=releve, _modele=True, _textes=textes)
     vus = set()
     cases = []
     for r in releve:
@@ -112,13 +116,13 @@ def cases_du_modele() -> dict:
             continue
         vus.add(r["cle"])
         cases.append(r)
-    return {"page": {"l": _MODELE_L, "h": _MODELE_H}, "cases": cases}
+    return {"page": {"l": _MODELE_L, "h": _MODELE_H}, "cases": cases, "textes": textes}
 
 
 _FOND_CACHE: dict = {}
 
 
-def fond_png(echelle: float = 4.0) -> bytes:
+def fond_png(echelle: float = 4.0, sans_texte: bool = False) -> bytes:
     """La fiche vierge en image : le fond de la feuille à l'écran.
 
     Échelle 4 (2 380 px de large, 02/12/2026) : à l'échelle 2, l'image était
@@ -129,18 +133,20 @@ def fond_png(echelle: float = 4.0) -> bytes:
     Générée à la demande depuis ce même fichier, et gardée en mémoire tant
     qu'il ne change pas : aucun modèle à refaire à la main."""
     import os
-    cle = (os.path.getmtime(__file__), echelle)
+    cle = (os.path.getmtime(__file__), echelle, sans_texte)
     if cle in _FOND_CACHE:
         return _FOND_CACHE[cle]
     import pypdfium2  # dépendance de pdfplumber, déjà installée
-    doc = pypdfium2.PdfDocument(generate_fiche_pdf({}, _modele=True))
+    doc = pypdfium2.PdfDocument(generate_fiche_pdf(
+        {}, _modele=True, _textes=[] if sans_texte else None))
     try:
         image = doc[0].render(scale=echelle).to_pil()
     finally:
         doc.close()
     out = BytesIO()
     image.save(out, format="PNG", optimize=True)
-    _FOND_CACHE.clear()
+    if len(_FOND_CACHE) > 3:
+        _FOND_CACHE.clear()
     _FOND_CACHE[cle] = out.getvalue()
     return _FOND_CACHE[cle]
 
@@ -193,8 +199,11 @@ class _Feuille:
     compté depuis le haut de la page. `d` est le décalage courant : il grandit
     quand un texte prend plusieurs lignes, et tout ce qui suit descend."""
 
-    def __init__(self, c: canvas.Canvas, hauteur: float, releve: Optional[list]):
+    def __init__(self, c: canvas.Canvas, hauteur: float, releve: Optional[list],
+                 textes: Optional[list] = None):
         self.c, self.h, self.releve, self.d = c, hauteur, releve, 0.0
+        # Fourni : les libellés y sont notés au lieu d'être dessinés.
+        self.textes = textes
 
     def y(self, top: float) -> float:
         return self.h - top - self.d
@@ -203,11 +212,12 @@ class _Feuille:
                gras: bool = False, souligne: bool = False, droite: bool = False) -> None:
         police = _GRAS if gras else _REGULIER
         base = self.y(top) - 0.79 * taille
+        if self.textes is not None:
+            self.textes.append({"t": texte, "x": round(x, 1), "y": round(self.h - base, 1),
+                                "taille": taille, "gras": gras})
         self.c.setFont(police, taille)
-        if droite:
-            self.c.drawRightString(x, base, texte)
-        else:
-            self.c.drawString(x, base, texte)
+        if self.textes is None:
+            (self.c.drawRightString if droite else self.c.drawString)(x, base, texte)
         if souligne:
             self.c.setLineWidth(0.9)
             self.c.line(x, base - 1.6, x + stringWidth(texte, police, taille), base - 1.6)
@@ -282,7 +292,8 @@ _INTERLIGNE = 11.85
 
 def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
                        avertissement: Optional[str] = None,
-                       _releve: Optional[list] = None, _modele: bool = False) -> bytes:
+                       _releve: Optional[list] = None, _modele: bool = False,
+                       _textes: Optional[list] = None) -> bytes:
     """
     Génère le PDF d'une fiche technique à partir d'un dict de données.
     Retourne les bytes du PDF.
@@ -295,11 +306,12 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     mention « (OF) » : la valeur imprimée n'est pas celle de la fiche en base.
 
     ``_modele`` : la feuille de saisie à l'écran (cases_du_modele, fond_png).
+    ``_textes`` : reçoit les libellés, qui ne sont alors pas dessinés.
     """
     buf = BytesIO()
     page = (W, H) if not _modele else (_MODELE_L, _MODELE_H)
     c = canvas.Canvas(buf, pagesize=page)
-    p = _Feuille(c, page[1], _releve)
+    p = _Feuille(c, page[1], _releve, _textes)
 
     substituees = {col for champ in (fiche.get("_substitutions") or [])
                    for col in _COLONNES_SUBSTITUEES.get(champ, ())}

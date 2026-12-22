@@ -2631,5 +2631,679 @@
 "x1": 526.7,
 "y1": 762.3
 }
+],
+"textes": [
+{
+"t": "Délai client",
+"x": 284.2,
+"y": 27.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Date créa.",
+"x": 182.0,
+"y": 27.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "OF n°",
+"x": 21.0,
+"y": 30.6,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Contrôlé",
+"x": 477.0,
+"y": 32.0,
+"taille": 9.0,
+"gras": true
+},
+{
+"t": "Réf :",
+"x": 20.8,
+"y": 41.7,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Format :",
+"x": 250.2,
+"y": 41.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Par",
+"x": 477.0,
+"y": 49.3,
+"taille": 9.0,
+"gras": true
+},
+{
+"t": "Matière",
+"x": 26.0,
+"y": 58.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Le",
+"x": 479.5,
+"y": 66.6,
+"taille": 9.0,
+"gras": true
+},
+{
+"t": "Laize",
+"x": 250.2,
+"y": 67.2,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Substitution",
+"x": 26.0,
+"y": 72.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Terminé :",
+"x": 347.0,
+"y": 74.3,
+"taille": 14.0,
+"gras": true
+},
+{
+"t": "Théorique",
+"x": 425.5,
+"y": 84.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Consommation",
+"x": 477.7,
+"y": 84.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Quantité étiq.",
+"x": 347.0,
+"y": 100.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Glassine",
+"x": 26.0,
+"y": 103.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Subst.",
+"x": 185.0,
+"y": 103.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Quantité bobines",
+"x": 347.0,
+"y": 116.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Réf, Adhésif",
+"x": 20.8,
+"y": 123.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Qté totale",
+"x": 227.2,
+"y": 123.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "kg",
+"x": 311.8,
+"y": 123.4,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Qté :",
+"x": 133.9,
+"y": 126.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "g",
+"x": 199.2,
+"y": 126.6,
+"taille": 10.0,
+"gras": true
+},
+{
+"t": "Laize optionnelle",
+"x": 347.5,
+"y": 136.2,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Théorique",
+"x": 431.5,
+"y": 137.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Consommation",
+"x": 486.0,
+"y": 137.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Adhésif",
+"x": 20.8,
+"y": 149.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Métrage",
+"x": 347.0,
+"y": 155.7,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Quantité au mille",
+"x": 20.9,
+"y": 165.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Longueur",
+"x": 139.6,
+"y": 166.0,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Nb de levées",
+"x": 236.0,
+"y": 166.0,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Machine :",
+"x": 369.2,
+"y": 208.6,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Bobinettes complètes",
+"x": 347.0,
+"y": 228.4,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Conditionnement",
+"x": 20.8,
+"y": 242.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Cartons",
+"x": 347.0,
+"y": 245.7,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Autres cartons",
+"x": 347.0,
+"y": 259.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Tolerance",
+"x": 20.8,
+"y": 260.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Mandrins",
+"x": 347.3,
+"y": 273.7,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Cartons",
+"x": 20.8,
+"y": 278.9,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Tubes",
+"x": 347.0,
+"y": 289.7,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Cales et sachets",
+"x": 20.8,
+"y": 292.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Mandrins dia.",
+"x": 20.8,
+"y": 307.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Long.",
+"x": 224.8,
+"y": 307.2,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Palettes :",
+"x": 374.8,
+"y": 322.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Particularités",
+"x": 20.5,
+"y": 341.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Press déc",
+"x": 472.7,
+"y": 425.3,
+"taille": 8.0,
+"gras": false
+},
+{
+"t": "Forme d'outil",
+"x": 60.2,
+"y": 425.9,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "N° Outil",
+"x": 131.0,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Angle",
+"x": 213.6,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Mag",
+"x": 255.1,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "CP",
+"x": 302.2,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Hauteur",
+"x": 329.4,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Nb tours",
+"x": 366.5,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Vitesse",
+"x": 425.8,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Fournisseur",
+"x": 519.7,
+"y": 426.1,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "N° 1",
+"x": 32.0,
+"y": 442.7,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "N°",
+"x": 222.4,
+"y": 458.1,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Cassettes",
+"x": 60.2,
+"y": 458.2,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "N° 2",
+"x": 31.9,
+"y": 477.0,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "N°",
+"x": 221.8,
+"y": 494.9,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Cassettes",
+"x": 60.2,
+"y": 495.0,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Sheeter",
+"x": 20.5,
+"y": 514.6,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Galets de pression",
+"x": 60.5,
+"y": 531.3,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Autres outils disponibles",
+"x": 233.6,
+"y": 565.7,
+"taille": 12.0,
+"gras": true
+},
+{
+"t": "Pignon (Nb. dents)",
+"x": 91.7,
+"y": 636.9,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Timing Cam",
+"x": 329.4,
+"y": 636.9,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Nb pouces",
+"x": 445.7,
+"y": 636.9,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Plieuse",
+"x": 32.0,
+"y": 637.0,
+"taille": 10.0,
+"gras": true
+},
+{
+"t": "Position Cam",
+"x": 216.2,
+"y": 637.0,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Tension Bande",
+"x": 108.5,
+"y": 656.4,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Pertes tension Bande/Coupe",
+"x": 389.8,
+"y": 656.5,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Serame",
+"x": 32.3,
+"y": 656.7,
+"taille": 10.0,
+"gras": true
+},
+{
+"t": "Dégressivité",
+"x": 250.4,
+"y": 656.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Date/Heure",
+"x": 397.3,
+"y": 682.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "début",
+"x": 451.4,
+"y": 682.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "calage",
+"x": 479.7,
+"y": 682.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "/",
+"x": 419.1,
+"y": 694.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "/",
+"x": 447.6,
+"y": 694.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "-",
+"x": 504.2,
+"y": 694.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": ":",
+"x": 535.8,
+"y": 694.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Date/Heure",
+"x": 397.3,
+"y": 706.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "fin",
+"x": 451.4,
+"y": 706.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "calage",
+"x": 465.4,
+"y": 706.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "/",
+"x": 419.2,
+"y": 718.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "/",
+"x": 448.0,
+"y": 718.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "-",
+"x": 504.8,
+"y": 718.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": ":",
+"x": 536.6,
+"y": 718.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Date/Heure",
+"x": 397.3,
+"y": 730.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "fin",
+"x": 451.4,
+"y": 730.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "production",
+"x": 465.4,
+"y": 730.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "/",
+"x": 419.2,
+"y": 742.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "/",
+"x": 448.0,
+"y": 742.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "-",
+"x": 504.8,
+"y": 742.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": ":",
+"x": 536.6,
+"y": 742.8,
+"taille": 10.0,
+"gras": false
+},
+{
+"t": "Texte pour étiquettes bobinettes",
+"x": 397.6,
+"y": 760.4,
+"taille": 9.0,
+"gras": false
+},
+{
+"t": "Observations :",
+"x": 26.3,
+"y": 762.1,
+"taille": 8.0,
+"gras": false
+}
 ]
 }
