@@ -291,6 +291,15 @@ def push_of(
         matches.sort(key=lambda r: str(r["date_import"] or ""), reverse=True)
         matches.sort(key=lambda r: 0 if (r["pdf_filename"] or "").strip() else 1)
         existing = matches[0] if matches else None
+        if existing is None:
+            # Numéro inconnu, mais l'ADV a pu importer le PDF avant ce passage,
+            # sans numéro ou avec un numéro incomplet : Access complète cet OF.
+            from app.services.of_doublons import adoptable_par_access
+            existing = adoptable_par_access(conn, numero, body.reference, body.format,
+                                            body.qte_etiquettes, body.delai_client, body.machine)
+            if existing:
+                appliquer_maj(conn, "of_imports", existing["id"], {"of_numero": numero},
+                              origine="access_bridge", proteger_manuels=False)
 
         if existing:
             maj = {"remplis": [], "corriges": [], "conflits": [],

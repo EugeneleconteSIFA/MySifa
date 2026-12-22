@@ -945,4 +945,6 @@ dans la liste des OF ; rien n'est réuni sans clic. `reunir()` garde un OF, comp
 cases vides, déplace dossiers, scans et commandes, et mémorise l'ancien numéro dans
 `of_numeros_alias` : sans elle, le pont recrée le doublon. La ligne retirée reste
 entière dans `of_doublons_reunis`. Fenêtre : `?page=of&doublons=<id>-<id>`.
-L'origine affichée sous le numéro vient de `origine()`. Test : `tests/test_of_doublons.py`.
+Un OF d'Access au numéro inconnu complète l'OF déjà importé s'il est seul de même produit,
+quantité et délai, au numéro vide ou plus court (`adoptable_par_access`). `paires_sures()` :
+réunion groupée (`doublons=surs`). L'origine affichée sous le numéro vient de `origine()`. Test : `tests/test_of_doublons.py`.

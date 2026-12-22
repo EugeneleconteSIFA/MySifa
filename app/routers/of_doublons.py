@@ -15,7 +15,7 @@ from app.routers.of_import import (
 from app.routers.of_planning import dossiers_des_of
 from app.services import of_doublons as svc
 from app.services.audit_service import log_action
-from app.services.documents_verite import libelle_champ
+from app.services.documents_verite import CHAMPS_CALCUL_OF, libelle_champ
 
 router = APIRouter(tags=["of-doublons"])
 
@@ -65,11 +65,80 @@ def apercu(request: Request, a: int, b: int):
     }
 
 
+def _a_relire(conn, perdus, garde: Dict[str, Any], retire: Dict[str, Any], numero: Any) -> list:
+    """Ce qu'il faut regarder avant de réunir. Une paire qui en a n'est pas cochée."""
+    out = []
+    if svc.autre_machine(garde["machine"], retire["machine"]):
+        out.append("machine différente")
+    if any(c in CHAMPS_CALCUL_OF and isinstance(garde[c], (int, float)) and isinstance(retire[c], (int, float))
+           for c in perdus):
+        out.append("chiffres différents")
+    autres = [r for o in (garde, retire) for r in svc.dossiers_autre_ligne(conn, o["id"], numero)]
+    if autres:
+        out.append("dossiers d'une autre ligne reliés (%s)" % ", ".join(autres))
+    return out
+
+
+@router.get("/api/of/doublons/surs")
+def surs(request: Request):
+    """Les doublons presque sûrs, à relire en liste puis réunir d'un coup."""
+    _require_of_access(request)
+    out = []
+    with get_db() as conn:
+        for p in svc.paires_sures(conn):
+            conseil = svc.garde_conseille(conn, p["a"], p["b"])
+            garde, retire = (p["a"], p["b"]) if p["a"]["id"] == conseil else (p["b"], p["a"])
+            perdus = svc.ecarts(garde, retire)["perdus"]
+            numero = svc.numero_retenu(garde["of_numero"], retire["of_numero"])
+            out.append({
+                "garde": garde["id"], "retire": retire["id"],
+                "numero_garde": garde["of_numero"], "numero_retire": retire["of_numero"],
+                "origine_garde": svc.origine(garde), "origine_retire": svc.origine(retire),
+                "numero": numero,
+                "produit": svc.produit(garde), "qte_etiquettes": garde["qte_etiquettes"],
+                "delai_client": garde["delai_client"],
+                "perdus": [{"libelle": libelle_champ(c), "garde": garde[c], "retire": retire[c]} for c in perdus],
+                "a_relire": _a_relire(conn, perdus, garde, retire, numero),
+            })
+    out.sort(key=lambda x: -max(x["garde"], x["retire"]))
+    return {"paires": out}
+
+
+@router.post("/api/of/doublons/reunir-surs")
+async def reunir_surs(request: Request):
+    """Réunit les paires cochées. Chacune est revérifiée, et réussit ou échoue seule."""
+    user = _require_of_access(request)
+    body = await request.json()
+    demandees = body.get("paires")
+    if not isinstance(demandees, list) or not demandees:
+        raise HTTPException(status_code=400, detail="Aucun doublon coché.")
+    demandees = [(_id(p.get("garde")), _id(p.get("retire"))) for p in demandees if isinstance(p, dict)]
+    with get_db() as conn:
+        admises = {frozenset((p["a"]["id"], p["b"]["id"])) for p in svc.paires_sures(conn)}
+    faits, refuses = 0, 0
+    for garde, retire in demandees:
+        paire = frozenset((garde, retire))
+        if paire not in admises:
+            refuses += 1
+            continue
+        admises.discard(paire)
+        try:
+            _reunir(request, user, garde, retire)
+            faits += 1
+        except Exception as e:
+            print("[MySifa] réunion OF #%d et #%d impossible (%s)." % (garde, retire, type(e).__name__))
+            refuses += 1
+    return {"reunis": faits, "refuses": refuses}
+
+
 @router.post("/api/of/doublons/reunir")
 async def reunir(request: Request):
     user = _require_of_access(request)
     body = await request.json()
-    garde, retire = _id(body.get("garde")), _id(body.get("retire"))
+    return _reunir(request, user, _id(body.get("garde")), _id(body.get("retire")))
+
+
+def _reunir(request: Request, user: dict, garde: int, retire: int) -> Dict[str, Any]:
     qui = (user.get("nom") or user.get("email") or "").strip() or None
     with get_db() as conn:
         _paire(conn, garde, retire)
