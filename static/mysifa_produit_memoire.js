@@ -227,7 +227,9 @@
       '.pmem-nov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2400;display:flex;',
       'align-items:flex-start;justify-content:center;padding:24px 16px;box-sizing:border-box;overflow-y:auto}',
       '.pmem-npanel{background:var(--card);border:1px solid var(--border);border-radius:14px;',
-      'width:100%;max-width:620px;box-sizing:border-box;padding:20px 22px 18px}',
+      // margin:auto centre la fenetre ; plus haute que l'ecran, elle garde son
+      // haut accessible au defilement (align-items:center le couperait).
+      'width:100%;max-width:620px;margin:auto;box-sizing:border-box;padding:20px 22px 18px}',
       '.pmem-ntitle{font-size:16px;font-weight:800;color:var(--text);margin-bottom:4px}',
       '.pmem-nsub{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5}',
       /* Les champs du composeur ne sont pas dans un .pmem-form : sans regle a

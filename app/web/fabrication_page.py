@@ -1494,7 +1494,7 @@ body.has-topbar .fab-main{padding-top:74px}
 <link rel="stylesheet" href="/static/mysifa_controle_panneau.css?v=8">
 <script src="/static/mysifa_controle_panneau.js?v=8"></script>
 <!-- Memoire produit : fiche par reference produit, partagee avec MyProd -->
-<script src="/static/mysifa_produit_memoire.js?v=3.12"></script>
+<script src="/static/mysifa_produit_memoire.js?v=3.13"></script>
 <!-- Au poste, la fiche s'ouvre sur le dernier OF scanne, les precedents a la demande. -->
 <script>if(window.MySifaProduitMemoire)window.MySifaProduitMemoire.regler({ongletParDefaut:'documents',ofUnParUn:true});</script>
 <!-- Adresse de la page : onglet, vue admin, repiquage, fenêtres de consultation (url-etat.md). -->
