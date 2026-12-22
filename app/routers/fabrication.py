@@ -3132,9 +3132,13 @@ def list_matieres(request: Request, machine_id: int = None, no_dossier: str = No
     return {"matieres": matieres}
 
 
-@router.get("/api/fabrication/tracabilite/{no_dossier}")
+@router.get("/api/fabrication/tracabilite/{no_dossier:path}")
 def get_tracabilite_dossier(no_dossier: str, request: Request):
-    """Rapport de traçabilité FSC complet pour un dossier."""
+    """Rapport de traçabilité FSC complet pour un dossier.
+
+    `:path` parce qu'une référence porte souvent un « / » (« 9932128/L1-3 »,
+    « Stock 1153/0005 ») : encodé en %2F par le front, il est décodé avant le
+    routage et la route sans `:path` répondait « Not Found »."""
     user = get_current_user(request)
     _check_fab_access(user)
 
