@@ -172,6 +172,13 @@ function renderEntries() {
 }
 ```
 
+**MyProd (`mysifa_prod_core.js`).** `render()` rend lui-même le focus et le
+curseur au champ actif, avant de se terminer (il lui faut un `id`). Ne pas
+refaire de restauration en `requestAnimationFrame` ni après un `await` : c'est
+ce trou qui perdait les frappes rapides (22/12/2026). Recherche servie par le
+serveur : `brancherRecherche(cle, etat, charger)`, et un jeton dans le chargeur
+pour ignorer les réponses en retard. Jamais de `set()` à chaque lettre.
+
 ### Ne jamais reconstruire le conteneur de la searchbar elle-même
 La searchbar doit être dans un conteneur qui n'est pas re-rendu. Seule la liste de résultats est reconstruite.
 
