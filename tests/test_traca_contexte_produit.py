@@ -146,6 +146,49 @@ check("et le bloc des matieres necessaires",
       "Matières nécessaires" in js, True)
 
 
+print("\n5. Date de prod, numero d'OF et reference produit dans la liste")
+with get_db() as conn:
+    mid = conn.execute("SELECT id FROM machines WHERE nom='Machine test'").fetchone()[0]
+    conn.execute("INSERT INTO machines (nom, code) VALUES ('Machine deux', 'M2T')")
+    mid2 = conn.execute("SELECT id FROM machines WHERE nom='Machine deux'").fetchone()[0]
+    for i, (m, ref, st) in enumerate([
+            (mid, "D-SAISI", "termine"), (mid, "D-PASSES", "termine"),
+            (mid2, "D-PASSES", "termine"), (mid2, "D-DEPLACE", "termine"),
+            (mid, "D-PLAN", "termine"), (mid, "D-FUTUR", "attente")]):
+        conn.execute(
+            """INSERT INTO planning_entries
+                 (machine_id, position, reference, client, ref_produit, statut,
+                  planned_start, planned_end)
+               VALUES (?,?,?,'C','1/0001',?,'2026-01-05T08:00:00','2026-01-06T08:00:00')""",
+            (m, 50 + i, ref, st))
+    for ref, mach, quand, annule in [
+            ("D-SAISI", "Machine test", "2026-02-01T08:00:00", 0),
+            ("D-SAISI", "Machine test", "2026-02-03T08:00:00", 0),
+            ("D-SAISI", "Machine test", "2026-02-09T08:00:00", 1),
+            ("D-PASSES", "Machine test", "2026-03-01T08:00:00", 0),
+            ("D-DEPLACE", "Machine test", "2026-04-01T08:00:00", 0)]:
+        conn.execute(
+            """INSERT INTO production_data
+                 (operateur, date_operation, operation, operation_code, machine, no_dossier, est_annule, data)
+               VALUES ('Op', ?, '03 Production', '03', ?, ?, ?, '{}')""", (quand, mach, ref, annule))
+    conn.commit()
+    lignes = [dict(r) for r in conn.execute(
+        """SELECT pe.reference, pe.statut, pe.planned_start, pe.planned_end, m.nom AS machine_nom
+             FROM planning_entries pe JOIN machines m ON m.id = pe.machine_id
+            WHERE pe.position >= 50 ORDER BY pe.position""").fetchall()]
+    fab._attacher_dates_prod(conn, lignes)
+vu = [((l["date_prod_debut"] or "")[:10], (l["date_prod_fin"] or "")[:10], l["date_prod_source"])
+      for l in lignes]
+check("plage des saisies, annulees exclues", vu[0], ("2026-02-01", "2026-02-03", "saisie"))
+check("saisies de sa machine", vu[1], ("2026-03-01", "2026-03-01", "saisie"))
+check("l'autre passe ne prend pas ces saisies", vu[2], ("2026-01-05", "2026-01-06", "planning"))
+check("dossier produit sur une autre machine", vu[3], ("2026-04-01", "2026-04-01", "saisie"))
+check("termine sans saisie : planning", vu[4], ("2026-01-05", "2026-01-06", "planning"))
+check("a produire : pas de date", vu[5], ("", "", None))
+for col in ("thSort('ref','N° OF')", "thSort('produit','Réf. produit')", "thSort('date','Date de prod')"):
+    check("colonne " + col, col in js, True)
+
+
 print()
 if ko:
     print(f"ECHEC — {ko} verification(s) en erreur.")

@@ -8913,7 +8913,7 @@ function renderTracabiliteDossiersVue(){
   const showAttente = forceShowAttente || !!S.tracShowAttente;
   const hiddenAttenteCount = (!showAttente && !F.statut) ? attenteDossiers.length : 0;
 
-  const COL_KEY = {ref:'reference',client:'client',machine:'machine_nom',metrage:'metrage',statut:'statut',matieres:'nb_matieres',info:'info_prod'};
+  const COL_KEY = {ref:'reference',produit:'ref_produit',client:'client',machine:'machine_nom',date:'date_prod_fin',metrage:'metrage',statut:'statut',matieres:'nb_matieres',info:'info_prod'};
   if(Srt.col){
     const key = COL_KEY[Srt.col]||Srt.col;
     dossiers = [...dossiers].sort((a,b)=>{
@@ -9002,7 +9002,7 @@ function renderTracabiliteDossiersVue(){
 
   const filterBar = h('div',{className:'filters-panel',style:{padding:'14px 20px',borderBottom:'1px solid var(--border)'}},
     h('div',{className:'filters'},
-      filterInput('trac-f-ref',    'Référence',  F.ref,    v=>{S.tracFilters.ref=v;}),
+      filterInput('trac-f-ref',    'N° OF',  F.ref,    v=>{S.tracFilters.ref=v;}),
       filterInput('trac-f-client', 'Client',     F.client, v=>{S.tracFilters.client=v;}),
       filterSelect('trac-f-machine','Machine',
         [{val:'',label:'Toutes machines'},...machinesUniq.map(m=>({val:m,label:m}))],
@@ -9017,6 +9017,20 @@ function renderTracabiliteDossiersVue(){
     )
   );
 
+  // ── Date de prod : fin des saisies, plage si plusieurs jours ─────
+  // Sans saisie, un dossier terminé prend la date du planning, en retrait.
+  function celluleDateProd(dos){
+    const jour = v=>{ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(v||'')); return m?{jm:m[3]+'/'+m[2],an:m[1]}:null; };
+    const deb = jour(dos.date_prod_debut), fin = jour(dos.date_prod_fin);
+    if(!fin) return h('td',null, h('span',{style:{color:'var(--muted)'}},'—'));
+    const unJour = !deb || (deb.jm===fin.jm && deb.an===fin.an);
+    const txt = (unJour ? '' : deb.jm+(deb.an!==fin.an?'/'+deb.an:'')+' → ')+fin.jm+'/'+fin.an;
+    const planning = dos.date_prod_source==='planning';
+    return h('td',{style:{whiteSpace:'nowrap',fontVariantNumeric:'tabular-nums'},
+                   title: planning ? 'Date du planning : aucune saisie de production' : 'Date des saisies de production'},
+      h('span',{style: planning ? {color:'var(--muted)',fontStyle:'italic'} : {}}, txt));
+  }
+
   // ── Lignes tableau ──────────────────────────────────────────────
   const rows = dossiersPage.map(dos=>{
     const hasMatieres = (dos.nb_matieres||0)>0;
@@ -9028,8 +9042,10 @@ function renderTracabiliteDossiersVue(){
       }
     },
       h('td',null, h('span',{style:{fontWeight:'800',color:'var(--accent)'}}, dos.reference||'—')),
+      h('td',{title:dos.ref_produit||''}, dos.ref_produit||'—'),
       h('td',null, dos.client||'—'),
       h('td',null, dos.machine_nom||'—'),
+      celluleDateProd(dos),
       // Metrage du dossier : ce qu'il y a a produire, pas ce qui l'a ete.
       // La provenance voyage avec le chiffre — un metrage reconstitue depuis
       // la fiche technique ne s'oppose pas a un fournisseur comme un metrage
@@ -9106,9 +9122,11 @@ function renderTracabiliteDossiersVue(){
   const table = rows.length
     ? h('table',{className:'table-std'},
         h('thead',null,h('tr',null,
-          thSort('ref','Référence'),
+          thSort('ref','N° OF'),
+          thSort('produit','Réf. produit'),
           thSort('client','Client'),
           thSort('machine','Machine'),
+          thSort('date','Date de prod'),
           thSort('metrage','Métrage','right'),
           thSort('statut','Statut'),
           thSort('matieres','Matières'),

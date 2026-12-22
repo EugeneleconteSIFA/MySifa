@@ -4255,6 +4255,54 @@ def _traca_contexte_produit(conn, dossier: Optional[dict]) -> dict:
     }
 
 
+def _attacher_dates_prod(conn, dossiers: list) -> None:
+    """Pose `date_prod_debut`, `date_prod_fin` et `date_prod_source` sur la liste.
+
+    Les saisies font foi (`saisie`), celles de la machine du dossier d'abord :
+    une meme reference peut avoir une passe sur DSI puis une au Repiquage. Les
+    saisies d'une autre machine ne servent que si aucun autre dossier de meme
+    reference ne les explique. Un dossier termine sans saisie (DSI saisit peu)
+    prend les dates du planning (`planning`), un dossier a produire n'en a pas.
+    """
+    par_ref: dict = {}
+    for r in conn.execute(
+        """SELECT no_dossier, COALESCE(machine, '') AS machine,
+                  MIN(date_operation) AS debut, MAX(date_operation) AS fin
+             FROM production_data
+            WHERE COALESCE(TRIM(no_dossier), '') <> ''
+              AND COALESCE(date_operation, '') <> ''
+              AND COALESCE(est_annule, 0) = 0
+            GROUP BY no_dossier, COALESCE(machine, '')"""
+    ).fetchall():
+        par_ref.setdefault(r["no_dossier"], {})[r["machine"]] = (r["debut"], r["fin"])
+
+    machines_de: dict = {}
+    for r in conn.execute(
+        """SELECT pe.reference, m.nom FROM planning_entries pe
+             JOIN machines m ON m.id = pe.machine_id"""
+    ).fetchall():
+        machines_de.setdefault(r["reference"], set()).add(r["nom"])
+
+    for d in dossiers:
+        ref, machine = d.get("reference"), d.get("machine_nom")
+        plan_debut, plan_fin = d.pop("planned_start", None), d.pop("planned_end", None)
+        d["date_prod_debut"] = d["date_prod_fin"] = d["date_prod_source"] = None
+        saisies = par_ref.get(ref, {})
+        if machine in saisies:
+            plages = [saisies[machine]]
+        else:
+            autres = machines_de.get(ref, set()) - {machine}
+            plages = [v for k, v in saisies.items() if k not in autres]
+        if plages:
+            d["date_prod_debut"] = min(p[0] for p in plages)
+            d["date_prod_fin"] = max(p[1] for p in plages)
+            d["date_prod_source"] = "saisie"
+        elif d.get("statut") == "termine" and (plan_fin or plan_debut):
+            d["date_prod_debut"] = plan_debut or plan_fin
+            d["date_prod_fin"] = plan_fin or plan_debut
+            d["date_prod_source"] = "planning"
+
+
 @router.get("/api/fabrication/traceability")
 def get_traceability(request: Request, no_dossier: str = None, machine_id: int = None):
     """Vue traçabilité : dossiers avec matières utilisées + infos production."""
@@ -4358,6 +4406,7 @@ def get_traceability(request: Request, no_dossier: str = None, machine_id: int =
                            pe.position, pe.date_livraison, m.nom AS machine_nom,
                            pe.fsc_requis, pe.fsc_type_requis,
                            pe.ref_produit, pe.ref_produit_norm,
+                           pe.planned_start, pe.planned_end,
                            oi.metrage        AS of_metrage,
                            oi.qte_etiquettes AS qte_etiquettes,
                            oi.laize          AS of_laize,
@@ -4375,6 +4424,7 @@ def get_traceability(request: Request, no_dossier: str = None, machine_id: int =
             ).fetchall()
 
             dossiers = [dict(r) for r in rows]
+            _attacher_dates_prod(conn, dossiers)
 
             # Metrage du dossier : l'OF le porte quand il existe, sinon on le
             # reconstitue depuis la geometrie de la fiche technique -- meme
