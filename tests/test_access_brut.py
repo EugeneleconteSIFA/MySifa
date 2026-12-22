@@ -79,7 +79,7 @@ BASES = {
         "Mots de passe": [{"a": 1}],
         "t_outils": [
             {"Numéro outil": "1986-P", "Forme": "Rect", "Angle": "60°", "CP": "CP-6", "Hauteur": 445,
-             "Vitesse": 90, "Press déc": 520, "Nb tours": 31612.019, "Fournisseur": "Maxcess", "mdp": "x"},
+             "Vitesse": 90, "Press déc": 520, "Nb tours": 31612.01864692287, "Fournisseur": "Maxcess", "mdp": "x"},
             {"Numéro outil": "1986", "Forme": "Rond", "Angle": "90°"},
             # Deux lignes pour le même outil, vitesses contradictoires.
             {"Numéro outil": "77", "Forme": "Rect", "Angle": "75°", "Vitesse": 80},
@@ -258,6 +258,13 @@ with get_db() as conn:
     for t in ("31612,019", "Maxcess", "CP-6", "520", "+/- 5 %", "Palettes filmées"):
         assert t in texte, (t, texte)
     print("  OK  fiche et OF imprimés avec ces valeurs")
+    from app.services.of_pdf_generator import _fmt, _fmt_tours
+    verifier("nombres imprimés : virgule, 3 décimales aux tours",
+             [_fmt_tours("31612,0186"), _fmt_tours("168903,5"), _fmt_tours("env. 3000"), _fmt_tours(None), _fmt(1.7999999523)],
+             ["31612,019", "168903,5", "env. 3000", "", "1,8"])
+    verifier("date de création à 0 dans Access : case vide",
+             [access_brut.traduire({"date_creation": v}, {"date_creation": "date_creation"}) for v in ("0", "28/01/2025")],
+             [{}, {"date_creation": "28/01/2025"}])
 
     from app.services.documents_verite import appliquer_maj
     appliquer_maj(conn, "fiches_techniques", ft["id"], {"tolerance": "+/- 10 %"}, origine="manuel", marquer_manuels=True)

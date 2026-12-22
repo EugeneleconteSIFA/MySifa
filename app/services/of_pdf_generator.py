@@ -55,7 +55,17 @@ def _fmt(v: Any) -> str:
         return ""
     if isinstance(v, float) and v == int(v):
         return str(int(v))
+    if isinstance(v, float):
+        return ("%.4f" % v).rstrip("0").rstrip(".").replace(".", ",")
     return str(v)
+
+
+def _fmt_tours(v: Any) -> str:
+    """« 31612,0186 » → « 31612,019 », comme l'OF Access."""
+    brut = _fmt(v)
+    if not re.fullmatch(r"-?\d+[.,]\d+", brut):
+        return brut
+    return _fmt(round(float(brut.replace(",", ".")), 3))
 
 
 def _fmt_date(v: Any) -> str:
@@ -186,7 +196,7 @@ _CHAMPS = [
     ("outil_1_mag",           250.2, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_cp",            298.9, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_hauteur",       336.0, 443.4, 10,   True,  "g", _fmt_fr),
-    ("outil_1_nb_tours",      369.0, 443.4, 10,   True,  "g", _fmt),
+    ("outil_1_nb_tours",      369.0, 443.4, 10,   True,  "g", _fmt_tours),
     ("outil_1_vitesse",       428.0, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_press_dec",     474.0, 443.4, 10,   True,  "g", _fmt),
     ("outil_1_fournisseur",   521.4, 444.0, 10,   True,  "g", _fmt),
@@ -197,7 +207,7 @@ _CHAMPS = [
     ("outil_2_mag",           250.1, 479.8, 10,   True,  "g", _fmt),
     ("outil_2_cp",            298.8, 480.1, 10,   True,  "g", _fmt),
     ("outil_2_hauteur",       335.9, 480.1, 10,   True,  "g", _fmt_fr),
-    ("outil_2_nb_tours",      369.0, 480.1, 10,   True,  "g", _fmt),
+    ("outil_2_nb_tours",      369.0, 480.1, 10,   True,  "g", _fmt_tours),
     ("outil_2_vitesse",       428.0, 480.1, 10,   True,  "g", _fmt),
     ("outil_2_press_dec",     474.0, 480.1, 10,   True,  "g", _fmt),
     ("outil_2_fournisseur",   521.4, 480.7, 10,   True,  "g", _fmt),

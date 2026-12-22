@@ -125,7 +125,10 @@ def _texte(v: Any) -> str:
 def traduire(donnees: Optional[dict], correspondances: Dict[str, str]) -> Dict[str, str]:
     """{colonne MySifa: texte} des cases remplies."""
     par_nom = {str(k).lower(): v for k, v in nettoyer(donnees).items()}
-    return {col: _texte(par_nom[a]) for a, col in correspondances.items() if a in par_nom}
+    out = {col: _texte(par_nom[a]) for a, col in correspondances.items() if a in par_nom}
+    if out.get("date_creation") == "0":  # case jamais remplie dans Access
+        del out["date_creation"]
+    return out
 
 
 def autres_donnees_fiche(conn, reference: Any) -> List[Dict[str, str]]:
@@ -167,6 +170,9 @@ def _attributs(donnees: Dict[str, Any]) -> Dict[str, str]:
         n = _norm(k)
         for attribut, motif in _COL_OUTIL.items():
             if motif.match(n):
+                # Trois décimales, comme sur l'OF Access : « 31612,019 ».
+                if attribut == "nb_tours" and isinstance(v, float):
+                    v = round(v, 3)
                 out.setdefault(attribut, _texte(v))
     return out
 
