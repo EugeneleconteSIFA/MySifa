@@ -17566,43 +17566,42 @@ function _mstBasculer(k){
 // Temps réel d'après l'automate (m.direct, posé par /api/production/machine-status
 // sur une machine qui a une source active). Les saisies restent le statut
 // affiché au-dessus ; ce bloc dit ce que fait la machine à cet instant.
+// Essentiel seulement : l'état et sa durée ; la vitesse, le métrage du dossier
+// et le TRS quand la machine produit. Le détail est dans la vue En direct.
 const _MST_DIRECT_ETAT = {production:'En marche', arret:'À l\u2019arrêt', calage:'En calage',
-  changement:'Changement de dossier', hors_poste:'À l\u2019arrêt hors poste', sans_donnees:'Sans données'};
+  changement:'Changement de dossier', hors_poste:'Hors poste'};
 function _mstNb(x){ return Math.round(Number(x)||0).toLocaleString('fr-FR'); }
 function _mstDureeS(sec){
   const min = Math.floor((Number(sec)||0)/60);
-  if(min < 1) return 'moins d\u2019une minute';
   const hh = Math.floor(min/60), mm = min%60;
-  return hh ? (hh+' h '+String(mm).padStart(2,'0')) : (mm+' min');
+  return hh ? (hh+' h '+String(mm).padStart(2,'0')) : (min < 1 ? '' : mm+' min');
 }
-function _mstDirect(m, compact){
+function _mstDirect(m){
   const d = m && m.direct;
   if(!d) return null;
   const panne = {jamais:'Aucune donnée reçue de l\u2019automate',
     collecteur_muet:'Données machine interrompues', automate_injoignable:'Automate injoignable'}[d.statut];
-  let ton, l1;
-  if(panne){
-    ton = 'muet';
-    l1 = panne + (d.collecteur_depuis ? ' depuis '+String(d.collecteur_depuis).slice(11,16) : '');
-  } else {
-    const e = d.etat || {};
-    ton = d.statut === 'production' ? 'production' : (e.type === 'calage' || e.type === 'changement' ? 'calage' : 'arret');
-    l1 = (_MST_DIRECT_ETAT[e.type] || (d.statut === 'production' ? 'En marche' : 'À l\u2019arrêt'));
-    if(e.depuis) l1 += ' depuis ' + e.depuis + (compact ? '' : ' (' + _mstDureeS(e.duree_s) + ')');
-    if(d.vitesse && d.vitesse.valeur != null) l1 += ' · ' + _mstNb(d.vitesse.valeur) + ' ' + (d.vitesse.unite || 'm/min');
+  const ligne = (ton, txt, l2)=> h('div',{className:'mst-direct mst-direct-'+ton},
+    h('div',{className:'mst-direct-l1'}, h('span',{className:'mst-direct-pt'}), h('span',null,txt)),
+    l2 && l2.length ? h('div',{className:'mst-direct-l2'}, ...l2) : null);
+  if(panne) return ligne('muet', panne);
+  const e = d.etat || {};
+  // Calage, changement et hors poste viennent du journal ; marche ou arrêt,
+  // de l'automate à cet instant.
+  const type = ['calage','changement','hors_poste'].indexOf(e.type) >= 0 ? e.type
+    : (d.statut === 'production' ? 'production' : (d.statut === 'arret' ? 'arret' : null));
+  if(!type) return null;
+  if(type !== 'production'){
+    const duree = e.type === type ? _mstDureeS(e.duree_s) : '';
+    return ligne(type === 'arret' ? 'arret' : (type === 'hors_poste' ? 'muet' : 'calage'),
+      _MST_DIRECT_ETAT[type] + (duree ? ' · ' + duree : ''));
   }
   const l2 = [];
-  if(d.metres_dossier != null) l2.push(h('span',{title:'Mètres passés sur le dossier en cours, d\u2019après l\u2019automate'},
-    'Dossier ', h('b',null,_mstNb(d.metres_dossier)+' m')));
-  if(!compact && d.metres_poste != null) l2.push(h('span',{title:'Mètres passés depuis le début du poste'},
-    'Poste ', h('b',null,_mstNb(d.metres_poste)+' m')));
-  if(d.trs != null) l2.push(h('span',{title:'TRS du poste' + (d.conducteur ? ' de ' + d.conducteur : '') + ' (vue En direct)'},
-    'TRS ', h('b',null,Math.round(d.trs*100)+' %')));
-  return h('div',{className:'mst-direct mst-direct-'+ton},
-    h('div',{className:'mst-direct-l1'}, h('span',{className:'mst-direct-pt'}), h('span',null,l1)),
-    l2.length ? h('div',{className:'mst-direct-l2'}, ...l2) : null,
-    d.a_saisir ? h('div',{className:'mst-direct-alerte'},
-      d.a_saisir + ' arrêt' + (d.a_saisir>1?'s':'') + ' sans cause') : null);
+  if(d.metres_dossier) l2.push(h('span',null,'Dossier ', h('b',null,_mstNb(d.metres_dossier)+' m')));
+  if(d.trs != null) l2.push(h('span',null,'TRS ', h('b',null,Math.round(d.trs*100)+' %')));
+  const v = d.vitesse && d.vitesse.valeur != null
+    ? ' · ' + _mstNb(d.vitesse.valeur) + ' ' + (d.vitesse.unite || 'm/min') : '';
+  return ligne('production', _MST_DIRECT_ETAT.production + v, l2);
 }
 
 function renderMachineStatusCards(){
@@ -18380,7 +18379,7 @@ function _mpmTuileMachine(mkey, defautNom){
       h('span',{className:'mpm-mach-dos-txt'},
         [cli, des].filter(Boolean).join(' — ') || '—')
     ) : (ms ? h('div',{className:'mpm-mach-vide'},'Aucun dossier en cours') : null),
-    _mstDirect(m, true),
+    _mstDirect(m),
     !ms ? h('div',{className:'mpm-mach-vide'},'Chargement…') : null
   );
 }
