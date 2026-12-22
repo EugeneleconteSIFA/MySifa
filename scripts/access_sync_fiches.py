@@ -39,9 +39,11 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import pyodbc
 import requests
 from datetime import datetime
+from decimal import Decimal
 
 # ── Configuration ────────────────────────────────────────────────────
 ACCESS_DB_PATH  = r"\\IDEFIX\sifa_pub\Fiches techniques Access\sifa_fiches_techniques.mdb"
@@ -132,44 +134,53 @@ def i(val) -> int | None:
         return None
 
 
+# ── Copie intégrale (22/12/2026) ─────────────────────────────────────
+# Rien n'est choisi ici : chaque ligne part entière, MySifa fait le tri. Une
+# colonne ajoutée demain dans Access arrive donc sans toucher à ce script.
+
+COLONNES_REFUSEES = re.compile(r"passw|passe\b|mot_?de_?passe|\bmdp\b|\bpwd\b|secret|token|iban|salaire", re.I)
+
+
+def colonnes_lisibles(cur, table: str) -> list:
+    """Toutes les colonnes, sauf objets OLE (images incorporées) et secrets."""
+    cur.execute(f"SELECT * FROM [{table}] WHERE 1=0")
+    return [d[0] for d in cur.description
+            if d[1] not in (bytes, bytearray) and not COLONNES_REFUSEES.search(d[0])]
+
+
+def valeur_brute(val):
+    if val is None or isinstance(val, (bool, int, float)):
+        return val
+    if isinstance(val, (bytes, bytearray)):
+        return None
+    if hasattr(val, "isoformat"):
+        return val.isoformat()
+    if isinstance(val, Decimal):
+        return float(val)
+    return str(val).strip() or None
+
+
+def ligne_brute(noms, row) -> dict:
+    """Les cases remplies seulement."""
+    d = {n: valeur_brute(v) for n, v in zip(noms, row)}
+    return {n: v for n, v in d.items() if v is not None}
+
+
 # ── Lecture Access ────────────────────────────────────────────────────
 
+def nombre_ou_texte(val):
+    """« 200 » → 200.0 ; « Maxi 200 mm » reste écrit comme dans Access."""
+    n = f(val)
+    return s(val) if n is None else n
+
+
 def get_access_fiches() -> list:
-    """Toutes les fiches. Pas de filtre sur `modif` : voir l'en-tête."""
+    """Toutes les fiches, colonnes entières (sauf l'objet OLE `fichier`).
+    Pas de filtre sur `modif` : voir l'en-tête."""
     conn = pyodbc.connect(CONN_STR)
     cur  = conn.cursor()
-    cur.execute(
-        f"""
-        SELECT [reference], [date_creation], [modif],
-               [format],
-               [etilaize], [etilong], [etirayon], [etiperfo],
-               [modlaize], [modlong], [nbfront],
-               [lateral_ext], [horizontal], [lateral_int],
-               [outil], [outilnumerosifa], [laizecoupant], [machine],
-               [outil_epaisseur], [nbdents], [outilnbfront], [outilnbavance],
-               [outil2], [outilnumerosifa2], [outil_epaisseur2],
-               [nbdents2], [outilnbfront2], [outilnbavance2],
-               [outil3], [outilnumerosifa3], [outil_epaisseur3],
-               [nbdents3], [outilnbfront3], [outilnbavance3],
-               [outilmagnetique], [outilmagnetique2], [outilmagnetique3],
-               [matsupport], [matglassine], [matlaizestandard], [matlaize],
-               [protect_epaisseur], [matadhesif], [matquantite],
-               [nbcouleurs], [recto], [verso],
-               [pant1], [anilox1], [composition1],
-               [pant2], [anilox2], [composition2],
-               [pant3], [anilox3], [composition3],
-               [remarques],
-               [mandrin_diametre], [mandrin_longueur], [enroulement],
-               [nbetiquette], [diametreext], [poids],
-               [miseboite], [cales_sachets], [dimensions_carton],
-               [nb_au_sol], [nb_etag], [bob_carton],
-               [palettisation_type], [palettisation_nb_sol],
-               [palettisation_nb_hauteur], [palettisation_hauteur_max],
-               [particularites]
-        FROM   [{TABLE_NAME}]
-        ORDER  BY [modif] ASC
-        """
-    )
+    noms = ", ".join(f"[{c}]" for c in colonnes_lisibles(cur, TABLE_NAME))
+    cur.execute(f"SELECT {noms} FROM [{TABLE_NAME}] ORDER BY [modif] ASC")
     rows = cur.fetchall()
     conn.close()
     return rows
@@ -249,8 +260,8 @@ def build_payload(row) -> dict:
         "mandrin_longueur":       f(row.mandrin_longueur),
         "enroulement":            s(row.enroulement),
         "nb_etiq_bobin":          i(row.nbetiquette),
-        "dia_ext":                f(row.diametreext),
-        "poids":                  f(row.poids),
+        "dia_ext":                nombre_ou_texte(row.diametreext),
+        "poids":                  nombre_ou_texte(row.poids),
         "conditionnement":        s(row.miseboite),
         "cales_sachets":          s(row.cales_sachets),
         "cartons":                s(row.dimensions_carton),
@@ -263,6 +274,7 @@ def build_payload(row) -> dict:
         "palette_nb_cartons_hauteur": i(row.palettisation_nb_hauteur),
         "palette_hauteur_max":        f(row.palettisation_hauteur_max),
         "particularite":              s(row.particularites),
+        "brut":                       ligne_brute([d[0] for d in row.cursor_description], row),
     }
 
 

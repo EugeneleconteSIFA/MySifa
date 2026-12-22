@@ -402,6 +402,26 @@ Le slot lit `planning_entries.of_import_id`, l'œil « Voir l'OF relié » lit
 `planning_of_links`. Le pont Access écrivait la colonne seule : 102 dossiers
 divergeaient. Migration `realigner_liens_of_planning` pour l'existant.
 
+## Le pont copie TOUT Access — `app/services/access_brut.py` (22/12/2026)
+
+Les scripts du poste Windows envoient chaque ligne entière (`brut`), sans choisir
+les colonnes : la table `access_brut` la garde (`fiches`, `of`, `table:<base>/<table>`).
+La correspondance avec les colonnes de MySifa vit **côté serveur**
+(`access_brut.FICHE`, `OF`) : afficher une donnée de plus ne demande plus de toucher
+au poste Windows. Sans case sur la feuille, une donnée se montre dans « Hors fiche »
+(`AUTRES_FICHE`, lecture seule). Seul l'objet OLE `fichier` (image incorporée) n'est
+pas copié ; tables système, tables RVGI liées (miroir existant) et colonnes de mots de
+passe non plus. `dia_ext` et `poids` acceptent du texte (« Maxi 200 mm »).
+
+`access_sync_of.py` copie aussi toutes les autres tables d'`of.mdb` et de la base des
+fiches. Angle, CP, hauteur, nb tours, vitesse, pression et fournisseur d'un outil
+viennent de là (`outil_access`) : la table d'outils est reconnue à ses noms de
+colonnes, son schéma n'étant pas connu au 22/12/2026. Au premier passage, vérifier
+dans `access_brut` que les noms correspondent à `_COL_NUMERO` / `_COL_OUTIL`, sinon
+les y ajouter. Lignes contradictoires : case vide. Ne pas déduire le fournisseur de
+RVGI (outil 1986 : WINK dans RVGI, Maxcess sur l'OF Access), ni calculer « Nb tours »
+(sens non vérifié). Test : `python3 tests/test_access_brut.py`.
+
 ## Sync des fiches : par empreinte, plus par `modif`
 
 `modif` est une date sans heure : une fiche corrigée le jour même d'un
@@ -724,7 +744,7 @@ imprime le reste (conditionnement, carton, mandrin, palette, particularités) de
 la fiche. À la première ouverture d'un OF dont la source n'est pas `mysifa` et qui
 n'est pas terminé, les cases VIDES reçoivent la valeur de la fiche, et les calculées
 vides (levées) le calcul de `/api/of/proposition`. Rien n'est écrit sans Enregistrer ;
-une étape d'Annuler retire tout. Restent absents de MySifa : angle, CP, nombre de tours,
+une étape d'Annuler retire tout. Restaient absents de MySifa jusqu'au 22/12/2026 (voir « Le pont copie TOUT Access ») : angle, CP, nombre de tours,
 vitesse, pression, fournisseur d'outil et « Autres outils disponibles » (table d'outils
 Access non synchronisée), et « Bobinettes complètes » (règle Access inconnue).
 Décimales de la feuille (12/12/2026, `OFE_DECIMALES_FEUILLE`) : métrage entier, qté au

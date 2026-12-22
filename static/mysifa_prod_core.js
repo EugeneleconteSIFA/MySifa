@@ -1089,6 +1089,8 @@ const OF_FIELD_LABELS={
   nb_mandrins:'Nb mandrins',nb_tubes:'Nb tubes',bobinettes_completes:'Bobinettes complètes',
   outil_1_forme:'Outil 1 — forme',outil_1_numero:'Outil 1 — n°',outil_1_angle:'Outil 1 — angle',
   outil_1_mag:'Outil 1 — mag.',outil_1_cp:'Outil 1 — CP',outil_1_hauteur:'Outil 1 — hauteur',
+  outil_1_nb_tours:'Outil 1 — nb tours',outil_1_vitesse:'Outil 1 — vitesse',outil_1_press_dec:'Outil 1 — press. découpe',
+  outil_2_nb_tours:'Outil 2 — nb tours',outil_2_vitesse:'Outil 2 — vitesse',outil_2_press_dec:'Outil 2 — press. découpe',
   outil_1_fournisseur:'Outil 1 — fournisseur',outil_2_forme:'Outil 2 — forme',
   outil_2_numero:'Outil 2 — n°',outil_2_angle:'Outil 2 — angle',outil_2_cp:'Outil 2 — CP',
   outil_alt_forme:'Outil alt. — forme',outil_alt_numero:'Outil alt. — n°',
@@ -2020,6 +2022,11 @@ const OFE_CHAMPS = {
   outil_1_numero:'ofe-outil1-numero', outil_1_forme:'ofe-outil1-forme',
   outil_1_hauteur:'ofe-outil1-hauteur', outil_1_angle:'ofe-outil1-angle',
   outil_1_mag:'ofe-outil1-mag', outil_1_cp:'ofe-outil1-cp',
+  outil_1_fournisseur:'ofe-outil1-fournisseur', outil_2_fournisseur:'ofe-outil2-fournisseur',
+  outil_2_angle:'ofe-outil2-angle', outil_2_mag:'ofe-outil2-mag',
+  outil_1_nb_tours:'ofe-outil1-tours', outil_1_vitesse:'ofe-outil1-vitesse', outil_1_press_dec:'ofe-outil1-press',
+  outil_2_nb_tours:'ofe-outil2-tours', outil_2_vitesse:'ofe-outil2-vitesse', outil_2_press_dec:'ofe-outil2-press',
+  bobinettes_completes:'ofe-bobinettes', plieuse_pignon:'ofe-plieuse', nb_pouces:'ofe-pouces',
   outil_2_numero:'ofe-outil2-numero', outil_2_hauteur:'ofe-outil2-hauteur',
   outil_2_forme:'ofe-outil2-forme', outil_2_cp:'ofe-outil2-cp',
   particularites:'ofe-particularites', observations:'ofe-observations',
@@ -2366,7 +2373,7 @@ function _fceEncresFiltrer(q, rows){
 /* Chaque tête a deux lignes sur la fiche (mise en page Access, 22/12/2026) :
    les colonnes tete2_* sont la seconde ligne de la Tête 1 (nom de la teinte,
    suite de la composition), tete3_* la première de la Tête 2. */
-const FCE_TETES={1:'Tête 1',2:'Tête 1, ligne 2',3:'Tête 2'};
+const FCE_TETES={1:'Tête 1',2:'Tête 1, ligne 2',3:'Tête 2',4:'Tête 2, ligne 2'};
 function fceChoisirEncre(n){
   const m=S.ficheEditModal;
   if(!m) return;
@@ -2769,6 +2776,8 @@ const OFE_FEUILLE = {
   palette_type:'ref:palette_ref_id:ofe-palette-type:palette',
   outil_1_forme:'ofe-outil1-forme', outil_1_numero:'ofe-outil1-numero', outil_1_angle:'ofe-outil1-angle', outil_1_mag:'ofe-outil1-mag',
   outil_1_cp:'ofe-outil1-cp', outil_1_hauteur:'ofe-outil1-hauteur:number', outil_1_fournisseur:'ofe-outil1-fournisseur',
+  outil_1_nb_tours:'ofe-outil1-tours', outil_1_vitesse:'ofe-outil1-vitesse', outil_1_press_dec:'ofe-outil1-press',
+  outil_2_nb_tours:'ofe-outil2-tours', outil_2_vitesse:'ofe-outil2-vitesse', outil_2_press_dec:'ofe-outil2-press',
   outil_2_forme:'ofe-outil2-forme', outil_2_numero:'ofe-outil2-numero', outil_2_angle:'ofe-outil2-angle', outil_2_mag:'ofe-outil2-mag',
   outil_2_cp:'ofe-outil2-cp', outil_2_hauteur:'ofe-outil2-hauteur:number', outil_2_fournisseur:'ofe-outil2-fournisseur',
   plieuse_pignon:'ofe-plieuse', nb_pouces:'ofe-pouces', particularites:'ofe-particularites', observations:'ofe-observations',
@@ -4880,6 +4889,12 @@ function ofeLirePayload(m){
     outil_1_cp:           tv('ofe-outil1-cp'),
     outil_1_hauteur:      nv('ofe-outil1-hauteur'),
     outil_1_fournisseur:  tv('ofe-outil1-fournisseur'),
+    outil_1_nb_tours:     tv('ofe-outil1-tours'),
+    outil_1_vitesse:      tv('ofe-outil1-vitesse'),
+    outil_1_press_dec:    tv('ofe-outil1-press'),
+    outil_2_nb_tours:     tv('ofe-outil2-tours'),
+    outil_2_vitesse:      tv('ofe-outil2-vitesse'),
+    outil_2_press_dec:    tv('ofe-outil2-press'),
     outil_2_forme:        tv('ofe-outil2-forme'),
     outil_2_numero:       tv('ofe-outil2-numero'),
     outil_2_angle:        tv('ofe-outil2-angle'),
@@ -5686,6 +5701,9 @@ function renderOfEditModal(){
         _f('ofe-outil1-mag','Outil 1 — mag.',m.outil_1_mag),
         _f('ofe-outil1-cp','Outil 1 — CP',m.outil_1_cp),
         _f('ofe-outil1-hauteur','Outil 1 — hauteur',m.outil_1_hauteur,'number'),
+        _f('ofe-outil1-tours','Outil 1 — nb tours',m.outil_1_nb_tours),
+        _f('ofe-outil1-vitesse','Outil 1 — vitesse',m.outil_1_vitesse),
+        _f('ofe-outil1-press','Outil 1 — press. découpe',m.outil_1_press_dec),
         _f('ofe-outil1-fournisseur','Outil 1 — fournisseur',m.outil_1_fournisseur),
         _f('ofe-outil2-forme','Outil 2 — forme',m.outil_2_forme),
         _f('ofe-outil2-numero','Outil 2 — n°',m.outil_2_numero),
@@ -5693,6 +5711,9 @@ function renderOfEditModal(){
         _f('ofe-outil2-cp','Outil 2 — CP',m.outil_2_cp),
         _f('ofe-outil2-mag','Outil 2 — mag.',m.outil_2_mag),
         _f('ofe-outil2-hauteur','Outil 2 — hauteur',m.outil_2_hauteur,'number'),
+        _f('ofe-outil2-tours','Outil 2 — nb tours',m.outil_2_nb_tours),
+        _f('ofe-outil2-vitesse','Outil 2 — vitesse',m.outil_2_vitesse),
+        _f('ofe-outil2-press','Outil 2 — press. découpe',m.outil_2_press_dec),
         _f('ofe-outil2-fournisseur','Outil 2 — fournisseur',m.outil_2_fournisseur),
         _f('ofe-outa-forme','Outil alt. — forme',m.outil_alt_forme),
         _f('ofe-outa-numero','Outil alt. — n°',m.outil_alt_numero),
@@ -5882,6 +5903,11 @@ async function openFicheEditModal(row){
     try{ await fceChargerModele(); } finally { document.body.style.cursor=''; }
   }
   const m={...row};
+  // La liste ne porte pas les données Access sans case : elles viennent de la fiche.
+  if(m.id&&!m.autres_access){
+    try{ m.autres_access=(await api('/api/fiches-techniques/'+encodeURIComponent(m.id))).autres_access||[]; }
+    catch(e){ m.autres_access=[]; }
+  }
   fceNettoyerNombres(m);
   set({ficheEditModal:m});
   renderFicheEditModal();
@@ -6052,12 +6078,19 @@ const FCE_FEUILLE = {
   remarque:'fce-remarque',
   mandrin_dia:'ref:mandrin_ref_id:fce-mandrin-dia:mandrin', mandrin_longueur:'fce-mandrin-longueur:num',
   enroulement:'fce-enroulement', nb_etiq_bobin:'fce-nb-etiq-bobin:int',
-  dia_ext:'fce-dia-ext:num', poids:'fce-poids:num', conditionnement:'fce-cond',
+  dia_ext:'fce-dia-ext', poids:'fce-poids', conditionnement:'fce-cond',
   cales_sachets:'fce-cales-sachets', cartons:'ref:carton_ref_id:fce-cartons:carton',
   nb_au_sol:'fce-nb-sol:int', nb_etage:'fce-nb-etage:int', nb_bobines_carton:'fce-nb-bob-carton:int',
   palette_type:'ref:palette_ref_id:fce-palette-type:palette',
   palette_nb_cartons_sol:'fce-palette-sol:int', palette_nb_cartons_hauteur:'fce-palette-hauteur:int',
   palette_hauteur_max:'fce-palette-hmax:num', particularite:'fce-particularite',
+  // Lues dans Access depuis le 22/12/2026.
+  date_creation:'fce-date-creation', eti_coins:'fce-eti-coins', mod_nb_avance:'fce-mod-avance',
+  support_remplacement:'fce-support-rempl', glassine_remplacement:'fce-glassine-rempl', matiere_longueur:'fce-mat-longueur',
+  matiere_protect:'fce-mat-protect', matiere_divers:'fce-mat-divers', tete4_pantone:'fce-t4-pantone',
+  tete4_couleur:'fce-t4-couleur', tete4_anilox:'fce-t4-anilox', tete4_composition:'fce-t4-compo',
+  impression_divers:'fce-impr-divers', enroulement_commentaires:'fce-enr-comm', nb_etiq_numerique:'fce-nb-etiq-num',
+  tolerance:'fce-tolerance', bobinettes_completes:'fce-bobinettes', problemes:'fce-problemes',
 };
 let _fceModele=null, _fceModeleEnCours=null, _fceFondUrl='';
 // Feuille au-delà de 900 px, et tant que le modèle se charge ; le
@@ -6208,7 +6241,7 @@ const FCE_REF_TXT={support_ref_id:'support',glassine_ref_id:'glassine',adhesif_r
   mandrin_ref_id:'mandrin_dia',carton_ref_id:'cartons',palette_ref_id:'palette_type'};
 const FCE_ARTICLE=['article_code1','article_code2','article_libelle','_rvgi'];
 const FCE_PREFIXES=[['eti_','Étiquette'],['mod_','Module'],['outil1_','Outil 1'],['outil2_','Outil 2'],
-  ['outil3_','Outil 3'],['tete1_',FCE_TETES[1]],['tete2_',FCE_TETES[2]],['tete3_',FCE_TETES[3]]];
+  ['outil3_','Outil 3'],['tete1_',FCE_TETES[1]],['tete2_',FCE_TETES[2]],['tete3_',FCE_TETES[3]],['tete4_',FCE_TETES[4]]];
 function _fceColDeId(id){
   for(const c in FCE_FEUILLE){
     const d=FCE_FEUILLE[c];
@@ -6242,6 +6275,16 @@ function fceNettoyerNombres(m){
     m._dom[id]=net;
     m._brut[id]={affiche:net,valeur:Number(brut)};
   });
+}
+/* Ce qu'Access garde sur la fiche sans case pour l'afficher : réglages,
+   étiquette client, fichiers liés. Lecture seule. */
+function fceAutresAccess(m){
+  const l=m.autres_access||[];
+  if(!l.length) return '';
+  return '<div id="fce-autres-access" style="grid-column:1/-1;border-top:1px solid var(--border);padding-top:10px">'+
+    '<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px">Autres données Access (lecture seule)</div>'+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 14px;font-size:13px">'+
+    l.map(x=>'<div><span style="color:var(--muted)">'+escHtml(x.libelle)+' : </span>'+escHtml(x.valeur)+'</div>').join('')+'</div></div>';
 }
 function fceResumeHors(m){
   const v=(id,col)=>String((m._dom&&m._dom[id]!==undefined)?m._dom[id]:(m[col]||'')).trim();
@@ -6820,6 +6863,10 @@ function fceLirePayload(m){
   const nv=id=>lire(id,false);
   const iv=id=>lire(id,true);
   const bv=id=>{const x=intact(id); if(x) return x.v; const el=document.getElementById(id);return el?parseInt(el.value)||0:0;};
+  // Nombre s'il se lit comme tel, sinon le texte : Access porte « 200 » comme
+  // « Maxi 200 mm » dans la même case.
+  const ov=id=>{ const t=tv(id); if(typeof t!=='string') return t;
+    const n=Number(t.replace(/\s+/g,'').replace(',','.')); return isFinite(n)?(n||null):t; };
   const payload={
     reference:                  tv('fce-ref'),
     designation:                tv('fce-desig'),
@@ -6885,8 +6932,8 @@ function fceLirePayload(m){
     mandrin_longueur:           nv('fce-mandrin-longueur'),
     enroulement:                tv('fce-enroulement'),
     nb_etiq_bobin:              iv('fce-nb-etiq-bobin'),
-    dia_ext:                    nv('fce-dia-ext'),
-    poids:                      nv('fce-poids'),
+    dia_ext:                    ov('fce-dia-ext'),
+    poids:                      ov('fce-poids'),
     cales_sachets:              tv('fce-cales-sachets'),
     cartons:                    tv('fce-cartons'),
     nb_au_sol:                  iv('fce-nb-sol'),
@@ -6899,6 +6946,24 @@ function fceLirePayload(m){
     particularite:              tv('fce-particularite'),
     notes:                      tv('fce-notes'),
     grammage:                   nv('fce-grammage'),
+    date_creation:              tv('fce-date-creation'),
+    eti_coins:                  tv('fce-eti-coins'),
+    mod_nb_avance:              tv('fce-mod-avance'),
+    support_remplacement:       tv('fce-support-rempl'),
+    glassine_remplacement:      tv('fce-glassine-rempl'),
+    matiere_longueur:           tv('fce-mat-longueur'),
+    matiere_protect:            tv('fce-mat-protect'),
+    matiere_divers:             tv('fce-mat-divers'),
+    tete4_pantone:              tv('fce-t4-pantone'),
+    tete4_couleur:              tv('fce-t4-couleur'),
+    tete4_anilox:               tv('fce-t4-anilox'),
+    tete4_composition:          tv('fce-t4-compo'),
+    impression_divers:          tv('fce-impr-divers'),
+    enroulement_commentaires:   tv('fce-enr-comm'),
+    nb_etiq_numerique:          tv('fce-nb-etiq-num'),
+    tolerance:                  tv('fce-tolerance'),
+    bobinettes_completes:       tv('fce-bobinettes'),
+    problemes:                  tv('fce-problemes'),
     support_ref_id:             m.support_ref_id||null,
     glassine_ref_id:            m.glassine_ref_id||null,
     adhesif_ref_id:             m.adhesif_ref_id||null,
@@ -7063,6 +7128,7 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
         _f('fce-matiere','Matière (libellé libre)',m.matiere),
         `<div style="grid-column:1/-1"><label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">Notes</label>
         <textarea id="fce-notes" rows="2" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical">${escHtml(String(_v('fce-notes',m.notes)||''))}</textarea></div>`,
+        fceAutresAccess(m),
         ].join('')}</div>`:''}
       </div>
       <div id="fce-modifs" style="display:none;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 16px 6px;background:var(--card)"></div>
@@ -7162,14 +7228,34 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
         _f('fce-mandrin-longueur','Mandrin long.',m.mandrin_longueur,'number'),
         _f('fce-enroulement','Enroulement',m.enroulement),
         _f('fce-nb-etiq-bobin','Nb étiq./bobine',m.nb_etiq_bobin,'number'),
-        _f('fce-dia-ext','Dia. ext.',m.dia_ext,'number'),
-        _f('fce-poids','Poids',m.poids,'number'),
+        _f('fce-dia-ext','Dia. ext.',m.dia_ext),
+        _f('fce-poids','Poids',m.poids),
         _f('fce-cales-sachets','Cales / sachets',m.cales_sachets),
         _ref('carton_ref_id','fce-cartons','cartons','carton','Type de carton'),
         _f('fce-nb-sol','Nb au sol',m.nb_au_sol,'number'),
         _f('fce-nb-etage','Nb étages',m.nb_etage,'number'),
         _f('fce-nb-bob-carton','Nb bob./carton',m.nb_bobines_carton,'number'),
       ].join(''))}
+      ${_sec('Données Access',[
+        _f('fce-date-creation','Date de création',m.date_creation),
+        _f('fce-eti-coins','Coins',m.eti_coins),
+        _f('fce-mod-avance','Module, nb avance',m.mod_nb_avance),
+        _f('fce-support-rempl','Support de remplacement',m.support_remplacement),
+        _f('fce-glassine-rempl','Glassine de remplacement',m.glassine_remplacement),
+        _f('fce-mat-longueur','Longueur matière',m.matiere_longueur),
+        _f('fce-mat-protect','Protect',m.matiere_protect),
+        _f('fce-mat-divers','Matière, divers',m.matiere_divers),
+        _f('fce-t4-pantone','Tête 2, ligne 2 — Pantone',m.tete4_pantone),
+        _f('fce-t4-couleur','Tête 2, ligne 2 — Couleur',m.tete4_couleur),
+        _f('fce-t4-anilox','Tête 2, ligne 2 — Anilox',m.tete4_anilox),
+        _f('fce-t4-compo','Tête 2, ligne 2 — Composition',m.tete4_composition),
+        _f('fce-impr-divers',"Remarques d'impression",m.impression_divers),
+        _f('fce-enr-comm',"Commentaires d'enroulement",m.enroulement_commentaires),
+        _f('fce-nb-etiq-num','Nb étiq. (numérique)',m.nb_etiq_numerique),
+        _f('fce-tolerance','Tolérance',m.tolerance),
+        _f('fce-bobinettes','Bobinettes complètes',m.bobinettes_completes),
+        _f('fce-problemes','Problèmes rencontrés',m.problemes),
+      ].join('')+fceAutresAccess(m))}
       ${_sec('Palettisation',[
         _ref('palette_ref_id','fce-palette-type','palette_type','palette','Type de palette'),
         _f('fce-palette-sol','Nb cartons/sol',m.palette_nb_cartons_sol,'number'),

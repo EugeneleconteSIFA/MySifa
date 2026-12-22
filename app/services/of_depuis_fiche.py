@@ -34,6 +34,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
+from app.services.access_brut import cases_outil
 from app.services.fiche_choix import choisir_fiche
 
 _NUMERO_CDE_RE = re.compile(r"\b(99\d{5})\b")
@@ -61,6 +62,11 @@ CORRESPONDANCES = (
     ("cales_sachets",       "cales_sachets"),
     ("palette_type",        "palette_type"),
     ("particularites",      "particularite"),
+    # Lus dans Access depuis le 22/12/2026.
+    ("tolerance",           "tolerance"),
+    ("bobinettes_completes", "bobinettes_completes"),
+    ("plieuse_pignon",      "plieuse_nb_dents"),
+    ("nb_pouces",           "plieuse_nb_pouces"),
 )
 
 
@@ -227,6 +233,14 @@ def completer_of(conn, of_row: Dict[str, Any]) -> Dict[str, Any]:
     if _vide(of.get("format")) and not _vide(fiche.get("format")):
         of["format"] = fiche["format"]
         remplis.append("format")
+    # La table d'outils d'Access d'abord : l'OF imprime SA forme (« Rect »),
+    # pas celle de la fiche (« Plaque »).
+    for n in (1, 2):
+        numero_outil = of.get("outil_%d_numero" % n) or fiche.get("outil%d_numero_sifa" % n)
+        for col, val in cases_outil(conn, n, numero_outil).items():
+            if _vide(of.get(col)):
+                of[col] = val
+                remplis.append(col)
     for col_of, col_ft in CORRESPONDANCES:
         if col_of == "laize" and _vide(fiche.get(col_ft)):
             col_ft = "laize"

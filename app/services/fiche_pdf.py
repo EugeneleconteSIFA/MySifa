@@ -326,11 +326,9 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     # ── En-tête ──────────────────────────────────────────────────────
     p.ecrire(213.5, 34.7, "Fiche technique", 14, True)
     p.libelle(26, 39.6, "Date création")
-    # Connue seulement des fiches créées dans MySifa : hors relevé, elle ne
-    # se corrige pas à l'écran.
-    cree = fiche.get("cree_le")
-    if cree and not _MARQUEUR.search(str(cree)):
-        p.ecrire(100.2, 39.3, _date(cree), 10, True)
+    # Celle d'Access ; à défaut, la création de la fiche dans MySifa.
+    p.valeur(100.2, 39.3, _f("date_creation", _date) or _date(fiche.get("cree_le")),
+             205, "Date création")
     p.libelle(26, 53.5, "REFERENCE", gras=True)
     p.valeur(100.2, 53.7, _f("reference"), 292, "Référence")
     p.libelle(295.2, 56.2, "Dernière modification le")
@@ -370,7 +368,9 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     p.valeur(357.4, 141, _f("lateral_int"), 418, "Latéral int.", 12)
 
     p.libelle(423.1, 102.5, "Coins")
+    p.valeur(424, 115.5, _f("eti_coins"), 488, "Coins")
     p.libelle(423.1, 131.2, "Nb avance")
+    p.valeur(424, 143.6, _f("mod_nb_avance"), 488, "Nb avance")
 
     p.libelle(29, 156.6, "Perforations", 89)
     p.valeur(98.4, 157.1, _f("eti_perforations"), 488, "Perforations")
@@ -430,7 +430,9 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     p.valeur(368, 313.1, _f("glassine"), 487, "Glassine")
     p.d += plus
     p.libelle(26, 327, "Rempl :")
+    p.valeur(69.5, 327.4, _f("support_remplacement"), 335.5, "Support de remplacement")
     p.libelle(344, 327, "Rempl :")
+    p.valeur(384, 327.4, _f("glassine_remplacement"), 487, "Glassine de remplacement")
 
     # Les deux laizes sont croisées par rapport au nom des colonnes, et c'est
     # voulu : `laize_optimale` reçoit `matlaizestandard`, la largeur de la
@@ -445,10 +447,12 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     p.aplat(201.8, 352.3, 267, 366, _ROSE)
     p.aplat(287, 352.3, 487.4, 366, _ROSE)
     p.libelle(26.2, 356.1, "Longueur", 89)
+    p.valeur(100.8, 356.4, _f("matiere_longueur"), 196, "Longueur matière")
     p.libelle(202, 354.5, "Adhésif", 275.8)
     p.valeur(289.9, 355, _f("adhesif"), 486, "Adhésif")
     p.aplat(201.8, 368, 367.3, 382, _ROSE)
     p.libelle(26.8, 370.3, "Protect", 89)
+    p.valeur(100.8, 370.7, _f("matiere_protect"), 196, "Protect")
     p.libelle(202.8, 370.1, "Qté", 275.8)
     p.ecrire(225.4, 372.1, "au mille", 8)
     p.valeur(289.9, 370.6, _f("qte_au_mille"), 332, "Qté au mille", a_droite=True)
@@ -462,6 +466,7 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
         p.valeur(289.9, 386.6, _f("grammage"), 332, "Grammage", a_droite=True)
         p.ecrire(336.4, 386.5, "g/m²")
     p.libelle(26.2, 401, "Divers", 89)
+    p.valeur(100.8, 401.3, _f("matiere_divers"), 487, "Matière, divers")
 
     # ── Impression ───────────────────────────────────────────────────
     p.filet(414.1)
@@ -491,7 +496,8 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
     # pant1, la seconde (nom de la teinte, suite de la composition) dans
     # pant2, et la Tête 2 commence à pant3 : `tete2_*` est donc la seconde
     # ligne de la Tête 1, et `tete3_*` la première de la Tête 2.
-    for i, top, nom in ((1, 446, "Tête 1"), (2, 460.4, "Tête 1, ligne 2"), (3, 474.6, "Tête 2")):
+    for i, top, nom in ((1, 446, "Tête 1"), (2, 460.4, "Tête 1, ligne 2"), (3, 474.6, "Tête 2"),
+                        (4, 488.9, "Tête 2, ligne 2")):
         p.valeur(66, top, _f(f"tete{i}_pantone"), 135, f"{nom} — Pantone")
         hx = _teinte(fiche, f"tete{i}_pantone", f"tete{i}_couleur", encres)
         p.valeur(138, top, _f(f"tete{i}_couleur"), 197 if _modele else 185, f"{nom} — Couleur")
@@ -507,9 +513,9 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
             c.setLineWidth(0.3)
             c.rect(197 - cote, p.y(top + 5) - cote / 2, cote, cote, fill=1, stroke=1)
             c.setFillColor(_BLACK)
-    # La remarque d'impression d'Access n'est pas transmise par le pont : la
-    # colonne `remarque` est le bloc REMARQUES du bas de la fiche.
+    # La remarque d'impression. `remarque` est le bloc REMARQUES du bas.
     p.libelle(29.4, 505, "Remarques", 108.8)
+    p.valeur(114, 505.4, _f("impression_divers"), 489, "Remarques d'impression", ecran=9)
 
     # ── Conditionnement ──────────────────────────────────────────────
     p.filet(517.9)
@@ -532,16 +538,20 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
         p.cadre(104.6, 548.4, 241.6, 563.5)
     p.valeur(106, 550.6, enroulement, 240, "Enroulement", 11)
     p.libelle(250.2, 549.4, "Commentaires", taille=11)
+    p.valeur(324, 550.6, _f("enroulement_commentaires"), 489, "Commentaires d'enroulement")
     p.libelle(26.4, 567.5, "Dia. ext.", 97.4)
     p.valeur(105.8, 567.9, _f("dia_ext"), 193, "Dia. ext.")
     p.libelle(196.2, 566.7, "Poids", 258.5)
     p.valeur(267, 567, _f("poids"), 336, "Poids")
     p.aplat(340.2, 564, 489.8, 578, _ROSE)
     p.libelle(340.8, 566.3, "Nb étiq (numéri)")
+    p.valeur(432.2, 566.7, _f("nb_etiq_numerique", _milliers), 489, "Nb étiq (numéri)")
     p.libelle(26.2, 581.8, "Conditionnemnt", 97.4)
     p.valeur(105.8, 582.2, _f("conditionnement"), 488, "Conditionnement")
     p.libelle(26.4, 596.1, "Tolerance", 97.4)
+    p.valeur(105.8, 596.5, _f("tolerance"), 298, "Tolérance")
     p.libelle(301.4, 596.1, "Bobinettes complètes", 400.4)
+    p.valeur(406.8, 596.5, _f("bobinettes_completes"), 488, "Bobinettes complètes")
     p.libelle(26.4, 612.6, "Cartons", 97.4)
     p.libelle(267.1, 612.5, "Cales et sachets :")
     p.valeur(350, 612.8, _f("cales_sachets"), 488, "Cales et sachets")
@@ -607,6 +617,14 @@ def generate_fiche_pdf(fiche: dict, encres: Optional[dict] = None,
         p.d -= 28.4 if remarque else 0
     p.place(759.5, 12)
     p.ecrire(26, 759.5, "DIFFERENTS PROBLEMES RENCONTRES", 10, True, souligne=True)
+    problemes = _texte(fiche, "problemes")
+    if _modele:
+        p.valeur(26, 774.3, problemes, 489, "Problèmes rencontrés", lignes=3, multi=True)
+    else:
+        for ligne in (_couper(problemes, 460, _GRAS, 10) if problemes else []):
+            p.place(774.3, 10)
+            p.ecrire(26, 774.3, ligne, 10, True)
+            p.d += _INTERLIGNE
 
     c.save()
     return buf.getvalue()
