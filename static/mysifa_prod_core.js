@@ -3775,7 +3775,6 @@ async function ofeOuvrirFiche(m){
   // La fiche telle qu'en base, lue par le même chemin que l'enregistrement :
   // une case non touchée ne compte jamais comme modifiée.
   f._base=fceLirePayload(f).payload;
-  fceProposerArticle();
   return true;
 }
 async function ofeBasculerVue(vue){
@@ -5955,7 +5954,6 @@ async function openFicheEditModal(row){
   fceNettoyerNombres(m);
   set({ficheEditModal:m});
   renderFicheEditModal();
-  fceProposerArticle();
 }
 function openFicheCreateModal(){
   openFicheEditModal({});
@@ -5975,16 +5973,14 @@ async function ficheDepuisDossier(entryId){
 window.ficheDepuisDossier = ficheDepuisDossier;
 window.openFicheCreateModal = openFicheCreateModal;
 
-/* Article RVGI d'une fiche technique.
+/* Préremplir une NOUVELLE fiche depuis l'article RVGI.
 
-   La référence d'une fiche (« 1026/0020 ») EST le couple code1/code2 d'un
-   article de l'ERP. On pourrait donc la relire à chaque affichage — mais une
-   référence corrigée ferait alors glisser la fiche d'un article à l'autre
-   sans que personne l'ait décidé. Le lien est donc choisi une fois, et STOCKÉ.
+   À la création seulement (22/12/2026). Sur une fiche existante, le lien ne
+   servait à aucun écran, et une case remplie ainsi comptait comme saisie à la
+   main : elle bloquait ensuite la valeur envoyée par Access.
 
-   Ce que RVGI sait de la fabrication (laize matière, nombre de couleurs,
-   cliché) est PROPOSÉ, pas imposé : SIFA a cessé d'alimenter ce module en
-   avril 2026, et c'est précisément ce qui a donné naissance à MySifa. */
+   Ce que RVGI sait de la fabrication est PROPOSÉ, pas imposé : SIFA a cessé
+   d'alimenter ce module en avril 2026. */
 async function fceChercherArticle(){
   const m=S.ficheEditModal;
   if(!m) return;
@@ -6003,51 +5999,6 @@ async function fceChercherArticle(){
   renderFicheEditModal();
 }
 window.fceChercherArticle = fceChercherArticle;
-
-/* Proposition d'article à l'ouverture d'une fiche qui n'en a pas.
-
-   Les fiches venues d'Access n'ont jamais été rattachées : seule la création
-   dans MySifa résout le lien. Leur référence (« 954/0036 - COHESIO 1 ») désigne
-   pourtant l'article exact ; on le cherche donc dès l'ouverture et on le
-   PROPOSE. Le rattachement reste un clic : il remplit les cases vides depuis
-   RVGI, et une case de calcul modifiée remet la fiche à valider. */
-function _fceCoupleReference(ref){
-  const brut=String(ref||'').split(' - ')[0].trim();
-  const p=brut.split('/');
-  if(p.length!==2) return null;
-  const a=p[0].trim(), b=p[1].trim();
-  return (/^\d+$/.test(a)&&/^\d+$/.test(b))?[a,b]:null;
-}
-function _fceArticleProposeHtml(m){
-  const a=m&&!m.article_code1&&m._articlePropose;
-  if(!a) return '';
-  return '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-bg)">'+
-    '<span style="font-size:12px;color:var(--muted)">Article correspondant à la référence</span>'+
-    '<strong style="font-size:13px;color:var(--text)">'+escHtml(a.reference||'')+'</strong>'+
-    '<span style="font-size:13px;color:var(--text2);flex:1;min-width:160px">'+escHtml(a.libelle||'')+
-      (a.format?' <span style="color:var(--muted);font-size:12px">· '+escHtml(a.format)+'</span>':'')+'</span>'+
-    '<button type="button" onclick="fceChoisirArticle(\''+escAttr(a.code1)+'\',\''+escAttr(a.code2)+'\')" '+
-      'style="padding:7px 13px;border-radius:8px;border:none;background:var(--accent);color:#fff;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600">Rattacher</button>'+
-  '</div>';
-}
-async function fceProposerArticle(){
-  const m=S.ficheEditModal;
-  if(!m||!m.id||m.article_code1||m._articlePropose!==undefined) return;
-  const couple=_fceCoupleReference(m.reference);
-  m._articlePropose=null;
-  if(!couple) return;
-  let r=null;
-  try{ r=await api('/api/rvgi/articles?q='+encodeURIComponent(couple.join('/'))); }
-  catch(e){ return; }
-  // Fenêtre fermée ou autre fiche ouverte entre-temps : rien à proposer.
-  if(S.ficheEditModal!==m||m.article_code1) return;
-  const a=((r&&r.articles)||[]).find(x=>String(x.code1)===couple[0]&&String(x.code2)===couple[1]);
-  if(!a) return;
-  m._articlePropose=a;
-  // Mise à jour sur place : un nouveau rendu ferait perdre la case en cours de frappe.
-  const zone=document.getElementById('fce-article-propose');
-  if(zone) zone.innerHTML=_fceArticleProposeHtml(m);
-}
 
 /* Colonne de `fiches_techniques` -> champ de la modale.
 
@@ -6269,7 +6220,7 @@ async function fceChoisirArticle(code1,code2){
   });
   set({ficheEditModal:m});
   renderFicheEditModal();
-  toast('Article '+a.article.reference+' rattaché — '+posés+' champ'+(posés>1?'s':'')+' pré-rempli'+(posés>1?'s':'')+'.');
+  toast('Article '+a.article.reference+' trouvé — '+posés+' champ'+(posés>1?'s':'')+' pré-rempli'+(posés>1?'s':'')+'.');
 }
 window.fceChoisirArticle = fceChoisirArticle;
 /* Modifications d'une fiche technique (02/12/2026) — les gestes de l'OF.
@@ -7132,21 +7083,20 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
 </div>
         <button onclick="fceDemanderFermeture()" title="Fermer" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;font-size:20px;line-height:1;font-family:inherit">×</button>
       </div>`}
-      <div class="fce-entete" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 14px;background:var(--card)">
-        <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-          <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);min-width:110px">Article RVGI</span>
+      ${(creation||surFeuille)?`<div class="fce-entete" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 14px;background:var(--card)">
+        ${creation?`<div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);min-width:110px">Préremplir depuis RVGI</span>
           <div style="flex:1;min-width:200px;font-size:13px;color:${m.article_code1?'var(--text)':'var(--muted)'}">
             ${m.article_code1
               ? ('Article '+escHtml(String(m.article_code1)+'/'+String(m.article_code2||''))+
                  (m.article_libelle?(' — '+escHtml(String(m.article_libelle))):''))
-              : "Aucun article rattaché."}
+              : "Écrivez la référence dans la fiche, puis cherchez l'article."}
           </div>
           <button type="button" onclick="fceChercherArticle()"
             style="padding:5px 11px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;font-family:inherit;font-size:12px;font-weight:600">
             ${m.article_code1?"Changer d'article":'Chercher l\'article'}
           </button>
         </div>
-        <div id="fce-article-propose" style="grid-column:1/-1">${_fceArticleProposeHtml(m)}</div>
         ${(m._articles&&m._articles.length)?`
         <div style="grid-column:1/-1;border:1px solid var(--border);border-radius:8px;max-height:220px;overflow:auto">
           ${m._articles.map(a=>`
@@ -7172,8 +7122,9 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
           })(m._rvgi)}
           ${(m._rvgi.manques||[]).map(x=>'<div style="color:var(--danger)">• '+escHtml(x)+'</div>').join('')}
         </div>`:''}
+        `:''}
         ${surFeuille?`
-        <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:8px">
+        <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap${creation?';border-top:1px solid var(--border);padding-top:8px':''}">
           <button type="button" data-fce-hors aria-expanded="${m._horsOuvert?'true':'false'}" style="border:none;background:none;padding:0;cursor:pointer;font-family:inherit;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);min-width:110px;text-align:left">${m._horsOuvert?'▾':'▸'} Hors fiche</button>
           <span style="flex:1;min-width:200px;font-size:13px;color:var(--text2)">${escHtml(fceResumeHors(m))}</span>
           <span style="font-size:12px;color:var(--muted)">Non imprimés · servent à retrouver le produit</span>
@@ -7186,7 +7137,7 @@ ${m._integre?'<div style="padding:10px 12px 4px;box-sizing:border-box">':`    <d
         <textarea id="fce-notes" rows="2" style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical">${escHtml(String(_v('fce-notes',m.notes)||''))}</textarea></div>`,
         fceAutresAccess(m),
         ].join('')}</div>`:''}
-      </div>
+      </div>`:''}
       <div id="fce-modifs" style="display:none;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:10px 16px 6px;background:var(--card)"></div>
       ${surFeuille?`
       <div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">

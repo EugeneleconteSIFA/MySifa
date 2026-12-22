@@ -203,6 +203,10 @@ valorisation sans jamais lever d'alerte : c'est MyStock qui complète, depuis
 
 ## Pré-remplir une fiche technique depuis RVGI
 
+**À la création seulement** (décision du 22/12/2026) : plus de bloc « Article RVGI »
+sur une fiche existante. Le lien n'était lu nulle part (0 fiche rattachée sur 1 062)
+et une case remplie depuis RVGI, marquée saisie à la main, bloquait la valeur d'Access.
+
 `app/services/rvgi_article_fiche.py` joint les cinq tables que personne ne
 joignait à la main :
 
