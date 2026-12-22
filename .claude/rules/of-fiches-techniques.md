@@ -905,3 +905,17 @@ n'a plus de texte : `feuilleTextes` écrit les libellés (`textes` du modèle) d
 la police des cases. Taille des textes : `feuilleTaille`, jamais `cqw` seul,
 Safari lui applique deux fois le zoom de la page. Si `of_template.pdf` change,
 relancer `scripts/of_modele_ecran.py` et commiter aussi `of_modele_fond.png`.
+
+**Nombres à virgule (22/12/2026).** Access range ses réels en binaire
+(« 31612,01864 », « 1,7999999 ») : jamais affichés tels quels. À l'écran, virgule
+et arrondi, la valeur exacte reste dans `data-exact` et se lit par
+`ofeValeurCase` (OF : `ofeArrondiFeuille` / `OFE_DECIMALES_FEUILLE` ; fiche :
+`fcePoser`, `nbVirgule`). Lire `el.value` d'une case numérique, c'est lire
+l'affichage. Dans le PDF : `_fmt_fr`, `_fmt_tours` (3 décimales), `fiche_pdf._v`.
+Une case `type=number` exige le point : c'est le navigateur qui pose la virgule.
+
+**OF créé dans MySifa, cases vides (22/12/2026).** `ofeCompleterDepuisFiche` ne
+lui remplit que ce qui manquait avant la copie intégrale (`OFE_COMPLETER_MYSIFA` :
+outillage, tolérance, bobinettes, plieuse), jamais une case saisie ni un OF
+terminé. Si l'OF porte un autre n° d'outil que la fiche, angle, vitesse… de la
+fiche ne sont ni proposés ni repris : ce sont ceux d'un autre outil.

@@ -3000,13 +3000,20 @@ function ofeRetourProposeHtml(m){
    « 526,647 » kg, et la case montrait tout (12/12/2026). Affichage seulement :
    la valeur exacte reste dans data-exact et c'est elle qui part au calcul et à
    l'enregistrement tant que la case n'a pas été touchée (ofeValeurCase). */
-const OFE_DECIMALES_FEUILLE={metrage:0, qte_au_mille:1, qte_adhesif_kg:1};
+const OFE_DECIMALES_FEUILLE={metrage:0, qte_au_mille:1, qte_adhesif_kg:1, qte_bobines:2, outil_1_nb_tours:3, outil_2_nb_tours:3};
+// « 89.7 » → « 89,7 ». Tout ce qui n'est pas un nombre passe tel quel.
+function nbVirgule(v){ return String(v==null?'':v).replace(/^(\s*-?\d+)\.(\d+\s*)$/,'$1,$2'); }
 function ofeArrondiFeuille(col,v){
   const d=OFE_DECIMALES_FEUILLE[col];
   if(d==null||v===''||v==null) return null;
   const n=parseFloat(String(v).replace(',','.'));
   if(!isFinite(n)) return null;
-  const t=String(Math.round(n*Math.pow(10,d))/Math.pow(10,d));
+  let t=String(Math.round(n*Math.pow(10,d))/Math.pow(10,d));
+  // Case de texte (nb tours) : virgule. Les cases « number » exigent le point.
+  if(/_nb_tours$/.test(col)){
+    if(!/^\s*-?\d+([.,]\d+)?\s*$/.test(String(v))) return null;
+    t=nbVirgule(t);
+  }
   return t===String(v)?null:t;
 }
 function ofeValeurCase(el){
@@ -3175,7 +3182,7 @@ function ofeMemeValeur(col,a,b,corrige){
   const nx=Number(x.replace(',','.')), ny=Number(y.replace(',','.'));
   if(x!==''&&y!==''&&isFinite(nx)&&isFinite(ny)){
     // Un OF Access porte la qté au mille arrondie à une décimale.
-    return Math.abs(nx-ny)<=((col==='qte_au_mille'&&!corrige)?0.06:0.0001);
+    return Math.abs(nx-ny)<=((col==='qte_au_mille'&&!corrige)?0.06:/_nb_tours$/.test(col)?0.001:0.0001);
   }
   return x.toLowerCase()===y.toLowerCase();
 }
@@ -3185,13 +3192,21 @@ function ofeEcartsListe(m){
     if(col==='reference'||OFE_REFS.indexOf(col)>=0) return;
     const id=OFE_CHAMPS[col], el=id?document.getElementById(id):null;
     if(!el||ofeMemeValeur(col,el.value,r[col],!!(m._manuels||{})[id])) return;
+    // L'OF porte un autre outil que la fiche : l'angle, la vitesse… de la
+    // fiche sont ceux de SON outil, jamais à reprendre dans une case vide.
+    const o=/^outil_([12])_/.exec(col);
+    if(o&&String(el.value||'').trim()===''){
+      const num=document.getElementById(OFE_CHAMPS['outil_'+o[1]+'_numero']), n=String((num&&num.value)||'').trim();
+      if(n!==''&&!ofeMemeValeur('',n,r['outil_'+o[1]+'_numero'])) return;
+    }
     out.push({col:col,id:id,lib:OFE_ECART_LIBELLES[col]||col,fiche:String(r[col]),of:String(el.value||'').trim(),refId:m[OFE_REF_DE[col]]||null});
   });
   return out;
 }
-function ofeTexteValeur(v){
+function ofeTexteValeur(v,col){
   const t=String(v==null?'':v).trim();
   if(t==='') return 'vide';
+  if(/numero|^reference$|^ref_/.test(col||'')) return t; // un n° d'outil n'a pas de séparateur de milliers
   return /^-?\d+([.,]\d+)?$/.test(t)?Number(t.replace(',','.')).toLocaleString('fr-FR'):t;
 }
 /* Journal des modifications de l'OF (19/11/2026). Chaque case changée à la
@@ -3411,13 +3426,13 @@ function ofePeindreEcarts(m){
   });
   if(journal.length){
     journal.forEach(function(x){
-      h+='<div style="'+ligne+'"><span><span style="color:var(--muted);font-variant-numeric:tabular-nums;margin-right:8px">'+escHtml(x.t)+'</span>'+escHtml(x.lib)+' : <span style="color:var(--muted)">'+escHtml(ofeTexteValeur(x.origine))+'</span> → <strong>'+escHtml(ofeTexteValeur(x.actuel))+'</strong></span>'+
+      h+='<div style="'+ligne+'"><span><span style="color:var(--muted);font-variant-numeric:tabular-nums;margin-right:8px">'+escHtml(x.t)+'</span>'+escHtml(x.lib)+' : <span style="color:var(--muted)">'+escHtml(ofeTexteValeur(x.origine,x.col))+'</span> → <strong>'+escHtml(ofeTexteValeur(x.actuel,x.col))+'</strong></span>'+
         '<button type="button" data-annuler-modif="'+escAttr(x.id)+'" style="'+bouton+'">'+escHtml(ofeActionAnnuler(m,x))+'</button></div>';
     });
   }
   if(e.length) h+='<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:10px 0 2px">Écarts avec la fiche</div>';
   e.forEach(function(x){
-    h+='<div style="'+ligne+'"><span>'+escHtml(x.lib)+' : <span style="color:var(--muted)">'+escHtml(ofeTexteValeur(x.fiche))+'</span> → <strong>'+escHtml(ofeTexteValeur(x.of))+'</strong></span><button type="button" data-ecart="'+escAttr(x.col)+'" style="'+bouton+'">Revenir à la fiche</button></div>';
+    h+='<div style="'+ligne+'"><span>'+escHtml(x.lib)+' : <span style="color:var(--muted)">'+escHtml(ofeTexteValeur(x.fiche,x.col))+'</span> → <strong>'+escHtml(ofeTexteValeur(x.of,x.col))+'</strong></span><button type="button" data-ecart="'+escAttr(x.col)+'" style="'+bouton+'">Revenir à la fiche</button></div>';
   });
   // Le délai reste libre, mais un écart avec la commande se voit.
   const cmd=m._cmdInfo||{}, champDelai=document.getElementById('ofe-delai');
@@ -3436,7 +3451,7 @@ function ofePeindreEcarts(m){
       '<strong style="color:var(--text2)">Absents de l\'OF</strong> · '+absents.length+' case'+(absents.length>1?'s':'')+' vide'+(absents.length>1?'s':'')+', reprise'+(absents.length>1?'s':'')+' de la fiche à l\'impression</span>'+
       '<button type="button" data-absents-reprendre style="'+bouton+'">Tout reprendre de la fiche</button></div>';
     if(ouvert) hAbs+='<div style="padding:2px 0 6px 18px;font-size:12px;color:var(--muted);line-height:1.7">'+
-      absents.map(x=>escHtml(x.lib)+' : <span style="color:var(--text2)">'+escHtml(ofeTexteValeur(x.fiche))+'</span>').join('<br>')+'</div>';
+      absents.map(x=>escHtml(x.lib)+' : <span style="color:var(--text2)">'+escHtml(ofeTexteValeur(x.fiche,x.col))+'</span>').join('<br>')+'</div>';
   }
   const titre=total?'<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--accent);margin-bottom:6px">À relire</div>':'';
   z.style.display=(total||absents.length)?'block':'none';
@@ -3465,17 +3480,25 @@ async function ofeActualiserEcarts(m){
    des cases, Access imprime le reste depuis la fiche. À la première ouverture,
    les cases VIDES reçoivent la valeur de la fiche, et les calculées vides
    (levées) le calcul. Rien n'est écrit sans « Enregistrer », la flèche Annuler
-   retire tout. Un OF créé dans MySifa ou terminé n'est pas touché. */
+   retire tout. Un OF terminé n'est pas touché. Un OF créé dans MySifa ne
+   reçoit que ce qu'Access n'envoyait pas avant le 22/12/2026 (outillage,
+   tolérance, bobinettes, plieuse) : le reste, vide, l'a été par l'ADV. */
+const OFE_COMPLETER_MYSIFA=/^(outil_[12]_|tolerance$|bobinettes_completes$|plieuse_pignon$|nb_pouces$)/;
 function ofeCompleterDepuisFiche(m,p){
   if(!m||!m.id||m._ficheCompletee||S.ofEditModal!==m) return;
   m._ficheCompletee=true;
-  if(m.source==='mysifa'||m.termine||ofeTermineCoche(m)) return;
+  if(m.termine||ofeTermineCoche(m)) return;
+  const deMysifa=m.source==='mysifa';
+  // Une case que l'ADV a vidée puis enregistrée reste vide.
+  let saisis=m.champs_manuels||[];
+  if(typeof saisis==='string'){ try{ saisis=JSON.parse(saisis)||[]; }catch(e){ saisis=[]; } }
+  const permis=c=>!deMysifa||(OFE_COMPLETER_MYSIFA.test(c)&&saisis.indexOf(c)<0);
   const r=m._ficheRef||{}, champs=(p&&p.champs)||{}, poses=[];
   ofeEcartsListe(m).forEach(function(x){
-    if(String(x.of||'').trim()!==''||r[x.col]===undefined||!OFE_CHAMPS[x.col]) return;
+    if(String(x.of||'').trim()!==''||r[x.col]===undefined||!OFE_CHAMPS[x.col]||!permis(x.col)) return;
     poses.push([x.col,OFE_CHAMPS[x.col],r[x.col]]);
   });
-  Object.keys(OFE_CALCULES).forEach(function(col){
+  if(!deMysifa) Object.keys(OFE_CALCULES).forEach(function(col){
     const id=OFE_CALCULES[col], el=document.getElementById(id), v=champs[col];
     if(!el||String(el.value||'').trim()!==''||v===undefined||v===null||String(v).trim()==='') return;
     if(poses.some(function(x){ return x[1]===id; })) return;
@@ -6178,11 +6201,13 @@ function fceFeuilleHtml(m){
     const teinte=!/^fce-t[123]-couleur$/.test(id)?'':
       '<span class="fce-teinte" id="'+id.replace('-couleur','-teinte')+'" style="position:absolute;display:none;pointer-events:none;box-sizing:border-box;border:1px solid #000;transform:translate(-100%,-50%);'+
       'left:'+((c.x+c.l)/P.l*100)+'%;top:'+((c.y+c.h/2)/P.h*100)+'%;width:'+feuilleTaille(FCE_TEINTE_PT,P.l)+';height:'+feuilleTaille(FCE_TEINTE_PT,P.l)+'"></span>';
+    const brute=val(id,c.cle), virg=(type==='num'||id==='fce-dia-ext'||id==='fce-poids')?nbVirgule(brute):brute;
     return '<input id="'+id+'" class="ofe-case fce-case" type="text" autocomplete="off" data-libelle="'+lib+'"'+
+      (virg!==brute?' data-exact="'+escAttr(brute)+'" data-affiche="'+escAttr(virg)+'"':'')+
       (type==='num'?' inputmode="decimal"':type==='int'?' inputmode="numeric"':'')+
       (type==='lect'?' readonly tabindex="-1" title="Date de la fiche, non modifiable ici"':'')+
       (encre?' title="'+escAttr(val(id,c.cle))+'"':'')+
-      ' value="'+escAttr(type==='lect'?val(id,c.cle).replace(/^(\d{4})-(\d\d)-(\d\d).*$/,'$3/$2/$1'):val(id,c.cle))+'" style="'+pos(c)+(teinte?';padding-right:'+feuilleTaille(FCE_TEINTE_PT+3,P.l):'')+'">'+cadenas+teinte;
+      ' value="'+escAttr(type==='lect'?val(id,c.cle).replace(/^(\d{4})-(\d\d)-(\d\d).*$/,'$3/$2/$1'):virg)+'" style="'+pos(c)+(teinte?';padding-right:'+feuilleTaille(FCE_TEINTE_PT+3,P.l):'')+'">'+cadenas+teinte;
   }).join('');
   return '<div class="fce-feuille" style="aspect-ratio:'+P.l+'/'+P.h+';background-image:url('+(_fceFondUrl||'/api/fiches-techniques/modele.png?fond=1')+')">'+feuilleTextes(_fceModele)+cases+'</div>';
 }
@@ -6301,7 +6326,7 @@ function fceBoutonsHisto(){
 function fceEtat(m){
   const dom={};
   document.querySelectorAll('#fiche-edit-overlay [id^="fce-"]').forEach(function(el){
-    if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) dom[el.id]=el.value;
+    if(/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) dom[el.id]=el.tagName==='INPUT'?ofeValeurCase(el):el.value;
   });
   const refs={};
   Object.keys(FCE_REF_TXT).forEach(function(c){
@@ -6380,7 +6405,7 @@ function fceLibelle(id){
 function fceTexte(id,v){
   const t=String(v==null?'':v).trim();
   if(id==='fce-recto'||id==='fce-verso') return t==='1'?'Oui':'Non';
-  return t===''?'vide':t;
+  return t===''?'vide':nbVirgule(t);
 }
 function fceModifs(m){
   const o=m._orig;
@@ -6697,13 +6722,22 @@ function fcePropager(m,depuis){
       if(c.deps.indexOf(x)<0||(m._forces||{})[c.id]) return;
       const el=document.getElementById(c.id), v=c.f(_fceNum);
       if(!el||v==null) return;
-      if(el.value!==v){
-        el.value=v;
+      if(ofeValeurCase(el)!==v){
+        fcePoser(el,v);
         m._dom=m._dom||{}; m._dom[c.id]=v;
       }
       if(!vus[c.id]){ vus[c.id]=1; file.push(c.id); }
     });
   }
+}
+/* Les cases de la fiche s'écrivent à la virgule, comme le PDF et Access
+   (22/12/2026) ; la valeur au point reste dans data-exact, lue par
+   ofeValeurCase tant que la case n'est pas retouchée. */
+function fcePoser(el,v){
+  const vu=el.classList.contains('fce-case')?nbVirgule(v):String(v);
+  if(vu!==String(v)){ el.setAttribute('data-exact',v); el.setAttribute('data-affiche',vu); }
+  else{ el.removeAttribute('data-exact'); el.removeAttribute('data-affiche'); }
+  el.value=vu;
 }
 function fceLibreCalc(m,id){ return !!((m._forces||{})[id]||(m._ouverts||{})[id]); }
 function fcePeindreCalculs(m){
@@ -6746,7 +6780,7 @@ function fceReprendreCalcul(m,id){
   if(m._forces) delete m._forces[id];
   if(m._ouverts) delete m._ouverts[id];
   if(el&&v!=null){
-    el.value=v;
+    fcePoser(el,v);
     m._dom=m._dom||{}; m._dom[id]=v;
     fcePropager(m,[id]);
   }
@@ -6771,8 +6805,8 @@ function fceControles(m){
     // historiques au millième (5.927 pour 5.93). Un écart sous le centième
     // n'est qu'un arrondi, rien à relire.
     if(id==='fce-qte-mille'&&v!==''&&Math.abs(Number(v.replace(',','.'))-Number(calc))<0.01) return;
-    if((m._forces||{})[id]) l.push({message:fceLibelle(id)+' forcé à '+(v||'vide')+' (calcul : '+calc+')',calcul:id,bouton:'Revenir au calcul'});
-    else l.push({message:fceLibelle(id)+' : '+(v||'vide')+' sur la fiche, '+calc+' par le calcul',calcul:id,bouton:'Reprendre le calcul'});
+    if((m._forces||{})[id]) l.push({message:fceLibelle(id)+' forcé à '+(v||'vide')+' (calcul : '+nbVirgule(calc)+')',calcul:id,bouton:'Revenir au calcul'});
+    else l.push({message:fceLibelle(id)+' : '+(v||'vide')+' sur la fiche, '+nbVirgule(calc)+' par le calcul',calcul:id,bouton:'Reprendre le calcul'});
   });
   // Pantone changé dans le sélecteur : la composition est à ressaisir.
   Object.keys(m._compoAVider||{}).forEach(function(k){
@@ -6782,9 +6816,9 @@ function fceControles(m){
   const laize=n('fce-laize-opt')||n('fce-o1-laize'), mod=n('fce-mod-laize'), fronts=n('fce-o1-front');
   if(laize&&mod){
     const geo=Math.floor(laize/mod+1e-9);
-    if(geo<1) l.push({message:'Le module ('+mod+' mm) est plus large que la bobine ('+laize+' mm).'});
+    if(geo<1) l.push({message:'Le module ('+nbVirgule(mod)+' mm) est plus large que la bobine ('+nbVirgule(laize)+' mm).'});
     else if(fronts&&Math.abs(fronts-geo)>Math.max(1,geo*(r.tolerance_fronts_rel||0.2)))
-      l.push({message:'Outil 1 — Nb de fronts : '+fronts+', la géométrie en donne '+geo+' ('+laize+' ÷ '+mod+' mm)'});
+      l.push({message:'Outil 1 — Nb de fronts : '+fronts+', la géométrie en donne '+geo+' ('+nbVirgule(laize)+' ÷ '+nbVirgule(mod)+' mm)'});
   }
   // Format imprimé et dimensions de l'étiquette.
   const nums=(txt('fce-format').match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>Number(x.replace(',','.')));
@@ -6840,7 +6874,7 @@ function fceLirePayload(m){
   const intact=id=>{
     const el=document.getElementById(id);
     const col=id==='fce-notes'?'notes':(_fceColDeId(id)||Object.keys(FCE_CHAMPS).find(c=>FCE_CHAMPS[c]===id));
-    return (el&&col&&(id in orig)&&el.value===orig[id]&&(col in m))?{v:m[col]}:null;
+    return (el&&col&&(id in orig)&&(el.tagName==='INPUT'?ofeValeurCase(el):el.value)===orig[id]&&(col in m))?{v:m[col]}:null;
   };
   const tv=id=>{const x=intact(id); if(x) return x.v; const el=document.getElementById(id);return el?el.value.trim()||null:null;};
   // Sur la feuille, les cases sont du texte : « 67,54 » s'accepte, « 67 mm »
@@ -6853,7 +6887,7 @@ function fceLirePayload(m){
     const x=intact(id);
     if(x) return x.v;
     const brut=(m._brut||{})[id];
-    if(brut&&String(el.value).trim()===brut.affiche) return brut.valeur;
+    if(brut&&String(ofeValeurCase(el)).trim()===brut.affiche) return brut.valeur;
     const t=String(el.value).trim().replace(/\s+/g,'').replace(',','.');
     if(t==='') return null;
     const n=Number(t);
@@ -7026,7 +7060,7 @@ function renderFicheEditModal(){
     champRefMatiere('fce-',m,colId,domId,colTxt,famille,lbl);
   const _f=(id,lbl,val,type='text')=>`<div>
     <label style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:block;margin-bottom:4px">${lbl}</label>
-    <input id="${id}" type="${type}" value="${String(_v(id,val)==null?'':_v(id,val)).replace(/"/g,'&quot;')}"
+    <input id="${id}" type="${type}" value="${(x=>type==='number'?x.replace(',','.'):(id==='fce-dia-ext'||id==='fce-poids')?nbVirgule(x):x)(String(_v(id,val)==null?'':_v(id,val))).replace(/"/g,'&quot;')}"
       style="width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 11px;color:var(--text);font-size:13px;font-family:inherit;outline:none;box-sizing:border-box">
   </div>`;
   // Pantone d'une tête : choisi dans le référentiel des teintes (fceChoisirEncre).
