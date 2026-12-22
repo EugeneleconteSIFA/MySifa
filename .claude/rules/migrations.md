@@ -135,3 +135,9 @@ démarrage n'est pas fini, et le healthcheck de la promotion conclut à une pann
   même temps, un verrou gardé pendant un travail long fait tomber les saisies.
 - Une migration de démarrage ne peut pas `DEPEND` d'une migration en fond
   (refusé au chargement).
+
+**Une migration n'utilise que le `conn` qu'elle reçoit** (22/12/2026). Appeler
+`get_db()`, même à travers un service (`refresh_operations_cache()`), relance les
+migrations et attend un verrou déjà pris : blocage définitif dès que
+`app.core.database` est importé en premier. Contrôlé par
+`tests/test_migrations_connexion.py`.

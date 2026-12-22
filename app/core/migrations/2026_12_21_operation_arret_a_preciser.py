@@ -29,8 +29,6 @@ def appliquer(conn):
         "VALUES (?, 'attention', 'Arrêt à préciser', 'arret', 0, ?)",
         (MACHINE_CODE_ARRET_A_PRECISER, datetime.now().strftime("%Y-%m-%dT%H:%M:%S")))
     conn.commit()
-    try:
-        from app.services.operations_config import refresh_operations_cache
-        refresh_operations_cache()
-    except Exception:
-        pass
+    # Pas de refresh_operations_cache() ici : il rouvre la base par get_db(),
+    # qui relance les migrations et attend un verrou déjà pris. Le démarrage
+    # recharge ce référentiel juste après (fin de app/core/database.py).
