@@ -918,6 +918,10 @@ Une case `type=number` exige le point : c'est le navigateur qui pose la virgule.
 de barre de défilement. À l'écran `feuilleTextesLongs` resserre la police de la
 case, comme `_ZONES` dans l'OF imprimé (6 pt au minimum).
 
+**OF lu en PDF, libellé voisin (22/12/2026).** Le texte du PDF arrive ligne par ligne,
+le libellé de la colonne de droite compris. `of_texte_colonnes.sans_libelle_voisin`
+le retire ; tout nouveau champ texte lu à gauche de la feuille est à y ajouter.
+
 **OF créé dans MySifa, cases vides (22/12/2026).** `ofeCompleterDepuisFiche` ne
 lui remplit que ce qui manquait avant la copie intégrale (`OFE_COMPLETER_MYSIFA` :
 outillage, tolérance, bobinettes, plieuse), jamais une case saisie ni un OF
