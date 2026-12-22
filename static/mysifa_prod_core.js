@@ -488,6 +488,10 @@
         else if(/^dossier-[0-9]+$/.test(id)) openOfDepuisDossier(Number(id.slice(8)));
       },
       fermer:function(){ if(S.ofEditModal) closeOfEditModal(); }},
+    // Comparaison de deux OF qui se ressemblent (22/12/2026) : « 1702-1713 ».
+    doublons:{page:'of',
+      ouvrir:function(v){ var m=/^([0-9]+)-([0-9]+)$/.exec(v); if(m) ouvrirDoublonOf(Number(m[1]),Number(m[2])); },
+      fermer:function(){ fermerDoublonOf(true); }},
     fiche:{page:'fiches',
       ouvrir:function(id){
         // « Créer la fiche » depuis un dossier du planning (07/12/2026).
@@ -598,7 +602,7 @@
     S.sansOfGroupe=u.get('groupe',null,['trouves','aucun','reservations']);
     if(page==='of'){
       // Liste écrite ici : OF_ETATS est déclarée plus bas dans le fichier.
-      S.ofEtat=u.get('etat','',['','retour','termine']);
+      S.ofEtat=u.get('etat','',['','retour','termine','doublon']);
       S.ofSource=u.get('origine','',['','access','mysifa','pdf']);
       var ofm=u.get('machine','');
       S.ofMachine=(ofm.length<=80&&!/[\u0000-\u001f<>]/.test(ofm))?ofm:'';
@@ -7630,6 +7634,7 @@ function ofCelluleDate(v){
 const OF_ETATS=[
   {cle:'',        lib:'Tous',                    aide:''},
   {cle:'retour',  lib:'Retour de prod à saisir', aide:'Production terminée au planning, « Terminé » pas coché : saisir les consommations dans les cases vertes, puis cocher « Terminé ».', alerte:true},
+  {cle:'doublon', lib:'Doublons possibles',      aide:'Le même OF semble présent deux fois : même produit, même quantité, même commande. Ouvrez « Doublon possible » pour comparer et réunir.', alerte:true, siCompte:true},
   {cle:'termine', lib:'Terminés',                aide:'« Terminé » coché : retour de prod saisi.'},
 ];
 async function ofFiltrer(maj){
@@ -7637,12 +7642,100 @@ async function ofFiltrer(maj){
   await loadOfImports();
   render();
 }
+/* Doublon possible (22/12/2026) : les deux OF côte à côte. L'ADV choisit celui
+   à garder, voit ce qui sera repris ou perdu, puis réunit, ou dit que ce sont
+   deux OF différents. Adresse `doublons=<id>-<id>`. */
+function fermerDoublonOf(sansAdresse){
+  const m=document.querySelector('.of-doublon-modal');
+  if(!m) return;
+  document.removeEventListener('keydown',m._clavier,true);
+  m.remove();
+  if(sansAdresse!==true && S.urlModale && S.urlModale.cle==='doublons'){ S.urlModale=null; prodSyncUrl(); }
+}
+async function ouvrirDoublonOf(a,b,autres){
+  fermerDoublonOf(true);
+  const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
+  const form=h('div',{className:'add-row-form',role:'dialog','aria-modal':'true','aria-label':'Doublon possible',
+      style:{width:'min(760px,94vw)',maxHeight:'90vh',overflowY:'auto',boxSizing:'border-box'}},
+    h('button',{type:'button',className:'add-row-close',title:'Fermer',onClick:e=>{ e.stopPropagation(); fermerDoublonOf(); }},'×'),
+    h('h3',{style:{marginBottom:'4px'}},'Doublon possible'),
+    h('p',{style:{fontSize:'12px',color:'var(--muted)',margin:'0 0 12px'}},'Même produit, même quantité, même commande. Est-ce le même OF ?'),
+    corps);
+  const modal=h('div',{className:'add-row-modal of-doublon-modal',style:'z-index:10050',onClick:e=>{ if(e.target===modal) fermerDoublonOf(); }},form);
+  modal._clavier=e=>{ if(e.key==='Escape'){ e.stopPropagation(); fermerDoublonOf(); } };
+  document.addEventListener('keydown',modal._clavier,true);
+  // Hors de #root : la liste se redessine pendant que la fenêtre est ouverte.
+  document.body.appendChild(modal);
+  S.urlModale={cle:'doublons',id:a+'-'+b}; prodSyncUrl();
+  let d;
+  try{ d=await api('/api/of/doublons/apercu?a='+a+'&b='+b); }
+  catch(e){ corps.textContent=(e&&e.message)||'Comparaison indisponible.'; return; }
+  if(!modal.isConnected) return;
+  let garde=d.conseil, occupe=false, erreur='';
+  const nom=o=>o.of_numero||'Sans numéro';
+  const statuts={attente:'en attente',en_cours:'en cours',termine:'terminé'};
+  const lignes=[
+    ['Origine',o=>o.origine],
+    ['Produit',o=>o.produit||'—'],
+    ['Étiquettes',o=>o.qte_etiquettes!=null?Number(o.qte_etiquettes).toLocaleString('fr-FR'):'—'],
+    ['Délai',o=>ofDateCourte(o.delai_client)[1]||'—'],
+    ['Machine',o=>o.machine||'—'],
+    ['Planning',o=>o.dossiers.length?o.dossiers.map(x=>x.reference+' ('+(statuts[x.statut]||x.statut)+')').join(', '):'Aucun dossier'],
+    ['PDF importé',o=>o.pdf?'Oui':'Non'],
+    ['Retour de prod',o=>o.termine?'Terminé':'Pas terminé'],
+  ];
+  async function agir(route,corpsReq,msg){
+    if(occupe) return;
+    occupe=true; peindre();
+    try{
+      const r=await api(route,{method:'POST',body:JSON.stringify(corpsReq)});
+      fermerDoublonOf(); toast(msg(r)); await loadOfImports(); render();
+    }catch(e){ occupe=false; erreur=(e&&e.message)||'Action impossible.'; peindre(); }
+  }
+  function peindre(){
+    const g=d.ofs.find(o=>o.id===garde), r=d.ofs.find(o=>o.id!==garde), s=g.si_garde;
+    const btn='padding:10px 14px;border-radius:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;'+(occupe?'opacity:.6;':'');
+    const cell='padding:7px 10px;border-top:1px solid var(--border);vertical-align:top;white-space:normal;max-width:none;overflow-wrap:anywhere;';
+    corps.style.cssText='font-size:13px;color:var(--text)';
+    corps.innerHTML='';
+    if(autres&&autres.length>1) corps.appendChild(h('div',{style:'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px;font-size:12px;color:var(--muted)'},'Comparer avec',
+      ...autres.map(x=>h('button',{type:'button',onClick:()=>{ if(x.id!==b) ouvrirDoublonOf(a,x.id,autres); },
+        style:'padding:4px 10px;border-radius:999px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;border:1px solid '+(x.id===b?'var(--accent);background:var(--accent-bg);color:var(--accent)':'var(--border);background:var(--bg);color:var(--text)')},
+        x.of_numero||'Sans numéro #'+x.id))));
+    corps.appendChild(h('table',{style:'width:100%;border-collapse:collapse;table-layout:fixed'},
+      h('thead',null,h('tr',null,h('th',{style:'width:112px'}),
+        ...d.ofs.map(o=>h('th',{style:'text-align:left;padding:8px 10px;text-transform:none;letter-spacing:0;font-family:inherit;white-space:normal;background:'+(o.id===garde?'var(--accent-bg)':'none')},
+          h('label',{style:'display:flex;gap:8px;align-items:flex-start;cursor:pointer;text-transform:none;letter-spacing:0;font-family:inherit'},
+            h('input',{type:'radio',name:'of-doublon-garde',style:'width:auto;flex:none;margin:3px 0 0',checked:o.id===garde,onChange:()=>{ garde=o.id; peindre(); }}),
+            h('span',null,h('span',{style:'display:block;font-size:14px;font-weight:700;color:var(--text);overflow-wrap:anywhere'},nom(o)),
+              h('span',{style:'font-size:11px;font-weight:600;color:'+(o.id===garde?'var(--accent)':'var(--muted)')},o.id===garde?'À garder':'Garder celui-ci')))))),
+      ),
+      h('tbody',null,...lignes.map(l=>{
+        const v=d.ofs.map(l[1]);
+        return h('tr',null,h('td',{style:cell+'color:var(--muted)'},l[0]),
+          ...v.map((x,i)=>h('td',{style:cell+'background:'+(d.ofs[i].id===garde?'var(--accent-bg)':'none')},x)));
+      }))));
+    const suite=['L\'OF réuni s\'appellera « '+(s.numero||'Sans numéro')+' ». Dossiers, scans et commandes des deux OF y seront reliés.'];
+    if(s.repris.length) suite.push('Repris de l\'autre OF : '+s.repris.join(', ')+'.');
+    corps.appendChild(h('div',{style:'margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);line-height:1.5'},
+      ...suite.map(t=>h('div',null,t)),
+      s.perdus.length?h('div',{style:'margin-top:8px;color:var(--danger);font-weight:600'},'Valeurs différentes : celles de l\'OF gardé restent.'):null,
+      ...s.perdus.map(p=>h('div',{style:'font-size:12px;overflow-wrap:anywhere'},p.libelle+' : '+p.garde+' (au lieu de '+p.retire+')'))));
+    if(erreur) corps.appendChild(h('div',{role:'alert',style:'margin-top:12px;color:var(--danger);font-weight:600'},erreur));
+    corps.appendChild(h('div',{style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:16px'},
+      h('button',{type:'button',disabled:occupe,style:btn+'margin-right:auto;border:1px solid var(--border);background:var(--bg);color:var(--text)',
+        onClick:()=>agir('/api/of/doublons/ecarter',{a:a,b:b},()=>'Les deux OF restent séparés.')},'Ce sont deux OF différents'),
+      h('button',{type:'button',disabled:occupe,style:btn+'border:none;background:var(--accent);color:var(--accent-fg,#fff);font-weight:700',
+        onClick:()=>agir('/api/of/doublons/reunir',{garde:g.id,retire:r.id},x=>'OF réunis : '+(x.of_numero||'sans numéro')+'.')},'Réunir les deux OF')));
+  }
+  peindre();
+}
 function ofBarreFiltres(){
   const c=S.ofCompte||{};
   const choisi=S.ofEtat||'';
   const bascule=h('div',{role:'tablist','aria-label':'État des OF',
       style:'display:flex;gap:4px;padding:4px;width:fit-content;max-width:100%;box-sizing:border-box;flex-wrap:wrap;background:var(--bg);border:1px solid var(--border);border-radius:11px'},
-    ...OF_ETATS.map(x=>{
+    ...OF_ETATS.filter(x=>!x.siCompte||c[x.cle]||x.cle===choisi).map(x=>{
       const n=c[x.cle||'tous'];
       const on=x.cle===choisi;
       return h('button',{type:'button',role:'tab','aria-selected':on?'true':'false',title:x.aide||'Tous les OF',
@@ -7783,7 +7876,11 @@ function renderOfTab(){
       ),
       h('td',null,
         h('div',null,escHtml(row.of_numero||'—')),
-        row.imported_by?h('div',{style:{fontSize:'11px',color:'var(--muted)'}},escHtml(row.imported_by)):null,
+        h('div',{title:row.origine||'',style:{fontSize:'11px',color:'var(--muted)',overflow:'hidden',textOverflow:'ellipsis'}},row.origine||''),
+        (row.doublons||[]).length?h('button',{type:'button',title:'Ressemble à '+row.doublons.map(d=>'l\'OF '+(d.of_numero||'sans numéro')).join(', '),
+          onClick:e=>{ e.stopPropagation(); ouvrirDoublonOf(row.id,row.doublons[0].id,row.doublons); },
+          style:'margin-top:3px;background:none;border:none;padding:0;font:inherit;font-size:11px;line-height:1.35;text-align:left;white-space:normal;font-weight:700;color:var(--danger);cursor:pointer;text-decoration:underline'},
+          'Doublon possible'+(row.doublons.length>1?' ('+row.doublons.length+')':'')):null,
       ),
       ofCelluleReference(row),
       ofCelluleDossier(row),

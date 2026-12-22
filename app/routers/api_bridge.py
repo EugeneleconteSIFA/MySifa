@@ -32,27 +32,6 @@ from app.services.fiche_pdf import generate_fiche_pdf
 
 router = APIRouter(prefix="/api/bridge", tags=["bridge"])
 
-# Numéro racine d'un OF SIFA. Sert UNIQUEMENT de pré-filtre SQL pour ramener
-# les quelques lignes candidates ; la comparaison finale est faite sur le
-# numéro complet (cf. _of_numero_key) car « 9932056 » et « Reliquat 9932056 »
-# sont deux OF bien distincts qui doivent pouvoir coexister.
-_OF_RACINE_RE = re.compile(r"\b(99\d{5})\b")
-
-
-def _of_racine(num: Optional[str]) -> Optional[str]:
-    m = _OF_RACINE_RE.search(str(num or ""))
-    return m.group(1) if m else None
-
-
-def _of_numero_key(num: Optional[str]) -> str:
-    """Clé de comparaison d'un numéro d'OF : casse et espaces neutralisés.
-
-    « Reliquat 9932056 », « reliquat  9932056 » et « RELIQUAT 9932056 » sont le
-    même OF ; « 9932056 » en est un autre.
-    """
-    return re.sub(r"\s+", " ", str(num or "").strip()).lower()
-
-
 # ── Auth ──────────────────────────────────────────────────────────────
 
 def _require_scope(raw_key: Optional[str], required_scope: str) -> None:
@@ -292,9 +271,6 @@ def push_of(
     if not numero:
         raise HTTPException(status_code=400, detail="numero_of est obligatoire.")
 
-    racine = _of_racine(numero)
-    key = _of_numero_key(numero)
-
     with get_db() as conn:
         # Dédoublonnage — ne jamais écraser ni doubler un OF existant.
         #
@@ -304,25 +280,12 @@ def push_of(
         # inversement) — ce sont deux OF différents, avec leurs quantités et
         # leur aperçu propres.
         #
-        # L'ancien TRIM(of_numero)=? était sensible à la casse et aux espaces
-        # multiples, d'où des doublons qui passaient au travers. Le pré-filtre
-        # SQL sur la racine limite la lecture à quelques lignes ; le tri final
-        # est fait en Python (SQLite ne sait pas normaliser les espaces).
-        if racine:
-            rows = conn.execute(
-                """SELECT id, of_numero, pdf_filename, date_import FROM of_imports
-                   WHERE of_numero LIKE ?
-                      OR LOWER(TRIM(of_numero)) = LOWER(TRIM(?))""",
-                ("%" + racine + "%", numero),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """SELECT id, of_numero, pdf_filename, date_import FROM of_imports
-                   WHERE LOWER(TRIM(of_numero)) = LOWER(TRIM(?))""",
-                (numero,),
-            ).fetchall()
-
-        matches = [r for r in rows if _of_numero_key(r["of_numero"]) == key]
+        # Depuis le 22/12/2026, un OF saisi dans MySifa ou lu dans un PDF sous
+        # une autre écriture (« 9933031/L1 » / « 9933031 - L1 »), ou réuni avec
+        # celui-ci, est reconnu aussi : `of_doublons.trouver_of`.
+        from app.services.of_doublons import trouver_of
+        ref_produit = next((v for v in (body.reference, body.format) if v and "/" in str(v)), None)
+        matches = trouver_of(conn, numero, ref_produit, depuis_access=True)
         # Tri stable : import le plus récent d'abord, puis les OF disposant
         # d'un vrai PDF (aperçu réel) remontent devant ceux générés sur template.
         matches.sort(key=lambda r: str(r["date_import"] or ""), reverse=True)

@@ -927,3 +927,18 @@ lui remplit que ce qui manquait avant la copie intégrale (`OFE_COMPLETER_MYSIFA
 outillage, tolérance, bobinettes, plieuse), jamais une case saisie ni un OF
 terminé. Si l'OF porte un autre n° d'outil que la fiche, angle, vitesse… de la
 fiche ne sont ni proposés ni repris : ce sont ceux d'un autre outil.
+
+## Un même OF écrit deux fois (22/12/2026) — `app/services/of_doublons.py`
+
+Les ADV créent dans Access ou dans MySifa. `cle_numero()` est la seule clé de
+comparaison d'un numéro (« 9933031/L1 » = « 9933031 - L1 »), et `trouver_of()` le
+seul dédoublonnage : pont, import PDF, création. Un produit différent n'est jamais
+le même OF ; deux numéros d'Access ne se confondent pas (« 9930906 » / « 9930906. »).
+L'import PDF lit le numéro entier, « Stock… » et « Marché… » compris.
+
+`paires()` signale un doublon POSSIBLE (même produit, même quantité, même commande)
+dans la liste des OF ; rien n'est réuni sans clic. `reunir()` garde un OF, complète ses
+cases vides, déplace dossiers, scans et commandes, et mémorise l'ancien numéro dans
+`of_numeros_alias` : sans elle, le pont recrée le doublon. La ligne retirée reste
+entière dans `of_doublons_reunis`. Fenêtre : `?page=of&doublons=<id>-<id>`.
+L'origine affichée sous le numéro vient de `origine()`. Test : `tests/test_of_doublons.py`.

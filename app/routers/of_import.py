@@ -140,8 +140,11 @@ REFERENCES_FT = [
 _NOMBRE = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[,\.]\d+)?|[\d,\.]+)"
 
 _PATTERNS = {
-    # "OF n° 123456" ou "OF : 123456 + Stock" (un mot après +)
-    "of_numero": r"OF\s*(?:n[°o]|n°|:)\s*(\d+(?:\s*\+\s*[\w]+)?)",
+    # Tout ce qui suit « OF n° », jusqu'à la case voisine : « 9932980 - L12 »,
+    # « Stock 1153/0005 ». S'arrêter aux premiers chiffres coupait le numéro et
+    # créait un second OF à côté de celui d'Access (22/12/2026).
+    "of_numero": (r"\bOF\s*(?:n[°o]\s*:?|:)[ \t]*(?!Date cr|D[eé]lai|Contr[oô]l)"
+                  r"(\S[^\n]*?)(?=\s*(?:Date cr[eé]a|D[eé]lai client|Contr[oô]l[eé])|\n|$)"),
     "date_creation": r"Date cr[eé]a\.\s*([\d/]+)",
     "delai_client": r"D[eé]lai client\s*([\d/]+)",
     "reference": r"R[eé]f\s*:\s*([\w/]+)",
@@ -368,21 +371,6 @@ async def parse_of(request: Request, file: UploadFile = File(...)):
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def _of_numero_racine(num: Optional[str]) -> Optional[str]:
-    """Numéro racine 99XXXXX d'un of_numero ("Reliquat 9932056" → "9932056").
-
-    Sert de pré-filtre SQL uniquement : deux OF partageant la même racine ne
-    sont PAS le même OF (« 9932056 » vs « Reliquat 9932056 »).
-    """
-    m = _OF_RACINE_RE.search(str(num or ""))
-    return m.group(1) if m else None
-
-
-def _of_numero_key(num: Optional[str]) -> str:
-    """Clé de comparaison d'un numéro d'OF : casse et espaces neutralisés."""
-    return re.sub(r"\s+", " ", str(num or "").strip()).lower()
-
-
 def _archive_of_pdf(pdf_filename: Optional[str]) -> None:
     """Déplace le PDF d'un OF remplacé dans of/_archive/.
 
@@ -544,29 +532,11 @@ async def validate_of(
     replaced_pdf = None
     with get_db() as conn:
         if of_num_clean:
-            # Comparaison sur le numéro COMPLET normalisé (casse + espaces).
+            # Même numéro, à l'écriture près (`of_doublons.trouver_of`).
             # « Reliquat 9932056 » ne doit jamais être confondu avec
-            # « 9932056 » : ce sont deux OF distincts, chacun avec sa quantité
-            # et son aperçu. Le pré-filtre SQL sur la racine ne sert qu'à
-            # limiter la lecture à quelques lignes.
-            key = _of_numero_key(of_num_clean)
-            racine = _of_numero_racine(of_num_clean)
-            if racine:
-                cand = conn.execute(
-                    """SELECT id, of_numero, pdf_filename, date_import
-                       FROM of_imports
-                       WHERE of_numero LIKE ?
-                          OR LOWER(TRIM(of_numero)) = LOWER(TRIM(?))""",
-                    ("%" + racine + "%", of_num_clean),
-                ).fetchall()
-            else:
-                cand = conn.execute(
-                    """SELECT id, of_numero, pdf_filename, date_import
-                       FROM of_imports
-                       WHERE LOWER(TRIM(of_numero)) = LOWER(TRIM(?))""",
-                    (of_num_clean,),
-                ).fetchall()
-            matches = [r for r in cand if _of_numero_key(r["of_numero"]) == key]
+            # « 9932056 » : ce sont deux OF distincts.
+            from app.services.of_doublons import trouver_of
+            matches = trouver_of(conn, of_num_clean, fields.get("reference"))
             # Tri stable : on remplace en priorité la ligne qui porte déjà un
             # PDF, sinon la plus ancienne (celle poussée par access_bridge).
             matches.sort(key=lambda r: int(r["id"]))
@@ -574,6 +544,8 @@ async def validate_of(
             if matches:
                 replaced_id = int(matches[0]["id"])
                 replaced_pdf = matches[0]["pdf_filename"]
+                # L'écriture déjà en base reste : Access retrouve l'OF par elle.
+                fields["of_numero"] = matches[0]["of_numero"]
 
         if replaced_id is not None:
             # Photo de la ligne AVANT réécriture. Le remplacement est un geste
@@ -642,7 +614,7 @@ def list_of_imports(request: Request):
     etat   = (request.query_params.get("etat")   or "").strip()
     source = (request.query_params.get("source") or "").strip()
     mach   = (request.query_params.get("machine") or "").strip()
-    if etat not in ETATS_OF:
+    if etat not in ETATS_OF + ("doublon",):
         etat = ""
     if source not in ("access", "mysifa", "pdf"):
         source = ""
@@ -726,7 +698,14 @@ def list_of_imports(request: Request):
             if d["oid"]:
                 scans_id.add(int(d["oid"]))
 
-        compte = {k: 0 for k in ("tous",) + ETATS_OF}
+        # Doublons possibles (22/12/2026) : chaque OF et ceux qui lui ressemblent.
+        from app.services.of_doublons import origine, paires
+        doubles: dict = {}
+        for p in paires(conn):
+            doubles.setdefault(p["a"], []).append(p["b"])
+            doubles.setdefault(p["b"], []).append(p["a"])
+
+        compte = {k: 0 for k in ("tous",) + ETATS_OF + ("doublon",)}
         retenus = []
         for r in conn.execute(sql_etats, params):
             prod_t = bool(r["n"] and r["t"])
@@ -742,7 +721,11 @@ def list_of_imports(request: Request):
             compte[e] += 1
             if attendu:
                 compte["scan_attendu"] += 1
-            if (not etat or etat == e or (etat == "scan_attendu" and attendu)):
+            double = int(r["id"]) in doubles
+            if double:
+                compte["doublon"] += 1
+            if (not etat or etat == e or (etat == "scan_attendu" and attendu)
+                    or (etat == "doublon" and double)):
                 retenus.append((r["tri"] or "", int(r["id"]), e, prod_t))
         retenus.sort(key=lambda x: (x[0], x[1]), reverse=True)
         total = len(retenus)
@@ -781,6 +764,9 @@ def list_of_imports(request: Request):
         except Exception:
             pass
         machines = _machines_des_of(conn)
+        lies = sorted({j for i in ids for j in doubles.get(i, [])})
+        numeros = {int(r["id"]): r["of_numero"] for r in conn.execute(
+            "SELECT id, of_numero FROM of_imports WHERE id IN (%s)" % ",".join("?" * len(lies)), lies)} if lies else {}
 
     return {
         "total":  total,
@@ -793,6 +779,8 @@ def list_of_imports(request: Request):
                     "etat": etat_de[int(r["id"])][0],
                     "production_terminee": etat_de[int(r["id"])][1],
                     "termine": bool(r["termine"]),
+                    "origine": origine(dict(r)),
+                    "doublons": [{"id": j, "of_numero": numeros.get(j)} for j in doubles.get(int(r["id"]), [])],
                     "dossier": dossiers.get(int(r["id"]))} for r in rows],
     }
 
@@ -1895,7 +1883,6 @@ _OF_ABREGE_RE = re.compile(
     r"|\d{2}(?!\d|[A-Za-z]|/\d{2}))"                                    # « 89 », pas « 07/01 »
     r")+)")
 _OF_SUITE_RE = re.compile(r"(?:[,+&/-]|\bet\b)\s*(\d{2,4})")
-_OF_RACINE_RE = re.compile(r"\b(99\d{5})\b")   # conservé : dédoublonnage à l'import
 _OF_PREFIX_RE = re.compile(r"^\s*OF\s+(.+?)\s*$", re.IGNORECASE)
 
 _OF_SELECT_COLS = (
@@ -3152,6 +3139,16 @@ async def create_of(request: Request):
             "SELECT id FROM of_imports WHERE LOWER(TRIM(of_numero)) = LOWER(TRIM(?))",
             (numero,),
         ).fetchone()
+        if not double:
+            # Le même OF, déjà arrivé d'Access ou d'un PDF sous une autre écriture.
+            from app.services.of_doublons import trouver_of
+            autre = trouver_of(conn, numero, champs.get("reference"))
+            if autre:
+                raise HTTPException(
+                    status_code=409,
+                    detail="L'OF %s existe déjà pour ce produit, écrit « %s ». Ouvrez-le dans la liste, "
+                           "ou tapez un autre numéro pour créer un second OF." % (numero, autre[0]["of_numero"]),
+                )
         if double:
             # On refuse plutôt que de créer un homonyme : deux OF du même numéro
             # rendraient le rapprochement dossier↔OF indécidable, et c'est

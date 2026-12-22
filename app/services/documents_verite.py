@@ -117,6 +117,7 @@ _ORIGINES_LISIBLES = {
     "access_bridge": "Access",
     "manuel": "une saisie manuelle",
     "import_pdf": "l'import d'un PDF",
+    "doublon": "la réunion de deux OF",
 }
 
 
