@@ -591,6 +591,7 @@ RECONSTITUABLES = {
 NON_RELEVES = {
     "messages.non-lus": "personnel : n'a de sens que pour la personne connectée",
     "calendrier.agenda": "personnel : calendriers de la personne connectée",
+    "planning-rh.heures": "se vide à chaque mois de paie : une courbe n'aurait pas de sens",
 }
 
 

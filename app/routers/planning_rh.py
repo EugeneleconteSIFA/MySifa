@@ -1110,8 +1110,37 @@ def _validate_hhmm(val: str, field: str) -> str:
     return f"{hi:02d}:{mi:02d}"
 
 
+# Horaire du vendredi, du samedi et pause (heures pour la paie). Vides : vendredi
+# comme les autres jours, samedi sans horaire prévu.
+_MC_HEURES = ("matin_debut_ven", "matin_fin_ven", "aprem_debut_ven", "aprem_fin_ven",
+              "samedi_debut", "samedi_fin")
+
+
+def _lire_mc_heures(body: dict, actuel: dict) -> dict:
+    """Champs absents du body : valeur en base gardée. Une paire se saisit en entier."""
+    out = {}
+    for k in _MC_HEURES:
+        if k in body:
+            v = str(body.get(k) or "").strip()
+            out[k] = _validate_hhmm(v, k) if v else None
+        else:
+            out[k] = actuel.get(k)
+    for i in range(0, len(_MC_HEURES), 2):
+        if bool(out[_MC_HEURES[i]]) != bool(out[_MC_HEURES[i + 1]]):
+            raise HTTPException(400, "Horaire incomplet — saisir le début et la fin, ou laisser les deux vides.")
+    try:
+        out["pause_min"] = int(body.get("pause_min", actuel.get("pause_min", 20)))
+    except (TypeError, ValueError):
+        out["pause_min"] = -1
+    if not 0 <= out["pause_min"] <= 180:
+        raise HTTPException(400, "Pause invalide — valeur entre 0 et 180 minutes.")
+    return out
+
+
 def _rh_machine_config_row_to_dict(row) -> dict:
     return {
+        **{k: row[k] for k in _MC_HEURES},
+        "pause_min":        int(row["pause_min"] if row["pause_min"] is not None else 20),
         "machine_id":       row["machine_id"],
         "matin_actif":      int(row["matin_actif"] or 0),
         "matin_debut":      row["matin_debut"] or "05:00",
@@ -1164,6 +1193,8 @@ def list_machine_configs(request: Request):
                 "nuit_debut":      "21:00",
                 "nuit_fin":        "05:00",
                 "mode_alternance": "identique",
+                **{k: None for k in _MC_HEURES},
+                "pause_min":       20,
                 "updated_at":      None,
             })
     return {"configs": out}
@@ -1178,6 +1209,8 @@ async def set_machine_config(machine_id: int, request: Request):
       matin_actif, matin_debut, matin_fin
       aprem_actif, aprem_debut, aprem_fin
       nuit_actif, nuit_debut, nuit_fin
+      matin_debut_ven, matin_fin_ven, aprem_debut_ven, aprem_fin_ven
+      samedi_debut, samedi_fin, pause_min
       mode_alternance : 'identique' | 'alterne'
     """
     editor = _require_atelier_edit(request)
@@ -1214,6 +1247,8 @@ async def set_machine_config(machine_id: int, request: Request):
         ).fetchone()
         if not mac:
             raise HTTPException(404, "Machine non trouvée")
+        actuel = conn.execute("SELECT * FROM rh_machine_config WHERE machine_id=?", (machine_id,)).fetchone()
+        heures = _lire_mc_heures(body, dict(actuel) if actuel else {})
         conn.execute(
             """INSERT INTO rh_machine_config
                    (machine_id, matin_actif, matin_debut, matin_fin,
@@ -1240,6 +1275,10 @@ async def set_machine_config(machine_id: int, request: Request):
                 mode,
             ),
         )
+        conn.execute(
+            f"UPDATE rh_machine_config SET {', '.join(k + '=?' for k in heures)} WHERE machine_id=?",
+            (*heures.values(), machine_id),
+        )
         conn.commit()
 
     try:
@@ -1252,6 +1291,7 @@ async def set_machine_config(machine_id: int, request: Request):
                 "matin": {"actif": matin_actif, "debut": matin_debut, "fin": matin_fin},
                 "aprem": {"actif": aprem_actif, "debut": aprem_debut, "fin": aprem_fin},
                 "nuit":  {"actif": nuit_actif,  "debut": nuit_debut,  "fin": nuit_fin},
+                "vendredi_samedi_pause": heures,
                 "mode_alternance": mode,
             },
             ip=request.client.host if request.client else None,

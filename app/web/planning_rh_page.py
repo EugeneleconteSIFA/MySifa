@@ -55,6 +55,7 @@ PLANNING_RH_HTML = r"""<!DOCTYPE html>
 <link rel="stylesheet" href="/static/mysifa_theme.css?v=__V_LABEL__">
 <link rel="stylesheet" href="/static/mysifa_user_chip.css">
 <link rel="stylesheet" href="/static/mysifa_sidebar.css?v=__V_LABEL__">
+<link rel="stylesheet" href="/static/planning_rh_heures.css?v=1">
 <style>
 *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
 /* tokens : static/mysifa_theme.css — ici, seulement les écarts */
@@ -836,7 +837,7 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <script src="/static/mysifa_guides.js?v=2"></script>
 <!-- Adresse de la page : vue, onglet, semaine, horizon, fenêtre ouverte (url-etat.md). -->
 <script src="/static/mysifa_url.js?v=4"></script>
-<script src="/static/planning_rh_url.js?v=5"></script>
+<script src="/static/planning_rh_url.js?v=6"></script>
 <script src="/static/planning_rh_impression.js?v=1"></script>
 <!-- Demandes des employés et motifs d'absence (onglet Demandes). -->
 <script src="/static/planning_rh_demandes.js?v=6"></script>
@@ -846,6 +847,8 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <script src="/static/planning_rh_fermetures.js?v=2"></script>
 <!-- Outils du responsable (génération, publication, notes, équité) et vue employé. -->
 <script src="/static/planning_rh_outils.js?v=3"></script>
+<!-- Heures par salarié pour la paie (vue RH, onglet Heures). -->
+<script src="/static/planning_rh_heures.js?v=1"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
 <script src="/static/chat_widget.js?v=24"></script>
@@ -924,17 +927,18 @@ function getEffectiveCreneaux(mdef){
   if(!cfg) return mdef.creneaux;
   // Postes : hérités des créneaux codés (matin/aprem définissent les mêmes postes).
   const basePostes = (mdef.creneaux[0]&&mdef.creneaux[0].postes)?mdef.creneaux[0].postes:['conducteur'];
-  const baseHoursFri = mdef.creneaux.reduce((acc,cr)=>{acc[cr.key]=cr.hours_fri||null;return acc;},{});
+  // Horaire du vendredi : réglé par machine (vide = comme les autres jours).
+  const ven=k=>cfg[k+'_debut_ven']&&cfg[k+'_fin_ven']?(cfg[k+'_debut_ven']+' – '+cfg[k+'_fin_ven']):null;
   const out=[];
   if(+cfg.matin_actif===1){
     out.push({key:'matin',label:'Matin',
       hours:(cfg.matin_debut+' – '+cfg.matin_fin),
-      hours_fri:baseHoursFri.matin, postes:basePostes});
+      hours_fri:ven('matin'), postes:basePostes});
   }
   if(+cfg.aprem_actif===1){
     out.push({key:'aprem',label:'Après-midi',
       hours:(cfg.aprem_debut+' – '+cfg.aprem_fin),
-      hours_fri:baseHoursFri.aprem, postes:basePostes});
+      hours_fri:ven('aprem'), postes:basePostes});
   }
   if(+cfg.nuit_actif===1){
     out.push({key:'nuit',label:'Nuit',
@@ -1300,7 +1304,7 @@ async function loadData(){
       S.planning=[];
       S.conges=conges?.conges||[];
       // Congés est la seule vue possible en RH → forcer le tab courant
-      if(S.tab!=='conges' && S.tab!=='demandes') S.tab='conges';
+      if(S.tab!=='conges' && S.tab!=='demandes' && S.tab!=='heures') S.tab='conges';
     } else {
       const [pers,plan,conges,mcfgs]=await Promise.all([
         api('/personnel').catch(()=>({personnel:[]})),
@@ -1641,6 +1645,7 @@ function _applyViewPermissions(){
     S.isReadOnlyAdmin = S.hasRH && !S.canEditRH;
     if(S.tab==='planning') S.tab='conges';
   } else {
+    if(S.tab==='heures') S.tab='planning';
     S.isEditor = S.canEditAtelier;
     const isAdminRole = ['administration','administration_ventes','administration_technique','comptabilite'].includes(role);
     S.isReadOnlyAdmin = isAdminRole && S.hasAtelier && !S.canEditAtelier;
@@ -1701,7 +1706,7 @@ function rhMobileToolbarHtml(){
   const rangeLbl=rhMobileRangeLabel();
   const parts=[];
 
-  if(S.tab==='demandes'||S.tab==='equite') return '';
+  if(S.tab==='demandes'||S.tab==='equite'||S.tab==='heures') return '';
   if(isOp){
     parts.push(`<div class="rh-wk-nav">
       <button type="button" onclick="S.opOffset-=S.opViewRange;loadData();" title="Précédent" aria-label="Précédent">${icon('chevron_left',14)}</button>
@@ -1737,7 +1742,7 @@ function renderMobileTopbar(){
   const bar=document.getElementById('rh-mobile-topbar');
   if(!bar)return;
   const isOp=S.user&&!S.isEditor&&!S.isReadOnlyAdmin;
-  const sub=S.tab==='demandes'?'Demandes':S.tab==='equite'?'Équité':(isOp?'Ma semaine':(S.view==='rh'?'RH · Congés & soldes':(S.tab==='conges'?'Congés':'Planning')));
+  const sub=S.tab==='heures'?'RH · Heures':S.tab==='demandes'?'Demandes':S.tab==='equite'?'Équité':(isOp?'Ma semaine':(S.view==='rh'?'RH · Congés & soldes':(S.tab==='conges'?'Congés':'Planning')));
   const toolbar=window.innerWidth<=900?rhMobileToolbarHtml():'';
   bar.innerHTML=`
     <div class="rh-mobile-topbar-row">
@@ -1761,6 +1766,7 @@ function escHtml(s){
 function icon(name,sz=14){
   const icons={
     calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
     umbrella:'<path d="M12 2a10 10 0 0 1 10 10H2A10 10 0 0 1 12 2z"/><line x1="12" y1="12" x2="12" y2="19"/>',
     users:'<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     sun:'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>',
@@ -1817,6 +1823,9 @@ function renderSidebar(){
     ${showCongesTab?`<button class="rh-nav-btn nav-btn${S.tab==='conges'?' active':''}" onclick="setTab('conges')">
       ${icon('umbrella',14)} Congés${S.view==='rh'?' & soldes':''}
     </button>`:''}
+    ${S.view==='rh'?`<button class="rh-nav-btn nav-btn${S.tab==='heures'?' active':''}" onclick="setTab('heures')">
+      ${icon('clock',14)} Heures
+    </button>`:''}
     ${(S.view==='atelier'&&(S.isEditor||S.isReadOnlyAdmin))?`<button class="rh-nav-btn nav-btn${S.tab==='equite'?' active':''}" onclick="setTab('equite')">
       ${icon('users',14)} Équité
     </button>`:''}
@@ -1841,6 +1850,10 @@ function renderHeader(){
   if(S.tab==='demandes'){
     hdr.innerHTML='<div class="rh-hdr-title">Planning <span>RH</span> · Demandes</div>'
       +(S.isEditor||S.isReadOnlyAdmin?`<div class="rh-hdr-right"><select class="rh-annee-sel" onchange="changeAnnee(this.value)">${[S.annee-1,S.annee,S.annee+1].map(y=>`<option value="${y}"${y===S.annee?' selected':''}>${y}</option>`).join('')}</select></div>`:'');
+    return;
+  }
+  if(S.tab==='heures'){
+    hdr.innerHTML='<div class="rh-hdr-title"><span>RH</span> · Heures</div>';
     return;
   }
   if(!isEditor){
@@ -1894,6 +1907,12 @@ function renderContent(){
   if(!c)return;
   if(S.loading){c.innerHTML=`<div class="rh-loading"><div class="rh-spinner"></div> Chargement…</div>`;renderModals();return;}
   if(S.tab==='demandes'){c.innerHTML='';c.appendChild(buildDemandesTab());renderModals();return;}
+  if(S.tab==='heures'&&S.view==='rh'){
+    // Le tableau est reconstruit à chaque action : garder la position de lecture.
+    const y=c.scrollTop, yw=window.scrollY;
+    c.innerHTML='';c.appendChild(buildHeuresTab());c.scrollTop=y;window.scrollTo(0,yw);
+    renderModals();return;
+  }
   if(!S.isEditor && !S.isReadOnlyAdmin){
     c.innerHTML='';
     // Ordinateur : vue employé en cartes (planning_rh_outils.js) ; téléphone : vue historique.
@@ -2945,6 +2964,9 @@ async function saveMachineConfig(){
         matin_actif:d.matin_actif, matin_debut:d.matin_debut, matin_fin:d.matin_fin,
         aprem_actif:d.aprem_actif, aprem_debut:d.aprem_debut, aprem_fin:d.aprem_fin,
         nuit_actif:d.nuit_actif,   nuit_debut:d.nuit_debut,   nuit_fin:d.nuit_fin,
+        matin_debut_ven:d.matin_debut_ven||'', matin_fin_ven:d.matin_fin_ven||'',
+        aprem_debut_ven:d.aprem_debut_ven||'', aprem_fin_ven:d.aprem_fin_ven||'',
+        samedi_debut:d.samedi_debut||'', samedi_fin:d.samedi_fin||'', pause_min:d.pause_min,
         mode_alternance:d.mode_alternance
       })
     });
@@ -2994,6 +3016,8 @@ function buildMachineConfigModal(){
   }
 
   const modeIdentique = d.mode_alternance!=='alterne';
+  const champCourt=(cle,lbl,ph)=>`<div class="rh-field" style="margin:0"><label>${lbl}</label>
+    <input type="text" inputmode="numeric" placeholder="${ph}" value="${escHtml(d[cle]==null?'':d[cle])}" oninput="S.machineConfigDraft['${cle}']=this.value"></div>`;
 
   const ov=document.createElement('div'); ov.className='rh-modal-ov';
   ov.addEventListener('mousedown',e=>{if(e.target===ov){S.modal=null;render();}});
@@ -3016,6 +3040,15 @@ function buildMachineConfigModal(){
     ${shiftBlock('matin','Équipe matin')}
     ${shiftBlock('aprem','Équipe après-midi')}
     ${shiftBlock('nuit','Équipe nuit (3×8)')}
+    <div style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--bg)">
+      <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:10px">Vendredi, samedi et pause</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        ${champCourt('matin_debut_ven','Vendredi matin : début','idem')}${champCourt('matin_fin_ven','Vendredi matin : fin','idem')}
+        ${champCourt('aprem_debut_ven','Vendredi après-midi : début','idem')}${champCourt('aprem_fin_ven','Vendredi après-midi : fin','idem')}
+        ${champCourt('samedi_debut','Samedi : début','aucun')}${champCourt('samedi_fin','Samedi : fin','aucun')}
+        ${champCourt('pause_min','Pause déduite (min)','20')}
+      </div>
+    </div>
     <div style="border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-top:10px;background:var(--bg)">
       <div style="font-size:12px;font-weight:600;color:var(--text);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px">
         Mode d'alternance
@@ -3057,11 +3090,12 @@ function renderModals(){
   }else if(S.modal==='my_maint_detail'){
     const m=buildMyMaintDetailModal();
     mr.innerHTML=''; if(m)mr.appendChild(m);
-  }else if(['demande','refus','motifs','seuils','generer','publication','note','fermetures'].includes(S.modal)){
+  }else if(['demande','refus','motifs','seuils','generer','publication','note','fermetures','heures_jour','heures_recup','heures_reglages'].includes(S.modal)){
     // Saisies libres relues depuis l'état : reconstruire ne perd rien.
     const fab={demande:buildDemandeModal,refus:buildRefusModal,motifs:buildMotifsModal,seuils:buildSeuilsModal,
       generer:buildGenererModal,publication:buildPublicationModal,note:buildNoteModal,
-      fermetures:buildFermeturesModal}[S.modal];
+      fermetures:buildFermeturesModal,heures_jour:buildHeuresJourModal,heures_recup:buildHeuresRecupModal,
+      heures_reglages:buildHeuresReglagesModal}[S.modal];
     const m=fab();
     mr.innerHTML=''; if(m)mr.appendChild(m);
   }else{
@@ -3080,7 +3114,7 @@ function toast(msg,type='success'){
 }
 
 // ── Actions ────────────────────────────────────────────
-var PRH_VALID_TABS=['planning','conges','demandes','equite'];
+var PRH_VALID_TABS=['planning','conges','demandes','equite','heures'];
 function _readPrhTab(){
   try{var h=(location.hash||'').replace(/^#/,'').trim();
     if(PRH_VALID_TABS.indexOf(h)!==-1)return h;}catch(e){}
@@ -3090,6 +3124,7 @@ function setTab(t, opts){
   var silent=!!(opts&&opts.silent);
   // La vue RH ne propose que l'onglet Congés — bloquer la bascule vers Planning
   if(S.view==='rh' && t==='planning') t='conges';
+  if(S.view!=='rh' && t==='heures') t='planning';
   S.tab=t;
   // L'adresse (?onglet=) suit l'écran : static/planning_rh_url.js.
   closeSidebar();
