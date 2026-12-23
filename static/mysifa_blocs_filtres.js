@@ -62,6 +62,7 @@
     "prod.ensemble.sanity": PROD,
     "prod.ensemble.quantites": PROD,
     "prod.ensemble.temps": PROD,
+    "prod.ensemble.donnees-machine": [PERIODE],
     "prod.ensemble.par-dossier": PROD,
     "prod.ensemble.par-operateur": PROD,
     "prod.ensemble.par-machine": PROD,

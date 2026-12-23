@@ -17430,6 +17430,11 @@ function _prodVueCss(){
     +'.pv-lib{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);font-weight:600}'
     +'.pv-pt{width:6px;height:6px;border-radius:50%;background:var(--c);display:inline-block}'
     +'.pv-val{font-size:16px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}'
+    +'.pm-bloc{margin-bottom:14px}'
+    +'.pm-tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}'
+    +'.pm-sous{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}'
+    +'.pm-causes{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:11px;color:var(--muted)}'
+    +'.pm-causes b{color:var(--text);font-variant-numeric:tabular-nums}.pm-sans,.pm-sans b{color:var(--danger)}'
     +'.ps-c-cal{color:var(--c4)}.ps-c-prod{color:var(--success)}.ps-c-arr{color:var(--danger)}.ps-c-nul{color:var(--muted)}'
     +'.ps-met{position:relative;min-width:110px}'
     +'.ps-met-barre{position:absolute;left:8px;right:8px;bottom:5px;height:3px;border-radius:2px;background:var(--border)}'
@@ -18204,7 +18209,18 @@ function buildParams(){
 }
 
 async function loadHist(){const d=await api('/api/dashboard/historique?'+buildParams());if(d)S.historique=d;}
-async function loadProd(){const d=await api('/api/dashboard/production?'+buildParams());if(d)S.production=d;}
+// Données machine (automate) : affichées à côté des chiffres des saisies, elles
+// n'entrent dans aucun calcul. Une panne de ce côté ne bloque pas la page.
+async function _machinePeriode(qs){
+  if(!canViewAllProd(S.user)) return [];
+  try{ const d=await api('/api/machine/periode?'+qs); return (d&&d.machines)||[]; }catch(e){ return []; }
+}
+async function loadProd(){
+  const qs=buildParams();
+  const [d,pm]=await Promise.all([api('/api/dashboard/production?'+qs),_machinePeriode(qs)]);
+  if(d)S.production=d;
+  S.machinePeriode=pm;
+}
 async function loadRetourProd(patch){
   // Retour de production — meme API que le reste du module, meme rendu partage
   // (static/mysifa_retour_prod.js). Ne jamais reimplementer le rendu ici :
@@ -18243,6 +18259,12 @@ async function loadRetourProd(patch){
       ]);
       st.feuille = feuille;
       st.frise = frise;
+      // Mêmes dates et même machine que la feuille (la veille travaillée quand
+      // aucun filtre n'est posé).
+      const f = S.fv || {}, du = f.date_from || f.date_to || rpHier(), au = f.date_to || f.date_from || rpHier();
+      const qm = new URLSearchParams({date_from:du, date_to:au});
+      (st.machine ? [st.machine] : (f.machines||[])).forEach(m=>qm.append('machine',m));
+      st.machinePeriode = await _machinePeriode(qm);
     } else {
       const d = await api('/api/rapports-prod/comptes-rendus?'+qs
                           +'&machine='+encodeURIComponent(st.machine||''));
@@ -18998,6 +19020,9 @@ function renderMpmKpis(){
       'quantites'));
   }
 
+  if((S.machinePeriode||[]).length) _prodVueCss();
+  (S.machinePeriode||[]).forEach(function(m){ parts.push(_pmBloc(m, true)); });
+
   // 3. Qualite de saisie -----------------------------------------------
   if(S.historique && S.historique.sanity && !isCommercial(S.user)){
     const sc = renderSanity(S.historique.sanity);
@@ -19404,7 +19429,8 @@ function renderRetourProd(){
       toast: (m,t)=>{ try{ showToast(m,t); }catch(e){} },
       onSaved: ()=>rpMaj({})
     });
-    return h('div',null, barre, messageErreur, frag);
+    _prodVueCss();
+    return h('div',null, barre, messageErreur, ...(st.machinePeriode||[]).map(m=>_pmBloc(m)), frag);
   }
 
   // Vue liste : recherche libre (tout dossier) + dossiers clotures sur la periode.
@@ -19738,6 +19764,73 @@ function makeCollapsibleSection(titleNode, contentNode, storageKey, defaultOpen,
   );
 }
 
+// ── Données machine : ce que l'automate a mesuré ───────────────────────
+// Totaux de /api/machine/periode ou /api/machine/dossier. Affichage seulement.
+function _pmMin(s){ return fMin(Math.round(Number(s||0)/60)); }
+function _pmTuiles(t){
+  const tuile = (lib, val, c, sous) => h('div',{className:'pv-tuile',style:'--c:'+c},
+    h('div',{className:'pv-lib'}, h('i',{className:'pv-pt'}), lib),
+    h('div',{className:'pv-val'}, val),
+    sous ? h('div',{className:'pm-sous'}, sous) : null);
+  const n = Number(t.arrets_nb||0), q = Number(t.a_qualifier||0);
+  return h('div',{className:'pm-tuiles'},
+    tuile('Métrage', t.metres==null ? '—' : fN(t.metres)+' m', 'var(--accent)'),
+    tuile('Vitesse en marche', t.vitesse==null ? '—' : fN(t.vitesse)+' m/min', 'var(--warn)'),
+    tuile('Marche', _pmMin(t.marche_s), 'var(--success)',
+      t.taux_marche==null ? null : Math.round(t.taux_marche*100)+' % du temps'),
+    tuile('Arrêts', _pmMin(t.arret_s), 'var(--danger)',
+      n+' arrêt'+(n>1?'s':'')+(q ? ' · '+q+' sans cause' : '')),
+    tuile('Calage', _pmMin(t.calage_s), 'var(--c4)'));
+}
+function _pmNotes(x){
+  const l = [];
+  if(x.donnees_depuis) l.push('Données depuis le '+x.donnees_depuis);
+  if(Number(x.totaux.sans_donnees_s||0) >= 60) l.push('Sans données : '+_pmMin(x.totaux.sans_donnees_s));
+  return l.length ? h('span',{className:'pv-hors'}, l.join(' · ')) : null;
+}
+// `capturable` : nom de bloc du widget d'accueil, sur la Vue d'ensemble seule.
+function _pmBloc(m, capturable){
+  const t = m.totaux;
+  const causes = (m.causes||[]).filter(c=>c.duree_s >= 60);
+  return h('div',Object.assign({className:'pv-groupe pm-bloc'}, capturable ? {
+      'data-bloc':'prod.ensemble.donnees-machine',
+      'data-bloc-objet':m.machine, 'data-bloc-objet-libelle':m.machine,
+      'data-bloc-valeur-metrage':t.metres==null?'—':fN(t.metres)+' m','data-bloc-nombre-metrage':String(t.metres||0),
+      'data-bloc-valeur-vitesse':t.vitesse==null?'—':fN(t.vitesse)+' m/min','data-bloc-nombre-vitesse':String(t.vitesse||0),
+      'data-bloc-valeur-marche':_pmMin(t.marche_s),'data-bloc-nombre-marche':String(Math.round(t.marche_s/60)),
+      'data-bloc-valeur-arrets':_pmMin(t.arret_s),'data-bloc-nombre-arrets':String(Math.round(t.arret_s/60)),
+      'data-bloc-valeur-calage':_pmMin(t.calage_s),'data-bloc-nombre-calage':String(Math.round(t.calage_s/60))} : {}),
+    h('div',{className:'pv-titre','data-bloc-entete':''}, iconEl('activity',11),
+      ' Données machine · '+m.machine, _pmNotes(m)),
+    _pmTuiles(t),
+    causes.length ? h('div',{className:'pm-causes'}, h('span',null,'Arrêts par cause'),
+      ...causes.map(c=>h('span',{className:c.code?'':'pm-sans'},
+        String(c.libelle).replace(/^\s*\d+\s*-\s*/,'')+' ', h('b',null,_pmMin(c.duree_s))))) : null);
+}
+// Même encart dans une fiche de synthèse : machine, jour, opérateur.
+function _pmFiche(type, key){
+  return (S.machinePeriode||[]).map(m=>{
+    const t = type==='machine' ? (m.machine===key ? m.totaux : null)
+      : ((type==='day' ? m.par_jour : m.par_operateur)||{})[key];
+    return t ? _pmBloc({machine:m.machine, totaux:t}) : null;
+  }).filter(Boolean);
+}
+// Fiche dossier : tous ses passages, chargés à part. Relu à chaque chargement
+// de la période, pour que le dossier en cours avance.
+function _pmDossier(no, cible){
+  if(!canViewAllProd(S.user)) return;
+  const c = S.pmDossierCache;
+  const poser = l=>{ cible.replaceChildren(...l.map(m=>_pmBloc(m))); };
+  if(c && c.no===no && c.src===S.machinePeriode){ poser(c.l); return; }
+  if(c && c.no===no) poser(c.l);
+  const src = S.machinePeriode;
+  api('/api/machine/dossier?no_dossier='+encodeURIComponent(no)).then(d=>{
+    const l = (d&&d.machines)||[];
+    S.pmDossierCache = {no, src, l};
+    poser(l);
+  }).catch(()=>{});
+}
+
 function renderProdKpis(){
   // Portrait telephone : fil vertical de cartes, un seul axe de synthese
   // a la fois. Voir le bloc « MyProd > Production — portrait telephone ».
@@ -19804,6 +19897,7 @@ function renderProdKpis(){
     ));
   }
   if(bandeau.length) parts.push(h('div',{className:'pv-bandeau'}, ...bandeau));
+  (S.machinePeriode||[]).forEach(m=>parts.push(_pmBloc(m, true)));
 
   // ── SYNTHÈSE DÉTAILLÉE — sous-onglets Machines / Repiquage ───────
   const activeSubTab = _prodSynthTabGet(hasRep, onlyRep);
@@ -19861,6 +19955,8 @@ function renderProdKpis(){
         'Retour de prod', iconEl('chevron-right',12)));
     const zone = h('div');
     _psDetailCharger(sel, zone, outils);
+    const zoneMachine = h('div');
+    _pmDossier(sel, zoneMachine);
     return h('article',{className:'card ps-fiche','aria-label':'Dossier '+sel},
       h('div',{className:'ps-fiche-tete'},
         h('div',{style:{minWidth:0}},
@@ -19870,6 +19966,7 @@ function renderProdKpis(){
           h('div',{className:'ps-fiche-client'}, prodSynthCleanClient(r.client) || '—'),
           machines.length ? h('div',{className:'ps-fiche-meta'}, machines.join(' · ')) : null),
         outils),
+      zoneMachine,
       zone);
   }
 
@@ -19914,6 +20011,7 @@ function renderProdKpis(){
         carte('Calage', fMin(tot.calage_min), 'var(--c4)'),
         carte('Production', fMin(tot.prod_min), 'var(--success)'),
         carte('Arrêts', fMin(tot.arret_min), 'var(--danger)')),
+      ..._pmFiche(type, key),
       h('div',{className:'dp-titre'},'Sessions ',h('span',{className:'dp-n'},String(lignes.length))),
       h('div',{className:'dp-wrap dp-haut'},h('table',{className:'dp-t'},
         h('thead',null,h('tr',null,th('Jour'),type!=='operator'?th('Opérateur'):null,type!=='machine'?th('Machine'):null,

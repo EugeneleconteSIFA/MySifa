@@ -863,6 +863,26 @@
         });
       });
     },
+    // Données de l'automate : mêmes valeurs que _pmBloc (mysifa_prod_core.js).
+    "prod.ensemble.donnees-machine": function (ctx) {
+      return periodeProd(ctx).then(function (p) {
+        var q = new URLSearchParams({ date_from: p.from, date_to: p.to });
+        q.append("machine", String(ctx.objet || ""));
+        return ctx.json("/api/machine/periode?" + q.toString());
+      }).then(function (d) {
+        var m = ((d && d.machines) || [])[0];
+        if (!m) return r({ metrage: "—", vitesse: "—", marche: "—", arrets: "—", calage: "—" });
+        var t = m.totaux, mn = function (s) { return Math.round(Number(s || 0) / 60); };
+        return r({
+          metrage: t.metres == null ? "—" : fN(t.metres) + " m",
+          vitesse: t.vitesse == null ? "—" : fN(t.vitesse) + " m/min",
+          marche: fMin(mn(t.marche_s)), arrets: fMin(mn(t.arret_s)), calage: fMin(mn(t.calage_s))
+        }, {
+          metrage: t.metres || 0, vitesse: t.vitesse || 0,
+          marche: mn(t.marche_s), arrets: mn(t.arret_s), calage: mn(t.calage_s)
+        });
+      });
+    },
     // MyProd › Outils › Vue générale (mysifa_prod_outils.js, refsMachine).
     "prod.outils.machine": function (ctx) {
       return outilsEnPlace(ctx).then(function (ms) {

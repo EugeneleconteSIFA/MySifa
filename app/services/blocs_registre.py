@@ -283,6 +283,13 @@ BLOCS: dict[str, Bloc] = {
         acces="prod",
         series=(("calage", "-"), ("production", "+"), ("arrets", "-")),
     ),
+    # Mesures de l'automate, une carte par machine qui en a une.
+    "prod.ensemble.donnees-machine": Bloc(
+        appli="prod", libelle="Données machine", url="/prod?page=production", type="objet",
+        valeurs=(("metrage", "Métrage (m)"), ("vitesse", "Vitesse en marche (m/min)"),
+                 ("marche", "Marche (min)"), ("arrets", "Arrêts (min)"), ("calage", "Calage (min)")),
+        acces="prod", objet="machine",
+    ),
     "prod.ensemble.par-dossier": Bloc(
         appli="prod", libelle="Synthèse par dossier", url="/prod?page=production",
         type="tableau", valeurs=(("lignes", "Dossiers"),), acces="prod",

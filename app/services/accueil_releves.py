@@ -565,6 +565,7 @@ RECONSTITUABLES = {
     "prod.rentabilite.verdicts": "recalculable : chaque fiche se refait depuis devis, saisies, MyStock et factures",
     "prod.ensemble.quantites": "série par jour en base (by_day de /api/dashboard/production)",
     "prod.ensemble.temps": "série par jour en base (by_day de /api/dashboard/production)",
+    "prod.ensemble.donnees-machine": "arrêts et compteur horodatés dans les bases de données machine",
     "prod.ensemble.sanity": "recalculable sur les saisies datées de MyProd",
     "prod.erreurs.score": "recalculable sur les saisies datées de MyProd",
     "prod.erreurs.kpis": "recalculable sur les saisies datées de MyProd",
