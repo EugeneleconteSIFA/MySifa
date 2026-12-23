@@ -255,6 +255,21 @@ def derniere_production(conn, *, no_dossier: str, machine_nom: str, machine_id: 
     return {"outil": outil, "date": row["dt"], "dossier": row["dossier"], "machine": row["machine"]}
 
 
+def _marquer_hs(conn, natures: List[Dict[str, Any]]) -> None:
+    """Pose `hs` sur chaque outil proposé : remonter un outil signalé HS doit
+    se voir avant de démarrer. Jamais bloquant."""
+    from app.services import outils_parc
+    try:
+        for n in natures:
+            proposes = [n["en_place"], (n["derniere_production"] or {}).get("outil")]
+            proposes += [ligne["prevu"] for ligne in n["lignes"]]
+            for o in proposes:
+                if o and o.get("id"):
+                    o["hs"] = outils_parc.hs_en_cours(conn, o["id"])
+    except sqlite3.Error:
+        pass
+
+
 def contexte(conn, *, no_dossier: str, machine: Dict[str, Any]) -> Dict[str, Any]:
     """Ce que l'écran « Démarrer un dossier » propose, nature par nature."""
     natures = types_au_demarrage(conn)
@@ -302,6 +317,7 @@ def contexte(conn, *, no_dossier: str, machine: Dict[str, Any]) -> Dict[str, Any
             } if derniere else None),
             "lignes": lignes,
         })
+    _marquer_hs(conn, sortie)
     return {
         "natures": sortie,
         "fiche": {"id": fiche["id"], "reference": fiche.get("reference")} if fiche else None,

@@ -1501,7 +1501,8 @@ body.has-topbar .fab-main{padding-top:74px}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/fabrication_url.js?v=8"></script>
 <!-- Plaque confirmée au démarrage du dossier. -->
-<script src="/static/fabrication_outils_demarrage.js?v=4"></script>
+<script src="/static/fabrication_outils_hs.js?v=1"></script>
+<script src="/static/fabrication_outils_demarrage.js?v=5"></script>
 <!-- Historique des pesées par front et widget Poids de colle (bouton du dock). -->
 <script src="/static/mysifa_pesees.js?v=7"></script>
 <!-- Onglet Aide machine : documentation, diagnostic IA, fiches atelier. -->
@@ -1657,6 +1658,7 @@ let S = {
   // Changement d'outil : declenche par la nature portee par le code
   // (operation_codes.outil_type), jamais par une liste de codes ecrite ici.
   showOutilModal: false,
+  outilsHs: null,           // fenêtre « Signaler un outil HS » (fabrication_outils_hs.js)
   outilOp: null,            // {code, label} de l'operation deja enregistree
   outilCtx: null,           // {saisie_id, outil_type, type_label, dernier_metrage, outil_actuel}
   outilMetrage: '',
@@ -1857,7 +1859,7 @@ function fscTypeRequisLabel(t){
 }
 
 function fabIsModalOpen(){
-  if(S.showRelais || S.showDossierPicker || S.showFictifModal || S.showDebutModal || S.showFinModal || S.showCommentModal || S.metrageCorr || S.showAnnulModal || S.showTracaCommentModal || S.showRepiquageEditModal || S.showOpCommentModal || S.showOutilModal || S.showCompteurCalage || S.confirmCompteur || S.repiquageAttentionOpen || S.repiquageEditParamOpen || S.repiquageAdjustOpen || S.repiquageTeteSortieOpen) return true;
+  if(S.showRelais || S.showDossierPicker || S.showFictifModal || S.showDebutModal || S.showFinModal || S.showCommentModal || S.metrageCorr || S.showAnnulModal || S.showTracaCommentModal || S.showRepiquageEditModal || S.showOpCommentModal || S.showOutilModal || S.outilsHs || S.showCompteurCalage || S.confirmCompteur || S.repiquageAttentionOpen || S.repiquageEditParamOpen || S.repiquageAdjustOpen || S.repiquageTeteSortieOpen) return true;
   try{
     const mr = document.getElementById('mroot');
     if(mr && mr.firstElementChild) return true;
@@ -2945,6 +2947,8 @@ function renderSidebar(){
       h('div',{className:'fab-sidebar-sub'},'by __APP_ORG_NAME__')
     ),
     h('div',{className:'fab-sidebar-list'},...groups),
+    // Hors de la liste qui défile : visible à tout moment du dossier.
+    boutonOutilHs(),
     // Sélecteur de machine du jour : au-dessus du pied commun.
     renderMachineSwitcher(),
     fabSidebarFooter(machineName)
@@ -8769,6 +8773,7 @@ function peuplerResultatsOutil(role){
     },
       h('span',{className:'fab-outil-num'}, o.numero),
       o.label ? h('span',{className:'fab-outil-lbl'}, o.label) : null,
+      o.hs ? outilHsBadge(o.hs) : null,
       h('span',{className:'fab-outil-badge'},
         OUTIL_ORIGINE_LABEL[o.origine] || o.origine)
     ));
@@ -11076,6 +11081,7 @@ function render(){
   }
 
   if(S.showOutilModal) root.appendChild(renderOutilModal());
+  if(S.outilsHs) root.appendChild(renderOutilsHsModal());
   if(!S.showDebutModal && !S.showFinModal && !S.showRelais && !S.showOutilModal && !S.showCompteurCalage)
     S.releveMachinePour = null;
 

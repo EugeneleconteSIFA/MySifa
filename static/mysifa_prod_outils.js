@@ -1027,7 +1027,7 @@
     liste.forEach(function (c) {
       var ou = c.origine === 'rvgi' ? 'Dans RVGI' : ((c.origine === 'fiche'
         ? 'Sur la fiche'
-        : (c.moment === 'demontage' ? 'Au démontage' : 'Au montage')
+        : (c.moment === 'demontage' ? 'Au démontage' : c.moment === 'production' ? 'En cours de dossier' : 'Au montage')
           + (c.machine ? ' · ' + c.machine : '') + (c.dossier ? ' · ' + c.dossier : ''))
         + (c.etat ? ' · ' + c.etat.charAt(0).toLowerCase() + c.etat.slice(1) : ''));
       zone.appendChild(el('div', { className: 'pout-com' }, [
