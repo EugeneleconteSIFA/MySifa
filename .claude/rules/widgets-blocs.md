@@ -68,9 +68,15 @@ vérifie que page et source fournissent le ton déclaré.
 
 **Précisions sous les valeurs** (décision du 23/12/2026) : quatrième argument
 de `r()`, `[{texte, cle}]`, toujours affiché, indicateurs déjà épinglés
-compris. Une note dont la `cle` est une valeur affichée est omise. Sert à la
-carte d'une machine : état de l'automate en badge, « Saisie : Production ·
-dossier … » dessous (`carte_etat()` de `machine_suivi.py`).
+compris. Une note dont la `cle` est une valeur affichée est omise. Sert à dire
+qu'un automate est muet et que l'état montré est celui des saisies.
+
+**Une source à la fois** (décision du 23/12/2026) : la carte d'une machine
+reliée à un automate se lit d'après l'automate (défaut) ou d'après les saisies,
+au choix, filtre `bloc_source` (`carte_etat()` de `machine_suivi.py`). Le choix
+n'est pas proposé pour une machine sans automate (`facultatif: true` dans
+`mysifa_blocs_filtres.js`) ; `boutons: true` l'affiche en boutons. Un badge
+d'état ne redonne jamais la durée : « Depuis » la porte.
 
 **Appli du bloc** : chaque `appli` du registre a son entrée dans `APPLIS`
 (libellé, icône, teinte `accent` / `c1`…`c4` du thème). L'indicateur en tire

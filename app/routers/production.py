@@ -551,7 +551,7 @@ def machine_status(request: Request):
                 result[mkey]['direct'] = d
         except Exception:
             pass
-        # Indicateur d'accueil : l'automate en principal, la saisie en dessous.
+        # Indicateur d'accueil : l'automate et la saisie, au choix de l'utilisateur.
         r_m = result[mkey]
         r_m['carte'] = carte_etat(r_m.get('direct'), status_label, ton_statut_machine(status_key),
                                   r_m['duree_min'])

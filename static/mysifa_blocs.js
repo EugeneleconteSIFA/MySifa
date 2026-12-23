@@ -852,7 +852,7 @@
               '<input type="checkbox" data-cle="' + esc(v.cle) + '"' + (rang >= 0 ? " checked" : "") + ">" +
               (rang >= 0 ? '<span class="cap-num">' + (rang + 1) + "</span>" : "") +
               "<span>" + esc(v.libelle) + "</span>" +
-              '<span class="cap-cur">' + esc(actuelles[v.cle] != null && actuelles[v.cle] !== "" ? actuelles[v.cle] : "—") + "</span></label>";
+              '<span class="cap-cur" data-cur="' + esc(v.cle) + '">' + esc(actuelles[v.cle] != null && actuelles[v.cle] !== "" ? actuelles[v.cle] : "—") + "</span></label>";
             if (rang >= 0 && v.nombre === false) {
               h += '<div class="cap-sans-alerte">Valeur texte : pas d\'alerte possible.</div>';
             } else if (rang >= 0) {
@@ -898,6 +898,17 @@
           '<button type="button" class="cap-ok" data-act="ok">' + esc(o.bouton) + "</button></div>";
         panneau.innerHTML = h;
         majApercu();
+      }
+
+      /* Valeurs recalculées pour les filtres choisis : la colonne « en ce
+         moment » du questionnaire doit dire la même chose que la carte. */
+      var monPanneau = panneau;
+      function majActuelles(vals) {
+        actuelles = vals || {};
+        Array.prototype.forEach.call(monPanneau.querySelectorAll("[data-cur]"), function (z) {
+          var x = actuelles[z.getAttribute("data-cur")];
+          z.textContent = x != null && x !== "" ? x : "—";
+        });
       }
 
       /* Aperçu : l'indicateur tel qu'il apparaîtra sur l'accueil, avec les
@@ -947,7 +958,8 @@
         if (ici) ici.replaceWith(apercuZone);
         chargerApercu().then(function (ok) {
           if (!ok || !apercuZone || !panneau) return;
-          apercuVue = window.MySifaAccueil.apercu({ w: wApercu(), valeurs: o.apercu.valeurs, nombres: o.apercu.nombres, tons: o.apercu.tons });
+          apercuVue = window.MySifaAccueil.apercu({ w: wApercu(), valeurs: o.apercu.valeurs, nombres: o.apercu.nombres, tons: o.apercu.tons,
+            surValeurs: majActuelles });
           plateau.querySelector(".cap-plateau-c").appendChild(apercuVue.el);
         });
       }
@@ -959,8 +971,19 @@
       }
 
       function dessinerFiltres() {
-        var h = '<div class="cap-lbl">Filtres</div><div class="cap-filtres">';
-        filtres.forEach(function (f) {
+        // Un choix en boutons (source des données) a sa propre section.
+        var h = filtres.filter(function (f) { return f.boutons; }).map(function (f) {
+          return '<div class="cap-lbl">' + esc(f.libelle) + '</div><div class="cap-choix" role="group" aria-label="' + esc(f.libelle) + '">' +
+            f.choix.map(function (c) {
+              var on = c.v === etat.filtres[f.cle];
+              return '<button type="button" data-filtre-btn="' + esc(f.cle) + '" data-v="' + esc(c.v) + '" aria-pressed="' + on + '"' +
+                (on ? ' class="on"' : "") + ">" + esc(c.l) + "</button>";
+            }).join("") + "</div>";
+        }).join("");
+        var autres = filtres.filter(function (f) { return !f.boutons; });
+        if (!autres.length) return h;
+        h += '<div class="cap-lbl">Filtres</div><div class="cap-filtres">';
+        autres.forEach(function (f) {
           var v = etat.filtres[f.cle];
           h += '<div class="cap-filtre"><span class="cap-filtre-l">' + esc(f.libelle) + "</span>";
           if (f.type === "jour") {
@@ -1065,6 +1088,11 @@
         var b = e.target.closest("button");
         if (!b) return;
         if (b.getAttribute("data-act") === "annuler") { fermerPanneau(); return; }
+        if (b.hasAttribute("data-filtre-btn")) {
+          etat.filtres[b.getAttribute("data-filtre-btn")] = b.getAttribute("data-v");
+          dessiner();
+          return;
+        }
         if (b.hasAttribute("data-vue")) { etat.vue = b.getAttribute("data-vue"); dessiner(); return; }
         if (b.hasAttribute("data-taille")) {
           var nt = b.getAttribute("data-taille");
@@ -1117,6 +1145,7 @@
       dessiner();
       var champ = panneau.querySelector("input.cap-nom");
       if (champ) champ.focus();
+      return { valeurs: majActuelles };
     }
 
     /* Description des filtres par bloc (static/mysifa_blocs_filtres.js),
@@ -1143,7 +1172,7 @@
       var objetLib = el.getAttribute("data-bloc-objet-libelle") || null;
       var url = urlCapture();
       chargerFiltres().then(function () {
-        return window.MySifaBlocsFiltres ? window.MySifaBlocsFiltres.preparer(nom, api) : [];
+        return window.MySifaBlocsFiltres ? window.MySifaBlocsFiltres.preparer(nom, api, objet) : [];
       }).catch(function () { return []; }).then(function (filtres) {
       questionnaire({
         bloc: bloc,
@@ -1266,7 +1295,7 @@
     }
 
     window.MySifaBlocs.questionnaire = function (o) {
-      return chargerRegistre().then(function () { questionnaire(o); });
+      return chargerRegistre().then(function () { return questionnaire(o); });
     };
     window.MySifaBlocs.demander = demander;
     window.MySifaBlocs.chargerFiltres = chargerFiltres;

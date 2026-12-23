@@ -16,8 +16,10 @@
  * Types : « periode » (raccourcis de MyProd, ou dates fixes bloc_du/bloc_au),
  * « choix » (une valeur), « multi » (plusieurs valeurs, aucune = « vide »),
  * « jour » (aujourd'hui, ou une date fixe AAAA-MM-JJ).
- * `options(api)` rend [{ v, l }] ; `defaut` est la valeur de la page quand
- * l'adresse n'en porte pas.
+ * `options(api, objet)` rend [{ v, l }] ; `defaut` est la valeur de la page
+ * quand l'adresse n'en porte pas. `boutons` : un « choix » en boutons, dans sa
+ * propre section du questionnaire. `facultatif` : le filtre disparaît pour un
+ * objet qui n'a pas au moins deux options.
  */
 (function () {
   "use strict";
@@ -58,7 +60,21 @@
   };
   var PROD = [PERIODE, MACHINES_PROD];
 
+  // Machine reliée à un automate : ses données ou les saisies (carte_etat,
+  // machine_suivi.py). Le nom de l'automate est celui de Paramètres.
+  var SOURCE_MACHINE = {
+    cle: "bloc_source", libelle: "Source des données", type: "choix", defaut: "machine",
+    boutons: true, facultatif: true,
+    options: function (api, objet) {
+      return api("/api/production/machine-status").then(function (ms) {
+        var ct = ms && ms[objet] && ms[objet].carte;
+        return ct && ct.source ? [{ v: "saisie", l: "Saisies" }, { v: "machine", l: ct.source }] : [];
+      });
+    }
+  };
+
   var FILTRES = {
+    "prod.ensemble.machine": [SOURCE_MACHINE],
     "prod.ensemble.sanity": PROD,
     "prod.ensemble.quantites": PROD,
     "prod.ensemble.temps": PROD,
@@ -136,19 +152,20 @@
   };
 
   /* Options chargées une fois par session de page : la machine de Cohésio 2
-     ne change pas de nom d'une minute à l'autre. */
+     ne change pas de nom d'une minute à l'autre. `objet` : l'objet suivi. */
   var cache = {};
-  function preparer(nom, api) {
+  function preparer(nom, api, objet) {
     var defs = FILTRES[nom];
     if (!defs) return Promise.resolve([]);
     return Promise.all(defs.map(function (f) {
-      var k = nom + "|" + f.cle;
-      if (!cache[k]) cache[k] = Promise.resolve().then(function () { return f.options(api); })
+      var k = nom + "|" + f.cle + "|" + (objet || "");
+      if (!cache[k]) cache[k] = Promise.resolve().then(function () { return f.options(api, objet); })
         .catch(function () { delete cache[k]; return []; });
       return cache[k].then(function (opts) {
-        return { cle: f.cle, libelle: f.libelle, type: f.type, defaut: f.defaut, vide: f.vide, choix: opts };
+        if (f.facultatif && opts.length < 2) return null;
+        return { cle: f.cle, libelle: f.libelle, type: f.type, defaut: f.defaut, vide: f.vide, boutons: f.boutons, choix: opts };
       });
-    }));
+    })).then(function (defsPretes) { return defsPretes.filter(Boolean); });
   }
 
   function params(url) {
