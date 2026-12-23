@@ -261,6 +261,9 @@
     '.mrp-s-pied{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 13px;',
     '  background:var(--bg,#f6f7f9);border-top:1px solid var(--border,#dcdfe4);font-size:12px}',
     '.mrp-s-pied .lien{color:var(--accent,#2563eb);cursor:pointer;font-weight:600;text-decoration:underline}',
+    '.mrp-manque{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 16px;font-size:13px;',
+    '  color:var(--text,#111827);border-bottom:1px solid var(--border,#dcdfe4)}',
+    '.mrp-msg .mrp-manque{justify-content:center;border-bottom:0;padding:5px 0}',
     '.mrp-s-vide{padding:14px 13px;color:var(--muted,#6b7280);font-size:12.5px}',
     '.mrp-introuvable{border:1px solid #f59e0b;background:rgba(245,158,11,.12);color:#b45309;',
     '  border-radius:8px;padding:6px 11px;cursor:pointer;font:inherit;font-size:12px;font-weight:700}',
@@ -414,7 +417,7 @@
     // coche des lignes de commande n'a pas à en porter une.
     var propose = (mode === 'commande' && objet === 'dossier');
     var dossiers = listeDossiers(o.dossiers);
-    var etat = { pieces: [], choix: {}, jeton: 0, ouvertes: 1, ref: '', reliquat: false };
+    var etat = { pieces: [], choix: {}, jeton: 0, ouvertes: o.soldees ? 0 : 1, manque: [], ref: '', reliquat: false };
     var vues = (o.vues || []).filter(function (v) { return v && v.libelle && v.monter; });
 
     // Ce qui est déjà rattaché revient coché. L'enregistrement remplace la
@@ -587,6 +590,7 @@
       minuteur = setTimeout(chercher, 280);
     });
     var sold = $('mrp-sold');
+    if (sold && !etat.ouvertes) { sold.checked = true; sold.parentNode.classList.add('on'); }
     if (sold) sold.addEventListener('change', function () {
       etat.ouvertes = sold.checked ? 0 : 1;
       sold.parentNode.classList.toggle('on', sold.checked);
@@ -616,6 +620,7 @@
       }
       if (jeton !== etat.jeton) return;
       etat.pieces = r.pieces || [];
+      etat.manque = phrasesManque(r);
       var st = $('mrp-st');
       if (st) {
         st.textContent = r.miroir && r.miroir.releve_le
@@ -629,15 +634,34 @@
     // ── Rendu ───────────────────────────────────────────────────────────────
     function cle(p, l) { return p.numero + ':' + (l.ligne == null ? '' : l.ligne); }
 
+    function htmlManque() {
+      return (etat.manque || []).map(function (m) {
+        return '<div class="mrp-manque"><span>' + esc(m.texte) + '</span>' +
+          (m.raison === 'soldee' && etat.ouvertes
+            ? '<button type="button" class="mrp-btn doux" data-voir-soldees="1">Afficher les soldées</button>' : '') +
+          '</div>';
+      }).join('');
+    }
+    corps.addEventListener('click', function (ev) {
+      if (!ev.target.closest('[data-voir-soldees]') || !sold) return;
+      sold.checked = true;
+      sold.dispatchEvent(new Event('change'));
+    });
+
     function peindre() {
       if (!etat.pieces.length) {
-        corps.innerHTML = '<div class="mrp-msg">Aucune pièce ne correspond.<br>' +
-          '<span style="font-size:12px">Le miroir a jusqu\'à douze heures de retard : une pièce saisie ' +
-          'ce matin peut ne pas y être. « Je ne trouve pas » est fait pour ça.</span></div>';
+        var manque = etat.manque || [];
+        // Le retard du miroir n'explique que ce qu'il ne connaît pas.
+        var retard = !manque.length || manque.some(function (m) { return m.raison === 'absente'; });
+        corps.innerHTML = '<div class="mrp-msg">' + (htmlManque() || 'Aucune pièce ne correspond.<br>') +
+          (retard
+            ? '<span style="font-size:12px">Les données de RVGI ont jusqu\'à douze heures de retard : une pièce ' +
+              'saisie ce matin peut ne pas y être.</span>'
+            : '') + '</div>';
         majPied();
         return;
       }
-      var h = '<div class="mrp-l entete" aria-hidden="true">' +
+      var h = htmlManque() + '<div class="mrp-l entete" aria-hidden="true">' +
         '<span class="case"></span><span class="lg">Lg</span><span class="art">Article</span>' +
         (mode === 'commande' ? '<span class="mac"></span>' : '') +
         '<span class="des">Désignation</span><span class="qte">Commandé</span>' +
@@ -972,6 +996,27 @@
     }
   }
 
+  /* Pourquoi une commande tapée n'apparaît pas : le serveur donne la raison,
+     l'écran la dit (23/12/2026). Avant, « Aucune pièce ne correspond » accusait
+     toujours le retard du miroir, alors que la commande était soldée. */
+  function phrasesManque(r) {
+    var par = {};
+    ((r && r.introuvables) || []).forEach(function (x) { (par[x.raison] = par[x.raison] || []).push(x.numero); });
+    var dire = {
+      soldee: ['est soldée dans RVGI.', 'sont soldées dans RVGI.'],
+      supprimee: ['a été supprimée dans RVGI.', 'ont été supprimées dans RVGI.'],
+      sans_ligne: ['n\'a aucune ligne dans RVGI.', 'n\'ont aucune ligne dans RVGI.'],
+      absente: ['n\'est pas dans les données reçues de RVGI.', 'ne sont pas dans les données reçues de RVGI.']
+    };
+    var out = Object.keys(dire).filter(function (k) { return par[k]; }).map(function (k) {
+      var n = par[k];
+      return { raison: k, texte: (n.length > 1 ? 'Les commandes ' + n.slice(0, -1).join(', ') + ' et ' + n[n.length - 1]
+                                               : 'La commande ' + n[0]) + ' ' + dire[k][n.length > 1 ? 1 : 0] };
+    });
+    if (r && r.soldees) out.push({ raison: 'soldee', texte: 'Seules des commandes soldées correspondent.' });
+    return out;
+  }
+
   // ── Résumé sous un champ de formulaire ────────────────────────────────────
 
   async function resume(el, objet, objetId, piece, opts) {
@@ -1146,6 +1191,8 @@
 
     function peindre(r) {
       var h = '';
+      var manque = phrasesManque(r);
+      var soldee = manque.some(function (m) { return m.raison === 'soldee'; });
       pieces.forEach(function (p, i) {
         var pris = p.etat === 'rattache' ? 'déjà rattachée'
                  : (p.etat === 'partiel' ? 'partiellement prise' : '');
@@ -1173,16 +1220,18 @@
              '</div>';
       });
       if (!pieces.length) {
-        h += '<div class="mrp-s-vide">Aucune ' + (mode === 'commande' ? 'commande' : 'BL') +
-             ' ne correspond dans le miroir de RVGI.<br>' +
-             (r && r.miroir && r.miroir.releve_le
+        h += '<div class="mrp-s-vide">' +
+             (manque.map(function (m) { return esc(m.texte); }).join('<br>') ||
+              'Aucun' + (mode === 'commande' ? 'e commande' : ' BL') + ' ne correspond dans les données de RVGI.') + '<br>' +
+             ((!manque.length || manque.some(function (m) { return m.raison === 'absente'; })) && r && r.miroir && r.miroir.releve_le
                ? 'Relevé le ' + String(r.miroir.releve_le).slice(0, 16).replace('T', ' ') +
                  ' — une pièce saisie depuis n\'y est pas.'
                : '') + '</div>';
       }
       h += '<div class="mrp-s-pied">' +
-           (pieces.length || (mode === 'commande' && dossiers().length)
-             ? '<span class="lien" data-lignes="1">Choisir des lignes précises…</span>'
+           (pieces.length || soldee || (mode === 'commande' && dossiers().length)
+             ? '<span class="lien" data-lignes="1">' +
+               (soldee && !pieces.length ? 'Afficher les soldées…' : 'Choisir des lignes précises…') + '</span>'
              : '') +
            '<button type="button" class="mrp-introuvable" data-introuvable="1">' +
            (mode === 'commande' ? 'Commande introuvable' : 'BL introuvable') + '</button>' +
@@ -1197,7 +1246,7 @@
       });
       var lien = boite.querySelector('[data-lignes]');
       if (lien) lien.addEventListener('mousedown', function (ev) {
-        ev.preventDefault(); fermer(); ouvrirComplet();
+        ev.preventDefault(); fermer(); ouvrirComplet(soldee && !pieces.length);
       });
       var intr = boite.querySelector('[data-introuvable]');
       if (intr) intr.addEventListener('mousedown', function (ev) {
@@ -1267,8 +1316,9 @@
       if (texte && o.remplir !== false) input.value = texte;
     }
 
-    function ouvrirComplet() {
+    function ouvrirComplet(soldees) {
       ouvrir({
+        soldees: soldees === true,
         mode: mode, objet: objet, objetId: objetId(), dossierId: dossierId(),
         dossiers: dossiers(), initial: initial(),
         recherche: texteRecherche(),

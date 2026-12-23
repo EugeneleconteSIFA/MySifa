@@ -334,6 +334,11 @@ Si la table d'une jointure obligatoire manque au miroir, `adapter_ecran()`
 renvoie `None` et l'écran n'est pas proposé. L'abandonner en silence rendrait
 l'écran faux, ce qui est pire que de ne pas l'avoir.
 
+**Le sélecteur de commandes dit pourquoi un numéro manque** (23/12/2026) :
+`commandes_introuvables()` rend `soldee`, `supprimee` (plus d'entête active),
+`sans_ligne` ou `absente` pour chaque numéro tapé et non affiché. Le retard du
+miroir n'est invoqué que pour `absente`. Test : `tests/test_rvgi_introuvables.py`.
+
 **Le carnet s'ouvre sur « En cours » seul, pas sur « non soldée ».** Mesuré le
 même jour : les 91 lignes « Partielle » du miroir sont 10 de 2026 — celles que
 RVGI montre — et 81 de 2015 à 2024, sans le moindre BL, dont `orig` et `prod`
