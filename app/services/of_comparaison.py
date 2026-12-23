@@ -223,17 +223,22 @@ def bilan(conn) -> Dict[str, Any]:
 
 # ── OF créé dans Access d'abord ──────────────────────────────────────────
 
+def _quantite_proche(saisie: Any, access: Any) -> bool:
+    s, a = _nombre(saisie), _nombre(access)
+    return s == 0 or s == a or (a > 0 and abs(s - a) <= config.OF_ACCESS_ECART_QTE * a)
+
+
 def of_access_a_completer(conn, numero: Any, reference: Any, quantite: Any) -> Optional[Dict[str, Any]]:
     """L'OF d'Access (pont ou PDF) que la création en cours dans MySifa désigne :
-    même numéro, même produit, même quantité (ou pas encore saisie), à produire,
-    et seul dans ce cas."""
+    même numéro, même produit, quantité vide ou proche (`OF_ACCESS_ECART_QTE`), à
+    produire, et seul dans ce cas."""
     p = produit({"reference": reference})
     if not actif() or not p:
         return None
     trouves = []
     for o in trouver_of(conn, numero, reference):
         l = dict(conn.execute("SELECT * FROM of_imports WHERE id = ?", (o["id"],)).fetchone())
-        if l.get("source") != "mysifa" and produit(l) == p and _nombre(quantite) in (0, _nombre(l["qte_etiquettes"])) \
+        if l.get("source") != "mysifa" and produit(l) == p and _quantite_proche(quantite, l["qte_etiquettes"]) \
                 and _lire(conn, l["id"]) is None and not _produit_fini(conn, l):
             trouves.append(l)
     return trouves[0] if len(trouves) == 1 else None

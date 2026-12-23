@@ -965,7 +965,8 @@ version de référence de tout OF, quel que soit son chemin d'arrivée.
 - Même numéro mais autre produit : rien n'est écrit, l'écart se montre.
 - Une matière réellement différente détache la référence MyStock.
 - OF arrivé d'Access avant la création dans MySifa : `POST /api/of` rejoint cet OF
-  sans question si numéro, produit et quantité (ou quantité vide) sont les mêmes. Quantité
+  sans question si numéro et produit sont les mêmes et la quantité vide ou à moins
+  de 10 % (`OF_ACCESS_ECART_QTE`). Quantité
   différente : second OF « (2) », signalé « Doublon possible ».
 - La saisie d'origine de MySifa est gardée dans `of_comparaisons_access`, posée par
   le pont, la réunion de doublons ou un PDF déposé sur un OF saisi ici. Access qui
@@ -974,3 +975,12 @@ version de référence de tout OF, quel que soit son chemin d'arrivée.
   la liste des OF, présente si l'OF existe des deux côtés (`ecarts_access`).
   Fenêtre `?page=of&comparaison=<id>`, bilan `comparaison=bilan`.
 - Fin du test : `OF_ACCESS_FAIT_FOI=0`. Test : `python3 tests/test_of_comparaison.py`.
+
+## OF d'un marché — `app/services/of_marche.py`
+
+Un marché RVGI vit dans `cdm_entete` / `cdm_ligne`, pas dans les commandes clients.
+`GET /api/of/marche` retrouve la ligne depuis le numéro (« Marché 798- L3 ») et le
+**produit** ; le numéro de ligne ne sert qu'à départager. L'étape 1 la montre avec
+« Reprendre cette quantité », jamais posée d'office : un marché se produit souvent
+en plusieurs fois (795 L1 : 500 000 au marché, 252 000 à l'OF). Test :
+`python3 tests/test_of_marche.py`.
