@@ -338,6 +338,27 @@ check("janvier : report des jours de décembre", ws1["B9"].value, "Report 28-31/
 st, rep = appel(rh.exporter_fiches, Req(), "2026-12")
 check("fiches de tous : un onglet par salarié", len(load_workbook(io.BytesIO(rep.body)).sheetnames), 2)
 
+# ── Fiches en PDF ────────────────────────────────────────────────
+import pdfplumber  # noqa: E402
+st, rep = appel(rh.exporter_fiches, Req(), "2026-12", None, "pdf")
+if os.environ.get("RH_PDF_SORTIE"):
+    open(os.environ["RH_PDF_SORTIE"], "wb").write(rep.body)
+check("PDF : type et nom", (rep.media_type, "fiches_heures_2026-12.pdf" in rep.headers["content-disposition"]), ("application/pdf", True))
+xl = load_workbook(io.BytesIO(appel(rh.exporter_fiches, Req(), "2026-12")[1].body), data_only=True)
+with pdfplumber.open(io.BytesIO(rep.body)) as doc:
+    pages = [p.extract_text() for p in doc.pages]
+check("PDF : une page par salarié, dans l'ordre d'Excel",
+      [w["F2"].value in t and w["G2"].value in t for w, t in zip(xl.worksheets, pages)] + [len(pages)], [True, True, 2])
+manquants = []
+for w, t in zip(xl.worksheets, pages):
+    for n in range(14, 24):
+        v = w[f"G{n}"].value or 0
+        attendu = "" if round(v, 2) == 0 else (f"{v:g} j" if '" j"' in w[f"G{n}"].number_format else f"{v:.2f} h").replace(".", ",")
+        if f"{w[f'F{n}'].value} {attendu}".strip() not in t:
+            manquants.append((w.title, w[f"F{n}"].value, attendu))
+check("PDF : mêmes totaux que l'Excel", manquants, [])
+check("format inconnu refusé", appel(rh.exporter_fiches, Req(), "2026-12", None, "doc")[0], 400)
+
 # ── Récapitulatif ────────────────────────────────────────────────
 rc = load_workbook(io.BytesIO(appel(rh.exporter_recap, Req(), "2026-12")[1].body))
 check("récap : une ligne par salarié, détail joint", (rc.worksheets[0].max_row, rc.sheetnames[1]), (3, "Détail"))
