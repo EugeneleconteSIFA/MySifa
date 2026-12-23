@@ -33,7 +33,7 @@ def _sources(conn) -> List[Any]:
     """Une source par machine : la première active qui a une variable de vitesse."""
     vues, sortie = set(), []
     for s in conn.execute(
-            "SELECT s.id, s.machine_id, m.nom AS machine FROM machine_sources s "
+            "SELECT s.id, s.machine_id, s.libelle, m.nom AS machine FROM machine_sources s "
             "JOIN machines m ON m.id = s.machine_id WHERE s.actif = 1 ORDER BY s.machine_id, s.id"):
         if s["machine_id"] in vues or mj._variable(conn, s["id"], "vitesse") is None:
             continue
@@ -100,7 +100,7 @@ def _jour(texte: Optional[str], defaut: date) -> date:
 def periode(conn, du: Optional[str], au: Optional[str], machines: Optional[List[str]] = None,
             operateurs: Optional[List[str]] = None, dossiers: Optional[List[str]] = None,
             maintenant_ms: Optional[int] = None) -> Dict[str, Any]:
-    """{machines: [{machine, donnees_depuis, totaux, causes, par_jour,
+    """{machines: [{machine, source, donnees_depuis, totaux, causes, par_jour,
     par_operateur}]}, mêmes filtres que le tableau de bord. Une machine sans
     donnée sur la période n'y figure pas. ValueError si une date est illisible."""
     cache = maintenant_ms is None
@@ -136,7 +136,7 @@ def periode(conn, du: Optional[str], au: Optional[str], machines: Optional[List[
             if x["conducteur"]:
                 par_op.setdefault(x["conducteur"].strip(), []).append(x)
         sortie.append({
-            "machine": nom,
+            "machine": nom, "source": (s["libelle"] or "").strip(),
             "donnees_depuis": ms._ms_local(premiere).strftime("%d/%m/%Y %H:%M") if demande <= p_jour else None,
             "totaux": _totaux(segs), "causes": _causes(segs), "par_jour": par_jour,
             "par_operateur": {k: _totaux(v) for k, v in par_op.items()},

@@ -226,6 +226,11 @@ le pre-commit avertit quand un titre de section apparaît sans `data-bloc`.
   widgets suivent tout seuls, filtres capturés compris.
 - **Renommer** : nouveau nom dans `BLOCS`, l'ancien dans `alias=(…)`. Le code
   utilise toujours le nouveau.
+- **Retirer de la page en gardant les indicateurs épinglés** : `retire=True`
+  dans son entrée. Il faut une source ; on ne peut plus le capturer. Cas des
+  Quantités et du Temps de MyProd, remplacés le 23/12/2026 par « Chiffres par
+  machine » (une source par machine : l'automate s'il couvre la période, sinon
+  la saisie).
 - **Supprimer** : retirer l'entrée. Les widgets existants sont retirés à la
   prochaine ouverture de l'accueil, avec un avis.
 

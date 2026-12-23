@@ -17431,6 +17431,27 @@ function _prodVueCss(){
     +'.pv-pt{width:6px;height:6px;border-radius:50%;background:var(--c);display:inline-block}'
     +'.pv-val{font-size:16px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}'
     +'.pm-bloc{margin-bottom:14px}'
+    +'.pc-bloc{flex:999 1 560px}'
+    +'.pc-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}'
+    +'.pc-t th{font-size:10px;font-weight:600;color:var(--muted);text-align:left;padding:3px 10px;white-space:nowrap}'
+    +'.pc-t th.pc-n,.pc-t td[data-lib]{text-align:right}.pc-t th .pv-pt{margin-right:5px}'
+    +'.pc-t td{padding:7px 10px;border-top:1px solid var(--border);color:var(--text)}'
+    +'.pc-t td[data-lib]{font-size:16px;font-weight:800;white-space:nowrap}'
+    +'.pc-nom{font-size:13px;font-weight:700;white-space:nowrap}'
+    +'.pc-nom button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}'
+    +'.pc-nom button:hover{color:var(--accent);text-decoration:underline}'
+    +'.pc-puce{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;'
+    +'background:var(--bg);color:var(--muted);border:1px solid var(--border)}'
+    +'.pc-puce.auto{background:var(--accent-bg);color:var(--accent);border-color:transparent}'
+    +'.pc-note{display:block;margin-top:2px;font-size:10px;font-style:italic;color:var(--muted)}'
+    +'.pc-vide{padding:8px 2px;font-size:12px;color:var(--muted)}'
+    // Téléphone : une carte par machine, quatre chiffres sur deux colonnes.
+    +'@media (max-width:640px){.pc-t,.pc-t tbody{display:block}.pc-t thead{display:none}'
+    +'.pc-t tr{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 0}.pc-t tr+tr{border-top:1px solid var(--border)}'
+    +'.pc-t td{border:0;padding:0}.pc-src{grid-row:1;grid-column:2;text-align:right}'
+    +'.pc-t td[data-lib]{text-align:left;padding:4px 8px;border-left:3px solid var(--c);border-radius:4px;'
+    +'background:color-mix(in srgb,var(--c) 7%,transparent)}'
+    +'.pc-t td[data-lib]::before{content:attr(data-lib);display:block;font-size:10px;font-weight:600;color:var(--muted)}}'
     +'.pm-tuiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}'
     +'.pm-sous{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}'
     +'.pm-causes{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:11px;color:var(--muted)}'
@@ -18953,8 +18974,6 @@ function renderMpmKpis(){
   if(!d) return h('div',{className:'mpm-vide'},'Chargement des données de production…');
   if(d.blocked) return h('div',{className:'mpm-vide'}, d.message);
 
-  const prod = d.produit || {};
-  const tt   = d.temps_totaux || {};
   const byDosAll   = d.by_dossier || d.dossier_times || [];
   const byDosRep   = byDosAll.filter(function(r){ return _isRepMachine(r.machine); });
   const byDosNoRep = byDosAll.filter(function(r){ return !_isRepMachine(r.machine); });
@@ -18992,39 +19011,16 @@ function renderMpmKpis(){
 
   // 2. Les chiffres de la periode --------------------------------------
   if(!onlyRep){
-    const prodInclArrets = Number(tt.production_min||0) + Number(tt.arret_min||0);
-    const vitC = vitSrv(d.vitesse_m_min, d.vitesse_aberrante);
-    const vitesse = vitC.v != null ? vitC.v.toFixed(2) : vitEl(vitC);
-    const kv = function(lbl, val){
-      return h('div',{className:'msf-kv'}, h('dt',null,lbl), h('dd',null,val));
-    };
+    _prodVueCss();
     parts.push(makeCollapsibleSection(
-      _mpmTitre('bar-chart-2','La période',
+      _mpmTitre('activity','Chiffres par machine',
         (hasRep && !onlyRep)
           ? h('span',{style:{fontStyle:'italic',color:'var(--muted)',fontSize:'10px',
                              fontWeight:'400',marginLeft:'6px'}},'(hors repiquage)')
           : null),
-      h('div',null,
-        h('div',{className:'mpm-hero'},
-          h('dl',{className:'mpm-hero-t'},
-            h('dt',null,'Métrage'),
-            h('dd',null, fN(prod.metrage_m||0), h('small',null,'m'))),
-          h('dl',{className:'mpm-hero-t mpm-hero-t--accent'},
-            h('dt',null,'Vitesse'),
-            h('dd',null, vitesse, vitC.v != null ? h('small',null,'m/min') : null))
-        ),
-        h('div',{className:'msf-card'},
-          kv('Dossiers produits', fN(prod.dossiers||0)),
-          kv('Calage',     fMin(tt.calage_min)),
-          kv('Production', fMin(prodInclArrets)),
-          kv('Arrêts',     fMin(tt.arret_min))
-        )
-      ),
+      h('div',{className:'msf-card'}, _pcTableau(byDosNoRep)),
       'quantites'));
   }
-
-  if((S.machinePeriode||[]).length) _prodVueCss();
-  (S.machinePeriode||[]).forEach(function(m){ parts.push(_pmBloc(m, true)); });
 
   // 3. Qualite de saisie -----------------------------------------------
   if(S.historique && S.historique.sanity && !isCommercial(S.user)){
@@ -19791,33 +19787,87 @@ function _pmNotes(x){
   if(Number(x.totaux.sans_donnees_s||0) >= 60) l.push('Sans données : '+_pmMin(x.totaux.sans_donnees_s));
   return l.length ? h('span',{className:'pv-hors'}, l.join(' · ')) : null;
 }
-// `capturable` : nom de bloc du widget d'accueil, sur la Vue d'ensemble seule.
-function _pmBloc(m, capturable){
-  const t = m.totaux;
+function _pmBloc(m){
   const causes = (m.causes||[]).filter(c=>c.duree_s >= 60);
-  return h('div',Object.assign({className:'pv-groupe pm-bloc'}, capturable ? {
-      'data-bloc':'prod.ensemble.donnees-machine',
-      // Le nom proposé pour le widget dit d'où viennent les chiffres : la carte
-      // d'état de la même machine s'appelle déjà « Cohésio 2 ».
-      'data-bloc-objet':m.machine, 'data-bloc-objet-libelle':m.machine+' · données machine',
-      'data-bloc-valeur-metrage':t.metres==null?'—':fN(t.metres)+' m','data-bloc-nombre-metrage':String(t.metres||0),
-      'data-bloc-valeur-vitesse':t.vitesse==null?'—':fN(t.vitesse)+' m/min','data-bloc-nombre-vitesse':String(t.vitesse||0),
-      'data-bloc-valeur-marche':_pmMin(t.marche_s),'data-bloc-nombre-marche':String(Math.round(t.marche_s/60)),
-      'data-bloc-valeur-arrets':_pmMin(t.arret_s),'data-bloc-nombre-arrets':String(Math.round(t.arret_s/60)),
-      'data-bloc-valeur-calage':_pmMin(t.calage_s),'data-bloc-nombre-calage':String(Math.round(t.calage_s/60))} : {}),
-    h('div',{className:'pv-titre','data-bloc-entete':''}, iconEl('activity',11),
+  return h('div',{className:'pv-groupe pm-bloc'},
+    h('div',{className:'pv-titre'}, iconEl('activity',11),
       ' Données machine · '+m.machine, _pmNotes(m)),
-    _pmTuiles(t),
+    _pmTuiles(m.totaux),
     causes.length ? h('div',{className:'pm-causes'}, h('span',null,'Arrêts par cause'),
       ...causes.map(c=>h('span',{className:c.code?'':'pm-sans'},
         String(c.libelle).replace(/^\s*\d+\s*-\s*/,'')+' ', h('b',null,_pmMin(c.duree_s))))) : null);
+}
+// Chiffres de la période, UNE source par machine (demande de Loïc, 23/12/2026 :
+// trois blocs qui ne comptaient pas la même chose ne se lisaient plus).
+// L'automate quand il couvre toute la période, sinon la saisie : commencé en
+// cours de période, son total serait plus petit sans que rien ne le dise.
+function _pcLignes(rows){
+  const par = {};
+  _prodAggBy(rows, 'machine').forEach(r=>{
+    par[r.key] = {machine:r.key, metres:r.metrage_m, marche:r.prod_min, arrets:r.arret_min,
+      calage:r.calage_min, source:'Saisie', saisie:true};
+  });
+  (S.machinePeriode||[]).forEach(m=>{
+    const t = m.totaux;
+    if(m.donnees_depuis){
+      const x = par[m.machine];
+      if(x) x.note = 'données machine depuis le '+m.donnees_depuis.slice(0,10);
+      return;
+    }
+    const trou = Number(t.sans_donnees_s||0);
+    par[m.machine] = {machine:m.machine, metres:t.metres, marche:t.marche_s/60, arrets:t.arret_s/60,
+      calage:t.calage_s/60, source:m.source||'Machine', automate:true, saisie:!!par[m.machine], t:t,
+      note: trou >= 60 ? 'sans données '+_pmMin(trou) : ''};
+  });
+  return Object.values(par).sort((a,b)=>a.machine.localeCompare(b.machine,'fr',{numeric:true}));
+}
+function _pcTableau(rows, ouvrir){
+  const lignes = _pcLignes(rows);
+  if(!lignes.length) return h('div',{className:'pc-vide'},'Aucune production sur cette période.');
+  const mn = v => fMin(Math.round(Number(v||0)));
+  const td = (lib, val, c) => h('td',{'data-lib':lib,style:'--c:'+c}, val);
+  const th = (lib, c) => h('th',{scope:'col',className:'pc-n'}, h('i',{className:'pv-pt',style:'--c:'+c}), lib);
+  return h('table',{className:'pc-t'},
+    h('thead',null,h('tr',null, h('th',{scope:'col'},'Machine'),
+      th('Métrage','var(--accent)'), th('Marche','var(--success)'), th('Arrêts','var(--danger)'),
+      th('Calage','var(--c4)'), h('th',{scope:'col'},'Source'))),
+    h('tbody',null, ...lignes.map(x=>{
+      const t = x.t;
+      const met = x.metres==null ? '—' : fN(x.metres)+' m';
+      // Widget d'accueil : une ligne mesurée par la machine.
+      return h('tr', t ? {'data-bloc':'prod.ensemble.donnees-machine',
+          'data-bloc-objet':x.machine,
+          // Le nom proposé dit d'où viennent les chiffres : la carte d'état
+          // de la même machine porte déjà son nom seul.
+          'data-bloc-objet-libelle':x.machine+' · données machine',
+          'data-bloc-valeur-metrage':met,'data-bloc-nombre-metrage':String(x.metres||0),
+          'data-bloc-valeur-vitesse':t.vitesse==null?'—':fN(t.vitesse)+' m/min','data-bloc-nombre-vitesse':String(t.vitesse||0),
+          'data-bloc-valeur-marche':mn(x.marche),'data-bloc-nombre-marche':String(Math.round(x.marche)),
+          'data-bloc-valeur-arrets':mn(x.arrets),'data-bloc-nombre-arrets':String(Math.round(x.arrets)),
+          'data-bloc-valeur-calage':mn(x.calage),'data-bloc-nombre-calage':String(Math.round(x.calage))} : null,
+        h('td',{className:'pc-nom'}, ouvrir && x.saisie
+          ? h('button',{type:'button',title:'Afficher le détail de la machine',onClick:()=>ouvrir(x.machine)}, x.machine) : x.machine),
+        td('Métrage', met, 'var(--accent)'), td('Marche', mn(x.marche), 'var(--success)'),
+        td('Arrêts', mn(x.arrets), 'var(--danger)'), td('Calage', mn(x.calage), 'var(--c4)'),
+        h('td',{className:'pc-src'}, h('span',{className:'pc-puce'+(x.automate?' auto':''),
+            title:x.automate ? 'Mesuré par la machine'
+              : 'Saisi par les opérateurs — le métrage n\'est compté qu\'à la fin de production'}, x.source),
+          x.note ? h('span',{className:'pc-note'}, x.note) : null));
+    })));
+}
+// « 23/12/2026 », « du 17/12/2026 au 23/12/2026 » : la période des filtres.
+function _pcPeriode(){
+  const f = S.fv||{}, a = f.date_from, b = f.date_to;
+  if(a && b) return a===b ? formatJourLabel(a) : 'du '+formatJourLabel(a)+' au '+formatJourLabel(b);
+  return a ? 'depuis le '+formatJourLabel(a) : (b ? 'jusqu\'au '+formatJourLabel(b) : '');
 }
 // Même encart dans une fiche de synthèse : machine, jour, opérateur.
 function _pmFiche(type, key){
   return (S.machinePeriode||[]).map(m=>{
     const t = type==='machine' ? (m.machine===key ? m.totaux : null)
       : ((type==='day' ? m.par_jour : m.par_operateur)||{})[key];
-    return t ? _pmBloc({machine:m.machine, totaux:t}) : null;
+    return t ? _pmBloc({machine:m.machine, totaux:t, causes:type==='machine'?m.causes:null,
+      donnees_depuis:type==='machine'?m.donnees_depuis:null}) : null;
   }).filter(Boolean);
 }
 // Fiche dossier : tous ses passages, chargés à part. Relu à chaque chargement
@@ -19843,8 +19893,6 @@ function renderProdKpis(){
   const d=S.production;
   if(!d)return h('div',{className:'card-empty'},'Chargement des données de production…');
   if(d.blocked)return h('div',{className:'card'},h('div',{className:'card-blocked'},h('div',{className:'cb-icon'},iconEl('lock',32)),h('div',{className:'cb-msg'},d.message)));
-  const prod = d.produit||{};
-  const tt = d.temps_totaux||{};
   const parts = [];
 
   // ── Split rep / non-rep depuis by_dossier ────────────────────────
@@ -19859,9 +19907,7 @@ function renderProdKpis(){
     parts.push(renderMachineStatusCards());
   }
 
-  // ── Bandeau de la periode : qualite de saisie, quantites, temps ──
-  // Trois blocs sur une ligne au lieu de trois sections pleine largeur.
-  // Chaque groupe garde son nom de bloc (widgets d'accueil).
+  // ── Bandeau de la periode : qualite de saisie, chiffres par machine ──
   _prodVueCss();
   const bandeau = [];
   // Le rôle « commercial » n'a pas accès à la vue Erreurs & Qualité : pas de clic vers ce détail.
@@ -19870,39 +19916,18 @@ function renderProdKpis(){
   }
   const horsRep = hasRep && !onlyRep
     ? h('span',{className:'pv-hors'},'hors repiquage') : null;
-  const tuile = (lib, val, c) => h('div',{className:'pv-tuile',style:c?('--c:'+c):null},
-    h('div',{className:'pv-lib'}, c?h('i',{className:'pv-pt'}):null, lib),
-    h('div',{className:'pv-val'}, val));
   if(!onlyRep){
-    const prodInclArrets = (Number(tt.production_min||0) + Number(tt.arret_min||0));
-    bandeau.push(h('div',{className:'pv-groupe',
-        'data-bloc':'prod.ensemble.quantites',
-        'data-bloc-valeur-dossiers':fN(prod.dossiers||0),
-        'data-bloc-nombre-dossiers':String(prod.dossiers||0),
-        'data-bloc-valeur-metrage':fN(prod.metrage_m||0)+' m',
-        'data-bloc-nombre-metrage':String(prod.metrage_m||0),
-        'data-bloc-valeur-vitesse':vitTxt(vitSrv(d.vitesse_m_min,d.vitesse_aberrante)),
-        'data-bloc-nombre-vitesse':String(d.vitesse_aberrante?0:(d.vitesse_m_min||0))},
-      h('div',{className:'pv-titre','data-bloc-entete':''},iconEl('box',11),' Quantités',horsRep),
-      h('div',{className:'pv-tuiles'},
-        tuile('Dossiers', fN(prod.dossiers||0)),
-        tuile('Métrage', fN(prod.metrage_m||0)+' m', 'var(--accent)'),
-        tuile('Vitesse', vitEl(vitSrv(d.vitesse_m_min,d.vitesse_aberrante)), 'var(--warn)'))
-    ));
-    bandeau.push(h('div',{className:'pv-groupe',
-        'data-bloc':'prod.ensemble.temps',
-        'data-bloc-valeur-calage':fMin(tt.calage_min),'data-bloc-nombre-calage':String(Math.round(Number(tt.calage_min||0))),
-        'data-bloc-valeur-production':fMin(prodInclArrets),'data-bloc-nombre-production':String(Math.round(prodInclArrets)),
-        'data-bloc-valeur-arrets':fMin(tt.arret_min),'data-bloc-nombre-arrets':String(Math.round(Number(tt.arret_min||0)))},
-      h('div',{className:'pv-titre','data-bloc-entete':''},iconEl('clock',11),' Temps',horsRep ? horsRep.cloneNode(true) : null),
-      h('div',{className:'pv-tuiles'},
-        tuile('Calage', fMin(tt.calage_min), 'var(--c4)'),
-        tuile('Production', fMin(prodInclArrets), 'var(--success)'),
-        tuile('Arrêts', fMin(tt.arret_min), 'var(--danger)'))
-    ));
+    const per = _pcPeriode();
+    bandeau.push(h('div',{className:'pv-groupe pc-bloc'},
+      h('div',{className:'pv-titre'}, iconEl('activity',11), ' Chiffres par machine',
+        per ? h('span',{className:'pv-hors'}, per) : null, horsRep),
+      _pcTableau(byDosNoRep, nom=>{
+        S.psLigne = {type:'machine', key:nom}; render();
+        const f = document.querySelector('.ps-fiche');
+        if(f) f.scrollIntoView({behavior:'smooth',block:'start'});
+      })));
   }
   if(bandeau.length) parts.push(h('div',{className:'pv-bandeau'}, ...bandeau));
-  (S.machinePeriode||[]).forEach(m=>parts.push(_pmBloc(m, true)));
 
   // ── SYNTHÈSE DÉTAILLÉE — sous-onglets Machines / Repiquage ───────
   const activeSubTab = _prodSynthTabGet(hasRep, onlyRep);
