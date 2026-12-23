@@ -606,9 +606,8 @@ def outils_signalables(conn, machine: Dict[str, Any]) -> Dict[str, Any]:
              AND (trim(machine) = ? OR (? <> '' AND trim(machine) = ?))
            ORDER BY date_operation DESC, id DESC LIMIT 1""", (nom, code, code)).fetchone()
     sortie: List[Dict[str, Any]] = []
-    for t in ref.list_types(conn):
-        if t["reference_modele"]:
-            continue
+    natures = [t for t in ref.list_types(conn) if not t["reference_modele"]]
+    for t in natures:
         en_place = ref.en_place(conn, machine_nom=nom, machine_code=code, type_cle=t["cle"])["outil"]
         ids = [en_place["id"]] if en_place else []
         if debut and ref._table_existe(conn, "outils_demarrage"):
@@ -624,7 +623,26 @@ def outils_signalables(conn, machine: Dict[str, Any]) -> Dict[str, Any]:
                                "type_cle": t["cle"], "type_label": t["label"],
                                "hs": hs_en_cours(conn, o["id"])})
     return {"outils": sortie, "saisie_id": debut["id"] if debut else None,
-            "dossier": debut["no_dossier"] if debut else None}
+            "dossier": debut["no_dossier"] if debut else None,
+            "natures": [{"cle": t["cle"], "label": t["label"]} for t in natures]}
+
+
+def outil_a_signaler(conn, *, type_cle: str, numero: str, qui: str) -> Optional[Dict[str, Any]]:
+    """Un autre outil que ceux en place (cliché déjà démonté, place mal
+    connue) : il doit exister dans une des sources de la recherche. None sinon :
+    signaler HS un numéro inventé préviendrait pour rien."""
+    t = ref.get_type(conn, type_cle)
+    if not t or not t["actif"] or t["reference_modele"]:
+        return None
+    num = ref.normalize_numero(numero)
+    trouve = next((r for r in ref.rechercher(conn, type_cle=type_cle, q=num, limite=100)["resultats"]
+                   if r["numero"].lower() == num.lower()), None)
+    if not trouve:
+        return None
+    o = ref.resoudre(conn, type_cle=type_cle, numero=trouve["numero"], label=trouve.get("label"),
+                     origine=trouve["origine"], cree_par=qui)
+    return {"id": o["id"], "numero": o["numero"], "label": o["label"],
+            "type_cle": t["cle"], "type_label": t["label"]}
 
 
 def constater(conn, *, type_cle: str, numero: str, etat: Optional[str],

@@ -114,13 +114,15 @@ def fab_outils_en_place(request: Request, machine_id: str = ""):
     with get_db() as conn:
         machine = _resolve_machine(user, {"machine_id": machine_id or None}, conn)
         d = outils_parc.outils_signalables(conn, machine)
-        return {"machine": machine.get("nom"), "dossier": d["dossier"], "outils": d["outils"]}
+        return {"machine": machine.get("nom"), "dossier": d["dossier"], "outils": d["outils"],
+                "natures": d["natures"]}
 
 
 @router.post("/api/fabrication/outils/hs")
 async def fab_signaler_hs(request: Request):
-    """Signale HS un outil en place, à tout moment du dossier (23/12/2026).
-    La machine et le dossier sont relus ici, pas pris dans la requête."""
+    """Signale HS un outil en place (`outil_id`), à tout moment du dossier, ou
+    un autre outil (`type` + `numero`) (23/12/2026). La machine et le dossier
+    sont relus ici, et ne valent que pour un outil en place."""
     user = get_current_user(request)
     _check_fab_access(user)
     body = await request.json()
@@ -134,25 +136,34 @@ async def fab_signaler_hs(request: Request):
         machine = _resolve_machine(user, body, conn)
         d = outils_parc.outils_signalables(conn, machine)
         o = next((x for x in d["outils"] if str(x["id"]) == str(body.get("outil_id"))), None)
-        if not o:
-            raise HTTPException(status_code=409, detail="Cet outil n'est plus en place sur la machine.")
+        en_place = o is not None
         try:
+            if not en_place and body.get("numero"):
+                o = outils_parc.outil_a_signaler(conn, type_cle=str(body.get("type") or "").strip(),
+                                                 numero=body.get("numero"), qui=_qui(user))
+                if not o:
+                    raise HTTPException(status_code=404, detail="Outil introuvable.")
+                en_place = any(x["id"] == o["id"] for x in d["outils"])
+            if not o:
+                raise HTTPException(status_code=409, detail="Cet outil n'est plus en place sur la machine.")
             signale = outils_parc.signaler_hs(conn, outil_id=o["id"], motif=motif, qui=_qui(user),
-                                              saisie_id=d["saisie_id"])
+                                              saisie_id=d["saisie_id"] if en_place else None)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
         if not signale:
             raise HTTPException(status_code=409, detail="Cet outil est déjà signalé HS.")
         conn.commit()
+        machine_nom = machine.get("nom") if en_place else None
+        dossier = d["dossier"] if en_place else None
         log_action(
             user=user, request=request, action="UPDATE", module="outils",
             objet=f"{o['type_label']} {o['numero']}",
-            detail={"etat": "HS", "motif": motif, "machine": machine.get("nom"), "dossier": d["dossier"]},
+            detail={"etat": "HS", "motif": motif, "machine": machine_nom, "dossier": dossier},
         )
     outils_hs_email.prevenir(
         type_cle=o["type_cle"], type_label=o["type_label"], numero=o["numero"], libelle=o["label"],
         motif=motif, qui=_qui(user), le=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
-        machine=machine.get("nom"), dossier=d["dossier"], depuis="saisie")
+        machine=machine_nom, dossier=dossier, depuis="saisie")
     return {"success": True, "outil": {"numero": o["numero"], "type_label": o["type_label"]}}
 
 
