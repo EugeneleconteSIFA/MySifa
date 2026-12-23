@@ -738,7 +738,7 @@ def _filtre_texte(q: str, colonnes: List[str]) -> Tuple[str, List[Any]]:
 # 9932861 ». Cherché tel quel, il ne ressemble à aucune colonne de RVGI et la
 # recherche ne trouvait rien (constat du 17/11/2026 : « 9932856/L » vide, et
 # c'est le texte qu'ouvre « Modifier les commandes » d'un OF existant).
-_SEGMENT_LIGNES = re.compile(r"[/\s-]*\bL\s*\d+(?:\s*[-–+,]\s*\d+)*", re.IGNORECASE)
+_SEGMENT_LIGNES = re.compile(r"[/\s-]*\b(?:lignes?|L)\s*\d+(?:\s*[-–+,]\s*\d+)*", re.IGNORECASE)
 _PLAGE = re.compile(r"(\d{7})\s*(?:à|a|-|–)\s*(\d{2,7})\b")
 
 
@@ -847,6 +847,43 @@ def chercher_commandes(q: str, limite: int = LIMITE_RECHERCHE,
         groupes.sort(key=lambda g: (not any(l.get("suggere") for l in g["lignes"]),
                                     -_entier(g["numero"])))
     return groupes
+
+
+def commandes_introuvables(q: str, trouvees: List[str],
+                           ouvertes_seulement: bool = True) -> Dict[str, Any]:
+    """Pourquoi la recherche ne montre pas ce qu'on a tapé (23/12/2026).
+
+    `introuvables` : chaque numéro tapé et non affiché, avec sa raison :
+    `soldee` (l'interrupteur la montrera), `supprimee` (plus d'entête active :
+    jamais proposée), `absente` (inconnue du miroir, qui peut être en retard).
+    `soldees` : recherche par client ou article sans résultat, alors que des
+    commandes soldées y répondent.
+    """
+    vus = {str(n).strip() for n in trouvees}
+    manquants = [n for n in numeros_dans_texte(q) if n not in vus]
+    if not manquants:
+        soldees = bool(ouvertes_seulement and not vus
+                       and chercher_commandes(q, limite=1, ouvertes_seulement=False))
+        return {"introuvables": [], "soldees": soldees}
+    out = []
+    with miroir.get_erp_db() as c:
+        if not {"cde_ligne", "cde_entete"} <= set(miroir.tables_presentes(c)):
+            return {"introuvables": [], "soldees": False}
+        for n in manquants:
+            entetes = [r["corbeille"] for r in c.execute(
+                "SELECT corbeille FROM cde_entete WHERE numero = ?", (int(n),))]
+            lignes = [r["corbeille"] for r in c.execute(
+                "SELECT corbeille FROM cde_ligne WHERE numero = ?", (int(n),))]
+            if 0 in entetes and 0 in lignes:
+                raison = "soldee"
+            elif 0 in entetes:
+                raison = "sans_ligne"
+            elif entetes or lignes:
+                raison = "supprimee"
+            else:
+                raison = "absente"
+            out.append({"numero": n, "raison": raison})
+    return {"introuvables": out, "soldees": False}
 
 
 def _lire_lignes_commandes(c, numeros: List[str]) -> List[Dict[str, Any]]:

@@ -156,11 +156,14 @@ def rvgi_commandes(
         groupes = ratt.chercher_commandes(q, limite=limite,
                                           ouvertes_seulement=bool(ouvertes),
                                           numeros_suggeres=suggeres)
+        manque = ratt.commandes_introuvables(q, [g["numero"] for g in groupes],
+                                             ouvertes_seulement=bool(ouvertes))
     except FileNotFoundError as e:
         raise HTTPException(status_code=503, detail=str(e))
     with get_db() as conn:
         groupes = ratt.enrichir_avec_rattachements(conn, "commande", groupes)
     return {"pieces": groupes, "commandes_des_dossiers": suggeres,
+            "introuvables": manque["introuvables"], "soldees": manque["soldees"],
             "miroir": _fraicheur()}
 
 
