@@ -17967,8 +17967,9 @@ function _mstBasculer(k){
 // Temps réel d'après l'automate (m.direct, posé par /api/production/machine-status
 // sur une machine qui a une source active). Les saisies restent le statut
 // affiché au-dessus ; ce bloc dit ce que fait la machine à cet instant.
-// Essentiel seulement : l'état et sa durée ; la vitesse, le métrage du dossier
-// et le TRS quand la machine produit. Le détail est dans la vue En direct.
+// Zone toujours là, mêmes quatre chiffres en marche comme à l'arrêt (23/12/2026) :
+// vitesse, métrage du dossier, arrêts du poste, TRS. L'état n'est écrit que s'il
+// diffère de la saisie au-dessus ; arrêts sans cause et alarme, que s'il y en a.
 const _MST_DIRECT_ETAT = {production:'En marche', arret:'À l\u2019arrêt', calage:'En calage',
   changement:'Changement de dossier', hors_poste:'Hors poste'};
 function _mstNb(x){ return Math.round(Number(x)||0).toLocaleString('fr-FR'); }
@@ -17980,29 +17981,47 @@ function _mstDureeS(sec){
 function _mstDirect(m){
   const d = m && m.direct;
   if(!d) return null;
-  const panne = {jamais:'Aucune donnée reçue de l\u2019automate',
-    collecteur_muet:'Données machine interrompues', automate_injoignable:'Automate injoignable'}[d.statut];
-  const ligne = (ton, txt, l2)=> h('div',{className:'mst-direct mst-direct-'+ton},
-    h('div',{className:'mst-direct-l1'}, h('span',{className:'mst-direct-pt'}), h('span',null,txt)),
-    l2 && l2.length ? h('div',{className:'mst-direct-l2'}, ...l2) : null);
-  if(panne) return ligne('muet', panne);
+  const zone = (ton, etat, ...suite)=> h('div',{className:'mst-direct mst-direct-'+ton},
+    h('div',{className:'mst-direct-l1'}, h('span',{className:'mst-direct-pt'}),
+      h('span',{className:'mst-direct-src'}, d.source || 'Machine'),
+      etat ? h('span',{className:'mst-direct-etat'}, etat) : null),
+    ...suite);
+  const panne = {jamais:'Aucune donnée reçue', collecteur_muet:'Données interrompues',
+    automate_injoignable:'Automate injoignable'}[d.statut];
+  if(panne) return zone('muet', panne);
   const e = d.etat || {};
   // Calage, changement et hors poste viennent du journal ; marche ou arrêt,
   // de l'automate à cet instant.
   const type = ['calage','changement','hors_poste'].indexOf(e.type) >= 0 ? e.type
     : (d.statut === 'production' ? 'production' : (d.statut === 'arret' ? 'arret' : null));
-  if(!type) return null;
-  if(type !== 'production'){
+  const saisie = m.statut_key === 'eteinte' ? 'hors_poste' : m.statut_key;
+  let etat = '';
+  if(type && type !== saisie){
     const duree = e.type === type ? _mstDureeS(e.duree_s) : '';
-    return ligne(type === 'arret' ? 'arret' : (type === 'hors_poste' ? 'muet' : 'calage'),
-      _MST_DIRECT_ETAT[type] + (duree ? ' · ' + duree : ''));
+    etat = _MST_DIRECT_ETAT[type] + (duree ? ' · ' + duree : '');
   }
-  const l2 = [];
-  if(d.metres_dossier) l2.push(h('span',null,'Dossier ', h('b',null,_mstNb(d.metres_dossier)+' m')));
-  if(d.trs != null) l2.push(h('span',null,'TRS ', h('b',null,Math.round(d.trs*100)+' %')));
-  const v = d.vitesse && d.vitesse.valeur != null
-    ? ' · ' + _mstNb(d.vitesse.valeur) + ' ' + (d.vitesse.unite || 'm/min') : '';
-  return ligne('production', _MST_DIRECT_ETAT.production + v, l2);
+  const tuile = (libelle, valeur, unite, titre)=> h('div',{className:'mst-direct-t', title:titre||null},
+    h('span',null,libelle), h('b',null, valeur, unite ? h('small',null,' '+unite) : null));
+  const v = d.vitesse && d.vitesse.valeur;
+  const av = d.avancement;
+  const pct = av ? Math.round(av.part*100) : null;
+  const reste = av && av.reste_s != null ? _mstDureeS(av.reste_s) : '';
+  const suite = av ? h('div',{className:'mst-direct-av',
+      title:'Métrage prévu : celui de l\u2019OF. Reste estimé à la vitesse du dossier, arrêts compris.'},
+    h('div',{className:'mst-direct-barre'}, h('i',{style:{width:Math.min(100,pct)+'%'}})),
+    h('div',null, pct+' % des '+_mstNb(av.metres_prevus)+' m prévus' + (reste ? ' · reste environ '+reste : ''))) : null;
+  const n = d.a_saisir || 0;
+  return zone(type === 'production' ? 'production' : (type === 'arret' ? 'arret'
+      : (!type || type === 'hors_poste' ? 'muet' : 'calage')), etat,
+    h('div',{className:'mst-direct-ts'},
+      tuile('Vitesse', v != null ? _mstNb(v) : '—', v != null ? (d.vitesse.unite || 'm/min') : ''),
+      tuile('Métrage du dossier', d.metres_dossier != null ? _mstNb(d.metres_dossier) : '—', d.metres_dossier != null ? 'm' : ''),
+      tuile('Arrêts du poste', d.arrets_nb != null ? String(d.arrets_nb) : '—',
+        d.arrets_s ? '· '+(_mstDureeS(d.arrets_s) || '< 1 min') : '', 'Nombre d\u2019arrêts et durée totale, micro-arrêts compris'),
+      tuile('TRS', d.trs != null ? String(Math.round(d.trs*100)) : '—', d.trs != null ? '%' : '')),
+    suite,
+    d.alarme ? h('div',{className:'mst-direct-al'}, 'Alarme : '+d.alarme) : null,
+    n ? h('div',{className:'mst-direct-ex'}, n+(n>1 ? ' arrêts à expliquer' : ' arrêt à expliquer')) : null);
 }
 
 function renderMachineStatusCards(){

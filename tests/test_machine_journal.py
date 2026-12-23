@@ -510,6 +510,37 @@ def test_resume_myprod():
         r = su.resume(conn, machine, _ms(O + 1500))
         assert r is not None and r["etat"]["type"] == "production", r
         assert r["a_saisir"] == 1 and r["metres_poste"] is not None, r
+        assert r["arrets_nb"] == 1 and r["arrets_s"] >= 420, r
+        assert r["avancement"] is None and r["alarme"] is None, r
+
+
+def test_avancement_dossier():
+    """Avancement : OF additionnés, inconnu dès qu'une ligne n'a pas de
+    métrage ou que l'automate n'a pas tout vu ; pas de reste trop tôt ni
+    au-delà du prévu."""
+    from app.services.machine_suivi import _metres_prevus, avancement
+    tot = {"vitesse_effective": 50, "production_s": 3600}
+    assert avancement(5000, 20000, tot, True) == {"metres_prevus": 20000, "part": 0.25, "reste_s": 18000}
+    assert avancement(5000, 20000, {**tot, "production_s": 300}, True)["reste_s"] is None
+    assert avancement(21000, 20000, tot, True) == {"metres_prevus": 20000, "part": 1.05, "reste_s": None}
+    assert avancement(5000, None, tot, True) is None
+    assert avancement(None, 20000, tot, True) is None
+    assert avancement(5000, 20000, tot, False) is None
+    _, machine = _source()
+    with get_db() as conn:
+        mid = conn.execute("SELECT id FROM machines WHERE nom = ?", (machine,)).fetchone()[0]
+
+        def ligne(ref, metres):
+            of = conn.execute("INSERT INTO of_imports (of_numero, metrage) VALUES (?, ?)", (ref, metres)).lastrowid
+            conn.execute("INSERT INTO planning_entries (machine_id, reference, position, of_import_id) "
+                         "VALUES (?, ?, 1, ?)", (mid, ref, of))
+        assert _metres_prevus(conn, machine, "AV-1") is None
+        ligne("AV-1", 1000)
+        ligne("AV-1", 500)
+        assert _metres_prevus(conn, machine, "AV-1") == 1500
+        ligne("AV-1", None)
+        assert _metres_prevus(conn, machine, "AV-1") is None
+        conn.rollback()
 
 
 def test_carte_etat():
