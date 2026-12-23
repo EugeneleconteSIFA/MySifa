@@ -218,6 +218,21 @@ def paires(conn) -> List[Dict[str, int]]:
                     continue
                 if (a["id"], b["id"]) not in ecartees and _semblables(a, b):
                     out.append({"a": a["id"], "b": b["id"]})
+    # « 9932128/L1 (2) » saisi dans MySifa face au « 9932128 - L1 » d'Access, avec
+    # une autre quantité : second OF voulu, ou le même saisi avec un écart.
+    tous = [o for (p, _q), ofs in groupes.items() for o in ofs if not o["termine"] and o.update(_p=p) is None]
+    par_cle: Dict[tuple, List[Dict[str, Any]]] = {}
+    for o in tous:
+        if o["source"] != "mysifa" and o["_jetons"]:
+            par_cle.setdefault((o["_p"], " ".join(o["_jetons"])), []).append(o)
+    for a in tous:
+        m = re.match(r"^(.*\S)\s*\(\d+\)$", str(a["of_numero"] or "").strip())
+        if a["source"] != "mysifa" or not m:
+            continue
+        for b in par_cle.get((a["_p"], cle_numero(m.group(1))), []):
+            x, y = sorted((a["id"], b["id"]))
+            if a["qte_etiquettes"] != b["qte_etiquettes"] and (x, y) not in ecartees:
+                out.append({"a": x, "b": y})
     return out
 
 
@@ -238,7 +253,7 @@ def paires_sures(conn, connues: Optional[List[Dict[str, int]]] = None) -> List[D
         if (a["imported_by"] == "access_bridge") == (b["imported_by"] == "access_bridge"):
             continue
         ja, jb = set(a["_jetons"]), set(b["_jetons"])
-        if a["_delai"] and a["_delai"] == b["_delai"] and (ja <= jb or jb <= ja):
+        if a["qte_etiquettes"] == b["qte_etiquettes"] and a["_delai"] and a["_delai"] == b["_delai"] and (ja <= jb or jb <= ja):
             out.append({"a": a, "b": b})
     return out
 

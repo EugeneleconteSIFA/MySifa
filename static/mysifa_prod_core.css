@@ -1925,6 +1925,17 @@ body.recopie-en-cours,body.recopie-en-cours *{cursor:ns-resize !important;user-s
   min-width:196px !important;
   max-width:196px !important;
 }
+/* Un septième bouton, la comparaison Access, chez les superadmins seulement. */
+@media (min-width:901px){
+  .table-std.table-actions-wide.prod-liste-of.avec-comparer th.th-actions,
+  .table-std.table-actions-wide.prod-liste-of.avec-comparer td.td-actions{
+    width:230px !important;
+    min-width:230px !important;
+    max-width:230px !important;
+    padding-left:8px !important;
+    padding-right:8px !important;
+  }
+}
 /* 196px depuis le 28/11/2026 : Dossier (planifier) et Produit (la référence)
    ont quitté les actions, la colonne Machine est passée sous la référence. */
 /* 336px depuis le 17/11/2026 : un huitième bouton, le scan de l'OF terminé. */

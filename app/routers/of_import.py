@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, Response
 
 from config import BASE_DIR, UPLOAD_DIR
 from database import get_db
-from services.auth_service import get_current_user, require_superadmin
+from services.auth_service import get_current_user, is_superadmin, require_superadmin
 from app.services.documents_verite import (
     appliquer_maj, constater_remplacement, marquer_champs_manuels,
 )
@@ -565,6 +565,11 @@ async def validate_of(
                 conn, "of_imports", replaced_id, avant,
                 origine="import_pdf", auteur=imported_by,
             )
+            if avant.get("source") == "mysifa":
+                # Le PDF est la version Access d'un OF saisi ici.
+                from app.services.of_comparaison import noter
+                noter(conn, replaced_id, avant, dict(conn.execute(
+                    "SELECT * FROM of_imports WHERE id = ?", (replaced_id,)).fetchone()))
             conn.commit()
             new_id = replaced_id
         else:
@@ -603,7 +608,7 @@ async def validate_of(
 
 @router.get("/api/of/list")
 def list_of_imports(request: Request):
-    _require_of_access(request)
+    user = _require_of_access(request)
     q      = (request.query_params.get("q")      or "").strip()
     offset = int(request.query_params.get("offset") or 0)
     limit  = int(request.query_params.get("limit")  or 50)
@@ -766,6 +771,11 @@ def list_of_imports(request: Request):
             pass
         machines = _machines_des_of(conn)
         n_surs = len(paires_sures(conn, toutes)) if etat == "doublon" else 0
+        # Outil de comparaison MySifa / Access : superadmins seulement.
+        compares: dict = {}
+        if is_superadmin(user):
+            from app.services.of_comparaison import nombres_ecarts
+            compares = nombres_ecarts(conn, ids)
         lies = sorted({j for i in ids for j in doubles.get(i, [])})
         numeros = {int(r["id"]): r["of_numero"] for r in conn.execute(
             "SELECT id, of_numero FROM of_imports WHERE id IN (%s)" % ",".join("?" * len(lies)), lies)} if lies else {}
@@ -783,6 +793,7 @@ def list_of_imports(request: Request):
                     "production_terminee": etat_de[int(r["id"])][1],
                     "termine": bool(r["termine"]),
                     "origine": origine(dict(r)),
+                    **({"ecarts_access": compares[int(r["id"])]} if int(r["id"]) in compares else {}),
                     "doublons": [{"id": j, "of_numero": numeros.get(j)} for j in doubles.get(int(r["id"]), [])],
                     "dossier": dossiers.get(int(r["id"]))} for r in rows],
     }
@@ -2993,20 +3004,23 @@ def of_scans_produit(request: Request):
 @router.get("/api/of/comparaison-access/bilan")
 def bilan_comparaison_access(request: Request):
     """Où en est le test MySifa / Access : identiques, écarts, cases en cause."""
-    _require_of_access(request)
+    require_superadmin(request)
     from app.services.of_comparaison import bilan
     with get_db() as conn:
         return bilan(conn)
 
 
-@router.get("/api/of/comparaison-access/deja")
-def of_deja_dans_access(request: Request, numero: str = "", reference: str = ""):
-    """L'OF qu'on s'apprête à créer est-il déjà arrivé d'Access ?"""
-    _require_of_access(request)
-    from app.services.of_comparaison import of_access_a_completer
+@router.get("/api/of/comparaison-access/{of_id:int}")
+def comparaison_access(of_id: int, request: Request):
+    """La version MySifa et la version Access d'un OF créé des deux côtés."""
+    require_superadmin(request)
+    from app.services.of_comparaison import comparaison
     with get_db() as conn:
-        o = of_access_a_completer(conn, numero, reference)
-    return {"of": {"id": o["id"], "of_numero": o["of_numero"], "qte_etiquettes": o["qte_etiquettes"]} if o else None}
+        o = conn.execute("SELECT id, of_numero, reference FROM of_imports WHERE id = ?", (of_id,)).fetchone()
+        c = comparaison(conn, of_id) if o else None
+    if not c:
+        raise HTTPException(status_code=404, detail="Cet OF n'existe pas des deux côtés.")
+    return {**dict(o), **c}
 
 
 @router.get("/api/of/controle")
@@ -3154,14 +3168,11 @@ async def create_of(request: Request):
         _appliquer_references(conn, champs, REFERENCES_OF)
         from app.services.of_proposition import libelles_de_la_fiche
         libelles_de_la_fiche(conn, champs, fiche_id)
-        completer = None
-        if body.get("completer_of"):
-            # Créé dans Access d'abord : la saisie MySifa rejoint cet OF au
-            # lieu d'en faire un second (of_comparaison).
-            from app.services.of_comparaison import completer_of_access, of_access_a_completer
-            completer = of_access_a_completer(conn, numero, champs.get("reference"))
-            if not completer or str(completer["id"]) != str(body["completer_of"]):
-                raise HTTPException(status_code=409, detail="L'OF d'Access a changé entre-temps. Enregistrez de nouveau.")
+        # Créé dans Access d'abord : la saisie MySifa rejoint cet OF au lieu
+        # d'en faire un second, sans rien demander à l'ADV (of_comparaison).
+        from app.services.of_comparaison import completer_of_access, of_access_a_completer
+        completer = of_access_a_completer(conn, numero, champs.get("reference"), champs.get("qte_etiquettes"))
+        if completer:
             numero = champs["of_numero"] = completer["of_numero"]
         elif propose:
             numero = ratt.numero_of_libre(conn, numero)
@@ -3591,8 +3602,6 @@ def get_of_import(of_id: int, request: Request):
         of["commandes"] = [
             l for l in ratt.lister(conn, "of", of_id) if l["piece"] == "commande"
         ]
-        from app.services.of_comparaison import comparaison
-        of["comparaison_access"] = comparaison(conn, of_id)
         of["production_terminee"] = production_terminee(conn, of_id)
         of["retour_attendu"] = retour_attendu(conn, of_id)
         if of["production_terminee"]:

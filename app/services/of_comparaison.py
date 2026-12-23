@@ -1,9 +1,13 @@
-"""Phase de test : un OF créé dans MySifa ET dans Access (23/12/2026).
+"""Phase de test : Access est la version de référence d'un OF (23/12/2026).
 
-Access est la référence. Quand il envoie un OF saisi dans MySifa, ses valeurs
-remplacent celles de MySifa et comblent ses cases vides ; la saisie d'origine
-est gardée à côté (`of_comparaisons_access`) pour mesurer ce que MySifa aurait
-eu faux. Une case vide dans Access n'efface rien.
+Tant qu'un OF n'est pas produit, MySifa suit la dernière version d'Access, quel
+que soit son chemin (saisi ici, PDF importé, pont). Une case vide dans Access
+n'efface rien. Un OF produit ne bouge plus : le pont lit la machine, la laize et
+la matière sur la fiche d'aujourd'hui, pas sur celle du jour de la production.
+
+Quand l'OF a été saisi dans MySifa ET dans Access, la saisie d'origine est gardée
+(`of_comparaisons_access`) pour l'outil de comparaison des superadmins. L'ADV
+n'en voit rien.
 
 Se coupe par `OF_ACCESS_FAIT_FOI` (config.py) le jour où Access s'arrête : les
 champs saisis dans MySifa redeviennent protégés, la comparaison reste lisible.
@@ -71,6 +75,11 @@ def _lire(conn, of_id: int) -> Optional[Dict[str, Dict[str, Any]]]:
         return None
 
 
+def _produit_fini(conn, of: Dict[str, Any]) -> bool:
+    from app.routers.of_import import production_terminee
+    return bool(of.get("termine")) or production_terminee(conn, of["id"])
+
+
 def _photo(valeurs: Dict[str, Any]) -> Dict[str, Any]:
     out = {c: valeurs.get(c) for c in CHAMPS if not _absent(c, valeurs.get(c))}
     out["produit"] = produit(valeurs)
@@ -85,9 +94,10 @@ def _garder(conn, of_id: int, mysifa: Dict[str, Any], access: Dict[str, Any]) ->
 
 
 def noter(conn, of_id: int, mysifa: Dict[str, Any], access: Dict[str, Any]) -> None:
-    """Pose la comparaison depuis deux lignes d'OF, sans rien écrire dans l'OF."""
-    if _lire(conn, of_id) is None:
-        _garder(conn, of_id, _photo(mysifa), _photo(access))
+    """Pose la comparaison depuis deux lignes d'OF, sans rien écrire dans l'OF.
+    Déjà posée : la saisie d'origine reste, la version Access se met à jour."""
+    vu = _lire(conn, of_id)
+    _garder(conn, of_id, vu["mysifa"] if vu else _photo(mysifa), _photo(access))
 
 
 def _origine_mysifa(conn, of_id: int, ligne: Dict[str, Any]) -> Dict[str, Any]:
@@ -107,18 +117,22 @@ def _detacher(champ: str, avant: Any, apres: Any) -> bool:
 
 
 def appliquer_access(conn, of_id: int, valeurs: Dict[str, Any]) -> Optional[dict]:
-    """Donne le dernier mot à Access sur un OF saisi dans MySifa. None si l'OF
-    n'est pas concerné : l'appelant garde sa règle habituelle."""
+    """Donne le dernier mot à Access sur un OF à produire. None si l'OF n'est pas
+    concerné : l'appelant garde sa règle habituelle (cases vides seulement pour
+    une valeur protégée)."""
     if not actif():
         return None
     ligne = conn.execute("SELECT * FROM of_imports WHERE id = ?", (of_id,)).fetchone()
     if ligne is None:
         return None
     ligne, vu = dict(ligne), _lire(conn, of_id)
-    if ligne.get("source") != "mysifa" and vu is None:
+    double = ligne.get("source") == "mysifa" or vu is not None
+    if _produit_fini(conn, ligne) and not (double and vu is None):
         return None
     recu = _photo(valeurs)
-    if vu is None:
+    if not double:
+        mysifa = {}
+    elif vu is None:
         mysifa = _origine_mysifa(conn, of_id, ligne)
     else:
         mysifa, avant = vu["mysifa"], vu["access"]
@@ -129,7 +143,8 @@ def appliquer_access(conn, of_id: int, valeurs: Dict[str, Any]) -> Optional[dict
                     and pareil(c, mysifa[c], avant[c]) and not pareil(c, avant[c], v):
                 mysifa[c] = v
         recu = {**avant, **{c: v for c, v in recu.items() if v is not None}}
-    _garder(conn, of_id, mysifa, recu)
+    if double:
+        _garder(conn, of_id, mysifa, recu)
     # Même numéro, autre produit : l'un des deux numéros est faux, et réécrire
     # mélangerait deux OF. L'écart se montre, l'OF ne bouge pas.
     if recu.get("produit") and produit(ligne) and recu["produit"] != produit(ligne):
@@ -168,7 +183,25 @@ def _ecarts(vu: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def comparaison(conn, of_id: int) -> Optional[Dict[str, Any]]:
     vu = _lire(conn, of_id)
-    return {"vu_le": vu["vu_le"], "ecarts": _ecarts(vu)} if vu else None
+    if not vu:
+        return None
+    ecarts = _ecarts(vu)
+    differents = {e["champ"] for e in ecarts}
+    # Rempli dans MySifa, vide dans Access : ni un écart, ni une case identique.
+    memes = [{"libelle": "délai client" if c == "delai_client" else libelle_champ(c), "champ": c,
+              "mysifa": vu["mysifa"].get(c), "access": vu["access"].get(c)}
+             for c in CHAMPS if c not in differents and (vu["mysifa"].get(c) is not None or vu["access"].get(c) is not None)]
+    return {"vu_le": vu["vu_le"], "ecarts": ecarts, "autres": memes}
+
+
+def nombres_ecarts(conn, ids: List[int]) -> Dict[int, int]:
+    """{of_id: nombre d'écarts} des OF qui existent des deux côtés."""
+    out = {}
+    for i in ids:
+        vu = _lire(conn, i)
+        if vu:
+            out[i] = len(_ecarts(vu))
+    return out
 
 
 def bilan(conn) -> Dict[str, Any]:
@@ -190,16 +223,17 @@ def bilan(conn) -> Dict[str, Any]:
 
 # ── OF créé dans Access d'abord ──────────────────────────────────────────
 
-def of_access_a_completer(conn, numero: Any, reference: Any) -> Optional[Dict[str, Any]]:
-    """L'OF d'Access que la création en cours dans MySifa désigne, s'il est seul."""
+def of_access_a_completer(conn, numero: Any, reference: Any, quantite: Any) -> Optional[Dict[str, Any]]:
+    """L'OF d'Access (pont ou PDF) que la création en cours dans MySifa désigne :
+    même numéro, même produit, même quantité, à produire, et seul dans ce cas."""
     p = produit({"reference": reference})
-    if not actif() or not p:
+    if not actif() or not p or _nombre(quantite) <= 0:
         return None
     trouves = []
     for o in trouver_of(conn, numero, reference):
         l = dict(conn.execute("SELECT * FROM of_imports WHERE id = ?", (o["id"],)).fetchone())
-        if l.get("source") == "access" and est_vide(l.get("pdf_filename")) and not l.get("termine") \
-                and produit(l) == p and _lire(conn, l["id"]) is None:
+        if l.get("source") != "mysifa" and produit(l) == p and _nombre(l["qte_etiquettes"]) == _nombre(quantite) \
+                and _lire(conn, l["id"]) is None and not _produit_fini(conn, l):
             trouves.append(l)
     return trouves[0] if len(trouves) == 1 else None
 

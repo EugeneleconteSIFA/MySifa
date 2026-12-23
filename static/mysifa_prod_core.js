@@ -493,9 +493,9 @@
     doublons:{page:'of',
       ouvrir:function(v){ var m=/^([0-9]+)-([0-9]+)$/.exec(v); if(m) ouvrirDoublonOf(Number(m[1]),Number(m[2])); else if(v==='surs') ouvrirDoublonsSurs(); },
       fermer:function(){ fermerDoublonOf(true); }},
-    // Bilan du test MySifa / Access (23/12/2026).
+    // Comparaison MySifa / Access (23/12/2026) : un OF, ou « bilan ».
     comparaison:{page:'of',
-      ouvrir:function(v){ if(v==='bilan') ouvrirBilanAccess(); },
+      ouvrir:function(v){ if(!isSuperAdmin(S.user)) return; if(v==='bilan') ouvrirBilanAccess(); else if(/^[0-9]+$/.test(v)) ouvrirComparaisonAccess(Number(v)); },
       fermer:function(){ fermerDoublonOf(true); }},
     fiche:{page:'fiches',
       ouvrir:function(id){
@@ -886,6 +886,7 @@
     const a = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
     const p = {
       'bar-chart-2': '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+      'compare': '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/>',
       'calendar': '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
       'calendar-check': '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="9 16 11 18 15 14"/>',
       'trending-up': '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
@@ -3434,22 +3435,30 @@ function ofeAnnulerModif(m,id){
   ofePeindreCases(m); ofeRecalculer(); ofePeindreEcarts(m); ofeApercuPlusTard(m);
 }
 
-/* Test MySifa / Access (23/12/2026) : Access a le dernier mot sur un OF saisi
-   des deux côtés. Une ligne repliée dit ce qu'il a changé ; rien si les deux
-   saisies sont identiques. */
-function ofeAccessHtml(m){
-  const c=m&&m.comparaison_access, l=(c&&c.ecarts)||[];
-  if(!l.length) return '';
-  const nb=(g,un,des)=>{ const n=l.filter(x=>x.genre===g).length; return n?n+' '+(n>1?des:un):''; };
-  const texte=(v,col)=>col==='delai_client'?escHtml(ofDateCourte(v)[1]||v||'vide'):escHtml(ofeTexteValeur(typeof v==='number'?Math.round(v*100)/100:v,col));
-  const autre=l.find(x=>x.genre==='produit');
-  const titre=autre?'Access porte un autre produit sous ce numéro':'Comparé à Access : '+
-    [nb('corrige','valeur corrigée','valeurs corrigées'),nb('rempli','case remplie','cases remplies')].filter(Boolean).join(', ');
-  return '<details id="ofe-access" style="margin:0 2px 8px;font-size:12px;color:var(--muted)"><summary style="cursor:pointer;padding:3px 0'+(autre?';color:var(--danger);font-weight:600':'')+'">'+escHtml(titre)+'</summary>'+
-    '<div style="padding:4px 0 4px 16px;line-height:1.8">'+
-    (autre?'<div>Rien n\'a été repris d\'Access. Vérifiez le numéro des deux côtés.</div>':'')+
-    l.map(x=>'<div>'+escHtml(x.libelle.charAt(0).toUpperCase()+x.libelle.slice(1))+' : MySifa '+texte(x.mysifa,x.champ)+' → Access <strong style="color:var(--text2)">'+texte(x.access,x.champ)+'</strong></div>').join('')+
-    '<button type="button" onclick="ouvrirBilanAccess()" style="border:none;background:none;padding:2px 0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline">Bilan du test</button></div></details>';
+/* Comparaison MySifa / Access (23/12/2026), superadmins seulement : un OF créé
+   des deux côtés garde la version saisie dans MySifa. Access fait foi dans
+   l'OF ; cette fenêtre ne fait que montrer. Adresse `comparaison=<id>`. */
+async function ouvrirComparaisonAccess(id){
+  const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
+  const modal=_doublonFenetre('Comparaison MySifa / Access','L\'OF affiche les valeurs d\'Access. À gauche, ce qui avait été saisi dans MySifa.',corps,id,'comparaison');
+  let c;
+  try{ c=await api('/api/of/comparaison-access/'+id); }
+  catch(e){ corps.textContent=(e&&e.message)||'Comparaison indisponible.'; return; }
+  if(!modal.isConnected||!c) return;
+  const texte=(v,col)=>v==null||v===''?'—':col==='delai_client'?(ofDateCourte(v)[1]||String(v)):ofeTexteValeur(typeof v==='number'?Math.round(v*100)/100:v,col);
+  const grille='display:grid;grid-template-columns:minmax(90px,1fr) 1fr 1fr;gap:12px;padding:7px 0;border-top:1px solid var(--border);overflow-wrap:anywhere';
+  const lignes=(l,fort)=>l.map(x=>h('div',{style:grille},h('span',{style:'color:var(--muted)'},x.libelle.charAt(0).toUpperCase()+x.libelle.slice(1)),
+    h('span',null,texte(x.mysifa,x.champ)),h('span',{style:fort?'font-weight:700':''},texte(x.access,x.champ))));
+  const tete=()=>h('div',{style:grille+';border-top:none;font-size:12px;font-weight:700;color:var(--muted)'},h('span',null,''),h('span',null,'MySifa'),h('span',null,'Access'));
+  corps.innerHTML='';
+  corps.style.cssText='font-size:13px;color:var(--text)';
+  const n=c.ecarts.length;
+  corps.appendChild(h('div',{style:'font-size:15px;font-weight:700;margin-bottom:6px'},'OF '+(c.of_numero||'sans numéro')+' · '+(n?n+' écart'+(n>1?'s':''):'aucun écart')));
+  if(c.ecarts.some(x=>x.genre==='produit')) corps.appendChild(h('div',{style:'color:var(--danger);font-weight:600;margin-bottom:6px'},'Access porte un autre produit sous ce numéro. L\'OF n\'a pas été modifié.'));
+  if(n){ corps.appendChild(tete()); lignes(c.ecarts,true).forEach(e=>corps.appendChild(e)); }
+  if(c.autres.length) corps.appendChild(h('details',{style:'margin-top:14px'},
+    h('summary',{style:'cursor:pointer;color:var(--muted);padding:4px 0'},'Autres cases ('+c.autres.length+')'),tete(),...lignes(c.autres)));
+  corps.appendChild(h('button',{type:'button',onClick:()=>ouvrirBilanAccess(),style:'margin-top:14px;border:none;background:none;padding:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline'},'Bilan de tous les OF'));
 }
 async function ouvrirBilanAccess(){
   const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
@@ -3473,28 +3482,9 @@ async function ouvrirBilanAccess(){
   if(b.ofs.length){
     corps.appendChild(titre('OF avec écarts'));
     corps.appendChild(h('div',{style:'max-height:36vh;overflow-y:auto'},...b.ofs.map(o=>h('div',{style:ligne},
-      h('a',{href:'/prod?page=of&of='+o.id,target:'_blank',rel:'noopener',style:'color:var(--accent)'},(o.of_numero||'Sans numéro')+' ↗'),
+      h('button',{type:'button',onClick:()=>ouvrirComparaisonAccess(o.id),style:'border:none;background:none;padding:0;color:var(--accent);cursor:pointer;font:inherit;text-align:left;text-decoration:underline'},o.of_numero||'Sans numéro'),
       h('span',{style:'color:var(--muted)'},(o.produit?o.produit+' · ':'')+o.ecarts+' écart'+s(o.ecarts))))));
   }
-}
-window.ouvrirBilanAccess=ouvrirBilanAccess;
-/* L'OF existe déjà, venu d'Access : la saisie MySifa le rejoint. Rend l'id à
-   compléter, 0 pour créer un second OF, null pour revenir à la saisie. */
-function ofeDemanderAccess(o,secondPossible){
-  return new Promise(function(fin){
-    const finir=v=>{ document.removeEventListener('keydown',clavier,true); voile.remove(); fin(v); };
-    const clavier=e=>{ if(e.key==='Escape'){ e.stopPropagation(); finir(null); } };
-    const bouton=(t,v,fort)=>h('button',{type:'button',onClick:()=>finir(v),style:'padding:9px 14px;border-radius:10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;border:1px solid '+(fort?'var(--accent)':'var(--border)')+';background:'+(fort?'var(--accent)':'transparent')+';color:'+(fort?'var(--accent-fg,#fff)':'var(--text)')},t);
-    const voile=h('div',{className:'add-row-modal',style:'z-index:10060'},
-      h('div',{className:'add-row-form',role:'alertdialog','aria-modal':'true','aria-label':'OF déjà arrivé d\'Access',style:{width:'min(520px,94vw)',boxSizing:'border-box'}},
-        h('h3',{style:{marginBottom:'6px'}},'L\'OF '+o.of_numero+' est déjà arrivé d\'Access'),
-        h('p',{style:{fontSize:'13px',color:'var(--text2)',margin:'0 0 16px',lineHeight:'1.5'}},'Votre saisie peut rejoindre cet OF. Les valeurs d\'Access restent, vos écarts sont gardés pour la comparaison.'),
-        h('div',{style:'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap'},
-          bouton('Revenir',null),secondPossible?bouton('Créer un second OF',0):null,bouton('Rejoindre cet OF',o.id,true))));
-    document.addEventListener('keydown',clavier,true);
-    document.body.appendChild(voile);
-    const b=voile.querySelectorAll('button'); b[b.length-1].focus();
-  });
 }
 
 function ofePeindreEcarts(m){
@@ -5456,12 +5446,6 @@ async function saveOfEdit(){
       // serait refusé (règle num_of_auto d'Eugène, 16/11/2026).
       if(payload.commandes.length&&m._numeroPropose&&(payload.of_numero||'')===m._numeroPropose) payload.of_numero=null;
       if(motif) payload.forcer_motif=motif;
-      const deja=await api('/api/of/comparaison-access/deja?numero='+encodeURIComponent(payload.of_numero||m._numeroPropose||'')+'&reference='+encodeURIComponent(payload.reference||''));
-      if(deja&&deja.of){
-        const choix=await ofeDemanderAccess(deja.of,!payload.of_numero);
-        if(choix===null||S.ofEditModal!==m) return;
-        if(choix) payload.completer_of=choix;
-      }
       const res=await api('/api/of',{method:'POST',body:JSON.stringify(payload)});
       if(payload.fiche_maj) ofeOublierFiche(m);
       const plan=await ofePlanAppliquer(m,res&&res.id);
@@ -5715,7 +5699,6 @@ function renderOfEditModal(){
         ${ofeScanSlotHtml(m)}
       </div>`:''}
       <div id="ofe-ecarts" style="display:none;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;padding:12px 16px 6px;background:var(--card)"></div>
-      ${ofeAccessHtml(m)}
       ${surOF?`<div style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:var(--accent-bg);border-bottom:1px solid var(--border)">
           ${ofeBasculeHtml(m,'3 · OF')}
@@ -7698,7 +7681,7 @@ function _doublonFenetre(titre,sous,corps,cle,adresse){
 }
 async function ouvrirDoublonOf(a,b,autres){
   const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
-  const modal=_doublonFenetre('Doublon possible','Même produit, même quantité, même commande. Est-ce le même OF ?',corps,a+'-'+b);
+  const modal=_doublonFenetre('Doublon possible','Même produit, même commande. Est-ce le même OF ?',corps,a+'-'+b);
   let d;
   try{ d=await api('/api/of/doublons/apercu?a='+a+'&b='+b); }
   catch(e){ corps.textContent=(e&&e.message)||'Comparaison indisponible.'; return; }
@@ -7946,6 +7929,8 @@ function renderOfTab(){
     ];
     // La fiche produit s'ouvre depuis la référence elle-même (28/11/2026).
     if(S.user&&S.user.role==='superadmin'){
+      // OF créé des deux côtés (23/12/2026) : le serveur ne le dit qu'au superadmin.
+      if(row.ecarts_access!=null) acts.push(bouton('Comparer MySifa et Access'+(row.ecarts_access?' ('+row.ecarts_access+' écart'+(row.ecarts_access>1?'s':'')+')':' (identiques)'),'compare',()=>ouvrirComparaisonAccess(row.id)));
       acts.push(h('button',{
         style:'padding:4px 8px;border-radius:6px;border:1px solid rgba(248,113,113,.3);background:transparent;cursor:pointer;color:var(--danger)',
         title:'Supprimer', onClick:()=>ofDeleteImport(row.id)
@@ -7995,7 +7980,7 @@ function renderOfTab(){
     h('div',{style:{overflowX:'auto'}},
       // v1.7.3 — classe 'table-actions-wide' active le table-layout:fixed
       // + width 260px sur la colonne Actions (cf. CSS th.th-actions).
-      h('table',{className:'table-std table-actions-wide prod-liste-of'},
+      h('table',{className:'table-std table-actions-wide prod-liste-of'+((S.ofImports||[]).some(r=>r.ecarts_access!=null)?' avec-comparer':'')},
         h('thead',null,h('tr',null,
           h('th',{style:{width:'36px'}},
             h('input',{type:'checkbox',style:'cursor:pointer',
