@@ -18018,15 +18018,18 @@ function renderMachineStatusCards(){
     const isOn  = sk!=='eteinte';
     const dureeStr = m ? fmtDuree(m.duree_min) : null;
     const dureeLabel = DUREE_LABEL[sk]||'Depuis';
+    // Valeurs de l'indicateur d'accueil : l'automate d'abord (carte_etat,
+    // machine_suivi.py). La carte de la page montre déjà les deux états.
+    const ct = (m && m.carte) || {etat:label, ton:m?m.statut_ton:'neutre', duree_min:m?m.duree_min:null};
     return h('div',{className:`mst-card mst-${sk}`,'data-mkey':mkey,
         'data-bloc':'prod.ensemble.machine','data-bloc-objet':String(mkey),
         'data-bloc-objet-libelle':String(nom||''),
-        'data-bloc-valeur-etat':String(label||''),
-        'data-bloc-ton-etat':m?(m.statut_ton||'neutre'):'neutre',
+        'data-bloc-valeur-etat':String(ct.etat||''),
+        'data-bloc-ton-etat':ct.ton||'neutre',
         'data-bloc-valeur-operateur':String(op||''),
         'data-bloc-valeur-dossier':dos&&dos.no_dossier?String(dos.no_dossier):'',
-        'data-bloc-valeur-depuis':dureeStr||'',
-        'data-bloc-nombre-depuis':(m&&m.duree_min!=null)?String(m.duree_min):''},
+        'data-bloc-valeur-depuis':fmtDuree(ct.duree_min)||'',
+        'data-bloc-nombre-depuis':ct.duree_min!=null?String(ct.duree_min):''},
       h('div',{className:'mst-head'},
         h('span',{className:'mst-nom'},nom),
         h('div',{style:{display:'flex',alignItems:'center',gap:'6px'}},
@@ -19794,7 +19797,9 @@ function _pmBloc(m, capturable){
   const causes = (m.causes||[]).filter(c=>c.duree_s >= 60);
   return h('div',Object.assign({className:'pv-groupe pm-bloc'}, capturable ? {
       'data-bloc':'prod.ensemble.donnees-machine',
-      'data-bloc-objet':m.machine, 'data-bloc-objet-libelle':m.machine,
+      // Le nom proposé pour le widget dit d'où viennent les chiffres : la carte
+      // d'état de la même machine s'appelle déjà « Cohésio 2 ».
+      'data-bloc-objet':m.machine, 'data-bloc-objet-libelle':m.machine+' · données machine',
       'data-bloc-valeur-metrage':t.metres==null?'—':fN(t.metres)+' m','data-bloc-nombre-metrage':String(t.metres||0),
       'data-bloc-valeur-vitesse':t.vitesse==null?'—':fN(t.vitesse)+' m/min','data-bloc-nombre-vitesse':String(t.vitesse||0),
       'data-bloc-valeur-marche':_pmMin(t.marche_s),'data-bloc-nombre-marche':String(Math.round(t.marche_s/60)),
