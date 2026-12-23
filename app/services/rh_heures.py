@@ -15,6 +15,7 @@ Règles (Eugène, 23/12/2026) :
   les CP comptent dans le seuil, la maladie non ;
 - la majoration de nuit se cumule avec celle des heures sup ;
 - une heure de récupération n'est ni une heure sup ni une heure de nuit ;
+- dépassements proposés en récupération : soirs, puis avances, puis samedis ;
 - une semaine à cheval compte dans le mois où elle se termine.
 """
 from __future__ import annotations
@@ -369,18 +370,41 @@ def dernier_jour(annee: int, mois: int) -> date:
     return (date(annee + (mois == 12), mois % 12 + 1, 1)) - timedelta(days=1)
 
 
+def _parts_recup(j: Jour) -> Tuple[int, int, int]:
+    """Dépassement encore libre d'un jour : (soir, avance, reste).
+
+    Le week-end entier va dans le reste. Une récupération déjà validée ce jour-là
+    a pris le soir d'abord, puis l'avance.
+    """
+    total = j.recup_possible
+    if j.horaire_propose and j.horaire:
+        # Créneau changé : l'écart entre deux horaires n'est pas un dépassement.
+        total = min(total, j.travail - j.horaire.duree)
+    total = max(0, total)
+    soir = avance = 0
+    if j.horaire and j.jour.weekday() < 5 and j.debut is not None and j.fin is not None:
+        soir = min(total, max(0, j.fin - j.horaire.fin))
+        avance = min(total - soir, max(0, j.horaire.debut - j.debut))
+    parts, pris = [], j.recup
+    for p in (soir, avance, total - soir - avance):
+        parts.append(max(0, p - pris))
+        pris = max(0, pris - p)
+    return parts[0], parts[1], parts[2]
+
+
 def proposer_recup(jours: List[Jour], solde: int) -> List[Tuple[date, int]]:
-    """Dépassements du mois à proposer en récupération, dans l'ordre des dates."""
-    out = []
-    for j in sorted(jours, key=lambda x: x.jour):
-        libre = j.recup_possible - j.recup
-        if j.horaire_propose and j.horaire:
-            # Créneau changé : l'écart entre deux horaires n'est pas un dépassement.
-            libre = min(libre, j.travail - j.horaire.duree - j.recup)
-        if solde <= 0:
-            break
-        if libre > 0:
-            pris = min(libre, solde)
-            out.append((j.jour, pris))
-            solde -= pris
-    return out
+    """Dépassements du mois à proposer en récupération, un total par jour.
+
+    Ordre (Eugène, 23/12/2026) : les soirs finis plus tard, puis les arrivées en
+    avance, puis les samedis ; par date dans chaque groupe.
+    """
+    tries = sorted(jours, key=lambda x: x.jour)
+    parts = {j.jour: _parts_recup(j) for j in tries}
+    out: Dict[date, int] = {}
+    for rang in range(3):
+        for j in tries:
+            pris = min(parts[j.jour][rang], solde)
+            if pris > 0:
+                out[j.jour] = out.get(j.jour, 0) + pris
+                solde -= pris
+    return list(out.items())

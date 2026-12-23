@@ -113,6 +113,16 @@ check("15/12 fin à 18h : 2h30 de moins", aprem(1).duree - j15.travail, 150)
 s = semaine(aprem, {0: ["13:00", "22:30"], 2: ["13:00", "22:30"]})
 check("propositions de récup dans l'ordre, au solde près",
       proposer_recup(s.jours, 150), [(LUNDI, 120), (LUNDI + timedelta(days=2), 30)])
+# Samedi avant, avance lundi, avance + soir mardi, soir mercredi.
+J = [LUNDI + timedelta(days=n) for n in range(6)]
+melange = [calculer_jour(Entree(d, [h(a), h(b)], hor, recup_min=rec), R) for d, a, b, hor, rec in (
+    (LUNDI - timedelta(days=2), "4:10", "11:00", None, 0), (J[0], "12:00", "20:30", aprem(0), 0),
+    (J[1], "12:00", "21:30", aprem(1), 0), (J[2], "13:00", "22:30", aprem(2), 0))]
+check("récup : les soirs d'abord", proposer_recup(melange, 180), [(J[1], 60), (J[2], 120)])
+check("récup : puis les avances, même jour regroupé", proposer_recup(melange, 300), [(J[1], 120), (J[2], 120), (J[0], 60)])
+check("récup : le samedi en dernier", proposer_recup(melange, 330)[-1], (LUNDI - timedelta(days=2), 30))
+deja = calculer_jour(Entree(J[1], [h("12:00"), h("21:30")], aprem(1), recup_min=60), R)
+check("récup déjà validée : le soir est pris, reste l'avance", proposer_recup([deja, melange[3]], 180), [(J[2], 120), (J[1], 60)])
 
 # ── Arrondi ──────────────────────────────────────────────────────
 
