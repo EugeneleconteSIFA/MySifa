@@ -1926,6 +1926,12 @@ body.recopie-en-cours,body.recopie-en-cours *{cursor:ns-resize !important;user-s
   max-width:196px !important;
 }
 /* Un septième bouton, la comparaison Access, chez les superadmins seulement. */
+.of-comparer{position:relative;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
+.of-comparer.sans{opacity:.35;cursor:not-allowed}
+.of-comparer.ok{color:var(--success);border-color:color-mix(in srgb,var(--success) 45%,transparent)}
+.of-comparer.ecarts{color:var(--warn);border-color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.of-comparer .nb{position:absolute;top:-7px;right:-6px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;
+  background:var(--warn);color:var(--card);font-size:9.5px;line-height:15px;font-weight:700;text-align:center}
 @media (min-width:901px){
   .table-std.table-actions-wide.prod-liste-of.avec-comparer th.th-actions,
   .table-std.table-actions-wide.prod-liste-of.avec-comparer td.td-actions{
