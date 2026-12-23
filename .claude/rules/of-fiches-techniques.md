@@ -948,3 +948,25 @@ entière dans `of_doublons_reunis`. Fenêtre : `?page=of&doublons=<id>-<id>`.
 Un OF d'Access au numéro inconnu complète l'OF déjà importé s'il est seul de même produit,
 quantité et délai, au numéro vide ou plus court (`adoptable_par_access`). `paires_sures()` :
 réunion groupée (`doublons=surs`). L'origine affichée sous le numéro vient de `origine()`. Test : `tests/test_of_doublons.py`.
+
+## Test MySifa / Access : l'OF saisi des deux côtés — `app/services/of_comparaison.py`
+
+Décision du 23/12/2026 : pendant le test, chaque OF se crée dans MySifa et dans
+Access, et **Access a le dernier mot**. Sur un OF `source = 'mysifa'` (ou déjà
+comparé), `push_of` appelle `appliquer_access` : les valeurs d'Access remplacent
+celles de MySifa, même saisies à la main, et comblent les vides. C'est la seule
+exception à « sauf sur une valeur saisie par un humain » ; un OF lu dans un PDF
+garde la règle générale.
+
+- La saisie d'origine est gardée dans `of_comparaisons_access`. Sans elle, l'écart
+  disparaîtrait avec la réécriture. Access qui change d'avis après coup ne compte
+  pas comme une erreur de MySifa.
+- Jamais repris : `reference` et `format` (Access y range le nom de la fiche), un
+  vide ou un 0 d'Access, un simple arrondi (`pareil`).
+- Même numéro mais autre produit : rien n'est écrit, l'écart se montre.
+- Une matière réellement différente détache la référence MyStock.
+- OF arrivé d'Access avant la création dans MySifa : la fenêtre propose de le
+  rejoindre (`completer_of` de `POST /api/of`), pas de second OF.
+- Affichage : une ligne repliée sous « À relire » (`ofeAccessHtml`), absente si
+  tout concorde ; le bilan s'ouvre de là (`?page=of&comparaison=bilan`).
+- Fin du test : `OF_ACCESS_FAIT_FOI=0`. Test : `python3 tests/test_of_comparaison.py`.

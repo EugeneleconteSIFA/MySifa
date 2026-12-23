@@ -2990,6 +2990,25 @@ def of_scans_produit(request: Request):
     return {"scans": [_scan_public(r) for r in rows]}
 
 
+@router.get("/api/of/comparaison-access/bilan")
+def bilan_comparaison_access(request: Request):
+    """Où en est le test MySifa / Access : identiques, écarts, cases en cause."""
+    _require_of_access(request)
+    from app.services.of_comparaison import bilan
+    with get_db() as conn:
+        return bilan(conn)
+
+
+@router.get("/api/of/comparaison-access/deja")
+def of_deja_dans_access(request: Request, numero: str = "", reference: str = ""):
+    """L'OF qu'on s'apprête à créer est-il déjà arrivé d'Access ?"""
+    _require_of_access(request)
+    from app.services.of_comparaison import of_access_a_completer
+    with get_db() as conn:
+        o = of_access_a_completer(conn, numero, reference)
+    return {"of": {"id": o["id"], "of_numero": o["of_numero"], "qte_etiquettes": o["qte_etiquettes"]} if o else None}
+
+
 @router.get("/api/of/controle")
 def of_controle(request: Request):
     """La fiche (et la référence) de l'OF concordent-elles avec les
@@ -3135,14 +3154,23 @@ async def create_of(request: Request):
         _appliquer_references(conn, champs, REFERENCES_OF)
         from app.services.of_proposition import libelles_de_la_fiche
         libelles_de_la_fiche(conn, champs, fiche_id)
-        if propose:
+        completer = None
+        if body.get("completer_of"):
+            # Créé dans Access d'abord : la saisie MySifa rejoint cet OF au
+            # lieu d'en faire un second (of_comparaison).
+            from app.services.of_comparaison import completer_of_access, of_access_a_completer
+            completer = of_access_a_completer(conn, numero, champs.get("reference"))
+            if not completer or str(completer["id"]) != str(body["completer_of"]):
+                raise HTTPException(status_code=409, detail="L'OF d'Access a changé entre-temps. Enregistrez de nouveau.")
+            numero = champs["of_numero"] = completer["of_numero"]
+        elif propose:
             numero = ratt.numero_of_libre(conn, numero)
             champs["of_numero"] = numero
-        double = conn.execute(
+        double = None if completer else conn.execute(
             "SELECT id FROM of_imports WHERE LOWER(TRIM(of_numero)) = LOWER(TRIM(?))",
             (numero,),
         ).fetchone()
-        if not double:
+        if not double and not completer:
             # Le même OF, déjà arrivé d'Access ou d'un PDF sous une autre écriture.
             from app.services.of_doublons import trouver_of
             autre = trouver_of(conn, numero, champs.get("reference"))
@@ -3168,14 +3196,17 @@ async def create_of(request: Request):
         valeurs = list(champs.values()) + [
             "mysifa", "cree", 0, qui, maintenant, maintenant, qui,
         ]
-        cur = conn.execute(
-            "INSERT INTO of_imports (%s) VALUES (%s)"
-            % (", ".join(colonnes), ", ".join("?" * len(colonnes))),
-            valeurs,
-        )
-        of_id = cur.lastrowid
-
-        marquer_champs_manuels(conn, "of_imports", of_id, _valeurs_non_vides(champs))
+        if completer:
+            of_id = completer["id"]
+            completer_of_access(conn, completer, champs, qui, maintenant)
+        else:
+            cur = conn.execute(
+                "INSERT INTO of_imports (%s) VALUES (%s)"
+                % (", ".join(colonnes), ", ".join("?" * len(colonnes))),
+                valeurs,
+            )
+            of_id = cur.lastrowid
+            marquer_champs_manuels(conn, "of_imports", of_id, _valeurs_non_vides(champs))
 
         rattachement = None
         if commandes:
@@ -3197,6 +3228,7 @@ async def create_of(request: Request):
         user=user, action="CREATE", module="of",
         objet="OF %s · %s" % (numero, champs.get("reference") or ""),
         detail={"source": "mysifa",
+                "deja_dans_access": bool(completer),
                 "commandes": [l["numero"] for l in commandes],
                 "fiche_id": fiche_id,
                 "ecart_fiche_commandes": ecart,
@@ -3559,6 +3591,8 @@ def get_of_import(of_id: int, request: Request):
         of["commandes"] = [
             l for l in ratt.lister(conn, "of", of_id) if l["piece"] == "commande"
         ]
+        from app.services.of_comparaison import comparaison
+        of["comparaison_access"] = comparaison(conn, of_id)
         of["production_terminee"] = production_terminee(conn, of_id)
         of["retour_attendu"] = retour_attendu(conn, of_id)
         if of["production_terminee"]:
