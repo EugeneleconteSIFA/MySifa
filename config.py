@@ -909,6 +909,7 @@ ADV_PREPA_URGENCE_JOURS = int(os.getenv("ADV_PREPA_URGENCE_JOURS", "1"))
 ADV_MEF_COLONNES = (
     ("commande", "Commande", "texte"),
     ("client", "Client", "texte"),
+    ("suivi", "ADV", "texte"),
     ("article", "Article", "texte"),
     ("qte", "Commandé", "nombre"),
     ("stock", "En stock", "nombre"),

@@ -1948,7 +1948,8 @@ function renderPortal(){
   // l'expédition voient le carnet, la logistique n'a que l'onglet Prépa : pour
   // elle, l'appli s'appelle « Prépa » et s'ouvre sur les préparations.
   // Bulle rouge (/api/adv/badges) : préparations urgentes pour la logistique et
-  // l'expédition, commandes en retard pour les autres.
+  // l'expédition, commandes en retard pour les autres — les siennes seulement
+  // pour qui en suit (réglage « Qui suit quoi » de l'ADV).
   if(isSuper || ['direction','administration','administration_ventes','administration_technique','logistique','expedition','commercial'].includes(urole)){
     const id='adv';
     const prepaSeule=!isSuper && urole==='logistique';
@@ -1976,7 +1977,7 @@ function renderPortal(){
             el.textContent=n>99?'99+':String(n);
             el.title=d.vue==='prepa'
               ?n+' préparation'+(n>1?'s':'')+' urgente'+(n>1?'s':'')
-              :n+' commande'+(n>1?'s':'')+' en retard ('+(d.retard||0)+' ligne'+((d.retard||0)>1?'s':'')+')';
+              :n+(d.perso?' de vos commandes':' commande'+(n>1?'s':''))+' en retard ('+(d.retard||0)+' ligne'+((d.retard||0)>1?'s':'')+')';
           } else el.style.display='none';
         })
         .catch(()=>{});

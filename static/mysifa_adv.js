@@ -29,7 +29,7 @@
   // pilote (ordre, urgences, jour de prépa, forçages, mise en forme).
   var ONGLETS = DROITS.carnet ? ['commandes', 'prepa'] : ['prepa'];
   var FILTRES = ['tous', 'retard', 'semaine', 'pretes', 'soustraitance'].concat(ETAPES.map(function (e) { return 'etape_' + e.cle; }));
-  var TRIS = ['commande', 'client', 'article', 'qte', 'stock', 'a_fabriquer', 'expedition', 'livraison', 'fin_prod'];
+  var TRIS = ['commande', 'suivi', 'client', 'article', 'qte', 'stock', 'a_fabriquer', 'expedition', 'livraison', 'fin_prod'];
   // Vue du planning de prépa (mêmes clés que le planning machine) ; elle fixe
   // aussi jusqu'où lire les préparations, en jours.
   var VUES_PREPA = {
@@ -53,6 +53,9 @@
   var S = {
     onglet: ONGLETS[0],
     filtre: 'tous',
+    suivi: 'tous',               // qui suit : 'tous', 'moi', 'u<compte>' ou 'op<opérateur RVGI>'
+    affichage: 'lignes',         // carnet : 'lignes' ou 'commandes' (une rangée par commande)
+    cdeOuvertes: {},             // vue commandes : commandes dépliées sur leurs lignes
     tri: 'expedition',
     sens: 'asc',
     q: '',
@@ -161,6 +164,17 @@
     if (!mot || Math.abs(Number(q) || 0) < 2 || /[sxz]$/i.test(mot)) return mot;
     return mot + 's';
   }
+  // Ce qu'on prélève sur un emplacement, dans l'unité de MyStock quand elle
+  // n'est pas celle de la commande (« 20 bobines » pour 10 000 étiquettes).
+  // `court` : le nombre seul quand les deux unités sont les mêmes.
+  function qteLot(l, e, court) {
+    var st = l.stock || {};
+    if (e.quantite_stock != null && st.unite_stock) {
+      var u = /^[ée]tiquette/i.test(st.unite_stock) ? 'étiquette' : st.unite_stock;
+      return fN(e.quantite_stock) + ' ' + accord(u, e.quantite_stock);
+    }
+    return court ? fN(e.quantite) : qteU(l, e.quantite);
+  }
   // Quantité suivie de son unité accordée (rien pour l'étiquette, unité par défaut).
   function qteU(l, q) {
     var u = unite(l);
@@ -220,6 +234,10 @@
     if (o || complet) S.onglet = o || ONGLETS[0];
     var f = u.get('filtre', null, FILTRES);
     if (f || complet) S.filtre = f || 'tous';
+    var sv = u.get('suivi', null);
+    if (sv || complet) S.suivi = /^(moi|u\d{1,9}|op\d{1,6})$/.test(sv || '') ? sv : 'tous';
+    var af = u.get('affichage', null, ['commandes']);
+    if (af || complet) S.affichage = af || 'lignes';
     var t = u.get('tri', null, TRIS);
     if (t || complet) S.tri = t || 'expedition';
     var s = u.get('sens', null, ['asc', 'desc']);
@@ -239,7 +257,7 @@
     var l = u.get('ligne', null);
     S.ligne = (l && /^\d{1,12}-\d{1,4}$/.test(l)) ? l : null;
     S.reglages = (DROITS.adv && S.onglet === 'commandes' && !S.ligne)
-      ? u.get('reglages', null, ['mise_en_forme']) : null;
+      ? u.get('reglages', null, ['mise_en_forme', 'suivi']) : null;
     var od = u.get('ordre', null);
     S.ordreExpe = (S.onglet === 'prepa' && !S.ligne && od && /^\d{1,12}-\d{1,4}$/.test(od)) ? od : null;
   }
@@ -248,6 +266,8 @@
     if (S.onglet !== ONGLETS[0]) p.onglet = S.onglet;
     if (S.onglet === 'commandes') {
       if (S.filtre !== 'tous') p.filtre = S.filtre;
+      if (S.suivi !== 'tous') p.suivi = S.suivi;
+      if (S.affichage === 'commandes') p.affichage = 'commandes';
       if (S.tri !== 'expedition') p.tri = S.tri;
       if (S.sens !== 'asc') p.sens = S.sens;
     } else {
@@ -347,7 +367,7 @@
     monterRvgi();
     ecrireUrl();
     if (S.ligne && !modalOuverte()) ouvrirFiche(S.ligne, true);
-    else if (S.reglages && !modalOuverte()) ouvrirReglages(true);
+    else if (S.reglages && !modalOuverte()) (S.reglages === 'suivi' ? ouvrirQuiSuitQuoi : ouvrirReglages)(true);
     else if (S.ordreExpe && !modalOuverte()) ouvrirOrdre(S.ordreExpe, true);
     if (!S.ligne && !S.reglages && !S.ordreExpe && modalOuverte()) fermerFiche(true);
   }
@@ -451,9 +471,162 @@
 
   /* ── Onglet Commandes ───────────────────────────────────────── */
 
+  /* ── Qui suit quoi ──────────────────────────────────────────── */
+
+  // La personne dont on regarde les commandes (« moi » → sa clé), ou null.
+  function cleSuivi() {
+    if (S.suivi === 'tous') return null;
+    return S.suivi === 'moi' ? ((S.carnet || {}).moi || 'u0') : S.suivi;
+  }
+  // Une teinte par personne, stable tant que l'équipe l'est (--c4 est prise
+  // par la sous-traitance).
+  function teinteSuivi(cle) {
+    var cles = ((S.carnet || {}).suiveurs || []).map(function (x) { return x.cle; }).sort();
+    return ['c1', 'c2', 'c3', 'c5'][Math.max(0, cles.indexOf(cle)) % 4];
+  }
+  function badgeSuivi(sv, idTip) {
+    return h('span', {className: 'adv-qui ' + (sv.user_id ? teinteSuivi(sv.cle) : 'inconnu') + (sv.confiee ? ' confiee' : ''),
+      'aria-label': 'Suivie par ' + sv.nom, 'data-tip': idTip || null, text: sv.initiales});
+  }
+  function choisirSuivi(v) {
+    S.suivi = S.suivi === v ? 'tous' : v;
+    if (S.suivi === 'tous' || S.suivi === 'moi') { try { localStorage.setItem('mysifa.adv.suivi', S.suivi); } catch (e) {} }
+    render();
+  }
+  var ICONE_QUI = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+
+  // Toutes · Mes commandes · chaque collègue. Au-dessus des tuiles : le choix
+  // vaut pour elles comme pour le tableau.
+  function choixSuivi(d) {
+    var svs = d.suiveurs || [];
+    if (!svs.length) return null;
+    var moi = svs.find(function (x) { return x.cle === d.moi; });
+    var qui = cleSuivi();
+    var bouton = function (v, actif, enfants, titre, sous) {
+      return h('button', {type: 'button', className: 'adv-suivi-b' + (actif ? ' active' : ''), 'aria-pressed': actif ? 'true' : 'false',
+        'data-tip': titre ? tip('suivi|' + v, titre, sous) : null, onClick: function () { choisirSuivi(v); }}, enfants);
+    };
+    var detail = function (x) {
+      var k = x.compteurs;
+      return k.carnet.commandes + ' commande' + (k.carnet.commandes > 1 ? 's' : '') + ' · ' + k.retard.commandes + ' en retard · ' + k.semaine.commandes + ' sous 7 jours';
+    };
+    var g = h('div', {className: 'adv-suivi', role: 'group', 'aria-label': 'Commandes suivies par'});
+    g.appendChild(bouton('tous', !qui, ['Toutes']));
+    if (moi) g.appendChild(bouton('moi', qui === moi.cle, [badgeSuivi(moi), 'Mes commandes', h('span', {className: 'n', text: String(moi.compteurs.carnet.commandes)})], 'Les commandes que vous suivez', detail(moi)));
+    svs.forEach(function (x) {
+      if (moi && x.cle === moi.cle) return;
+      g.appendChild(bouton(x.cle, qui === x.cle,
+        [badgeSuivi(x), x.user_id ? x.nom.split(' ')[0] : 'Opérateur ' + x.initiales, h('span', {className: 'n', text: String(x.compteurs.carnet.commandes)})], x.nom, detail(x)));
+    });
+    // Un choix qui ne correspond (plus) à personne : on peut toujours en sortir
+    // par « Toutes », et le tableau dit qu'il est vide.
+    if (DROITS.adv) {
+      g.appendChild(h('button', {type: 'button', className: 'adv-suivi-b regler', 'aria-label': 'Qui suit quoi',
+        'data-tip': tip('suivi|regler', 'Qui suit quoi', 'Relier chaque opérateur RVGI à un compte MySifa.'),
+        html: ICONE_QUI, onClick: function () { ouvrirQuiSuitQuoi(); }}));
+    }
+    return g;
+  }
+
+  // Liste des comptes possibles, pour un opérateur ou pour une commande.
+  function choixCompte(valeur, vide, label, onChange) {
+    var el = h('select', {className: 'adv-select', 'aria-label': label}, h('option', {value: ''}, vide));
+    ((S.carnet || {}).comptes_adv || []).forEach(function (c) {
+      var o = h('option', {value: String(c.id)}, c.nom);
+      if (c.id === valeur) o.selected = true;
+      el.appendChild(o);
+    });
+    el.addEventListener('change', function () { onChange(el.value ? Number(el.value) : null, el); });
+    return el;
+  }
+
+  // Fenêtre « Qui suit quoi » : chaque opérateur RVGI des commandes ouvertes,
+  // reconnaissable à ses clients, et le compte qui lui correspond.
+  function ouvrirQuiSuitQuoi(sansAdresse) {
+    if (!DROITS.adv || !S.carnet) return;
+    var m = document.getElementById('mroot');
+    m.textContent = '';
+    cacherTip();
+    S.ligne = null;
+    S.reglages = 'suivi';
+    if (!sansAdresse) ecrireUrl();
+    var liens = S.carnet.operateurs_adv || {};
+    var ops = {};
+    (S.carnet.lignes || []).forEach(function (l) {
+      var o = l.suivi && l.suivi.operateur;
+      if (!o) return;
+      var x = ops[o] || (ops[o] = {op: o, cdes: {}, clients: {}});
+      if (!x.cdes[l.numero]) { x.cdes[l.numero] = 1; x.clients[l.client] = (x.clients[l.client] || 0) + 1; }
+    });
+    var moi = Number(String(S.carnet.moi || '').slice(1));
+    var puisJe = (S.carnet.comptes_adv || []).some(function (c) { return c.id === moi; });
+    var relier = async function (op, uid, el) {
+      if (el) el.disabled = true;
+      try {
+        var r = await api('/api/adv/suivi/operateurs/' + op, {method: 'PUT', body: {user_id: uid}});
+        toast(r.nom ? 'Commandes suivies par ' + r.nom + '.' : 'Opérateur RVGI ' + op + ' détaché.');
+        await charger();
+        S.prepa = null;
+        render();
+        ouvrirQuiSuitQuoi(true);
+      } catch (e) {
+        toast(e.message, 'danger');
+        if (el) el.disabled = false;
+      }
+    };
+    var liste = Object.keys(ops).map(function (k) { return ops[k]; }).sort(function (a, b) { return Object.keys(b.cdes).length - Object.keys(a.cdes).length; });
+    var corps = h('div', {className: 'qsq-liste'}, liste.map(function (x) {
+      var noms = Object.keys(x.clients).sort(function (a, b) { return x.clients[b] - x.clients[a] || (a < b ? -1 : 1); });
+      var n = Object.keys(x.cdes).length;
+      var uid = liens[x.op] || null;
+      return h('div', {className: 'qsq-op'},
+        h('div', {className: 'qsq-t'},
+          h('div', {className: 'qsq-n'}, 'Opérateur RVGI ' + x.op, h('span', {className: 'adv-muet', text: ' · ' + n + ' commande' + (n > 1 ? 's' : '') + ' ouverte' + (n > 1 ? 's' : '')})),
+          h('div', {className: 'qsq-c', title: noms.join('\n'), text: noms.slice(0, 5).join(' · ') + (noms.length > 5 ? ' · +' + (noms.length - 5) : '')})),
+        h('div', {className: 'qsq-r'},
+          puisJe && uid !== moi ? h('button', {type: 'button', className: 'btn btn-petit', onClick: function (ev) { relier(x.op, moi, ev.currentTarget); }}, 'C’est moi') : null,
+          choixCompte(uid, 'Pas encore relié', 'Compte de l’opérateur RVGI ' + x.op, function (v, el) { relier(x.op, v, el); })));
+    }));
+    var voile = h('div', {className: 'adv-voile', onClick: function (ev) { if (ev.target === voile) fermerFiche(); }},
+      h('div', {className: 'adv-modal qsq', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Qui suit quoi'},
+        h('h3', {text: 'Qui suit quoi'}),
+        h('div', {className: 'm-sous', text: 'Chaque commande porte un opérateur dans RVGI. Reliez-le à un compte : ses commandes deviennent « Mes commandes » de cette personne. Une commande isolée se confie depuis sa fiche.'}),
+        corps,
+        h('div', {className: 'm-pied'}, h('button', {type: 'button', className: 'btn', onClick: function () { fermerFiche(); }}, 'Fermer'))));
+    m.appendChild(voile);
+  }
+
+  // « Suivie par » dans la fiche : la personne, et pour l'ADV de quoi confier
+  // toute la commande à quelqu'un d'autre.
+  function suiviFiche(l) {
+    var sv = l.suivi;
+    if (!DROITS.adv || !(S.carnet && S.carnet.comptes_adv)) {
+      return sv ? h('span', {className: 'adv-badge', text: 'Suivie par ' + sv.nom}) : null;
+    }
+    var liens = S.carnet.operateurs_adv || {};
+    var defaut = sv && liens[sv.operateur];
+    var c = defaut && S.carnet.comptes_adv.find(function (x) { return x.id === defaut; });
+    var auto = c ? c.nom + ' (RVGI)' : sv && sv.operateur ? 'Opérateur RVGI ' + sv.operateur : 'Personne';
+    return h('label', {className: 'fi-suivi'}, sv ? badgeSuivi(sv) : null, h('span', {text: 'Suivie par'}),
+      choixCompte(sv && sv.confiee ? sv.user_id : null, auto, 'Suivie par', async function (v, el) {
+        el.disabled = true;
+        try {
+          var r = await api('/api/adv/suivi/commandes/' + encodeURIComponent(l.numero), {method: 'PUT', body: {user_id: v}});
+          toast('Commande ' + l.numero + (r.nom ? ' confiée à ' + r.nom + '.' : ' rendue à son opérateur RVGI.'));
+          await charger();
+          if (S.onglet === 'prepa') S.carnet = null; else S.prepa = null;
+          render();
+          fermerFiche(true);
+          ouvrirFiche(l.cle, true);
+        } catch (e) { toast(e.message, 'danger'); el.disabled = false; }
+      }));
+  }
+
   function filtrer(lignes) {
     var q = norm(S.q).trim();
+    var qui = cleSuivi();
     return lignes.filter(function (l) {
+      if (qui && !(l.suivi && l.suivi.cle === qui)) return false;
       if (S.filtre === 'retard' && !l.retard) return false;
       if (S.filtre === 'semaine' && !l.semaine) return false;
       if (S.filtre === 'soustraitance' && !l.sous_traitance) return false;
@@ -476,6 +649,7 @@
     switch (S.tri) {
       case 'commande': return l.numero + '-' + String(l.ligne).padStart(4, '0');
       case 'client': return norm(l.client);
+      case 'suivi': return l.suivi ? norm(l.suivi.nom) : null;
       case 'article': return l.article;
       case 'qte': return l.qte;
       case 'stock': return l.stock ? l.stock.alloue : 0;
@@ -504,6 +678,7 @@
     var tete = h('div', {className: 'adv-tete'},
       h('div', {}, h('h1', {text: 'Carnet de commandes'}),
         h('div', {className: 'adv-maj adv-rvgi'})),
+      choixSuivi(d),
       h('div', {className: 'adv-tete-actions'},
         DROITS.adv ? h('button', {type: 'button', className: 'btn adv-btn-icone', 'aria-label': 'Mise en forme conditionnelle',
           'data-tip': tip('btn-mef', 'Mise en forme conditionnelle', S.mef.length ? S.mef.length + ' règle(s) actives' : 'Aucune règle'),
@@ -514,15 +689,21 @@
         h('button', {type: 'button', className: 'btn', onClick: async function () { await charger(); render(); toast('Carnet actualisé.'); }}, 'Actualiser')));
     c.appendChild(tete);
     if (avertissements(c, d)) return;
-    var k = d.compteurs || {carnet: {lignes: 0, commandes: 0}, retard: {lignes: 0, commandes: 0},
-      semaine: {lignes: 0, commandes: 0}, pretes: {lignes: 0, commandes: 0}, etapes: {}};
+    var zero = {lignes: 0, commandes: 0};
+    var tout = d.compteurs || {carnet: zero, retard: zero, semaine: zero, pretes: zero, etapes: {}};
+    // Les tuiles et les puces comptent ce que le tableau montre : les commandes
+    // de la personne choisie. Le bloc d'accueil (data-bloc) reste sur tout le
+    // carnet, comme sa source.
+    var qui = cleSuivi();
+    var sv = qui && (d.suiveurs || []).find(function (x) { return x.cle === qui; });
+    var k = !qui ? tout : sv ? sv.compteurs : {carnet: zero, retard: zero, semaine: zero, pretes: zero, etapes: {}};
     var basculer = function (f) { return function () { S.filtre = S.filtre === f ? 'tous' : f; render(); }; };
     var tuiles = h('div', {className: 'adv-tuiles', 'data-bloc': 'adv.commandes.kpis',
-      'data-bloc-valeur-lignes': String(k.carnet.lignes),
-      'data-bloc-valeur-commandes': String(k.carnet.commandes),
-      'data-bloc-valeur-retard': String(k.retard.lignes),
-      'data-bloc-valeur-semaine': String(k.semaine.lignes),
-      'data-bloc-valeur-pretes': String(k.pretes.lignes)},
+      'data-bloc-valeur-lignes': String(tout.carnet.lignes),
+      'data-bloc-valeur-commandes': String(tout.carnet.commandes),
+      'data-bloc-valeur-retard': String(tout.retard.lignes),
+      'data-bloc-valeur-semaine': String(tout.semaine.lignes),
+      'data-bloc-valeur-pretes': String(tout.pretes.lignes)},
       tuile('Lignes à traiter', k.carnet.lignes, k.carnet.commandes + ' commandes', '', S.filtre === 'tous', basculer('tous')),
       tuile('En retard', k.retard.lignes, k.retard.commandes + ' commandes', k.retard.lignes ? 'danger' : '', S.filtre === 'retard', basculer('retard')),
       tuile('À expédier sous 7 jours', k.semaine.lignes, k.semaine.commandes + ' commandes', k.semaine.lignes ? 'warn' : '', S.filtre === 'semaine', basculer('semaine')),
@@ -558,6 +739,14 @@
         onClick: basculer(f)}, e.label, h('span', {className: 'n', text: String(n)})));
     });
     barre.appendChild(puces);
+    // Lignes ou commandes : le même tableau, une rangée par ligne de commande
+    // ou une par commande (dépliable sur ses lignes).
+    barre.appendChild(h('div', {className: 'adv-vue', role: 'group', 'aria-label': 'Affichage du carnet'},
+      [['lignes', 'Lignes'], ['commandes', 'Commandes']].map(function (v) {
+        return h('button', {type: 'button', className: 'adv-vue-b' + (S.affichage === v[0] ? ' active' : ''),
+          'aria-pressed': S.affichage === v[0] ? 'true' : 'false',
+          onClick: function () { if (S.affichage !== v[0]) { S.affichage = v[0]; render(); } }}, v[1]);
+      })));
     c.appendChild(barre);
     c.appendChild(h('div', {id: 'adv-table-hote'}));
     renderTableSeule();
@@ -625,13 +814,27 @@
 
   var COLONNES = [
     {cle: 'commande', famille: 'id', label: 'Commande', tri: 'commande', td: function (l) {
+      if (l._cde) {
+        return h('td', {className: 'adv-mono c-commande'}, h('span', {className: 'cde-t'},
+          h('span', {className: 'adv-cde-caret', 'aria-hidden': 'true', text: S.cdeOuvertes[l.numero] ? '▾' : '▸'}),
+          l.numero, h('span', {className: 'adv-muet', text: ' · ' + l.lignes.length + ' ligne' + (l.lignes.length > 1 ? 's' : '')})));
+      }
       return h('td', {className: 'adv-mono c-commande'}, h('span', {className: 'cde-t'}, l.numero, h('span', {className: 'adv-muet', text: ' · ' + l.ligne})),
         (l.infos || []).length ? iconeInfo(l) : null);
+    }},
+    {cle: 'suivi', famille: 'id', label: 'ADV', tri: 'suivi', td: function (l) {
+      return h('td', {className: 'c-suivi'}, l.suivi ? badgeSuivi(l.suivi, tip(l.cle + '|suivi', 'Suivie par ' + l.suivi.nom,
+        l.suivi.confiee ? 'Confiée' + (l.suivi.maj_par ? ' par ' + l.suivi.maj_par : '') + (l.suivi.maj_le ? ' le ' + dateFr(l.suivi.maj_le) : '')
+          : l.suivi.user_id ? 'D’après l’opérateur de la commande dans RVGI' : 'Opérateur pas encore relié à un compte')) : null);
     }},
     {cle: 'client', famille: 'id', label: 'Client', tri: 'client', td: function (l) {
       return h('td', {className: 'client', title: l.client}, h('span', {className: 'client-t', text: l.client}));
     }},
     {cle: 'article', famille: 'id', label: 'Article', tri: 'article', td: function (l) {
+      if (l._cde && l._nbArticles > 1) {
+        return h('td', {className: 'des', 'data-tip': tip(l.cle + '|des', l._nbArticles + ' articles', l.designation)},
+          h('span', {className: 'adv-muet', text: l._nbArticles + ' articles'}), pastilleST(l));
+      }
       return h('td', {className: 'des adv-mono', 'data-tip': tip(l.cle + '|des', l.article, l.designation, libOrigine(l.origine) + (l.ref_client ? ' · réf. client ' + l.ref_client : ''))},
         lienArticle(l), pastilleST(l));
     }},
@@ -653,9 +856,11 @@
         !l.fin_prod ? '—' : (dfin ? lienCellule(lienPlanning(dfin), dateCourte(l.fin_prod)) : dateCourte(l.fin_prod)));
     }},
     {cle: 'qte', famille: 'qte', label: 'Commandé', tri: 'qte', num: true, td: function (l) {
+      if (l.qte === null) return h('td', {className: 'num adv-muet', title: 'Unités différentes selon les lignes', text: '—'});
       return h('td', {className: 'num'}, fN(l.qte), unite(l) ? h('span', {className: 'adv-muet', text: ' ' + accord(unite(l), l.qte)}) : null);
     }},
     {cle: 'stock', famille: 'qte', label: 'En stock', tri: 'stock', num: true, td: function (l) {
+      if (l._cde) return h('td', {className: 'num' + (l.stock.alloue ? '' : ' adv-muet'), text: l.stock.alloue ? fN(l.stock.alloue) : '—'});
       var a = l.stock ? l.stock.alloue : 0;
       return h('td', {className: 'num' + (a ? '' : ' adv-muet'),
         'data-tip': tip(l.cle + '|stock', 'Stock MyStock attribué à la ligne',
@@ -678,7 +883,8 @@
   // des infos. Sans info, l'ADV voit « Ajouter » au survol de la ligne.
   function celluleCommentaire(l) {
     var infos = l.infos || [];
-    var ouvrir = function (ev) { ev.stopPropagation(); S.focusInfo = true; ouvrirFiche(l.cle); };
+    var ouvrir = function (ev) { ev.stopPropagation(); S.focusInfo = true; ouvrirFiche((infos[0] && infos[0]._cle) || l.cle); };
+    if (!infos.length && l._cde) return h('td', {className: 'c-com'});
     if (!infos.length) {
       return h('td', {className: 'c-com'}, DROITS.adv
         ? h('button', {type: 'button', className: 'com-ajout', onClick: ouvrir, 'aria-label': 'Ajouter une info de suivi'}, '+ Ajouter')
@@ -705,11 +911,18 @@
   COLONNES.forEach(function (c) { COL_PAR_CLE[c.cle] = c; });
 
   // L'ordre de la personne, complété des colonnes qu'il ne connaît pas encore
-  // (une colonne ajoutée plus tard apparaît, à sa place par défaut, en fin).
+  // (une colonne ajoutée plus tard se pose à côté de sa voisine par défaut).
   function colonnesOrdonnees() {
     var vus = {}, out = [];
     (S.ordre || []).forEach(function (k) { if (COL_PAR_CLE[k] && !vus[k]) { vus[k] = 1; out.push(COL_PAR_CLE[k]); } });
-    COLONNES.forEach(function (c) { if (!vus[c.cle]) out.push(c); });
+    COLONNES.forEach(function (c, i) {
+      if (vus[c.cle]) return;
+      // Après sa voisine de l'ordre par défaut : une colonne neuve se pose à sa
+      // place même chez qui a rangé les siennes.
+      var j = i ? out.indexOf(COLONNES[i - 1]) : -1;
+      out.splice(j + 1, 0, c);
+      vus[c.cle] = 1;
+    });
     return out;
   }
   var minuteurOrdre = null;
@@ -729,6 +942,64 @@
     S.ordre = ordre;
     sauverOrdre();
     render();
+  }
+
+  // ── Vue commandes : une rangée par commande ──
+  // Chaque étape prend l'état le plus en retard de ses lignes ; la jauge dit
+  // la part des lignes franchies. Dates : la plus proche (expédition,
+  // livraison), la plus tardive (fin de prod). Quantités sommées quand les
+  // lignes ont la même unité.
+  function uniques(t) { return t.filter(function (x, i) { return t.indexOf(x) === i; }); }
+  function etapeAgregee(ls, cle) {
+    var es = ls.map(function (l) { return l.etapes[cle]; });
+    var faites = es.filter(function (e) { return ['oui', 'sans_objet', 'probable'].indexOf(e.valeur) !== -1; }).length;
+    var v;
+    if (faites === es.length) {
+      v = es.every(function (e) { return e.valeur === 'sans_objet'; }) ? 'sans_objet'
+        : es.some(function (e) { return e.valeur === 'probable'; }) ? 'probable' : 'oui';
+    } else if (es.every(function (e) { return e.valeur === 'non'; })) v = 'non';
+    else v = 'en_cours';
+    var parts = {};
+    es.forEach(function (e) { parts[e.valeur] = (parts[e.valeur] || 0) + 1; });
+    return {valeur: v, calcul: v, force: false, st: es.some(function (e) { return e.st; }),
+      jauge: v === 'en_cours' && faites ? faites / es.length : null,
+      detail: es.length > 1
+        ? es.length + ' lignes : ' + Object.keys(parts).map(function (k) { return parts[k] + ' ' + (ETATS[k] || k).toLowerCase(); }).join(', ')
+        : es[0].detail};
+  }
+  function agregat(numero, ls) {
+    var l0 = ls[0];
+    var articles = uniques(ls.map(function (l) { return l.article; }));
+    var meme = uniques(ls.map(function (l) { return unite(l); })).length === 1;
+    var somme = function (f) { return ls.reduce(function (s, l) { return s + (f(l) || 0); }, 0); };
+    var dates = function (k) { return ls.map(function (l) { return l[k]; }).filter(Boolean).sort(); };
+    var infos = [];
+    ls.forEach(function (l) { (l.infos || []).forEach(function (x) { infos.push(Object.assign({_cle: l.cle}, x)); }); });
+    infos.sort(function (a, b) { return String(b.cree_le || '').localeCompare(String(a.cree_le || '')); });
+    var etapes = {};
+    ETAPES.forEach(function (e) { etapes[e.cle] = etapeAgregee(ls, e.cle); });
+    var sts = ls.filter(function (l) { return l.sous_traitance; });
+    var fins = dates('fin_prod');
+    return {
+      _cde: true, cle: 'cde-' + numero, numero: numero, ligne: 0, lignes: ls,
+      client: l0.client, ref_client: l0.ref_client, origine: l0.origine,
+      article: articles.length === 1 ? articles[0] : articles.length + ' articles', _nbArticles: articles.length,
+      designation: articles.length === 1 ? l0.designation : ls.map(function (l) { return l.article + ' · ' + l.designation; }).join('\n'),
+      expedition: dates('expedition')[0] || null, livraison: dates('livraison')[0] || null,
+      fin_prod: fins.length ? fins[fins.length - 1] : null,
+      fin_prod_reelle: ls.every(function (l) { return l.fin_prod_reelle; }), dossiers: [],
+      retard: ls.some(function (l) { return l.retard; }), semaine: ls.some(function (l) { return l.semaine; }),
+      qte: meme ? somme(function (l) { return l.qte; }) : null,
+      reste: meme ? somme(function (l) { return l.reste; }) : null,
+      livre: meme ? somme(function (l) { return l.livre; }) : null,
+      a_fabriquer: meme ? somme(function (l) { return l.a_fabriquer; }) : null,
+      stock: {alloue: meme ? somme(function (l) { return (l.stock || {}).alloue; }) : 0, total: 0,
+        unite: meme ? (l0.stock || {}).unite : null, connu: articles.length === 1 && (l0.stock || {}).connu, emplacements: []},
+      etapes: etapes, infos: infos, tolerance: null, suivi: l0.suivi,
+      sous_traitance: sts.length ? {commandes: [].concat.apply([], sts.map(function (l) { return l.sous_traitance.commandes || []; })),
+        fournisseur: uniques(sts.map(function (l) { return l.sous_traitance.fournisseur; }).filter(Boolean)).join(', ') || null,
+        rattachement: null} : null
+    };
   }
 
   function renderTableSeule() {
@@ -782,9 +1053,26 @@
       trTete.appendChild(th);
     });
     var tbody = h('tbody');
-    lignes.forEach(function (l) {
-      var tr = h('tr', {onClick: function () { ouvrirFiche(l.cle); }});
-      var rgLigne = S.mef.length ? regleLigne(l) : null;
+    // Vue commandes : les commandes, triées comme les lignes, chacune suivie
+    // de ses lignes quand elle est dépliée.
+    var rangees = [];
+    if (S.affichage === 'commandes') {
+      var parNum = {}, ordreNum = [];
+      lignes.forEach(function (l) {
+        if (!parNum[l.numero]) { parNum[l.numero] = []; ordreNum.push(l.numero); }
+        parNum[l.numero].push(l);
+      });
+      trier(ordreNum.map(function (n) { return agregat(n, parNum[n]); })).forEach(function (a) {
+        rangees.push(a);
+        if (S.cdeOuvertes[a.numero]) a.lignes.forEach(function (l) { rangees.push(Object.assign({_enfant: true}, l)); });
+      });
+    } else rangees = lignes;
+    rangees.forEach(function (l) {
+      var tr = h('tr', {className: l._cde ? 'adv-cde' + (S.cdeOuvertes[l.numero] ? ' ouverte' : '') : (l._enfant ? 'adv-enfant' : ''),
+        onClick: l._cde
+          ? function () { S.cdeOuvertes[l.numero] = !S.cdeOuvertes[l.numero]; renderTableSeule(); }
+          : function () { ouvrirFiche(l.cle); }});
+      var rgLigne = S.mef.length && !l._cde ? regleLigne(l) : null;
       if (rgLigne) { tr.classList.add('mef-ligne'); habiller(tr, rgLigne); }
       cols.forEach(function (c, i) {
         var td = c.td(l);
@@ -798,7 +1086,7 @@
           if (cols[i - 1] && cols[i - 1].etape) td.classList.add('lien-g');
           if (cols[i + 1] && cols[i + 1].etape) td.classList.add('lien-d', 'suiv-' + etat(cols[i + 1]));
         }
-        var rg = S.mef.length ? regleCellule(l, c.cle) : null;
+        var rg = S.mef.length && !l._cde ? regleCellule(l, c.cle) : null;
         if (rg) {
           td.classList.add('mef');
           habiller(td, rg);
@@ -949,11 +1237,11 @@
       // « +N », liste complète au survol.
       var lots = st.emplacements;
       empl = h('div', {className: 'adv-empl'}, lots.slice(0, 2).map(function (e) {
-        return h('span', {'data-tip': tip(l.cle + '|lot' + e.lot_id, 'Emplacement ' + e.emplacement, 'Prélever ' + qteU(l, e.quantite), e.date_entree ? 'Entré le ' + dateLongue(e.date_entree) + ' (FIFO)' : null)},
-          h('b', {text: e.emplacement}), ' · ' + fN(e.quantite));
+        return h('span', {'data-tip': tip(l.cle + '|lot' + e.lot_id, 'Emplacement ' + e.emplacement, 'Prélever ' + qteLot(l, e), e.date_entree ? 'Entré le ' + dateLongue(e.date_entree) + ' (FIFO)' : null)},
+          h('b', {text: e.emplacement}), ' · ' + qteLot(l, e, true));
       }), lots.length > 2 ? h('span', {className: 'adv-empl-plus',
         'data-tip': tip(l.cle + '|plus', lots.length + ' emplacements, dans l’ordre FIFO',
-          lots.map(function (e) { return e.emplacement + ' · ' + qteU(l, e.quantite); }).join('\n'))},
+          lots.map(function (e) { return e.emplacement + ' · ' + qteLot(l, e); }).join('\n'))},
         '+' + (lots.length - 2)) : null);
     } else if (!sortie) {
       empl = h('div', {className: 'adv-empl adv-muet', text: '—'});
@@ -1571,7 +1859,7 @@
     var commandes = o.lignes.map(function (x) { return x.numero; }).filter(function (n, i, t) { return t.indexOf(n) === i; });
     var ouPrelever = function (x) {
       var st = x.stock || {};
-      var t = (st.emplacements || []).map(function (e) { return e.emplacement + ' · ' + fN(e.quantite); });
+      var t = (st.emplacements || []).map(function (e) { return e.emplacement + ' · ' + qteLot(l, e, true); });
       if (st.sortie_prod) t.push(libSortie(st) + ' · ' + fN(st.sortie_prod));
       return t.join(', ') || '—';
     };
@@ -1644,6 +1932,7 @@
     switch (col) {
       case 'commande': return l.numero;
       case 'client': return l.client;
+      case 'suivi': return l.suivi ? l.suivi.nom : null;
       case 'article': return l.article;
       case 'qte': return l.qte;
       case 'stock': return l.stock ? l.stock.alloue : 0;
@@ -2021,7 +2310,8 @@
       h('span', {className: 'adv-badge', text: libOrigine(l.origine)}),
       l.ref_client ? h('span', {className: 'adv-badge', text: 'Réf. client ' + l.ref_client}) : null,
       l.creee_le ? h('span', {className: 'adv-badge', text: 'Créée le ' + dateFr(l.creee_le)}) : null,
-      l.retard ? h('span', {className: 'adv-badge danger', text: 'En retard'}) : null);
+      l.retard ? h('span', {className: 'adv-badge danger', text: 'En retard'}) : null,
+      suiviFiche(l));
     var tete = h('div', {className: 'fi-tete'},
       h('div', {className: 'fi-titre'},
         h('h3', {text: l.client}),
@@ -2122,8 +2412,8 @@
     // ── Préparation et stock ──
     var empl = (st.emplacements || []).length
       ? h('div', {className: 'adv-empl'}, st.emplacements.map(function (e) {
-          return h('span', {'data-tip': tip(l.cle + '|fiempl' + e.lot_id, 'Emplacement ' + e.emplacement, 'Prélever ' + qteU(l, e.quantite), e.date_entree ? 'Entré le ' + dateFr(e.date_entree) + ' (FIFO)' : null)},
-            h('b', {text: e.emplacement}), ' · ' + fN(e.quantite));
+          return h('span', {'data-tip': tip(l.cle + '|fiempl' + e.lot_id, 'Emplacement ' + e.emplacement, 'Prélever ' + qteLot(l, e), e.date_entree ? 'Entré le ' + dateFr(e.date_entree) + ' (FIFO)' : null)},
+            h('b', {text: e.emplacement}), ' · ' + qteLot(l, e, true));
         }))
       : (st.sortie_prod ? null : h('div', {className: 'adv-muet', text: st.connu ? 'Rien d’attribué à cette ligne.' : 'Article absent de MyStock.'}));
     if (st.sortie_prod) {
@@ -2308,6 +2598,9 @@
 
   (async function init() {
     lireUrl(false);
+    // Adresse nue (tuile du portail, favori) : on retrouve « Toutes » ou « Mes
+    // commandes », le dernier choix fait sur ce poste.
+    if (!location.search) { try { if (localStorage.getItem('mysifa.adv.suivi') === 'moi') S.suivi = 'moi'; } catch (e) {} }
     render();
     await charger();
     render();

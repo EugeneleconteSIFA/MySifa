@@ -6,7 +6,8 @@ par `app/services/adv_commandes.py`.
 Écriture, dans la base MySifa uniquement — jamais dans RVGI :
 - l'état d'une préparation (`adv_prepas`), par la logistique ;
 - une étape de la chaîne fixée à la main (`adv_forcages`), par l'ADV ;
-- une préparation marquée « urgente » (`adv_urgences`), par l'ADV.
+- une préparation marquée « urgente » (`adv_urgences`), par l'ADV ;
+- qui suit une commande (`adv_operateurs`, `adv_suiveurs`), par l'ADV.
 
 Une ligne de commande se désigne par sa clé métier `numero` + `ligne`, comme
 dans `rvgi_rattachements` : l'id du miroir change à chaque synchro.
@@ -23,9 +24,11 @@ from pydantic import BaseModel
 
 from app.services import adv_commandes as adv
 from app.services import adv_mise_en_forme as mef
+from app.services import adv_suivi
 from app.services.audit_service import log_action
 from services.auth_service import effective_role, get_current_user
-from config import (ADV_ETATS, ADV_PREPA_STATUTS, ADV_REPIQUAGE_STATUTS, ROLES_ADV, ROLES_ADV_CARNET,
+from config import (ADV_ETATS, ADV_PREPA_STATUTS, ADV_REPIQUAGE_STATUTS, ROLE_ADMINISTRATION_VENTES,
+                    ROLES_ADV, ROLES_ADV_CARNET,
                     ROLES_ADV_LECTURE, ROLES_ADV_PREPA, ROLES_ADV_SANS_BULLE)
 from database import get_db
 
@@ -85,7 +88,93 @@ def commandes(request: Request):
     with get_db() as conn:
         data["mises_en_forme"] = mef.lister(conn)
         data["colonnes_ordre"] = _ordre_colonnes(conn, user)
+        # « Mes commandes » : la clé de la personne connectée ; et de quoi
+        # régler qui suit quoi, pour l'ADV.
+        data["moi"] = "u%d" % int(user.get("id") or 0)
+        if data["droits"]["adv"]:
+            data["comptes_adv"] = _comptes_adv(conn)
+            data["operateurs_adv"] = adv_suivi.referentiel(conn, "")["operateurs"]
     return data
+
+
+# ── Qui suit quoi ────────────────────────────────────────────────────────────
+
+def _comptes_adv(conn) -> list:
+    """Les comptes actifs qui peuvent suivre des commandes, l'administration
+    des ventes en tête."""
+    roles = sorted(ROLES_ADV)
+    rows = conn.execute(
+        "SELECT id, nom, role FROM users WHERE COALESCE(actif, 1) = 1 AND role IN (%s)"
+        % ",".join("?" * len(roles)), roles).fetchall()
+    return [{"id": r["id"], "nom": (r["nom"] or "").strip()}
+            for r in sorted(rows, key=lambda r: (r["role"] != ROLE_ADMINISTRATION_VENTES, (r["nom"] or "").lower()))]
+
+
+def _compte_suiveur(conn, user_id: int) -> dict:
+    c = next((c for c in _comptes_adv(conn) if c["id"] == user_id), None)
+    if not c:
+        raise HTTPException(status_code=400, detail="Ce compte ne peut pas suivre de commandes (inactif, ou hors ADV).")
+    return c
+
+
+class SuiveurIn(BaseModel):
+    user_id: Optional[int] = None         # None : retire le lien
+
+
+@router.put("/api/adv/suivi/operateurs/{operateur}")
+def relier_operateur(operateur: int, body: SuiveurIn, request: Request):
+    """Relie un opérateur RVGI à un compte MySifa : ses commandes deviennent
+    « Mes commandes » de cette personne. Un compte peut avoir plusieurs
+    opérateurs."""
+    user = _exiger(request, ROLES_ADV)
+    if not 0 < operateur < 100000:
+        raise HTTPException(status_code=400, detail="Opérateur RVGI invalide.")
+    with get_db() as conn:
+        avant = conn.execute("SELECT user_id FROM adv_operateurs WHERE operateur=?", (operateur,)).fetchone()
+        nom = None
+        if body.user_id is None:
+            conn.execute("DELETE FROM adv_operateurs WHERE operateur=?", (operateur,))
+        else:
+            nom = _compte_suiveur(conn, body.user_id)["nom"]
+            conn.execute("""
+                INSERT INTO adv_operateurs (operateur, user_id, maj_le, maj_par) VALUES (?, ?, ?, ?)
+                ON CONFLICT(operateur) DO UPDATE SET user_id=excluded.user_id,
+                    maj_le=excluded.maj_le, maj_par=excluded.maj_par
+            """, (operateur, body.user_id, adv.maintenant(), _nom(user)))
+        conn.commit()
+    _badges_invalider()
+    log_action(user=user, action="UPDATE", module="adv",
+               objet="Suivi ADV · opérateur RVGI %d → %s" % (operateur, nom or "aucun compte"),
+               detail={"avant": dict(avant) if avant else None, "apres": {"user_id": body.user_id}},
+               request=request)
+    return {"ok": True, "operateur": operateur, "user_id": body.user_id, "nom": nom}
+
+
+@router.put("/api/adv/suivi/commandes/{numero}")
+def confier_commande(numero: str, body: SuiveurIn, request: Request):
+    """Confie une commande (toutes ses lignes) à quelqu'un ; sans compte, elle
+    revient à son opérateur RVGI."""
+    user = _exiger(request, ROLES_ADV)
+    numero, _ = _cle(numero, 0)
+    with get_db() as conn:
+        avant = conn.execute("SELECT user_id FROM adv_suiveurs WHERE numero=?", (numero,)).fetchone()
+        nom = None
+        if body.user_id is None:
+            conn.execute("DELETE FROM adv_suiveurs WHERE numero=?", (numero,))
+        else:
+            nom = _compte_suiveur(conn, body.user_id)["nom"]
+            conn.execute("""
+                INSERT INTO adv_suiveurs (numero, user_id, maj_le, maj_par) VALUES (?, ?, ?, ?)
+                ON CONFLICT(numero) DO UPDATE SET user_id=excluded.user_id,
+                    maj_le=excluded.maj_le, maj_par=excluded.maj_par
+            """, (numero, body.user_id, adv.maintenant(), _nom(user)))
+        conn.commit()
+    _badges_invalider()
+    log_action(user=user, action="UPDATE", module="adv",
+               objet="Commande %s · suivie par %s" % (numero, nom or "son opérateur RVGI"),
+               detail={"avant": dict(avant) if avant else None, "apres": {"user_id": body.user_id}},
+               request=request)
+    return {"ok": True, "numero": numero, "user_id": body.user_id, "nom": nom}
 
 
 @router.get("/api/adv/prepa")
@@ -181,6 +270,12 @@ def badges(request: Request):
     # l'expédition, les préparations urgentes. L'administration technique,
     # rien (ROLES_ADV_SANS_BULLE, plus haut).
     if role in ROLES_ADV or role not in ROLES_ADV_PREPA:
+        # Qui suit des commandes ne voit que les siennes ; les autres
+        # (direction, commerciaux), toutes.
+        miennes = (d.get("retard_par_user") or {}).get(user.get("id"))
+        if miennes is not None:
+            return {"vue": "carnet", "nombre": miennes["commandes"], "perso": True,
+                    "retard_commandes": miennes["commandes"], "retard": miennes["lignes"]}
         return {"vue": "carnet", "nombre": d["retard_commandes"],
                 "retard_commandes": d["retard_commandes"], "retard": d["retard"]}
     return {"vue": "prepa", "nombre": d["urgentes"], "urgentes": d["urgentes"]}
@@ -469,7 +564,8 @@ def _ordre_valide(ordre) -> list:
     vus, out = set(), []
     for c in ordre if isinstance(ordre, list) else []:
         c = str(c)
-        if c in mef.TYPES and c not in vus:
+        # « commentaire » est une colonne du carnet sans règle de couleur.
+        if (c in mef.TYPES or c == "commentaire") and c not in vus:
             vus.add(c)
             out.append(c)
     return out
