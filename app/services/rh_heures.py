@@ -7,6 +7,9 @@ depuis minuit du jour travaillé ; elle dépasse 1440 quand le poste passe minui
 Règles (Eugène, 23/12/2026) :
 - pointage à `tolerance_min` ou moins de l'horaire prévu : ramené à l'horaire ;
   au-delà, heure réelle et jour « à vérifier » ;
+- arrivée en avance de moins de `avance_min` : comptée à l'heure prévue. Au-delà,
+  c'est du travail en plus : comptée à la demi-heure la plus proche, « à vérifier » ;
+- horaire du jour saisi par un responsable : le temps pointé en dehors ne compte pas ;
 - doublon, pointage manquant : « à vérifier » ;
 - heures sup par semaine civile, au-delà de seuil1 (taux 1) puis seuil2 (taux 2) ;
   les CP comptent dans le seuil, la maladie non ;
@@ -24,11 +27,14 @@ JOUR_MIN = 1440
 # Un horaire connu est proposé à la place de celui du planning quand il colle
 # mieux aux pointages d'au moins ce total (arrivée + départ).
 GAIN_HORAIRE_MIN = 120
+# Une vraie avance est comptée par demi-heure : 11h51 vaut 12h, 3h50 vaut 4h.
+PAS_AVANCE_MIN = 30
 
 
 @dataclass
 class Reglages:
     tolerance_min: int = 20
+    avance_min: int = 45
     doublon_min: int = 15
     seuil1_min: int = 35 * 60
     seuil2_min: int = 43 * 60
@@ -224,7 +230,7 @@ def calculer_jour(e: Entree, r: Reglages, connus: Optional[List[Horaire]] = None
             j.motifs.append("Aucun pointage")
     else:
         groupes = _grouper(points, r.doublon_min)
-        if any(len(g) > 1 for g in groupes):
+        if any(len(g) > 1 for g in groupes) and not e.horaire_impose:
             j.motifs.append("Pointage en double : " + ", ".join(
                 " et ".join(hhmm(p) for p in g) for g in groupes if len(g) > 1))
         if len(groupes) == 1:
@@ -245,8 +251,14 @@ def calculer_jour(e: Entree, r: Reglages, connus: Optional[List[Horaire]] = None
                 j.pause = h.pause
                 for nom, cle, prevue in (("Arrivée", "debut", h.debut), ("Départ", "fin", h.fin)):
                     reel = getattr(j, cle)
-                    if abs(reel - prevue) <= r.tolerance_min:
+                    avance = prevue - reel if cle == "debut" else 0
+                    hors_horaire = avance > 0 if cle == "debut" else reel > prevue
+                    if abs(reel - prevue) <= r.tolerance_min or 0 < avance < r.avance_min \
+                            or (e.horaire_impose and hors_horaire):
                         setattr(j, cle, prevue)
+                    elif avance > 0:
+                        j.debut = min(prevue, (reel + PAS_AVANCE_MIN // 2) // PAS_AVANCE_MIN * PAS_AVANCE_MIN)
+                        j.motifs.append(f"Arrivée {hhmm(reel)}, comptée à {hhmm(j.debut)}, prévu {hhmm(prevue)}")
                     else:
                         j.motifs.append(f"{nom} {hhmm(reel)}, prévu {hhmm(prevue)}")
             if len(groupes) % 2:

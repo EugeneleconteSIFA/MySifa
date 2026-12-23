@@ -26,7 +26,8 @@ _XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 # Réglages modifiables : clé → (type, minimum, maximum).
 _REGLAGES = {
-    "tolerance_min": ("nombre", 0, 120), "doublon_min": ("nombre", 1, 120),
+    "tolerance_min": ("nombre", 0, 120), "avance_min": ("nombre", 1, 240),
+    "doublon_min": ("nombre", 1, 120),
     "seuil1_h": ("nombre", 1, 60), "seuil2_h": ("nombre", 1, 80),
     "taux1_pct": ("nombre", 0, 300), "taux2_pct": ("nombre", 0, 300),
     "taux_nuit_pct": ("vide", 0, 300), "jour_reference_h": ("nombre", 1, 12),
@@ -141,10 +142,9 @@ def recap(request: Request, mois: str):
     a, m = _mois(mois)
     with get_db() as conn:
         d = donnees.calculer_mois(conn, a, m)
-        inconnus = conn.execute("SELECT COUNT(*) AS n FROM rh_pointeuse_badges WHERE user_id IS NULL").fetchone()["n"]
         imp = conn.execute("SELECT * FROM rh_pointages_imports ORDER BY id DESC LIMIT 1").fetchone()
     return {"mois": f"{a}-{m:02d}", "salaries": [_ligne_json(s) for s in d["salaries"]],
-            "reglages": d["reglages_bruts"], "badges_inconnus": inconnus,
+            "reglages": d["reglages_bruts"],
             "dernier_pointage": d["dernier_pointage"], "dernier_import": dict(imp) if imp else None}
 
 
@@ -399,9 +399,8 @@ def enregistrer_pointages(conn, fichier: str, lus: list[dict], par: str) -> dict
         nouveaux += conn.execute("INSERT OR IGNORE INTO rh_pointages (badge, horodatage, import_id) VALUES (?,?,?)",
                                  (p["badge"], p["horodatage"], iid)).rowcount
     conn.execute("UPDATE rh_pointages_imports SET nb_nouveaux = ? WHERE id = ?", (nouveaux, iid))
-    inconnus = conn.execute("SELECT COUNT(*) AS n FROM rh_pointeuse_badges WHERE user_id IS NULL").fetchone()["n"]
     conn.commit()
-    return {"nb_lus": len(lus), "nb_nouveaux": nouveaux, "du": jours[0], "au": jours[-1], "badges_inconnus": inconnus}
+    return {"nb_lus": len(lus), "nb_nouveaux": nouveaux, "du": jours[0], "au": jours[-1]}
 
 
 @router.post("/import")

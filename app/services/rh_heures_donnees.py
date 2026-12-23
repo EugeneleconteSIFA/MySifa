@@ -11,6 +11,7 @@ import json
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from config import ROLES_PLANNING_RH_STAFF
 from app.services.rh_heures import (
     JOUR_MIN, Absence, Entree, Horaire, Jour, Reglages, Semaine, calculer_semaine,
     dernier_jour, hhmm, lundis_du_mois, minutes, proposer_recup)
@@ -23,8 +24,12 @@ MARGE_POSTE_NUIT = 4 * 60
 
 # ── Réglages ─────────────────────────────────────────────────────
 
+RECUL_ATELIER_SEMAINES = 12
+
+
 def lire_reglages_bruts(conn) -> Dict[str, str]:
-    return {r["cle"]: r["valeur"] or "" for r in conn.execute("SELECT cle, valeur FROM rh_heures_reglages")}
+    # avance_min est arrivé après la migration : sa valeur de départ vit dans Reglages.
+    return {"avance_min": str(Reglages.avance_min)} | {r["cle"]: r["valeur"] or "" for r in conn.execute("SELECT cle, valeur FROM rh_heures_reglages")}
 
 
 def _nombre(v, defaut):
@@ -38,6 +43,7 @@ def reglages(brut: Dict[str, str]) -> Reglages:
     d = Reglages()
     return Reglages(
         tolerance_min=int(_nombre(brut.get("tolerance_min"), d.tolerance_min)),
+        avance_min=int(_nombre(brut.get("avance_min"), d.avance_min)),
         doublon_min=int(_nombre(brut.get("doublon_min"), d.doublon_min)),
         seuil1_min=round(_nombre(brut.get("seuil1_h"), 35) * 60),
         seuil2_min=round(_nombre(brut.get("seuil2_h"), 43) * 60),
@@ -223,6 +229,20 @@ def _bornes_releve(conn) -> Tuple[str, str, str]:
     return (p["d"] or "")[:10], (p["f"] or "")[:10], i[:10]
 
 
+def _atelier(conn, d0: date, d1: date, avec_badge: set) -> set:
+    """Salariés suivis : ceux placés au Planning RH atelier, sur la période ou peu avant.
+
+    Le recul couvre une longue absence. Le rôle seul ne suffit pas : d'anciens
+    comptes de bureau portent encore « fabrication ». Sans badge, on ne garde que
+    le personnel d'atelier actif, pour qu'un badge à relier reste visible.
+    """
+    return {r["id"] for r in conn.execute(
+        """SELECT DISTINCT u.id, u.role, u.actif FROM users u JOIN rh_planning_postes p ON p.user_id = u.id
+            WHERE p.semaine BETWEEN ? AND ?""",
+        (_semaine(d0 - timedelta(weeks=RECUL_ATELIER_SEMAINES)), _semaine(d1)))
+        if r["id"] in avec_badge or (r["actif"] and r["role"] in ROLES_PLANNING_RH_STAFF)}
+
+
 # ── Période complète ─────────────────────────────────────────────
 
 def noms_salarie(nom: str, nom_pointeuse: str = "") -> Tuple[str, str]:
@@ -278,6 +298,7 @@ def calculer_mois(conn, annee: int, mois: int, user_id: Optional[int] = None) ->
 
     concernes = set(points) | {u for u, _ in hor.postes} | set(recups) \
         | {u for u in hor.salaries if any(hor.du_salarie(u, d) for d in jours)}
+    concernes &= _atelier(conn, d0, d1, set(badges))
     if user_id is not None:
         concernes &= {user_id}
     salaries = []

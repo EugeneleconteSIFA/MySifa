@@ -186,7 +186,7 @@ check("PDF : origine, retenu corrigé, saut de page", lu_pdf, {
     ("4697", "AUTRE LAURA", "16"): ["07:51"]})
 
 st, bilan = appel(rh.importer, Req(), Fichier("export.csv", CSV))
-check("import : nouveaux pointages", (st, bilan["nb_nouveaux"], bilan["badges_inconnus"]), (200, 36, 1))
+check("import : nouveaux pointages", (st, bilan["nb_nouveaux"]), (200, 36))
 st, bilan = appel(rh.importer, Req(), Fichier("export.csv", CSV))
 check("réimport : aucun doublon", bilan["nb_nouveaux"], 0)
 with get_db() as c:
@@ -210,7 +210,7 @@ def corriger(**k):
 
 d = fiche()
 check("01/12 : 12h43–20h35 ramené à 13h–20h30", (jour(d, "2026-12-01")["travail"], jour(d, "2026-12-01")["a_verifier"]), (430, False))
-check("10/12 : 5h02–13h28, pas 0h08", (jour(d, "2026-12-10")["travail"], jour(d, "2026-12-10")["a_verifier"]), (486, True))
+check("10/12 : 5h02–13h28, pas 0h08", (jour(d, "2026-12-10")["travail"], jour(d, "2026-12-10")["a_verifier"]), (463, True))
 check("21/12 : horaire journée proposé", "journée" in " ".join(jour(d, "2026-12-21")["motifs"]), True)
 check("22/12 : pointage manquant", jour(d, "2026-12-22")["motifs"], ["Pointage manquant"])
 check("23/12 : au-delà du relevé, pas d'anomalie", jour(d, "2026-12-23")["a_verifier"], False)
@@ -220,6 +220,22 @@ check("CP du mois : 4 jours à leur date", d["absences"], {"CP": 4.0})
 check("salarié sans badge : pas d'anomalie", next(
     s for s in appel(rh.recap, Req(), "2026-12")[1]["salaries"] if s["user_id"] == LOG)["a_verifier"], 0)
 
+# Atelier seulement : un compte de bureau, badge relié, n'est pas suivi.
+with get_db() as c:
+    BUR = compte("Bureau Anne", "administration")
+    ANC = c.execute("INSERT INTO users (email,nom,password_hash,role,actif,created_at) VALUES ('anc@heures.local','Ancien Compte','x','fabrication',0,?)", (now,)).lastrowid
+    c.execute("UPDATE rh_pointeuse_badges SET user_id=? WHERE badge='99'", (BUR,))
+    c.execute("INSERT INTO rh_pointeuse_badges (badge, nom_pointeuse, user_id) VALUES ('98','ANCIEN COMPTE',?)", (ANC,))
+    c.execute("INSERT INTO rh_pointages (badge, horodatage) VALUES ('98','2026-12-01T08:00')")
+    c.commit()
+check("atelier seulement", sorted(s["user_id"] for s in appel(rh.recap, Req(), "2026-12")[1]["salaries"]), sorted([JO, LOG]))
+check("bureau : pas de détail", appel(rh.detail, BUR, Req(), "2026-12")[0], 404)
+
+# Un horaire du jour identique au prévu fixe bien les heures retenues.
+corriger(jour="2026-12-10", nature="horaire", debut="5:25", fin="13:00", pause=20, motif="Horaire normal")
+j = jour(fiche(), "2026-12-10")
+check("horaire du jour 5h25–13h : retenu tel quel", (j["debut"], j["fin"], j["travail"], j["a_verifier"]), ("5:25", "13:00", 435, False))
+
 # Samedi 12/12 : 8h sup dont 1h de nuit.
 check("correction sans motif refusée", corriger(jour="2026-12-12", nature="horaire", debut="4:00", fin="12:00", pause=0)[0], 400)
 corriger(jour="2026-12-12", nature="horaire", debut="4:00", fin="12:00", pause=0, motif="Horaire du samedi")
@@ -228,7 +244,7 @@ check("12/12 : 8h sup dont 1h de nuit", (j["travail"], j["hs"], j["nuit"], j["a_
 corriger(jour="2026-12-09", nature="horaire", debut="4:00", fin="11:30", pause=20, motif="Horaire décalé")
 j = jour(fiche(), "2026-12-09")
 check("09/12 : 4h–11h30, 1h de nuit", (j["debut"], j["fin"], j["nuit"]), ("4:00", "11:30", 60))
-check("nuit du mois : 2h (09/12 et 12/12) plus l'arrivée de 4h48", fiche()["nuit"], 132)
+check("nuit du mois : 2h (09/12 et 12/12), l'arrivée de 4h48 ne compte pas", fiche()["nuit"], 120)
 
 # Vérification : tombe si le pointage change ensuite.
 corriger(jour="2026-12-22", nature="verifie")
