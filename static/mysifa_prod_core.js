@@ -17491,8 +17491,6 @@ function _prodVueCss(){
     +'.releve-attente .ps-l-vit,.releve-attente .ps-l-met{display:none}.releve-attente .ps-l-att{display:block}'
     +'.ps-fiche .ps-si-encours,.ps-fiche.releve-attente .ps-si-fini{display:none}.ps-fiche.releve-attente .ps-si-encours{display:inline-block}'
     +'.pc-attente{display:none!important}.releve-attente .pc-attente{display:block!important}'
-    +'.pc-t tr.pc-compare td{border-top:0;padding-top:0}.pc-t tr.pc-compare td[data-lib]{font-size:13px;font-weight:600;color:var(--text2)}'
-    +'.pc-t tr.pc-compare .pc-nom{font-weight:500;color:var(--muted)}'
     +'.ps-legende{display:flex;flex-wrap:wrap;gap:12px;padding:0 4px;font-size:11px;color:var(--muted)}'
     +'.ps-fiche{flex:999 1 560px;min-width:0;margin:0!important;padding:16px 18px}'
     +'.ps-fiche-tete{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;'
@@ -19852,7 +19850,7 @@ function _pcLignes(rows){
       note: trou >= 60 ? 'sans données '+_pmMin(trou) : ''};
   });
   return Object.values(par).sort((a,b)=>a.machine.localeCompare(b.machine,'fr',{numeric:true}))
-    .flatMap(x=>x.compare ? [x, Object.assign(x.compare,{dessous:true})] : [x]);
+    .flatMap(x=>x.compare ? [x, x.compare] : [x]);
 }
 function _pcTableau(rows, ouvrir){
   const lignes = _pcLignes(rows);
@@ -19879,9 +19877,8 @@ function _pcTableau(rows, ouvrir){
           'data-bloc-valeur-marche':mn(x.marche),'data-bloc-nombre-marche':String(Math.round(x.marche)),
           'data-bloc-valeur-arrets':mn(x.arrets),'data-bloc-nombre-arrets':String(Math.round(x.arrets)),
           'data-bloc-valeur-calage':mn(x.calage),'data-bloc-nombre-calage':String(Math.round(x.calage))}
-          : {'data-pc-machine':x.machine, className:(x.dessous?'pc-compare ':'')
-              +(at.jusquAujourdhui && at.machines.has(x.machine) ? 'releve-attente' : '')},
-        h('td',{className:'pc-nom'}, ouvrir && x.saisie && !x.dessous
+          : {'data-pc-machine':x.machine, className:(at.jusquAujourdhui && at.machines.has(x.machine) ? 'releve-attente' : '')},
+        h('td',{className:'pc-nom'}, ouvrir && x.saisie
           ? h('button',{type:'button',title:'Afficher le détail de la machine',onClick:()=>ouvrir(x.machine)}, x.machine) : x.machine),
         td('Métrage', met, 'var(--accent)'), td('Marche', mn(x.marche), 'var(--success)'),
         td('Arrêts', mn(x.arrets), 'var(--danger)'), td('Calage', mn(x.calage), 'var(--c4)'),
