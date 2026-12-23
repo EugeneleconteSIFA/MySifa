@@ -843,7 +843,7 @@ ROLES_AO = frozenset({ROLE_SUPERADMIN, ROLE_DIRECTION, ROLE_ADMINISTRATION_TECHN
 
 # État d'un outil de l'atelier (MyProd › Outils). Décision du 08/12/2026 :
 # pas d'échelle d'usure, un outil est valide sauf signalé HS — depuis
-# SaisieProd (outil démonté d'un changement) ou sa fiche MyProd. Le HS se
+# SaisieProd (outil en place, ou démonté d'un changement) ou sa fiche MyProd. Le HS se
 # lève depuis MyProd seulement (OUTIL_REMISE). Clé, libellé, ton (TONS_ETAT).
 ETAT_VALIDE = "valide"
 ETAT_HS = "hs"
@@ -855,10 +855,11 @@ OUTIL_REMISE = ("remis", "Remettre en service")
 # Un commentaire RVGI qui commence par ce motif (« HS au 11/12/2025 ») est
 # rappelé à côté de l'état, sans valoir signalement MySifa (09/12/2026).
 OUTIL_RVGI_HS_MOTIF = os.getenv("OUTIL_RVGI_HS_MOTIF", r"^\s*hs\b")
-# Outil signalé HS : un email part tout de suite (décision du 11/12/2026).
+# Outil signalé HS : un email part tout de suite (décision du 11/12/2026 pour
+# les plaques, du 23/12/2026 pour les clichés).
 # Natures concernées (clés de outil_types, séparées par des virgules), à qui
 # il part, et la boîte qui l'envoie : celle de la production. Vide = coupé.
-OUTIL_HS_EMAIL_NATURES = [c.strip() for c in os.getenv("OUTIL_HS_EMAIL_NATURES", "plaque").split(",") if c.strip()]
+OUTIL_HS_EMAIL_NATURES = [c.strip() for c in os.getenv("OUTIL_HS_EMAIL_NATURES", "plaque,cliche").split(",") if c.strip()]
 OUTIL_HS_EMAIL_A = [a.strip() for a in os.getenv("OUTIL_HS_EMAIL_A", "fmehdi@sifa.pro,laboratoire@sifa.pro").split(",") if a.strip()]
 OUTIL_HS_EMAIL_DE = os.getenv("OUTIL_HS_EMAIL_DE", "production@sifa.pro")
 

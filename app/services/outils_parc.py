@@ -490,7 +490,7 @@ def _ligne_saisie(conn, saisie_id: Optional[int]) -> Optional[sqlite3.Row]:
     if not saisie_id:
         return None
     try:
-        return conn.execute("SELECT machine, no_dossier FROM production_data WHERE id = ?",
+        return conn.execute("SELECT machine, no_dossier, outil_avant_id FROM production_data WHERE id = ?",
                             (saisie_id,)).fetchone()
     except sqlite3.Error:
         return None
@@ -577,6 +577,72 @@ def signaler_hs(conn, *, outil_id: int, motif: Optional[str], qui: str,
         return False
     _inserer_constat(conn, outil_id, ETAT_HS, note, qui, saisie_id)
     return True
+
+
+def hs_en_cours(conn, outil_id: Optional[int]) -> Optional[Dict[str, Any]]:
+    """Le signalement HS qui tient encore sur cet outil, sinon None."""
+    if not outil_id:
+        return None
+    e = etat_outil(_constats(conn, [outil_id]).get(int(outil_id), []))
+    if e["cle"] != ETAT_HS:
+        return None
+    return {"le": e["le"], "par": e["par"], "motif": e["motif"]}
+
+
+def outils_signalables(conn, machine: Dict[str, Any]) -> Dict[str, Any]:
+    """Les outils en place sur la machine, que le conducteur peut signaler HS
+    à tout moment (23/12/2026). Attendre le démontage ne suffisait pas : le
+    « Changement Cliché » n'est presque jamais saisi, un cliché usé n'avait
+    donc aucun endroit où se dire. Les natures dont les références sont des
+    modèles sont exclues : on ne sait pas quel exemplaire est HS.
+
+    `saisie_id`, `dossier` : le dernier démarrage de la machine, celui auquel
+    le signalement est rattaché."""
+    nom = (machine.get("nom") or "").strip()
+    code = (machine.get("code") or "").strip()
+    debut = conn.execute(
+        """SELECT id, no_dossier FROM production_data
+           WHERE operation_code = '01' AND COALESCE(est_annule, 0) = 0
+             AND (trim(machine) = ? OR (? <> '' AND trim(machine) = ?))
+           ORDER BY date_operation DESC, id DESC LIMIT 1""", (nom, code, code)).fetchone()
+    sortie: List[Dict[str, Any]] = []
+    natures = [t for t in ref.list_types(conn) if not t["reference_modele"]]
+    for t in natures:
+        en_place = ref.en_place(conn, machine_nom=nom, machine_code=code, type_cle=t["cle"])["outil"]
+        ids = [en_place["id"]] if en_place else []
+        if debut and ref._table_existe(conn, "outils_demarrage"):
+            # Second outil du dossier (deux plaques) : `en_place` ne suit que le premier.
+            ids += [r[0] for r in conn.execute(
+                """SELECT outil_id FROM outils_demarrage
+                   WHERE saisie_id = ? AND type_cle = ? AND rang > 1 AND outil_id IS NOT NULL
+                   ORDER BY rang""", (debut["id"], t["cle"]))]
+        for oid in dict.fromkeys(ids):
+            o = ref.get_outil(conn, oid)
+            if o:
+                sortie.append({"id": o["id"], "numero": o["numero"], "label": o["label"],
+                               "type_cle": t["cle"], "type_label": t["label"],
+                               "hs": hs_en_cours(conn, o["id"])})
+    return {"outils": sortie, "saisie_id": debut["id"] if debut else None,
+            "dossier": debut["no_dossier"] if debut else None,
+            "natures": [{"cle": t["cle"], "label": t["label"]} for t in natures]}
+
+
+def outil_a_signaler(conn, *, type_cle: str, numero: str, qui: str) -> Optional[Dict[str, Any]]:
+    """Un autre outil que ceux en place (cliché déjà démonté, place mal
+    connue) : il doit exister dans une des sources de la recherche. None sinon :
+    signaler HS un numéro inventé préviendrait pour rien."""
+    t = ref.get_type(conn, type_cle)
+    if not t or not t["actif"] or t["reference_modele"]:
+        return None
+    num = ref.normalize_numero(numero)
+    trouve = next((r for r in ref.rechercher(conn, type_cle=type_cle, q=num, limite=100)["resultats"]
+                   if r["numero"].lower() == num.lower()), None)
+    if not trouve:
+        return None
+    o = ref.resoudre(conn, type_cle=type_cle, numero=trouve["numero"], label=trouve.get("label"),
+                     origine=trouve["origine"], cree_par=qui)
+    return {"id": o["id"], "numero": o["numero"], "label": o["label"],
+            "type_cle": t["cle"], "type_label": t["label"]}
 
 
 def constater(conn, *, type_cle: str, numero: str, etat: Optional[str],
@@ -767,7 +833,9 @@ def historique(conn, outil_id: int) -> Dict[str, Any]:
         commentaires.append({
             "date": r["created_at"], "texte": r["commentaire"] or geste,
             "origine": "saisie" if saisie else "fiche",
-            "moment": "demontage" if saisie else None,
+            # Signalé au démontage, ou en cours de dossier (bouton de Saisie Prod).
+            "moment": (None if not saisie else
+                       "demontage" if saisie["outil_avant_id"] == r["outil_id"] else "production"),
             "machine": saisie["machine"] if saisie else None,
             "dossier": saisie["no_dossier"] if saisie else None,
             "auteur": r["cree_par"],

@@ -25,6 +25,9 @@ Ce que chaque bloc protège, posé le 22/10/2026 :
    est proposée, et l'écart se mesure et se lit contre lui (« OF : … »).
 9. **Sans OF ni fiche, le dernier passage du produit** est proposé, sans
    écart mesuré : ce n'est pas une prescription.
+10. **Un outil en place se signale HS à tout moment** (23/12/2026), cliché
+   compris : motif obligatoire, email avec machine et dossier, jamais deux
+   fois ; le poste le montre ensuite HS quand il le propose.
 
 Lancer : python3 tests/test_outils_demarrage.py
 """
@@ -311,6 +314,63 @@ class TestOutilsDemarrage(unittest.TestCase):
                            compteur=3000)
         (l,) = self._lignes(r["id"])
         self.assertIsNone(l["conforme"])
+
+    # ── 10. Signaler HS un outil en place ────────────────────────────────
+    def test_10_signaler_hs_en_place(self):
+        self._demarrer("DOS-B", [
+            {"type": "plaque", "rang": 1, "numero": "D-HS1", "origine": "fiche"},
+            {"type": "plaque", "rang": 2, "numero": "D-HS2", "origine": "fiche"},
+            {"type": "cliche", "rang": 1, "numero": "332/0002", "origine": "rvgi"}])
+        url = f"/api/fabrication/outils/en-place?machine_id={MACHINE_ID}"
+        d = self.client.get(url).json()
+        self.assertEqual(d["dossier"], "DOS-B")
+        self.assertEqual({o["numero"] for o in d["outils"]}, {"D-HS1", "D-HS2", "332/0002"})
+        cliche = next(o for o in d["outils"] if o["type_cle"] == "cliche")
+        self.assertIsNone(cliche["hs"])
+
+        corps = {"outil_id": cliche["id"], "machine_id": MACHINE_ID}
+        envoyer = lambda c: self.client.post("/api/fabrication/outils/hs", json=c)  # noqa: E731
+        with patch("app.services.outils_hs_email.prevenir") as email:
+            self.assertEqual(envoyer(corps).status_code, 400)
+            self.assertEqual(envoyer({**corps, "outil_id": 999999, "motif": "x"}).status_code, 409)
+            email.assert_not_called()
+            r = envoyer({**corps, "motif": "Tapis noir usé"})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(envoyer({**corps, "motif": "encore"}).status_code, 409)
+            email.assert_called_once()
+            champs = email.call_args.kwargs
+        self.assertEqual((champs["type_cle"], champs["numero"], champs["machine"], champs["dossier"]),
+                         ("cliche", "332/0002", MACHINE_NOM, "DOS-B"))
+
+        cliche = next(o for o in self.client.get(url).json()["outils"] if o["type_cle"] == "cliche")
+        self.assertEqual(cliche["hs"]["motif"], "Tapis noir usé")
+        self.assertEqual(self._nature(self._contexte("DOS-A"), "cliche")["en_place"]["hs"]["motif"], "Tapis noir usé")
+        trouve = self.client.get("/api/fabrication/outils/recherche?type=cliche&q=332/0002").json()["resultats"][0]
+        self.assertTrue(trouve["hs"])
+        # La fiche de l'outil dit où, et que ce n'était pas au démontage.
+        constats = self.client.get(f"/api/prod/outils/{cliche['id']}/historique").json()
+        self.assertIn('"production"', __import__("json").dumps(constats))
+
+    def test_11_signaler_hs_un_autre_outil(self):
+        from database import get_db
+        from app.services import outils as ref
+        with get_db() as conn:
+            ref.creer_outil(conn, type_cle="cliche", numero="700/0001")
+            conn.commit()
+        envoyer = lambda **c: self.client.post(  # noqa: E731
+            "/api/fabrication/outils/hs", json={"machine_id": MACHINE_ID, "motif": "usé", **c})
+        with patch("app.services.outils_hs_email.prevenir") as email:
+            self.assertEqual(envoyer(type="cliche", numero="INVENTE-1").status_code, 404)
+            self.assertEqual(envoyer(type="contre_partie", numero="700/0001").status_code, 404)
+            email.assert_not_called()
+            r = envoyer(type="cliche", numero="700/0001")
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(envoyer(type="cliche", numero="700/0001").status_code, 409)
+            champs = email.call_args.kwargs
+        # Pas en place : ni machine ni dossier, ils seraient faux.
+        self.assertEqual((champs["numero"], champs["machine"], champs["dossier"]), ("700/0001", None, None))
+        with get_db() as conn:
+            self.assertIsNone(ref.trouver_par_numero(conn, "cliche", "INVENTE-1"))
 
 
 if __name__ == "__main__":

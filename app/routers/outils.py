@@ -16,6 +16,7 @@ La saisie du changement elle-même vit dans `fabrication.py`
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
 
@@ -72,9 +73,15 @@ def fab_rechercher_outils(request: Request, type: str = "", q: str = "", limite:
     _check_fab_access(user)
     with get_db() as conn:
         try:
-            return ref.rechercher(
+            d = ref.rechercher(
                 conn, type_cle=(type or "").strip(), q=q, limite=limite
             )
+            # Un outil signalé HS se voit avant d'être choisi.
+            from app.services import outils_parc
+            for o in d["resultats"]:
+                if o.get("id"):
+                    o["hs"] = outils_parc.hs_en_cours(conn, o["id"])
+            return d
         except ValueError as e:
             raise HTTPException(status_code=404, detail=str(e))
 
@@ -94,6 +101,70 @@ def fab_outils_demarrage(request: Request, no_dossier: str = "", machine_id: str
         return outils_demarrage.contexte(
             conn, no_dossier=(no_dossier or "").strip(), machine=machine
         )
+
+
+@router.get("/api/fabrication/outils/en-place")
+def fab_outils_en_place(request: Request, machine_id: str = ""):
+    """Les outils en place sur la machine, pour « Signaler un outil HS »."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    from app.routers.fabrication import _resolve_machine
+    from app.services import outils_parc
+
+    with get_db() as conn:
+        machine = _resolve_machine(user, {"machine_id": machine_id or None}, conn)
+        d = outils_parc.outils_signalables(conn, machine)
+        return {"machine": machine.get("nom"), "dossier": d["dossier"], "outils": d["outils"],
+                "natures": d["natures"]}
+
+
+@router.post("/api/fabrication/outils/hs")
+async def fab_signaler_hs(request: Request):
+    """Signale HS un outil en place (`outil_id`), à tout moment du dossier, ou
+    un autre outil (`type` + `numero`) (23/12/2026). La machine et le dossier
+    sont relus ici, et ne valent que pour un outil en place."""
+    user = get_current_user(request)
+    _check_fab_access(user)
+    body = await request.json()
+    motif = str(body.get("motif") or "").strip()
+    if not motif:
+        raise HTTPException(status_code=400, detail="Motif obligatoire pour signaler un outil HS.")
+    from app.routers.fabrication import _resolve_machine
+    from app.services import outils_hs_email, outils_parc
+
+    with get_db() as conn:
+        machine = _resolve_machine(user, body, conn)
+        d = outils_parc.outils_signalables(conn, machine)
+        o = next((x for x in d["outils"] if str(x["id"]) == str(body.get("outil_id"))), None)
+        en_place = o is not None
+        try:
+            if not en_place and body.get("numero"):
+                o = outils_parc.outil_a_signaler(conn, type_cle=str(body.get("type") or "").strip(),
+                                                 numero=body.get("numero"), qui=_qui(user))
+                if not o:
+                    raise HTTPException(status_code=404, detail="Outil introuvable.")
+                en_place = any(x["id"] == o["id"] for x in d["outils"])
+            if not o:
+                raise HTTPException(status_code=409, detail="Cet outil n'est plus en place sur la machine.")
+            signale = outils_parc.signaler_hs(conn, outil_id=o["id"], motif=motif, qui=_qui(user),
+                                              saisie_id=d["saisie_id"] if en_place else None)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if not signale:
+            raise HTTPException(status_code=409, detail="Cet outil est déjà signalé HS.")
+        conn.commit()
+        machine_nom = machine.get("nom") if en_place else None
+        dossier = d["dossier"] if en_place else None
+        log_action(
+            user=user, request=request, action="UPDATE", module="outils",
+            objet=f"{o['type_label']} {o['numero']}",
+            detail={"etat": "HS", "motif": motif, "machine": machine_nom, "dossier": dossier},
+        )
+    outils_hs_email.prevenir(
+        type_cle=o["type_cle"], type_label=o["type_label"], numero=o["numero"], libelle=o["label"],
+        motif=motif, qui=_qui(user), le=datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+        machine=machine_nom, dossier=dossier, depuis="saisie")
+    return {"success": True, "outil": {"numero": o["numero"], "type_label": o["type_label"]}}
 
 
 @router.post("/api/fabrication/outils")

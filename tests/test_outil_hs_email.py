@@ -48,7 +48,8 @@ def _faux_envoi(to, subject, html_body, reply_to=None, cc=None, attachments=None
 
 outils_hs_email.threading.Thread = _FilImmediat
 email_service.send_email = _faux_envoi
-config.OUTIL_HS_EMAIL_NATURES = ["plaque"]
+verif({"plaque", "cliche"} <= set(config.OUTIL_HS_EMAIL_NATURES), "par défaut : plaques et clichés")
+config.OUTIL_HS_EMAIL_NATURES = ["plaque", "cliche"]
 config.OUTIL_HS_EMAIL_A = ["fmehdi@sifa.pro", "laboratoire@sifa.pro"]
 config.OUTIL_HS_EMAIL_DE = "production@sifa.pro"
 config.SUPPORT_TO_EMAIL = "support@exemple.test"
@@ -59,7 +60,8 @@ CHAMPS = dict(type_cle="plaque", type_label="Plaque", numero="2919", libelle="Ro
 
 # Nature concernée
 verif(outils_hs_email.concerne("plaque"), "une plaque fait partir un email")
-verif(not outils_hs_email.concerne("cliche"), "un cliché n'en fait pas partir")
+verif(outils_hs_email.concerne("cliche"), "un cliché aussi")
+verif(not outils_hs_email.concerne("contre_partie"), "une contre-partie n'en fait pas partir")
 verif(not outils_hs_email.concerne(None), "sans nature, rien")
 
 # Envoi en production
@@ -77,8 +79,13 @@ for attendu in ("Plaque 2919", "Lame ébréchée &amp; bavure", "Cohésio 1", "9
 verif("<x>" not in e["html"], "la désignation est échappée")
 
 # Autre nature : rien
-outils_hs_email.prevenir(**{**CHAMPS, "type_cle": "cliche", "type_label": "Cliché"})
-verif(len(envois) == 1, "un cliché HS n'envoie rien")
+outils_hs_email.prevenir(**{**CHAMPS, "type_cle": "contre_partie", "type_label": "Contre-partie"})
+verif(len(envois) == 1, "une contre-partie HS n'envoie rien")
+
+# Cliché : numéro à barre oblique
+outils_hs_email.prevenir(**{**CHAMPS, "type_cle": "cliche", "type_label": "Cliché", "numero": "332/0002"})
+verif(envois[-1]["sujet"] == "HS : Cliché 332/0002", "sujet : quel cliché")
+verif("nature=cliche&amp;outil=332%2F0002" in envois[-1]["html"] or "nature=cliche&amp;outil=332/0002" in envois[-1]["html"], "lien vers la fiche du cliché")
 
 # Sans motif
 outils_hs_email.prevenir(**{**CHAMPS, "motif": None})

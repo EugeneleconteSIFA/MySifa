@@ -1,7 +1,7 @@
 """Email au signalement d'un outil HS (décision du 11/12/2026).
 
-Quand un opérateur signale une plaque HS — en saisie prod, au démontage d'un
-changement d'outil, ou depuis la fiche de l'outil dans MyProd — un email part
+Quand un opérateur signale une plaque ou un cliché HS — en saisie prod, à tout
+moment ou au démontage, ou depuis la fiche de l'outil dans MyProd — un email part
 tout de suite vers ceux qui la refont (`OUTIL_HS_EMAIL_A`), depuis la boîte de
 la production (`OUTIL_HS_EMAIL_DE`). Natures concernées : `OUTIL_HS_EMAIL_NATURES`.
 

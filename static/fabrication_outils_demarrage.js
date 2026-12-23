@@ -30,8 +30,8 @@ function debutOutilPropose(n, l){
   if(l.prevu) return l.prevu;
   if(l.rang !== 1) return null;
   const dp = n.derniere_production && n.derniere_production.outil;
-  if(dp) return {id:dp.id, numero:dp.numero, label:dp.label, origine:'referentiel'};
-  if(n.en_place) return {id:n.en_place.id, numero:n.en_place.numero, label:n.en_place.label, origine:'referentiel'};
+  if(dp) return {id:dp.id, numero:dp.numero, label:dp.label, origine:'referentiel', hs:dp.hs};
+  if(n.en_place) return {id:n.en_place.id, numero:n.en_place.numero, label:n.en_place.label, origine:'referentiel', hs:n.en_place.hs};
   return null;
 }
 
@@ -140,6 +140,7 @@ function debutOutilPeupler(cle){
       onClick:()=>debutOutilChoisir(cle, o)},
       h('span',{className:'fab-outil-num'}, o.numero),
       o.label ? h('span',{className:'fab-outil-lbl'}, o.label) : null,
+      o.hs ? outilHsBadge(o.hs) : null,
       h('span',{className:'fab-outil-badge'},
         (typeof OUTIL_ORIGINE_LABEL !== 'undefined' && OUTIL_ORIGINE_LABEL[o.origine]) || o.origine)));
   });
@@ -185,6 +186,7 @@ function debutOutilLigne(n, l){
         svgIcon(ecart ? 'alert' : 'check', 16),
         h('span',{className:'fab-demarrage-num'}, c.outil.numero),
         c.outil.label ? h('span',{className:'fab-outil-lbl'}, c.outil.label) : null,
+        c.outil.hs ? outilHsBadge(c.outil.hs) : null,
         ecart ? h('span',{className:'fab-demarrage-ecart'}, ecartTxt) : null)
     : h('div',{className:'fab-demarrage-vide'}, 'Aucune '+n.label.toLowerCase()+' choisie.');
 
