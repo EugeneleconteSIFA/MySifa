@@ -432,12 +432,20 @@ def _norm_prod_dossier(val: Any) -> str:
     return (str(val or "").strip().lower())
 
 
-def _prod_run_start_for_machine(conn, machine_id: int, m: dict, no_dossier: str) -> Optional[datetime]:
+def _prod_run_start_for_machine(
+    conn, machine_id: int, m: dict, no_dossier: str, entry_id: Optional[int] = None
+) -> Optional[datetime]:
     """Date de début du « run » actuel du dossier sur cette machine.
 
     Chronologie des saisies prod filtrées sur la machine : on prend le suffixe final où
     chaque ligne est le même no_dossier ; la date de début affichée est celle de la
     **première** saisie de ce suffixe (après le dernier autre dossier sur la machine).
+
+    Avec `entry_id`, les saisies rattachées à un autre dossier du planning comptent
+    comme un autre dossier, même à référence identique : une référence générique
+    (« RECONDITIONNEMENT ») resservie des mois plus tard ne doit pas faire démarrer
+    le créneau à la première fois qu'elle a été saisie. Les morceaux d'un même
+    dossier scindé (même group_id) restent un seul run.
     """
     ref = _norm_prod_dossier(no_dossier)
     if not ref:
@@ -449,7 +457,7 @@ def _prod_run_start_for_machine(conn, machine_id: int, m: dict, no_dossier: str)
     # Important: date_operation peut être stocké sous plusieurs formats (ISO et fr-FR).
     # Un ORDER BY SQL sur le texte donne parfois un ordre chronologique faux.
     rows = conn.execute(
-        """SELECT id, no_dossier, date_operation
+        """SELECT id, no_dossier, date_operation, planning_entry_id
            FROM production_data
            WHERE (trim(machine) = trim(?) OR (trim(?) != '' AND trim(machine) = trim(?)))""",
         (mnom, mcode, mcode),
@@ -459,7 +467,23 @@ def _prod_run_start_for_machine(conn, machine_id: int, m: dict, no_dossier: str)
     rows = [dict(r) for r in rows]
     rows.sort(key=lambda r: (_parse_prod_dt(str(r.get("date_operation") or "")) or datetime.min, int(r.get("id") or 0)))
 
+    etrangers: set = set()
+    if entry_id is not None:
+        etrangers = {
+            int(r[0])
+            for r in conn.execute(
+                """SELECT o.id FROM planning_entries o
+                   JOIN planning_entries e ON e.id = ?
+                   WHERE o.id != e.id
+                     AND COALESCE(NULLIF(TRIM(o.group_id), ''), CAST(o.id AS TEXT))
+                         != COALESCE(NULLIF(TRIM(e.group_id), ''), CAST(e.id AS TEXT))""",
+                (entry_id,),
+            ).fetchall()
+        }
+
     def row_ref(r: Any) -> str:
+        if r.get("planning_entry_id") in etrangers:
+            return f"autre:{r['planning_entry_id']}"
         # Neutraliser les "trous" : certaines lignes peuvent ne pas porter de no_dossier (vide / "0").
         # Elles ne doivent pas casser un run contigu si aucun autre dossier n'apparaît entre deux saisies.
         v = _norm_prod_dossier(r["no_dossier"])
@@ -1784,7 +1808,7 @@ def _compute_timeline_slots(
             # une fois qu'il est recalculé dans la boucle principale.
             manual_end = int(e.get("planned_end_manual") or 0) == 1
             ref = (e.get("numero_of") or e.get("reference") or "").strip()
-            run_start = _prod_run_start_for_machine(conn, machine_id, m, ref) if ref else None
+            run_start = _prod_run_start_for_machine(conn, machine_id, m, ref, e.get("id")) if ref else None
             fresh_pend = None
             if run_start is not None and not manual_end:
                 try:
@@ -1822,7 +1846,7 @@ def _compute_timeline_slots(
         if st == "en_cours" and _is_frozen_entry(e):
             manual_end = int(e.get("planned_end_manual") or 0) == 1
             ref = (e.get("numero_of") or e.get("reference") or "").strip()
-            run_start = _prod_run_start_for_machine(conn, machine_id, m, ref) if ref else None
+            run_start = _prod_run_start_for_machine(conn, machine_id, m, ref, e.get("id")) if ref else None
             if run_start is not None and not manual_end:
                 duree_h = _duree_effective(e, contraintes)
                 p0 = run_start.replace(microsecond=0)
@@ -5407,7 +5431,7 @@ def live_refresh_en_cours(machine_id: int, request: Request):
         if not mac:
             return {"updated": False}
 
-        dt_start = _prod_run_start_for_machine(conn, machine_id, dict(mac), no_dossier)
+        dt_start = _prod_run_start_for_machine(conn, machine_id, dict(mac), no_dossier, entry_id)
         if not dt_start:
             return {"updated": False}
 
