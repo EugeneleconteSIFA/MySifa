@@ -26,6 +26,7 @@
 .rh-hr-plier svg { transition: transform .15s; color: var(--muted); }
 .rh-hr-plier[aria-expanded="true"] svg { transform: rotate(90deg); }
 .rh-hr-tag { margin-left: 8px; font-size: 11px; font-weight: 400; color: var(--muted); }
+.rh-hr-lien { padding: 0; border: 0; background: none; font-family: inherit; text-decoration: underline; cursor: pointer; }
 .rh-hr-verif { display: inline-block; padding: 1px 8px; border: 1px solid var(--warn); border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--text); }
 .rh-hr-alerte { font-weight: 700; color: var(--danger) !important; }
 .rh-hr-det > td { padding: 10px !important; background: var(--bg); }

@@ -108,8 +108,6 @@ function buildHeuresTab() {
   const avis = [], zone = document.createElement('div');
   if (h.erreur) avis.push(['danger', escHtml(h.erreur), '']);
   if (!d.dernier_import) avis.push(['warn', 'Aucun pointage importé.', '']);
-  if (d.badges_inconnus) avis.push(['warn', `${d.badges_inconnus} badge${d.badges_inconnus > 1 ? 's' : ''} sans salarié : ces pointages ne sont pas comptés.`,
-    '<button type="button" class="rh-icon-btn" onclick="prhHrReglages(\'badges\')">Relier</button>']);
   if (d.dernier_import && !rg.taux_nuit_pct) avis.push(['warn', 'Taux de nuit manquant : les heures de nuit sont comptées, sans majoration.',
     '<button type="button" class="rh-icon-btn" onclick="prhHrReglages(\'regles\')">Saisir</button>']);
   const soldes = d.salaries.filter(s => s.solde > 0);
@@ -144,7 +142,7 @@ function prhHrLigne(s, h, nbCols, lien) {
   const ouvert = h.ouvert === s.user_id;
   const nom = escHtml((s.nom + ' ' + s.prenom).trim());
   return `<tr class="rh-hr-sal${ouvert ? ' ouvert' : ''}" onclick="prhHrOuvrir(${s.user_id})">
-      <td><button type="button" class="rh-hr-plier" aria-expanded="${ouvert}">${icon('chevron_right', 12)}<span>${nom}</span></button>${s.badges.length ? '' : '<span class="rh-hr-tag">sans badge</span>'}</td>
+      <td><button type="button" class="rh-hr-plier" aria-expanded="${ouvert}">${icon('chevron_right', 12)}<span>${nom}</span></button>${s.badges.length ? '' : `<button type="button" class="rh-hr-tag rh-hr-lien" onclick="event.stopPropagation();prhHrReglages('badges')" title="Relier son badge de pointeuse">sans badge</button>`}</td>
       <td>${prhHrDuree(s.travail)}</td><td>${prhHrDuree(s.hs1)}</td><td>${prhHrDuree(s.hs2)}</td><td>${prhHrDuree(s.nuit)}</td>
       <td>${prhHrDuree(s.du)}</td><td>${prhHrDuree(s.fait)}</td><td class="${s.solde > 0 ? 'rh-hr-alerte' : ''}">${prhHrDuree(s.solde)}</td>
       <td>${prhHrJours(s.absences.CP)}</td><td>${prhHrJours(s.absences.maladie)}</td>
@@ -217,7 +215,6 @@ async function prhHrImporter(champ) {
   try {
     const r = await api('/heures/import', { method: 'POST', body: corps });
     toast(`${r.nb_nouveaux} pointage${r.nb_nouveaux > 1 ? 's' : ''} ajouté${r.nb_nouveaux > 1 ? 's' : ''} sur ${r.nb_lus} lus.`, 'success');
-    if (r.badges_inconnus) { await prhHrCharger(); return prhHrReglages('badges'); }
     await prhHrCharger();
   } catch (e) { toast(e.message, 'error'); }
   champ.value = '';
@@ -256,7 +253,7 @@ function buildHeuresJourModal() {
     <p class="rh-hr-pointe">Pointé : ${j.pointages.join(' · ') || 'rien'}</p>
     <div class="rh-range-tabs rh-hr-nature">
       <button type="button" class="rh-range-tab${hor ? '' : ' active'}" onclick="prhHrNature('pointage')" title="Fixe les heures retenues">Corriger les heures</button>
-      <button type="button" class="rh-range-tab${hor ? ' active' : ''}" onclick="prhHrNature('horaire')" title="Change l'horaire prévu ce jour-là : les pointages proches y sont ramenés">Changer l'horaire du jour</button>
+      <button type="button" class="rh-range-tab${hor ? ' active' : ''}" onclick="prhHrNature('horaire')" title="Change l'horaire prévu ce jour-là : le temps pointé en dehors n'est pas compté">Changer l'horaire du jour</button>
     </div>
     <div class="rh-hr-grille">
       ${hor ? _prhHrChampEsc('hDebut', 'Début prévu', f.hDebut, 'placeholder="5:25"') + _prhHrChampEsc('hFin', 'Fin prévue', f.hFin, 'placeholder="13:00"') + _prhHrChampEsc('pause', 'Pause (min)', f.pause, 'type="number" min="0" max="180"')
@@ -304,8 +301,9 @@ async function prhHrReglages(onglet) {
   const h = prhHrEtat();
   h.onglet = onglet || 'regles';
   try {
-    const [r, ho, b, p] = await Promise.all([api('/heures/reglages'), api('/heures/horaires'), api('/heures/badges'), api('/personnel?scope=rh')]);
-    h.rg = { motifs: r.motifs, horaires: ho.horaires, badges: b.badges, personnel: p.personnel || [] };
+    const [r, ho, b] = await Promise.all([api('/heures/reglages'), api('/heures/horaires'), api('/heures/badges')]);
+    if (!h.data) h.data = await api('/heures?mois=' + h.mois);
+    h.rg = { motifs: r.motifs, horaires: ho.horaires, badges: b.badges, personnel: h.data.salaries.map(s => ({ id: s.user_id, nom: (s.nom + ' ' + s.prenom).trim() })) };
     h.form = Object.assign({}, r.reglages, { m: {}, h: prhHrHoraireVide() });
     r.motifs.forEach(m => { h.form.m[m.code] = !!m.compte_seuil; });
     S.modal = 'heures_reglages'; render();
@@ -333,6 +331,7 @@ function buildHeuresReglagesModal() {
       ${_prhHrChampEsc('seuil2_h', 'Second taux au-delà de (h)', f.seuil2_h, ro)}${_prhHrChampEsc('taux2_pct', 'Second taux (%)', f.taux2_pct, ro)}
       ${_prhHrChampEsc('nuit_debut', 'Nuit : début', f.nuit_debut, ro)}${_prhHrChampEsc('nuit_fin', 'Nuit : fin', f.nuit_fin, ro)}
       ${_prhHrChampEsc('taux_nuit_pct', 'Taux de nuit (%)', f.taux_nuit_pct, ro + ' placeholder="à saisir"')}${_prhHrChampEsc('tolerance_min', "Ramené à l'horaire jusqu'à (min)", f.tolerance_min, ro)}
+      ${_prhHrChampEsc('avance_min', 'Avance comptée en plus à partir de (min)', f.avance_min, ro)}
       ${_prhHrChampEsc('doublon_min', 'Doublon si moins de (min)', f.doublon_min, ro)}${_prhHrChampEsc('jour_reference_h', 'Jour de congé sans planning (h)', f.jour_reference_h, ro)}
       ${_prhHrChampEsc('journee_debut', 'Journée : début', f.journee_debut, ro)}${_prhHrChampEsc('journee_fin', 'Journée : fin', f.journee_fin, ro)}
       ${_prhHrChampEsc('journee_pause_min', 'Pause journée (min)', f.journee_pause_min, ro)}${_prhHrChampEsc('continue_pause_min', 'Pause journée continue (min)', f.continue_pause_min, ro)}</div>
