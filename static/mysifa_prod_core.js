@@ -18046,7 +18046,7 @@ function renderMachineStatusCards(){
     const dureeStr = m ? fmtDuree(m.duree_min) : null;
     const dureeLabel = DUREE_LABEL[sk]||'Depuis';
     // Valeurs de l'indicateur d'accueil : l'automate d'abord (carte_etat,
-    // machine_suivi.py). La carte de la page montre déjà les deux états.
+    // machine_suivi.py). Les saisies se choisissent dans le questionnaire.
     const ct = (m && m.carte) || {etat:label, ton:m?m.statut_ton:'neutre', duree_min:m?m.duree_min:null};
     return h('div',{className:`mst-card mst-${sk}`,'data-mkey':mkey,
         'data-bloc':'prod.ensemble.machine','data-bloc-objet':String(mkey),

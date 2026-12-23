@@ -795,17 +795,13 @@
       return ctx.json("/api/production/machine-status").then(function (ms) {
         var m = ms && ms[ctx.objet];
         if (!m) return r({ etat: "Éteinte" }, {}, { etat: "neutre" });
-        // L'état de l'automate d'abord, celui de la saisie dessous (carte_etat,
-        // machine_suivi.py) ; sans automate, celui de la saisie seul.
+        // Une seule source à la fois (carte_etat, machine_suivi.py) : l'automate
+        // par défaut, la saisie si le filtre « Source des données » le demande.
         var ct = m.carte || { etat: m.statut_label, ton: m.statut_ton, duree_min: m.duree_min };
+        if (ct.saisie && ctx.params && ctx.params.get("bloc_source") === "saisie") ct = ct.saisie;
         var duree = ct.duree_min;
         var dossier = m.dossier && m.dossier.no_dossier ? String(m.dossier.no_dossier) : "";
-        var notes = [];
-        if (ct.saisie) {
-          notes.push({ texte: "Saisie : " + ct.saisie });
-          if (dossier) notes.push({ texte: "dossier " + dossier, cle: "dossier" });
-        }
-        if (ct.note) notes.push({ texte: ct.note });
+        var notes = ct.note ? [{ texte: ct.note }] : [];
         var dureeTxt = duree == null || duree < 0 ? "" : duree < 1 ? "à l'instant"
           : (Math.floor(duree / 60) === 0 ? (duree % 60) + " min"
             : (duree % 60 === 0 ? Math.floor(duree / 60) + "h" : Math.floor(duree / 60) + "h " + (duree % 60) + "min"));

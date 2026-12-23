@@ -513,29 +513,34 @@ def test_resume_myprod():
 
 
 def test_carte_etat():
-    """Indicateur d'accueil : l'automate d'abord, la saisie en dessous ; la
-    saisie seule quand l'automate manque, avec la raison s'il est muet."""
+    """Indicateur d'accueil : l'automate et la saisie, au choix ; l'état des
+    saisies quand l'automate est muet, avec la raison ; durée jamais répétée."""
     from app.services.machine_suivi import carte_etat
     saisie = ("Production", "ok", 95)
-    seule = {"etat": "Production", "ton": "ok", "duree_min": 95, "saisie": "", "note": ""}
+    declare = {"etat": "Production", "ton": "ok", "duree_min": 95}
+    seule = {**declare, "note": "", "source": "", "saisie": declare}
+    muette = {**seule, "source": "Enrouleur"}
 
     def direct(statut, type_=None, duree_s=None, vitesse=None):
-        return {"statut": statut, "etat": type_ and {"type": type_, "duree_s": duree_s},
+        return {"statut": statut, "source": "Enrouleur", "etat": type_ and {"type": type_, "duree_s": duree_s},
                 "vitesse": vitesse and {"valeur": vitesse, "unite": "m/min"}}
 
     assert carte_etat(None, *saisie) == seule
-    assert carte_etat(direct("collecteur_muet"), *saisie) == {**seule, "note": "Données machine interrompues"}
-    assert carte_etat(direct("connecte"), *saisie) == seule, "source sans vitesse ni journal"
+    assert carte_etat(direct("collecteur_muet"), *saisie) == {
+        **muette, "note": "Données machine interrompues : état des saisies"}
+    assert carte_etat(direct("connecte"), *saisie) == {
+        **muette, "note": "État machine inconnu : état des saisies"}, "source sans vitesse ni journal"
     c = carte_etat(direct("production", "production", 600, 81.6), *saisie)
-    assert c == {"etat": "En marche · 82 m/min", "ton": "ok", "duree_min": 10, "saisie": "Production", "note": ""}, c
+    assert c == {"etat": "En marche · 82 m/min", "ton": "ok", "duree_min": 10, "note": "",
+                 "source": "Enrouleur", "saisie": declare}, c
     c = carte_etat(direct("arret", "arret", 725), *saisie)
-    assert (c["etat"], c["ton"], c["duree_min"], c["saisie"]) == ("À l'arrêt · 12 min", "danger", 12, "Production"), c
+    assert (c["etat"], c["ton"], c["duree_min"], c["saisie"]) == ("À l'arrêt", "danger", 12, declare), c
     # La machine vient de s'arrêter, le journal ne l'a pas encore : pas de durée empruntée.
     c = carte_etat(direct("arret", "production", 3600), *saisie)
     assert (c["etat"], c["duree_min"]) == ("À l'arrêt", None), c
     # Le calage du journal l'emporte sur marche ou arrêt.
     c = carte_etat(direct("production", "calage", 3900, 30), *saisie)
-    assert (c["etat"], c["ton"]) == ("En calage · 1 h 05", "warn"), c
+    assert (c["etat"], c["ton"]) == ("En calage", "warn"), c
     assert carte_etat(direct("arret", "hors_poste", 60), *saisie)["ton"] == "neutre"
 
 

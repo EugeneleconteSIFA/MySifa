@@ -992,7 +992,7 @@
     if (!aFiltres) c.defsF = c.defsF || [];
     if (!c.defsF) {
       if (!c.defsChargement) {
-        c.defsChargement = F.preparer(c.w.bloc, api).then(function (defs) {
+        c.defsChargement = F.preparer(c.w.bloc, api, c.w.objet).then(function (defs) {
           c.defsF = defs || [];
           barreFiltres(c);
         }).catch(function () { c.defsChargement = null; });
@@ -1190,7 +1190,7 @@
     });
     if (tuiles.childNodes.length) zone.appendChild(tuiles);
     if (meta.childNodes.length) zone.appendChild(meta);
-    // Précisions de la source (« Saisie : Production · dossier 9933025 »).
+    // Précisions de la source (« Données machine interrompues : état des saisies »).
     var notes = (c.notes || []).filter(function (n) {
       return n.texte && !(n.cle && items.some(function (it) { return it.cle === n.cle && it.t; }));
     });
@@ -1264,7 +1264,7 @@
     var F = window.MySifaBlocsFiltres;
     var z = c.el.querySelector(".mac-filtres");
     if (!z || !F || !F.existe(c.w.bloc)) return;
-    F.preparer(c.w.bloc, api).then(function (defs) {
+    F.preparer(c.w.bloc, api, c.w.objet).then(function (defs) {
       var t = F.decrire(defs, F.lire(defs, c.w.url_capture));
       z.textContent = t;
       z.title = t;
@@ -1338,7 +1338,7 @@
       var F = window.MySifaBlocsFiltres;
       var z = c.el.querySelector(".mac-filtres");
       if (!F || !F.existe(c.w.bloc)) return;
-      F.preparer(c.w.bloc, api).then(function (defs) {
+      F.preparer(c.w.bloc, api, c.w.objet).then(function (defs) {
         var t = F.decrire(defs, F.lire(defs, c.w.url_capture));
         z.textContent = t;
         z.hidden = !t;
@@ -1361,6 +1361,7 @@
             c.notes = res.notes || [];
             c.majLe = Date.now();
             afficherValeurs(c);
+            if (o.surValeurs) o.surValeurs(c.valeurs);
           }).catch(function () { /* on garde les valeurs de la page */ });
       });
     }
@@ -1574,7 +1575,7 @@
       if (v.alerte && v.alerte.op && !textes[v.cle]) alertes[v.cle] = { op: v.alerte.op, seuil: String(v.alerte.seuil) };
     });
     var F = window.MySifaBlocsFiltres;
-    var defsP = (F && F.existe(w.bloc)) ? F.preparer(w.bloc, api).catch(function () { return []; }) : Promise.resolve([]);
+    var defsP = (F && F.existe(w.bloc)) ? F.preparer(w.bloc, api, w.objet).catch(function () { return []; }) : Promise.resolve([]);
     /* La carte suit le questionnaire en direct : elle est l'aperçu. Rien
        n'est enregistré avant « Enregistrer » ; « Annuler », Échap ou un autre
        panneau la remettent comme avant. */
@@ -1592,6 +1593,7 @@
       else if ("hauteur" in champs && champs.hauteur !== w.hauteur && !c.iframe) relire();
     }
     defsP.then(function (filtres) {
+    // Le questionnaire montre les valeurs de la source choisie, comme la carte.
     mb.questionnaire({
       bloc: w.bloc_info,
       filtres: filtres,
@@ -1609,6 +1611,7 @@
               hauteur: p.hauteur || w.hauteur, url_capture: p.url || w.url_capture });
       },
       annuler: function () {
+        c.surValeurs = null;
         if (W.cartes[w.id] !== c) return;
         var urlTempo = c.w.url_capture, hTempo = c.w.hauteur;
         c.w = w;
@@ -1623,7 +1626,7 @@
         if (p.url && p.url !== w.url_capture) champs.url_capture = p.url;
         return patcher(c, champs);
       }
-    });
+    }).then(function (q) { c.surValeurs = q && q.valeurs; });
     });
   }
 
@@ -1998,6 +2001,7 @@
           c.majLe = Date.now();
           c.el.classList.add("prete");
           afficherValeurs(c);
+          if (c.surValeurs) c.surValeurs(c.valeurs);
           chargerExtras(c, json, params);
         })
         .catch(function (e) {
