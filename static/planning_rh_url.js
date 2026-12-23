@@ -30,6 +30,11 @@
  * Fermetures collectives (23/11/2026, static/planning_rh_fermetures.js) :
  * fenêtre `fermetures=ouvertes` (liste), `fermeture=<id>` (détail par employé),
  * `fermeture=<id>-modifier` (modification). Hors adresse : la création.
+ *
+ * Heures (23/12/2026, static/planning_rh_heures.js, vue RH) : `onglet=heures`,
+ * `mois=AAAA-MM`, `salarie=<id>` (détail ouvert), fenêtre
+ * `reglages=regles|horaires|badges`. Hors adresse : les semaines dépliées et
+ * les saisies en cours (correction d'un jour, heures dues).
  */
 let _prhUrlPrete = false;
 let _prhDefauts = null;              // horizons par défaut du compte, relevés au démarrage
@@ -58,6 +63,7 @@ function _prhModale() {
     if (!S.fm.form) return { cle: 'fermetures', id: 'ouvertes' };
     return null;   // création en cours : pas d'adresse
   }
+  if (S.modal === 'heures_reglages') return { cle: 'reglages', id: S.hr.onglet };
   if (S.modal === 'seuils') return { cle: 'seuils', id: 'ouverts' };
   if (S.modal === 'publication') return { cle: 'publication', id: 'ouverte' };
   if (S.modal === 'note' && S.out && S.out.note && S.out.note.id) return { cle: 'note', id: S.out.note.id };
@@ -85,6 +91,9 @@ function prhParams() {
       if (S.congesMois && typeof prhCalMoisCourant === 'function' && S.congesMois !== prhCalMoisCourant()) p.mois = S.congesMois;
       if (S.congesCalAbsents) p.absents = '1';
     }
+  } else if (S.tab === 'heures') {
+    if (S.hr && S.hr.mois && S.hr.mois !== prhHrMoisCourant()) p.mois = S.hr.mois;
+    if (S.hr && S.hr.ouvert) { p.salarie = String(S.hr.ouvert); nav += '/' + S.hr.ouvert; }
   } else if (S.tab === 'equite') {
     if (S.annee && S.annee !== new Date().getFullYear()) p.annee = String(S.annee);
   } else if (S.tab === 'demandes') {
@@ -129,9 +138,10 @@ function prhLireUrl(complet) {
   }
   const h = MySifaUrl.hashHerite();
   const defTab = S.view === 'rh' ? 'conges' : 'planning';
-  let tab = u.get('onglet', null, ['planning', 'conges', 'demandes', 'equite']) || (['planning', 'conges', 'demandes', 'equite'].indexOf(h) !== -1 ? h : null);
+  let tab = u.get('onglet', null, ['planning', 'conges', 'demandes', 'equite', 'heures']) || (['planning', 'conges', 'demandes', 'equite', 'heures'].indexOf(h) !== -1 ? h : null);
   if (tab === 'equite' && (S.view === 'rh' || _prhOperateur())) tab = null;
-  if (tab || complet) S.tab = (tab === 'demandes' || tab === 'equite') ? tab : ((S.view === 'rh') ? 'conges' : (tab || defTab));
+  if (tab === 'heures' && S.view !== 'rh') tab = null;
+  if (tab || complet) S.tab = (tab === 'demandes' || tab === 'equite' || tab === 'heures') ? tab : ((S.view === 'rh') ? 'conges' : (tab || defTab));
   if (typeof prhDemandesSeules === 'function' && prhDemandesSeules()) S.tab = 'demandes';
   if (typeof prhDmEtatInitial === 'function') {
     prhDmEtatInitial();
@@ -151,7 +161,13 @@ function prhLireUrl(complet) {
   const aff = u.get('affichage', complet ? 'liste' : null, ['liste', 'calendrier']);
   if (aff) S.congesAffichage = aff;
   const mois = u.get('mois', null);
-  if (mois && /^\d{4}-(0[1-9]|1[0-2])$/.test(mois)) S.congesMois = mois; else if (complet) S.congesMois = '';
+  const moisOk = mois && /^\d{4}-(0[1-9]|1[0-2])$/.test(mois);
+  if (S.tab === 'heures') {
+    const h = prhHrEtat(), sal = u.get('salarie', null);
+    const m = moisOk ? mois : (complet ? prhHrMoisCourant() : h.mois);
+    const o = sal && /^[0-9]+$/.test(sal) ? Number(sal) : null;
+    if (m !== h.mois || o !== h.ouvert) { h.mois = m; h.ouvert = o; h.detail = null; h.charge = false; }
+  } else if (moisOk) S.congesMois = mois; else if (complet) S.congesMois = '';
   if (u.a('absents') || complet) S.congesCalAbsents = u.a('absents');
   const an = u.get('annee', null);
   if (an && /^\d{4}$/.test(an)) S.annee = Number(an); else if (complet) S.annee = new Date().getFullYear();
@@ -164,6 +180,7 @@ const _PRH_REOUVRIR = {
   solde: v => openSoldeModal(v === 'nouveau' ? undefined : (isNaN(Number(v)) ? v : Number(v))),
   config_machine: v => { S.machineConfigSelected = isNaN(Number(v)) ? v : Number(v); openMachineConfigModal(); },
   maintenance: v => openMyMaintDetail(v),
+  reglages: v => { if (S.view === 'rh' && ['regles', 'horaires', 'badges'].includes(v)) return prhHrReglages(v); },
   seuils: v => { if (typeof prhPeutValider === 'function' && prhPeutValider()) return prhOuvrirSeuils(); },
   publication: v => { if (S.isEditor && typeof prhOuvrirPublication === 'function') prhOuvrirPublication(); },
   note: v => { if (S.isEditor && typeof prhOuvrirNote === 'function' && /^[0-9]+$/.test(v)) return prhOuvrirNote(Number(v)); },

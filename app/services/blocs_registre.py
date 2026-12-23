@@ -467,6 +467,12 @@ BLOCS: dict[str, Bloc] = {
         acces="planning_rh",
         liste=True,
     ),
+    "planning-rh.heures": Bloc(
+        appli="planning_rh", libelle="Heures du mois", url="/planning-rh?vue=rh&onglet=heures",
+        type="tableau",
+        valeurs=(("a-verifier", "Jours à vérifier"), ("soldes", "Récupérations à solder")),
+        acces="heures_rh",
+    ),
     # ── MyRH › Outil RH (app/web/compta_rh_outil_assets.py) ──
     # Le nom garde son préfixe « compta » : l'Outil RH vivait dans MyCompta et
     # un nom de bloc ne change jamais (widgets déjà épinglés). Seuls l'URL et
