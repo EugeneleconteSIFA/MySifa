@@ -73,9 +73,13 @@ def test_matiere_differente_detache_le_stock():
 def test_autre_produit_et_autres_sources():
     vider(); i = creer(of_numero="9932170"); pousser(numero_of="9932170", reference="1/0001", format="1/0001", laize=440)
     o, x = lire(i); assert o["laize"] == 510 and x["ecarts"][0]["genre"] == "produit"
-    # Un PDF garde sa règle : la valeur lue sur le papier est protégée.
-    vider(); i = creer(source=None, pdf_filename="a.pdf"); pousser()
-    o, x = lire(i); assert o["laize"] == 510 and x is None
+    # OF lu dans un PDF : la version d'Access est plus récente que le papier.
+    # Rien à comparer, il n'a pas été saisi dans MySifa.
+    vider(); i = creer(source=None, pdf_filename="a.pdf", nb_cartons=67); pousser()
+    o, x = lire(i); assert (o["laize"], o["nb_cartons"], o["format"], x) == (500, 67, "Rond de 50 mm", None)
+    # Produit : il ne bouge plus.
+    vider(); i = creer(source=None, pdf_filename="a.pdf", termine=1); pousser()
+    assert lire(i)[0]["laize"] == 510
     # Access arrêté : MySifa reprend la main.
     config.OF_ACCESS_FAIT_FOI = False
     try:
@@ -122,25 +126,49 @@ def _creation(**k):
 
 
 def test_cree_dans_access_d_abord():
+    """Rien n'est demandé à l'ADV : la saisie rejoint l'OF d'Access."""
     vider(); pousser()
     with get_db() as c:
-        o = cmp.of_access_a_completer(c, "9932891/L1", "954/0100")
-        assert o and cmp.of_access_a_completer(c, "9932891/L1", "954/0101") is None
-    try:
-        _creation(); assert False, "aurait dû refuser"
-    except Exception as e:
-        assert getattr(e, "status_code", 0) == 409, e
-    r = _creation(completer_of=o["id"])
+        o = cmp.of_access_a_completer(c, "9932891/L1", "954/0100", 2169000)
+        assert o and cmp.of_access_a_completer(c, "9932891/L1", "954/0101", 2169000) is None
+        assert cmp.of_access_a_completer(c, "9932891/L1", "954/0100", 5000) is None
+    r = _creation()
     assert r["id"] == o["id"] and r["of_numero"] == "9932891 - L1"
     l, x = lire(o["id"])
     assert (l["laize"], l["format"], l["reference"], l["conditionnement"], l["outil_1_numero"]) == \
         (500, "Rond de 50 mm", "954/0100", "Bobine de 1 000", "1986-P")
     assert ("laize", "corrige") in [(e["champ"], e["genre"]) for e in x["ecarts"]]
+    assert "qte_etiquettes" in [e["champ"] for e in x["autres"]]
     n = x["ecarts"]; pousser()
     l, x = lire(o["id"]); assert x["ecarts"] == n and l["format"] == "Rond de 50 mm" and l["conditionnement"]
     with get_db() as c:
         assert c.execute("SELECT COUNT(*) FROM of_imports").fetchone()[0] == 1
-        assert cmp.of_access_a_completer(c, "9932891/L1", "954/0100") is None
+        assert cmp.of_access_a_completer(c, "9932891/L1", "954/0100", 2169000) is None
+
+
+def test_second_of_a_quantite_differente_est_signale():
+    from app.services.of_doublons import paires, paires_sures
+    vider(); a = creer(of_numero="9932891 - L1", source="access"); b = creer(of_numero="9932891/L1 (2)", qte_etiquettes=5000)
+    with get_db() as c:
+        assert paires(c) == [{"a": a, "b": b}] and paires_sures(c) == []
+
+
+def test_comparaison_reservee_aux_superadmins():
+    from fastapi import HTTPException
+    vider(); i = creer(); pousser()
+    vrai = of_import.require_superadmin
+    def refuse(r): raise HTTPException(status_code=403)
+    try:
+        of_import.require_superadmin = refuse
+        for f in (lambda: of_import.comparaison_access(i, None),):
+            try:
+                f(); assert False, "aurait dû refuser"
+            except HTTPException as e:
+                assert e.status_code == 403
+        of_import.require_superadmin = lambda r: {"role": "superadmin"}
+        assert of_import.comparaison_access(i, None)["ecarts"][0]["champ"] == "laize"
+    finally:
+        of_import.require_superadmin = vrai
 
 
 if __name__ == "__main__":
