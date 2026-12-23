@@ -396,8 +396,8 @@ check("E1 : sortie de prod et plus rien à fabriquer", (E1["stock"]["sortie_prod
 check("E1 : le stock ne bloque plus, ni le BAT (prod faite)", E1["bloquante"], "prepa")
 check("E1 : sans BAT dans MyBAT, la prod faite vaut BAT bon",
       (E1["etapes"]["bat"]["valeur"], "production lancée" in E1["etapes"]["bat"]["detail"]), ("oui", True))
-check("E3 : le même dossier ne sert pas deux fois (200 restantes pour 500)",
-      (E3["etapes"]["stock"]["valeur"], E3["a_fabriquer"]), ("non", 500.0))
+check("E3 : le même dossier ne sert pas deux fois — les 200 restantes, en stock partiel (manque 300)",
+      (E3["etapes"]["stock"]["valeur"], E3["stock"].get("sortie_prod"), E3["a_fabriquer"]), ("en_cours", 200.0, 300.0))
 check("F : cartons sans « étiquettes par carton », on ne devine pas", F["etapes"]["stock"]["valeur"], "non")
 p = adv.prepa(horizon=10)
 check("E1 se prépare", {l["cle"]: l["groupe"] for l in p["lignes"]}.get("9930004-1"), "preparable")
@@ -419,7 +419,8 @@ check("960 pour 1 000 (96 %) : probable, 960 en sortie de prod",
       (E1["etapes"]["stock"]["valeur"], E1["stock"]["sortie_prod"]), ("probable", 960.0))
 check("le détail dit la couverture", "96 % du reste" in E1["etapes"]["stock"]["detail"], True)
 E1 = _produit_e(900)
-check("900 pour 1 000 (90 %) : pas assez", E1["etapes"]["stock"]["valeur"], "non")
+check("900 pour 1 000 (90 %) : pas « probable », stock partiel en sortie de prod (21/12/2026)",
+      (E1["etapes"]["stock"]["valeur"], E1["stock"].get("sortie_prod")), ("en_cours", 900.0))
 _produit_e(1200)
 b = sqlite3.connect(miroir.DB_PATH)
 b.execute("""INSERT INTO adv_forcages(numero, ligne, etape, valeur, maj_le, maj_par)
@@ -718,6 +719,110 @@ check("commande sans n° client : rattachée par l'article",
       (S6["sous_traitance"]["rattachement"], [c["numero"] for c in S6["sous_traitance"]["commandes"]]), ("article", ["904"]))
 check("matière achetée pour la commande (type 5) : pas de la sous-traitance", S7["sous_traitance"], None)
 check("compteur sous-traitance", d["compteurs"]["sous_traitance"]["lignes"], 6)
+
+# ── Unités : la quantité de la ligne est dans l'unité de vente RVGI ─────────
+# Relevé du 21/12/2026 : 9933012-1, 4 200 000 « au mille » (= étiquettes),
+# article compté en bobines de 500 dans MyStock. Le carnet affichait
+# « 4 200 000 bobines » et comparait des bobines à des étiquettes.
+print("\nUnités")
+m = sqlite3.connect(miroir.ERP_MIRROR_DB)
+m.executescript("""
+ALTER TABLE cde_ligne ADD COLUMN cuv TEXT;
+CREATE TABLE fic_uv(id INTEGER PRIMARY KEY, code TEXT, lib1 TEXT, nombre REAL);
+INSERT INTO fic_uv(code, lib1, nombre) VALUES ('11', 'Mille', 1000), ('1', 'Carton', 1), ('5', 'Bobine', 1), ('15', 'Unité', 1);
+""")
+m.execute("INSERT INTO cde_entete(numero, rs, amjc) VALUES (9930011, 'CLIENT U', ?)", (jour(-5),))
+m.executemany("""INSERT INTO cde_ligne(numero, ligne, lpos, qte, qtep, amje, amjl, orig, code1, code2, des1, cuv)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""", [
+    (9930011, 1, 0, 10000, 10000, jour(4), jour(5), 1, "900", "0001", "Au mille, stock en bobines", "11"),
+    (9930011, 2, 0, 10000, 10000, jour(4), jour(5), 1, "900", "0002", "Au mille, bobines sans conditionnement", "11"),
+    (9930011, 3, 0, 1000, 1000, jour(4), jour(5), 1, "900", "0003", "Production finie sous la commande", "11"),
+])
+m.commit()
+m.close()
+b = sqlite3.connect(miroir.DB_PATH)
+b.executemany("INSERT INTO produits(id, reference, designation, unite) VALUES (?,?,?,?)", [
+    (90, "900/0001", "Etiquette 45 x 83 | Bobine de 500 étiquettes, M. 40", "bobine"),
+    (91, "900/0002", "Etiquette sans conditionnement", "bobine"),
+])
+b.executemany("INSERT INTO lots_stock(id, produit_id, emplacement, quantite_restante, date_entree) VALUES (?,?,?,?,?)",
+              [(90, 90, "U-01", 8, jour(-3)[:10]), (91, 91, "U-02", 8, jour(-3)[:10])])
+b.execute("""INSERT INTO planning_entries(id, reference, numero_of, ref_produit, statut, planned_start, planned_end, machine_id)
+             VALUES (90, '9930011 - L3', '9930011 - L3', '900/0003', 'termine', ?, ?, 1)""", (jour(-2), jour(-2, "12:00:00")))
+b.executemany("""INSERT INTO production_data(planning_entry_id, no_dossier, operation_code, date_operation,
+                 est_annule, operateur, quantite_traitee) VALUES (?,?,?,?,0,'OP',?)""", [
+    (90, "9930011 - L3", "01", jour(-2)[:10] + "T08:00:00", None),
+    (90, "9930011 - L3", "89", jour(-2)[:10] + "T12:00:00", 870),
+])
+b.commit()
+b.close()
+par = {l["cle"]: l for l in adv.construire()["lignes"]}
+U1, U2, U3 = par["9930011-1"], par["9930011-2"], par["9930011-3"]
+check("unité de la commande : « au mille » = étiquettes, pas l'unité MyStock",
+      (U1["stock"]["unite"], U1["stock"]["unite_stock"]), ("étiquette", "bobine"))
+check("8 bobines de 500 = 4 000 étiquettes attribuées",
+      (U1["stock"]["alloue"], U1["a_fabriquer"], U1["etapes"]["stock"]["valeur"]), (4000.0, 6000.0, "en_cours"))
+check("l'emplacement garde l'unité de MyStock",
+      [(e["emplacement"], e["quantite"], e.get("quantite_stock")) for e in U1["stock"]["emplacements"]],
+      [("U-01", 4000.0, 8.0)])
+check("bobines sans « de N étiquettes » : rien d'attribué, et on dit pourquoi",
+      (U2["stock"]["alloue"], U2["etapes"]["stock"]["valeur"], "conversion inconnue" in U2["etapes"]["stock"]["detail"]),
+      (0.0, "non", True))
+s3 = U3["etapes"]["stock"]
+check("production terminée à 87 % : stock partiel en sortie de prod",
+      (U3["etapes"]["prod"]["valeur"], s3["valeur"], U3["stock"].get("sortie_prod"), U3["a_fabriquer"]),
+      ("oui", "en_cours", 870.0, 130.0))
+check("et la ligne va dans « Stock partiel » de la Prépa", adv.groupe_prepa(U3), "partiel")
+
+# ── Qui suit quoi : l'opérateur RVGI de la commande, ou la personne à qui on l'a confiée
+print("\nQui suit quoi")
+from app.services import adv_suivi  # noqa: E402
+check("sans opérateur dans le miroir : personne", {l["suivi"] is None for l in adv.construire()["lignes"]}, {True})
+m = sqlite3.connect(miroir.ERP_MIRROR_DB)
+m.executescript("""
+ALTER TABLE cde_entete ADD COLUMN operateur INTEGER;
+UPDATE cde_entete SET operateur = 57 WHERE numero = 9930001;
+UPDATE cde_entete SET operateur = 4 WHERE numero IN (9930002, 9930003);
+UPDATE cde_entete SET operateur = 0 WHERE numero = 9930004;
+""")
+m.commit()
+m.close()
+d = adv.construire()
+par = {l["cle"]: l for l in d["lignes"]}
+check("opérateur pas encore relié (base sans les tables) : désigné par son numéro",
+      (par["9930001-1"]["suivi"]["cle"], par["9930001-1"]["suivi"]["user_id"], par["9930001-1"]["suivi"]["initiales"]),
+      ("op57", None, "57"))
+check("opérateur à 0 : non renseigné", par["9930004-1"]["suivi"], None)
+spec = importlib.util.spec_from_file_location("mig_sv", "app/core/migrations/2026_12_23_adv_suiveurs.py")
+mig = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mig)
+b = sqlite3.connect(miroir.DB_PATH)
+mig.appliquer(b)
+mig.appliquer(b)                      # rejouable
+b.execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, nom TEXT, role TEXT, actif INTEGER)")
+b.executemany("INSERT INTO users(id, nom, role, actif) VALUES (?,?,?,1)",
+              [(101, "Anne-Lise Martin", "administration_ventes"), (102, "Bob Durand", "administration_ventes")])
+b.executemany("INSERT INTO adv_operateurs(operateur, user_id, maj_le) VALUES (?,?,?)", [(57, 101, "x"), (4, 102, "x")])
+b.execute("INSERT INTO adv_suiveurs(numero, user_id, maj_le, maj_par) VALUES ('9930003', 101, 'x', 'Bob')")
+b.commit()
+b.close()
+d = adv.construire()
+par = {l["cle"]: l for l in d["lignes"]}
+check("opérateur relié : le compte et ses initiales",
+      (par["9930001-1"]["suivi"]["nom"], par["9930001-1"]["suivi"]["initiales"]), ("Anne-Lise Martin", "AM"))
+check("commande confiée : l'emporte sur l'opérateur RVGI",
+      (par["9930003-1"]["suivi"]["user_id"], par["9930003-1"]["suivi"]["confiee"], par["9930003-1"]["suivi"]["operateur"]), (101, True, 4))
+sv = {x["cle"]: x for x in d["suiveurs"]}
+check("une entrée par personne", sorted(sv), ["u101", "u102"])
+check("compteurs de la personne = ses seules lignes",
+      (sv["u101"]["compteurs"]["carnet"]["lignes"], sv["u101"]["compteurs"]["carnet"]["commandes"]),
+      (sum(1 for l in d["lignes"] if l["numero"] in ("9930001", "9930003")), 2))
+bd = adv.badges()
+check("bulle : les commandes en retard de chacun",
+      bd["retard_par_user"], {101: sv["u101"]["compteurs"]["retard"], 102: sv["u102"]["compteurs"]["retard"]})
+check("et leur somme ne dépasse pas le total",
+      sum(x["commandes"] for x in bd["retard_par_user"].values()) <= bd["retard_commandes"], True)
+check("initiales", [adv_suivi.initiales(x) for x in ("Laure Petit", "Jean de La Tour", "Zoé", None)], ["LP", "JT", "Z", "?"])
 
 print()
 if ko:

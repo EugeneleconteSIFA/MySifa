@@ -41,7 +41,12 @@ D'où vient chaque étape
   couvrent le reste à livrer (95 % suffisent, `ADV_STOCK_PROBABLE_COUVERTURE` :
   la gâche ne bloque pas), le stock est réputé là : la ligne se prépare.
   La production d'un dossier qui sert plusieurs lignes se partage entre
-  elles dans l'ordre de priorité, comme le stock.
+  elles dans l'ordre de priorité, comme le stock. Sous les 95 %, ce qui est
+  sorti passe en stock partiel (« Sortie prod »), le manque reste à fabriquer.
+  **Unités** : la quantité est dans l'unité de vente RVGI (`cuv`, « au
+  mille » = étiquettes). Le stock MyStock y est ramené quand l'article y est
+  compté autrement (« Bobine de 500 étiquettes ») ; sans conditionnement
+  connu, rien n'est attribué et l'étape le dit.
 - **Prépa** : `adv_prepas`, saisie par la logistique dans l'onglet Prépa.
 - **Départ prévu** : un départ MyExpé rattaché à la ligne, à l'un de ses
   dossiers, ou qui porte le numéro de commande dans son ARC.
@@ -62,6 +67,7 @@ from zoneinfo import ZoneInfo
 from config import ADV_ETAPES, ADV_PREPA_HORIZON_JOURS, ADV_PREPA_URGENCE_JOURS, ADV_STOCK_PROBABLE_COUVERTURE
 from app.services import erp_mirror as miroir
 from app.services import erp_tdb as tdb
+from app.services import adv_suivi
 from app.services.erp_stock import _reference
 from app.services import machines_type as _mtype
 
@@ -169,15 +175,86 @@ def _carnet_rvgi(conn, sch) -> List[Dict[str, Any]]:
                  " AND b.lignecde = l.ligne AND %s)" % tdb._existe_piece(sch, entete="liv_entete", alias="b"))
     else:
         livre = "0"
+    cuv = "l.cuv" if sch.a("cde_ligne", "cuv") else "NULL"
+    # L'ADV de la commande, au sens de RVGI (« Opérateur - Adv » du TDB).
+    operateur = "e.operateur" if sch.a("cde_entete", "operateur") else "NULL"
     return _lignes(conn, """
         SELECT l.id AS id, l.numero AS numero, l.ligne AS ligne, e.rs AS client,
                %s AS ref_client, %s AS creee_le,
                l.code1 AS code1, l.code2 AS code2, l.des1 AS designation,
                l.qte AS qte, l.qtep AS qtep, %s AS livre,
-               l.amje AS amje, l.amjl AS amjl, l.orig AS origine, %s
+               l.amje AS amje, l.amjl AS amjl, l.orig AS origine, %s AS cuv, %s AS operateur, %s
           FROM cde_ligne l JOIN cde_entete e ON e.numero = l.numero
          WHERE %s
-    """ % (vref, amjc, livre, adresse, ouvert))
+    """ % (vref, amjc, livre, cuv, operateur, adresse, ouvert))
+
+
+# ── Unités ───────────────────────────────────────────────────────────────────
+# La quantité d'une ligne de commande est dans l'unité de vente de RVGI
+# (`cde_ligne.cuv`, libellés dans `fic_uv`), pas dans celle de MyStock.
+# Relevé du 21/12/2026 : 9933012-1, 4 200 000 en « Mille » (prix au mille,
+# quantité en étiquettes) ; MyStock compte l'article en bobines de 500. Le
+# carnet affichait « 4 200 000 bobines » et comparait des bobines à des
+# étiquettes. Une unité « au mille », « au cent » (nombre > 1) ou « à
+# l'unité » est une quantité d'étiquettes.
+_UNITES_VENTE = {"carton": "carton", "bobine": "bobine", "rouleau": "rouleau",
+                 "planche": "planche", "boite": "boîte", "boîte": "boîte", "palette": "palette",
+                 "unité": "étiquette", "unite": "étiquette", "u": "étiquette", "étiquette": "étiquette"}
+
+
+def _unites_vente(conn, sch) -> Dict[str, Optional[str]]:
+    """Code d'unité de vente RVGI → unité de la quantité (None : inconnue)."""
+    if not sch.a("fic_uv", "code", "lib1"):
+        return {}
+    nombre = "nombre" if sch.a("fic_uv", "nombre") else "1"
+    out: Dict[str, Optional[str]] = {}
+    for r in _lignes(conn, "SELECT code, lib1, %s AS nombre FROM fic_uv" % nombre):
+        lib = " ".join(str(r.get("lib1") or "").lower().split())
+        if _f(r.get("nombre")) > 1 or lib.startswith(("mille", "cent")):
+            out[str(r["code"]).strip()] = "étiquette"
+        else:
+            out[str(r["code"]).strip()] = _UNITES_VENTE.get(lib)
+    return out
+
+
+def _norm_unite(u: Any) -> Optional[str]:
+    u = " ".join(str(u or "").lower().split())
+    if u in _UNITES_ETIQUETTE or u in ("étiquettes", "etiquettes"):
+        return "étiquette"
+    return _UNITES_VENTE.get(u.rstrip("s"), u or None)
+
+
+# « Bobine de 500 étiquettes », « Carton de 2 000 étiq. » : le seul endroit où
+# MyStock et RVGI disent combien d'étiquettes porte un conditionnement.
+_RE_CONDITIONNEMENT = re.compile(
+    r"(bobine|rouleau|carton|bo[iî]te)s?\s+de\s+(\d[\d\s.\u202f]*)\s*(?:[ée]tiq)", re.I)
+
+
+def _par_conditionnement(conditionnement: str, *textes: Any) -> Optional[float]:
+    for t in textes:
+        for m in _RE_CONDITIONNEMENT.finditer(str(t or "")):
+            if _norm_unite(m.group(1)) == conditionnement:
+                n = _f(re.sub(r"[\s.\u202f]", "", m.group(2)))
+                if n > 0:
+                    return n
+    return None
+
+
+def facteur_stock(unite_cde: Optional[str], unite_stock: Optional[str], *textes: Any) -> Optional[float]:
+    """Combien d'unités de la commande vaut une unité de MyStock — None si on
+    ne sait pas convertir. Même unité (ou une des deux inconnue) : 1."""
+    uc, us = _norm_unite(unite_cde), _norm_unite(unite_stock)
+    connues = set(_UNITES_VENTE.values())
+    # Une unité hors de ce vocabulaire (« Mille Planche », « bobine 100
+    # feuille »…) : on ne sait pas la comparer, on garde le un pour un d'avant.
+    if not uc or not us or uc == us or uc not in connues or us not in connues:
+        return 1.0
+    if uc == "étiquette":
+        return _par_conditionnement(us, *textes)
+    if us == "étiquette":
+        n = _par_conditionnement(uc, *textes)
+        return 1.0 / n if n else None
+    return None
 
 
 def _deja_livres(conn, sch, refs: set) -> set:
@@ -493,7 +570,26 @@ def _stock_probable(lignes: List[Dict[str, Any]], produites: Dict[str, float]) -
         total = sum(q for _, _, q in dispo) if dispo else 0.0
         # La gâche d'un tirage ne bloque pas : il suffit de couvrir 95 % du
         # reste (ADV_STOCK_PROBABLE_COUVERTURE).
-        if not dispo or total < besoin * ADV_STOCK_PROBABLE_COUVERTURE:
+        if not dispo or total <= 0:
+            continue
+        if total < besoin * ADV_STOCK_PROBABLE_COUVERTURE:
+            # Production terminée mais en dessous de la commande : ce qui est
+            # sorti se prépare (stock partiel), le manque reste à fabriquer.
+            # Avant, l'étape restait « à faire » alors que la logistique avait
+            # déjà la marchandise (9933012-1, 21/12/2026 : 87 %).
+            refs = ", ".join(ref for ref, _, _ in dispo)
+            u = (" " + unite) if unite and _norm_unite(unite) != "étiquette" else " étiquettes"
+            l["stock"]["sortie_prod"] = total
+            l["stock"]["dossiers_prod"] = [ref for ref, _, _ in dispo]
+            for ref, d, q in dispo:
+                reste_dossier[ref] = 0.0
+            fait = l["stock"]["alloue"] + total
+            l["etapes"]["stock"] = _etape(
+                "en_cours", "Production terminée sous la commande : %s%s produites sur %s (%d %%), "
+                "pas entrées dans MyStock · manque %s (dossier %s)" % (
+                    _n(total), u, _n(besoin), int(total * 100 // besoin), _n(besoin - total), refs),
+                jauge=_ratio(fait, l["reste"]))
+            l["a_fabriquer"] = max(besoin - total, 0.0)
             continue
         sortie = min(total, besoin)
         pris = sortie
@@ -985,6 +1081,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
         if not miroir.mysifa_attachee(conn):
             sortie["indispo"].append("Base MySifa illisible : étapes non calculées")
         brutes = _carnet_rvgi(conn, sch)
+        unites_vente = _unites_vente(conn, sch)
         for l in brutes:
             l["article"] = _reference(l["code1"], l["code2"])
         refs = {l["article"] for l in brutes}
@@ -1017,6 +1114,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
         priorites = _priorites(conn)
         urgences = _urgences(conn)
         infos = _infos(conn)
+        suivi = adv_suivi.referentiel(conn)
         jours_prepa = _jours_prepa(conn)
         repiquages_adv = _repiquages(conn)
         forcages = _forcages(conn)
@@ -1050,6 +1148,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
             "reste": max(_f(b.get("qte")) - _f(b.get("livre")), 0.0),
             "besoin_rvgi": _f(b.get("qtep")),
             "origine": int(b["origine"]) if str(b.get("origine") or "").isdigit() else None,
+            "_unite_cde": unites_vente.get(str(b.get("cuv") or "").strip()),
             "expedition": _jour(b.get("amje")),
             "livraison": _jour(b.get("amjl")),
             "_prepa_statut": (p or {}).get("statut"),
@@ -1062,6 +1161,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
             "jour_manuel": (jp or {}).get("jour"),
             "jour_manuel_par": (jp or {}).get("maj_par"),
             "infos": infos.get(cle, []),
+            "suivi": adv_suivi.de_commande(str(b["numero"]), adv_suivi.operateur(b.get("operateur")), suivi),
         }
         l["sous_traitance"] = _sous_traitance_de_ligne(l, sous_traitances)
         lignes.append(l)
@@ -1071,22 +1171,34 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
     total_ref = {ref: sum(x["quantite"] for x in ls) for ref, ls in lots.items()}
     for rang, l in enumerate(sorted(lignes, key=_cle_priorite), start=1):
         l["priorite"] = rang
+        prod_ms = produits.get(l["article"]) or {}
+        unite_stock = prod_ms.get("unite")
+        unite_cde = l.pop("_unite_cde", None) or unite_stock
+        # MyStock compte peut-être autrement que la commande (bobines contre
+        # étiquettes) : tout est ramené à l'unité de la commande.
+        f = facteur_stock(unite_cde, unite_stock, prod_ms.get("designation"), l["designation"])
         besoin = l["reste"]
         pris = []
-        for lot in restant.get(l["article"], []):
+        for lot in (restant.get(l["article"], []) if f else []):
             if besoin <= 0:
                 break
             if lot["quantite"] <= 0:
                 continue
-            q = min(lot["quantite"], besoin)
-            lot["quantite"] -= q
+            q = min(lot["quantite"] * f, besoin)
+            lot["quantite"] -= q / f
             besoin -= q
-            pris.append({"emplacement": lot["emplacement"], "quantite": q,
-                         "date_entree": lot["date_entree"], "lot_id": lot["lot_id"]})
+            e = {"emplacement": lot["emplacement"], "quantite": q,
+                 "date_entree": lot["date_entree"], "lot_id": lot["lot_id"]}
+            if f != 1:
+                e["quantite_stock"] = q / f
+            pris.append(e)
+        total = total_ref.get(l["article"], 0.0)
         l["stock"] = {
-            "total": total_ref.get(l["article"], 0.0),
+            "total": total * f if f else total,
             "alloue": l["reste"] - max(besoin, 0.0),
-            "unite": (produits.get(l["article"]) or {}).get("unite"),
+            "unite": unite_cde,
+            "unite_stock": unite_stock if _norm_unite(unite_stock) != _norm_unite(unite_cde) else None,
+            "facteur": f,
             "connu": l["article"] in produits,
             "emplacements": pris,
         }
@@ -1151,7 +1263,11 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
         etapes = {
             "bat": _etape_bat(l, bats, deja),
             "prod": _etape_prod(l, ds, l["repiquage"], a_venir),
-            "stock": _etape_stock(l["reste"], st["alloue"], st["total"], st["unite"]),
+            "stock": (_etape("non", "MyStock compte cet article en %s, la commande en %s : conversion inconnue "
+                             "(préciser « %s de N étiquettes » dans la désignation MyStock)" % (
+                                 st["unite_stock"], st["unite"], (st["unite_stock"] or "").capitalize()))
+                      if st["facteur"] is None and st["total"] > 0 else
+                      _etape_stock(l["reste"], st["alloue"], st["total"], st["unite"])),
             "prepa": _etape_prepa(p),
             "depart": _etape_depart(deps, a_venir),
         }
@@ -1191,6 +1307,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
     lignes.sort(key=lambda x: (x["expedition"] or "9999-12-31", x["numero"], x["ligne"]))
     sortie["lignes"] = lignes
     sortie["compteurs"] = compteurs(lignes)
+    sortie["suiveurs"] = adv_suivi.resume(lignes, compteurs)
     return sortie
 
 
@@ -1276,6 +1393,9 @@ def badges(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
     c = base.get("compteurs") or compteurs(base["lignes"])
     urgentes = sum(1 for l in base["lignes"] if urgence(l, groupe_prepa(l), j))
     return {"present": base["present"], "urgentes": urgentes,
+            # Chaque ADV ne voit que ses commandes en retard (23/12/2026).
+            "retard_par_user": {s["user_id"]: s["compteurs"]["retard"]
+                                for s in base.get("suiveurs") or [] if s["user_id"] is not None},
             "retard_commandes": c["retard"]["commandes"],
             "retard": c["retard"]["lignes"], "semaine": c["semaine"]["lignes"]}
 

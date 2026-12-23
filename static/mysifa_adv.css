@@ -801,3 +801,49 @@ table.adv-table.adv-prepa-table{width:100%;max-width:none}
 .adv-puce.adv-puce-st{border-color:color-mix(in srgb,var(--c4) 45%,var(--border));color:color-mix(in srgb,var(--c4) 70%,var(--text))}
 .adv-puce.adv-puce-st.active{background:color-mix(in srgb,var(--c4) 20%,var(--card));border-color:var(--c4)}
 .adv-noeud.st{box-shadow:0 0 0 2px color-mix(in srgb,var(--c4) 55%,transparent)}
+
+/* ── Vue lignes / commandes (21/12/2026) ──────────────────────── */
+.adv-vue{display:inline-flex;margin-left:auto;border:1px solid var(--border);border-radius:10px;overflow:hidden;flex:none}
+.adv-vue-b{padding:6px 12px;border:0;border-left:1px solid var(--border);background:var(--card);color:var(--text2);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.adv-vue-b:first-child{border-left:0}
+.adv-vue-b:hover{background:var(--bg)}
+.adv-vue-b.active{background:var(--accent-bg);color:var(--accent)}
+.adv-table tbody tr.adv-cde{cursor:pointer}
+.adv-table tbody tr.adv-cde td.c-commande .cde-t{font-weight:700}
+.adv-table tbody tr.adv-cde.ouverte td{background:var(--bg)}
+.adv-cde-caret{display:inline-block;width:14px;color:var(--muted);font-size:11px}
+.adv-table tbody tr.adv-enfant td{border-bottom-style:dashed;font-size:11.5px}
+.adv-table tbody tr.adv-enfant td.c-commande{padding-left:24px}
+@media(max-width:768px){.adv-vue{margin-left:0}}
+
+/* ── Qui suit quoi (23/12/2026) ───────────────────────────────── */
+/* Badge rond aux initiales : une teinte du thème par personne ; en pointillé
+   quand la commande a été confiée à la main, gris tant que l'opérateur RVGI
+   n'est relié à aucun compte. */
+.adv-qui{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:22px;padding:0 3px;border-radius:999px;
+  font-size:9.5px;font-weight:800;line-height:1;letter-spacing:.2px;color:var(--text);border:1px solid transparent;vertical-align:middle}
+.adv-qui.c1{background:color-mix(in srgb,var(--c1) 34%,var(--card));border-color:color-mix(in srgb,var(--c1) 60%,transparent)}
+.adv-qui.c2{background:color-mix(in srgb,var(--c2) 34%,var(--card));border-color:color-mix(in srgb,var(--c2) 60%,transparent)}
+.adv-qui.c3{background:color-mix(in srgb,var(--c3) 34%,var(--card));border-color:color-mix(in srgb,var(--c3) 60%,transparent)}
+.adv-qui.c5{background:color-mix(in srgb,var(--c5) 34%,var(--card));border-color:color-mix(in srgb,var(--c5) 60%,transparent)}
+.adv-qui.inconnu{background:var(--bg);border-color:var(--border);color:var(--muted)}
+.adv-qui.confiee{border-style:dashed;border-color:var(--text2)}
+.adv-table td.c-suivi{padding:4px 3px;text-align:center}
+.adv-suivi{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.adv-suivi-b{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:999px;border:1px solid var(--border);
+  background:var(--card);color:var(--text2);font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.adv-suivi-b:hover{background:var(--bg)}
+.adv-suivi-b.active{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.adv-suivi-b .n{font-size:12px;font-weight:800;color:var(--muted)}
+.adv-suivi-b.active .n{color:inherit}
+.adv-suivi-b.regler{padding:0 9px}
+.adv-select{max-width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+.qsq-liste{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.qsq-op{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
+.qsq-t{flex:1 1 240px;min-width:0}
+.qsq-n{font-size:13.5px;font-weight:700;color:var(--text)}
+.qsq-c{margin-top:2px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.qsq-r{display:flex;align-items:center;gap:8px}
+.fi-suivi{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text2);white-space:nowrap}
+.fi-suivi .adv-select{padding:3px 6px;font-size:12px}
+@media(max-width:900px){.adv-suivi{margin-left:0;flex-basis:100%;order:3}}
