@@ -886,7 +886,7 @@
     const a = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
     const p = {
       'bar-chart-2': '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
-      'compare': '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/>',
+      'compare': '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
       'calendar': '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
       'calendar-check': '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><polyline points="9 16 11 18 15 14"/>',
       'trending-up': '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
@@ -3438,6 +3438,17 @@ function ofeAnnulerModif(m,id){
 /* Comparaison MySifa / Access (23/12/2026), superadmins seulement : un OF créé
    des deux côtés garde la version saisie dans MySifa. Access fait foi dans
    l'OF ; cette fenêtre ne fait que montrer. Adresse `comparaison=<id>`. */
+/* Toujours à la même place, pour ne pas décaler les autres boutons : grisé sans
+   comparaison, vert si les deux versions sont identiques, coloré avec le nombre
+   d'écarts sinon. Superadmins seulement. */
+function ofBoutonComparer(row){
+  const n=row.ecarts_access, sans=n==null;
+  const titre=sans?'Pas de comparaison : cet OF n\'a pas une version MySifa et une version Access'
+    :'Comparer MySifa et Access : '+(n?n+' écart'+(n>1?'s':''):'versions identiques');
+  return h('button',{type:'button',className:'of-comparer '+(sans?'sans':(n?'ecarts':'ok')),title:titre,'aria-label':titre,
+    'aria-disabled':sans?'true':'false',onClick:sans?null:()=>ouvrirComparaisonAccess(row.id)},
+    iconEl('compare',13), n?h('span',{className:'nb'},n>99?'99+':String(n)):null);
+}
 async function ouvrirComparaisonAccess(id){
   const corps=h('div',{style:'padding:18px 0;color:var(--muted);font-size:13px'},'Chargement…');
   const modal=_doublonFenetre('Comparaison MySifa / Access','L\'OF affiche les valeurs d\'Access. À gauche, ce qui avait été saisi dans MySifa.',corps,id,'comparaison');
@@ -7979,7 +7990,7 @@ function renderOfTab(){
     // La fiche produit s'ouvre depuis la référence elle-même (28/11/2026).
     if(S.user&&S.user.role==='superadmin'){
       // OF créé des deux côtés (23/12/2026) : le serveur ne le dit qu'au superadmin.
-      if(row.ecarts_access!=null) acts.push(bouton('Comparer MySifa et Access'+(row.ecarts_access?' ('+row.ecarts_access+' écart'+(row.ecarts_access>1?'s':'')+')':' (identiques)'),'compare',()=>ouvrirComparaisonAccess(row.id)));
+      acts.push(ofBoutonComparer(row));
       acts.push(h('button',{
         style:'padding:4px 8px;border-radius:6px;border:1px solid rgba(248,113,113,.3);background:transparent;cursor:pointer;color:var(--danger)',
         title:'Supprimer', onClick:()=>ofDeleteImport(row.id)
@@ -8029,7 +8040,7 @@ function renderOfTab(){
     h('div',{style:{overflowX:'auto'}},
       // v1.7.3 — classe 'table-actions-wide' active le table-layout:fixed
       // + width 260px sur la colonne Actions (cf. CSS th.th-actions).
-      h('table',{className:'table-std table-actions-wide prod-liste-of'+((S.ofImports||[]).some(r=>r.ecarts_access!=null)?' avec-comparer':'')},
+      h('table',{className:'table-std table-actions-wide prod-liste-of'+(S.user&&S.user.role==='superadmin'?' avec-comparer':'')},
         h('thead',null,h('tr',null,
           h('th',{style:{width:'36px'}},
             h('input',{type:'checkbox',style:'cursor:pointer',

@@ -972,7 +972,9 @@ version de référence de tout OF, quel que soit son chemin d'arrivée.
   le pont, la réunion de doublons ou un PDF déposé sur un OF saisi ici. Access qui
   change d'avis après coup ne compte pas comme une erreur de MySifa.
 - **Outil de comparaison, superadmins seulement** : une icône dans les actions de
-  la liste des OF, présente si l'OF existe des deux côtés (`ecarts_access`).
+  la liste des OF (`ofBoutonComparer`), toujours à la même place : grisée si l'OF
+  n'existe pas des deux côtés (`ecarts_access` absent), verte si identique, colorée
+  avec le nombre d'écarts sinon.
   Fenêtre `?page=of&comparaison=<id>`, bilan `comparaison=bilan`.
 - Fin du test : `OF_ACCESS_FAIT_FOI=0`. Test : `python3 tests/test_of_comparaison.py`.
 
