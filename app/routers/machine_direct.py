@@ -9,6 +9,8 @@ Données machine côté utilisateurs : vue en direct et référentiel.
   POST  /api/machine/journal/qualifier           cause et contexte d'un arrêt (base machine)
   POST  /api/machine/journal/declarer            arrivée, départ ou dossier du conducteur
   POST  /api/machine/journal/declaration/retirer déclaration faite par erreur
+  GET   /api/machine/periode, /dossier           données machine des tableaux de bord MyProd
+                                                 (vue globale de la production)
   GET   /api/machine/sources[?machine_id=]       sources et état du collecteur
   POST  /api/machine/sources                     nouvelle source (machine, adresse)
   PATCH /api/machine/sources/{id}                libellé, adresse, rythme, actif
@@ -24,16 +26,17 @@ pas éprouvé.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, List, Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.core.database import get_db
 from app.services import machine_signaux as ms
 from app.services import machine_journal as mj
 from app.services.audit_service import log_action
-from app.services.auth_service import effective_role, get_current_user
+from app.services import machine_periode as mp
+from app.services.auth_service import can_view_all_prod, effective_role, get_current_user
 from config import ROLES_MACHINE_DIRECT, ROLES_MACHINE_SIGNAUX_EDITION
 
 router = APIRouter(prefix="/api/machine", tags=["machine"])
@@ -64,6 +67,32 @@ def direct(request: Request, machine_id: Optional[int] = None):
     _lecture(request)
     with get_db() as conn:
         return {"sources": ms.etat_direct(conn, machine_id)}
+
+
+def _vue_production(request: Request) -> None:
+    """Même accès que le statut des machines dans MyProd."""
+    if not can_view_all_prod(get_current_user(request)):
+        raise HTTPException(status_code=403, detail="Accès non autorisé.")
+
+
+@router.get("/periode")
+def periode(request: Request, date_from: Optional[str] = None, date_to: Optional[str] = None,
+            machine: Optional[List[str]] = Query(default=None),
+            operateur: Optional[List[str]] = Query(default=None),
+            no_dossier: Optional[List[str]] = Query(default=None)):
+    _vue_production(request)
+    try:
+        with get_db() as conn:
+            return mp.periode(conn, date_from, date_to, machine, operateur, no_dossier)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Date invalide — format attendu AAAA-MM-JJ.")
+
+
+@router.get("/dossier")
+def dossier(request: Request, no_dossier: str):
+    _vue_production(request)
+    with get_db() as conn:
+        return mp.dossier(conn, no_dossier)
 
 
 @router.get("/arrets")
