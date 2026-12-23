@@ -79,6 +79,7 @@
     "prod.ensemble.quantites": PROD,
     "prod.ensemble.temps": PROD,
     "prod.ensemble.donnees-machine": [PERIODE],
+    "prod.ensemble.saisies-machine": [PERIODE],
     "prod.ensemble.par-dossier": PROD,
     "prod.ensemble.par-operateur": PROD,
     "prod.ensemble.par-machine": PROD,

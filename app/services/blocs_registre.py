@@ -293,6 +293,13 @@ BLOCS: dict[str, Bloc] = {
                  ("marche", "Marche (min)"), ("arrets", "Arrêts (min)"), ("calage", "Calage (min)")),
         acces="prod", objet="machine",
     ),
+    # Même tableau, lignes « Saisie » : les chiffres déclarés, par machine.
+    "prod.ensemble.saisies-machine": Bloc(
+        appli="prod", libelle="Saisies", url="/prod?page=production", type="objet",
+        valeurs=(("metrage", "Métrage (m)"), ("marche", "Marche (min)"), ("arrets", "Arrêts (min)"),
+                 ("calage", "Calage (min)")),
+        acces="prod", objet="machine",
+    ),
     "prod.ensemble.par-dossier": Bloc(
         appli="prod", libelle="Synthèse par dossier", url="/prod?page=production",
         type="tableau", valeurs=(("lignes", "Dossiers"),), acces="prod",

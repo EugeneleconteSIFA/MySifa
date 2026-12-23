@@ -874,6 +874,41 @@
         });
       });
     },
+    // Ligne « Saisie » du tableau par machine : mêmes sommes que _prodAggBy et
+    // _pcLignes (mysifa_prod_core.js), sur les dossiers de la machine.
+    "prod.ensemble.saisies-machine": function (ctx) {
+      var nom = String(ctx.objet || "").trim(), fin = "";
+      return periodeProd(ctx).then(function (p) {
+        fin = p.to;
+        var q = new URLSearchParams({ date_from: p.from, date_to: p.to });
+        q.append("machine", nom);
+        var t = new Date();
+        var auj = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+        return Promise.all([
+          ctx.json("/api/dashboard/production?" + q.toString()),
+          // Dossier qui tourne : son métrage n'est saisi qu'à la fin.
+          !fin || fin >= auj ? ctx.json("/api/production/machine-status").catch(function () { return null; }) : null
+        ]);
+      }).then(function (x) {
+        var d = x[0] || {}, s = { metrage: 0, marche: 0, arrets: 0, calage: 0 };
+        (d.by_dossier || d.dossier_times || []).forEach(function (l) {
+          if (String(l.machine == null ? "" : l.machine).trim() !== nom) return;
+          s.metrage += Number(l.metrage_m || 0);
+          s.marche += Number(l.temps_prod_min || 0);
+          s.arrets += Number(l.temps_arret_min || 0);
+          s.calage += Number(l.temps_calage_min || 0);
+        });
+        s.metrage = Math.round(s.metrage * 10) / 10;
+        ["marche", "arrets", "calage"].forEach(function (k) { s[k] = Math.round(s[k]); });
+        var enCours = Object.keys(x[1] || {}).some(function (k) {
+          var m = x[1][k];
+          return m && String(m.nom || "").trim() === nom && m.dossier && m.statut_key &&
+            m.statut_key !== "eteinte" && m.statut_key !== "changement";
+        });
+        return r({ metrage: fN(s.metrage) + " m", marche: fMin(s.marche), arrets: fMin(s.arrets), calage: fMin(s.calage) },
+          s, null, enCours ? [{ texte: "Dossier en cours compté à la fin" }] : []);
+      });
+    },
     // Données de l'automate : mêmes valeurs que _pmBloc (mysifa_prod_core.js).
     "prod.ensemble.donnees-machine": function (ctx) {
       return periodeProd(ctx).then(function (p) {
