@@ -17487,6 +17487,12 @@ function _prodVueCss(){
     +'.ps-l-chif{text-align:right;white-space:nowrap}'
     +'.ps-l-vit{display:block;font-size:13px;font-weight:700;color:var(--warn);font-variant-numeric:tabular-nums}'
     +'.ps-l-met{display:block;font-size:11px;color:var(--muted);margin-top:1px;font-variant-numeric:tabular-nums}'
+    +'.ps-l-att{display:none;font-size:11px;color:var(--muted)}.ps-l-att b{display:block;font-size:13px;color:var(--success)}'
+    +'.releve-attente .ps-l-vit,.releve-attente .ps-l-met{display:none}.releve-attente .ps-l-att{display:block}'
+    +'.ps-fiche .ps-si-encours,.ps-fiche.releve-attente .ps-si-fini{display:none}.ps-fiche.releve-attente .ps-si-encours{display:inline-block}'
+    +'.pc-attente{display:none!important}.releve-attente .pc-attente{display:block!important}'
+    +'.pc-t tr.pc-compare td{border-top:0;padding-top:0}.pc-t tr.pc-compare td[data-lib]{font-size:13px;font-weight:600;color:var(--text2)}'
+    +'.pc-t tr.pc-compare .pc-nom{font-weight:500;color:var(--muted)}'
     +'.ps-legende{display:flex;flex-wrap:wrap;gap:12px;padding:0 4px;font-size:11px;color:var(--muted)}'
     +'.ps-fiche{flex:999 1 560px;min-width:0;margin:0!important;padding:16px 18px}'
     +'.ps-fiche-tete{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px;'
@@ -18364,8 +18370,29 @@ function _psEnCoursMaj(racine){
   const enCours = new Set(Object.values(S.machineStatus || {})
     .filter(m => m && m.dossier && m.statut_key && m.statut_key !== 'eteinte')
     .map(m => String(m.dossier.no_dossier || '').trim()).filter(Boolean));
-  (racine || document).querySelectorAll('[data-ps-dossier]').forEach(b =>
+  const hote = racine || document;
+  hote.querySelectorAll('[data-ps-dossier]').forEach(b =>
     b.classList.toggle('en-cours', enCours.has(b.getAttribute('data-ps-dossier'))));
+  // Compteur pas encore relevé : métrage et vitesse de la saisie sont en retard.
+  // Une fiche porte tout le dossier ; une liste, la période des filtres, qui ne
+  // compte le dossier en cours que si elle va jusqu'à aujourd'hui.
+  const at = _psEnAttente();
+  const marquer = (attr, set) => (racine && racine.hasAttribute && racine.hasAttribute(attr) ? [racine] : [])
+    .concat([...hote.querySelectorAll('['+attr+']')])
+    .forEach(b => b.classList.toggle('releve-attente', set.has(b.getAttribute(attr))));
+  marquer('data-ps-fiche', at.dossiers);
+  marquer('data-ps-dossier', at.jusquAujourdhui ? at.dossiers : new Set());
+  marquer('data-pc-machine', at.jusquAujourdhui ? at.machines : new Set());
+}
+// Dossiers qui tournent, et leurs machines. « Changement » montre le dossier
+// précédent : il est terminé, ses chiffres sont définitifs.
+function _psEnAttente(){
+  const l = Object.values(S.machineStatus || {}).filter(m => m && m.dossier && m.statut_key
+    && m.statut_key !== 'eteinte' && m.statut_key !== 'changement');
+  const t = new Date(), auj = t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+  const au = (S.fv||{}).date_to;
+  return {dossiers: new Set(l.map(m => String(m.dossier.no_dossier || '').trim()).filter(Boolean)),
+    machines: new Set(l.map(m => String(m.nom || '').trim())), jusquAujourdhui: !au || au >= auj};
 }
 function updateMachineStatusDOM(){
   _psEnCoursMaj();
@@ -18865,14 +18892,17 @@ function _mpmListeSynthese(byDosNoRep){
   const def = MPM_AXES.filter(function(a){ return a.key === axe; })[0] || MPM_AXES[0];
   let items;
   if(axe === 'dossier'){
+    const at = _psEnAttente();
     items = _prodAggDossier(byDosNoRep).map(function(r){
       const no = String(r.no_dossier);
+      const attente = at.jusquAujourdhui && at.dossiers.has(no.trim());
       return {
         key: no,
         titre: '#'+r.no_dossier,
         sous: prodSynthCleanClient(r.client) || '—',
-        n: fN(r.metrage_m||0)+' m',
-        vit: vitEl(vitSessions(byDosNoRep.filter(function(x){ return String(x.no_dossier||'').trim() === no; }))),
+        n: attente ? 'En cours' : fN(r.metrage_m||0)+' m',
+        vit: attente ? 'relevé en fin de dossier'
+          : vitEl(vitSessions(byDosNoRep.filter(function(x){ return String(x.no_dossier||'').trim() === no; }))),
       };
     });
   }else{
@@ -19797,10 +19827,11 @@ function _pmBloc(m){
       ...causes.map(c=>h('span',{className:c.code?'':'pm-sans'},
         String(c.libelle).replace(/^\s*\d+\s*-\s*/,'')+' ', h('b',null,_pmMin(c.duree_s))))) : null);
 }
-// Chiffres de la période, UNE source par machine (demande de Loïc, 23/12/2026 :
-// trois blocs qui ne comptaient pas la même chose ne se lisaient plus).
-// L'automate quand il couvre toute la période, sinon la saisie : commencé en
-// cours de période, son total serait plus petit sans que rien ne le dise.
+// Chiffres de la période par machine (demande de Loïc, 23/12/2026 : trois blocs
+// qui ne comptaient pas la même chose ne se lisaient plus). L'automate d'abord,
+// la saisie de la même machine juste dessous pour comparer. L'automate n'y est
+// que s'il couvre toute la période : commencé en cours de route, son total
+// serait plus petit sans que rien ne le dise.
 function _pcLignes(rows){
   const par = {};
   _prodAggBy(rows, 'machine').forEach(r=>{
@@ -19815,11 +19846,13 @@ function _pcLignes(rows){
       return;
     }
     const trou = Number(t.sans_donnees_s||0);
-    par[m.machine] = {machine:m.machine, metres:t.metres, marche:t.marche_s/60, arrets:t.arret_s/60,
-      calage:t.calage_s/60, source:m.source||'Machine', automate:true, saisie:!!par[m.machine], t:t,
+    const saisie = par[m.machine];
+    par[m.machine] = {machine:m.machine, compare:saisie, metres:t.metres, marche:t.marche_s/60, arrets:t.arret_s/60,
+      calage:t.calage_s/60, source:m.source||'Machine', automate:true, saisie:!!saisie, t:t,
       note: trou >= 60 ? 'sans données '+_pmMin(trou) : ''};
   });
-  return Object.values(par).sort((a,b)=>a.machine.localeCompare(b.machine,'fr',{numeric:true}));
+  return Object.values(par).sort((a,b)=>a.machine.localeCompare(b.machine,'fr',{numeric:true}))
+    .flatMap(x=>x.compare ? [x, Object.assign(x.compare,{dessous:true})] : [x]);
 }
 function _pcTableau(rows, ouvrir){
   const lignes = _pcLignes(rows);
@@ -19827,6 +19860,7 @@ function _pcTableau(rows, ouvrir){
   const mn = v => fMin(Math.round(Number(v||0)));
   const td = (lib, val, c) => h('td',{'data-lib':lib,style:'--c:'+c}, val);
   const th = (lib, c) => h('th',{scope:'col',className:'pc-n'}, h('i',{className:'pv-pt',style:'--c:'+c}), lib);
+  const at = _psEnAttente();
   return h('table',{className:'pc-t'},
     h('thead',null,h('tr',null, h('th',{scope:'col'},'Machine'),
       th('Métrage','var(--accent)'), th('Marche','var(--success)'), th('Arrêts','var(--danger)'),
@@ -19844,15 +19878,18 @@ function _pcTableau(rows, ouvrir){
           'data-bloc-valeur-vitesse':t.vitesse==null?'—':fN(t.vitesse)+' m/min','data-bloc-nombre-vitesse':String(t.vitesse||0),
           'data-bloc-valeur-marche':mn(x.marche),'data-bloc-nombre-marche':String(Math.round(x.marche)),
           'data-bloc-valeur-arrets':mn(x.arrets),'data-bloc-nombre-arrets':String(Math.round(x.arrets)),
-          'data-bloc-valeur-calage':mn(x.calage),'data-bloc-nombre-calage':String(Math.round(x.calage))} : null,
-        h('td',{className:'pc-nom'}, ouvrir && x.saisie
+          'data-bloc-valeur-calage':mn(x.calage),'data-bloc-nombre-calage':String(Math.round(x.calage))}
+          : {'data-pc-machine':x.machine, className:(x.dessous?'pc-compare ':'')
+              +(at.jusquAujourdhui && at.machines.has(x.machine) ? 'releve-attente' : '')},
+        h('td',{className:'pc-nom'}, ouvrir && x.saisie && !x.dessous
           ? h('button',{type:'button',title:'Afficher le détail de la machine',onClick:()=>ouvrir(x.machine)}, x.machine) : x.machine),
         td('Métrage', met, 'var(--accent)'), td('Marche', mn(x.marche), 'var(--success)'),
         td('Arrêts', mn(x.arrets), 'var(--danger)'), td('Calage', mn(x.calage), 'var(--c4)'),
         h('td',{className:'pc-src'}, h('span',{className:'pc-puce'+(x.automate?' auto':''),
             title:x.automate ? 'Mesuré par la machine'
               : 'Saisi par les opérateurs — le métrage n\'est compté qu\'à la fin de production'}, x.source),
-          x.note ? h('span',{className:'pc-note'}, x.note) : null));
+          x.note ? h('span',{className:'pc-note'}, x.note) : null,
+          t ? null : h('span',{className:'pc-note pc-attente'}, 'dossier en cours compté à la fin')));
     })));
 }
 // « 23/12/2026 », « du 17/12/2026 au 23/12/2026 » : la période des filtres.
@@ -19959,7 +19996,9 @@ function renderProdKpis(){
         h('span',{className:'ps-l-tps'}, fMin(tot) + ' · ' + (Math.round(arr) > 0 ? 'arrêts ' + fMin(arr) : 'aucun arrêt'))),
       h('span',{className:'ps-l-chif'},
         h('span',{className:'ps-l-vit'}, vitEl(o.vit)),
-        h('span',{className:'ps-l-met'}, fN(o.met||0) + ' m')));
+        h('span',{className:'ps-l-met'}, fN(o.met||0) + ' m'),
+        o.dossier ? h('span',{className:'ps-l-att',title:'Dernier relevé : '+fN(o.met||0)+' m'},
+          h('b',null,'En cours'), 'relevé en fin de dossier') : null));
   };
   const _psCarte = (titre, compte, bloc, lignes) => {
     const c = h('div',{className:'card',
@@ -19987,12 +20026,14 @@ function renderProdKpis(){
     _psDetailCharger(sel, zone, outils);
     const zoneMachine = h('div');
     _pmDossier(sel, zoneMachine);
-    return h('article',{className:'card ps-fiche','aria-label':'Dossier '+sel},
+    return h('article',{className:'card ps-fiche'+(_psEnAttente().dossiers.has(sel)?' releve-attente':''),
+        'data-ps-fiche':sel,'aria-label':'Dossier '+sel},
       h('div',{className:'ps-fiche-tete'},
         h('div',{style:{minWidth:0}},
           h('div',null,
             h('span',{className:'ps-fiche-no'}, sel),
-            sel === defaut && !S.psSel ? h('span',{className:'ps-fiche-defaut'},'Dernier dossier terminé') : null),
+            sel === defaut && !S.psSel ? h('span',{className:'ps-fiche-defaut ps-si-fini'},'Dernier dossier terminé') : null,
+            h('span',{className:'ps-fiche-defaut ps-si-encours'},'Dossier en cours')),
           h('div',{className:'ps-fiche-client'}, prodSynthCleanClient(r.client) || '—'),
           machines.length ? h('div',{className:'ps-fiche-meta'}, machines.join(' · ')) : null),
         outils),

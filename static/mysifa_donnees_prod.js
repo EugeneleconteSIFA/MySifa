@@ -122,6 +122,10 @@
     + '.dp-cartes.dp-3{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px}'
     + '.dp-cartes.dp-3+.dp-cartes.dp-3{margin-bottom:14px}'
     + '.dp-carte-sub{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.dp-attente{display:none;font-size:12px;font-style:italic;color:var(--muted);margin-top:4px}'
+    + '.dp-attente .dp-carte-sub{font-style:normal}'
+    + '.releve-attente .dp-releve>.dp-carte-val,.releve-attente .dp-releve>.dp-carte-sub{display:none}'
+    + '.releve-attente .dp-releve>.dp-attente{display:block}'
     + '.dp-devis{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;color:var(--muted)}'
     + '.dp-devis .dp-cmp-concl{margin-left:0}'
     + '.dp-ident{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}'
@@ -488,9 +492,14 @@
     const st = d.stats || {}, tt = st.temps_totaux || {}, q = st.quantites || {};
     const c = d.comparaison && d.comparaison.theorique && d.comparaison.reel ? d.comparaison : null;
     const th = c ? c.theorique : {}, ec = c ? (c.ecarts || {}) : {};
-    const carte = (lib, val, coul, sub) => '<div class="dp-carte" style="--c:' + coul + '">'
+    // `attente` : texte qui remplace valeur et écart tant que le dossier tourne
+    // (la page pose `releve-attente` sur la fiche). Le compteur n'est saisi qu'à
+    // la fin de production : avant, métrage et vitesse sont ceux du dernier relevé.
+    const carte = (lib, val, coul, sub, attente) => '<div class="dp-carte' + (attente ? ' dp-releve' : '') + '" style="--c:' + coul + '">'
       + '<div class="dp-carte-lib">' + lib + '</div><div class="dp-carte-val">' + val + '</div>'
-      + (sub ? '<div class="dp-carte-sub">' + sub + '</div>' : '') + '</div>';
+      + (sub ? '<div class="dp-carte-sub">' + sub + '</div>' : '')
+      + (attente ? '<div class="dp-attente">' + attente + '</div>' : '') + '</div>';
+    const prevu = (v, fmt) => (c && Number(v || 0)) ? '<div class="dp-carte-sub">Devis ' + fmt(v) + '</div>' : '';
     const vit = (v) => nombre(Math.round(Number(v) * 10) / 10) + ' m/min';
     const devis = (v, fmt, cle, plusEstMieux) => (c && Number(v || 0))
       ? 'Devis ' + fmt(v) + ' · ' + ecartHtml(ec, cle, plusEstMieux) : '';
@@ -499,12 +508,14 @@
       + '<div class="dp-cartes dp-3">'
       + carte('Durée totale', duree(tt.duree_totale_min), 'var(--text2)')
       + carte('Métrage', q.metrage_m ? nombre(Math.round(q.metrage_m)) + ' m' : '—', d.alerte ? 'var(--danger)' : 'var(--accent)',
-        devis(th.metrage_ml, (v) => nombre(Math.round(v)) + ' m', 'metrage_ml', false))
+        devis(th.metrage_ml, (v) => nombre(Math.round(v)) + ' m', 'metrage_ml', false),
+        'Relevé en fin de dossier' + prevu(th.metrage_ml, (v) => nombre(Math.round(v)) + ' m'))
       + carte('Vitesse', st.vitesse_aberrante ? '<span style="color:var(--danger);font-weight:400">erreur saisie</span>'
           : st.vitesse_m_min ? vit(st.vitesse_m_min) : '—', 'var(--accent)',
         // Vitesse inexploitable : le devis reste lisible, l'écart n'a pas de sens.
         st.vitesse_aberrante ? (c && Number(th.vitesse || 0) ? 'Devis ' + vit(th.vitesse) : '')
-          : devis(th.vitesse, vit, 'vitesse', true))
+          : devis(th.vitesse, vit, 'vitesse', true),
+        'Calculée en fin de dossier' + prevu(th.vitesse, vit))
       + '</div><div class="dp-cartes dp-3">'
       + carte('Calage', duree(tt.calage_min), DP_CATS.calage[1], devis(th.temps_calage_mn, duree, 'temps_calage_mn', false))
       + carte('Production', duree(tt.production_min), DP_CATS.production[1],
