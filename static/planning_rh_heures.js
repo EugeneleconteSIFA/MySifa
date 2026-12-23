@@ -234,7 +234,7 @@ function _prhHrFenetre(titre, corps, actions) {
   return ov;
 }
 function prhHrChamp(cle, val) { prhHrEtat().form[cle] = val; }
-function _prhHrInput(cle, lib, val, attr) {
+function _prhHrChampEsc(cle, lib, val, attr) {
   return `<div class="rh-field"><label>${lib}</label><input value="${escHtml(val == null ? '' : val)}" oninput="prhHrChamp('${cle}',this.value)" ${attr || ''}></div>`;
 }
 
@@ -259,10 +259,10 @@ function buildHeuresJourModal() {
       <button type="button" class="rh-range-tab${hor ? ' active' : ''}" onclick="prhHrNature('horaire')" title="Change l'horaire prévu ce jour-là : les pointages proches y sont ramenés">Changer l'horaire du jour</button>
     </div>
     <div class="rh-hr-grille">
-      ${hor ? _prhHrInput('hDebut', 'Début prévu', f.hDebut, 'placeholder="5:25"') + _prhHrInput('hFin', 'Fin prévue', f.hFin, 'placeholder="13:00"') + _prhHrInput('pause', 'Pause (min)', f.pause, 'type="number" min="0" max="180"')
-      : _prhHrInput('debut', 'Arrivée', f.debut, 'placeholder="5:25"') + _prhHrInput('fin', 'Départ', f.fin, 'placeholder="13:00"')}
+      ${hor ? _prhHrChampEsc('hDebut', 'Début prévu', f.hDebut, 'placeholder="5:25"') + _prhHrChampEsc('hFin', 'Fin prévue', f.hFin, 'placeholder="13:00"') + _prhHrChampEsc('pause', 'Pause (min)', f.pause, 'type="number" min="0" max="180"')
+      : _prhHrChampEsc('debut', 'Arrivée', f.debut, 'placeholder="5:25"') + _prhHrChampEsc('fin', 'Départ', f.fin, 'placeholder="13:00"')}
     </div>
-    ${_prhHrInput('motif', 'Motif', f.motif, 'maxlength="300"')}
+    ${_prhHrChampEsc('motif', 'Motif', f.motif, 'maxlength="300"')}
     ${corr.length ? `<div class="rh-hr-bloc">${corr.map(c => `<span class="rh-hr-mvt">${c.nature === 'horaire' ? 'Horaire du jour' : c.nature === 'verifie' ? 'Vérifié' : 'Heures corrigées'} · ${escHtml(c.motif)} · ${escHtml(c.par || '')}
       <button type="button" onclick="prhHrAnnulerCorr(${c.id})" title="Annuler" aria-label="Annuler">${icon('x', 11)}</button></span>`).join('')}</div>` : ''}`,
     '<button type="button" class="rh-btn primary" onclick="prhHrEnregistrerJour()">Enregistrer</button>');
@@ -287,8 +287,8 @@ function buildHeuresRecupModal() {
   const h = prhHrEtat(), f = h.form;
   if (!f || !h.data) { S.modal = null; return null; }
   return _prhHrFenetre('Heures dues', `
-    <div class="rh-hr-grille">${_prhHrInput('jour', 'Jour non travaillé', f.jour, 'type="date"')}${_prhHrInput('heures', "Nombre d'heures", f.heures, 'inputmode="decimal" placeholder="2,5"')}</div>
-    ${_prhHrInput('motif', 'Motif', f.motif, 'maxlength="300" placeholder="Fin à 18h"')}
+    <div class="rh-hr-grille">${_prhHrChampEsc('jour', 'Jour non travaillé', f.jour, 'type="date"')}${_prhHrChampEsc('heures', "Nombre d'heures", f.heures, 'inputmode="decimal" placeholder="2,5"')}</div>
+    ${_prhHrChampEsc('motif', 'Motif', f.motif, 'maxlength="300" placeholder="Fin à 18h"')}
     <div class="rh-field"><label>Salariés</label><div class="rh-hr-coches">${h.data.salaries.map(s => `<label><input type="checkbox" ${f.ids[s.user_id] ? 'checked' : ''} onchange="prhHrCocher(${s.user_id},this.checked)"> ${escHtml(s.nom + ' ' + s.prenom)}</label>`).join('')}</div></div>`,
     '<button type="button" class="rh-btn primary" onclick="prhHrEnregistrerRecup()">Enregistrer</button>');
 }
@@ -327,16 +327,17 @@ function buildHeuresReglagesModal() {
   const hi = (cle, lib, attr) => `<div class="rh-field"><label>${lib}</label><input value="${escHtml(f.h[cle] || '')}" oninput="prhHrEtat().form.h['${cle}']=this.value" ${attr || ''}></div>`;
   let corps = '', actions = '';
   if (o === 'regles') {
+    const cases = rg.motifs.map(m => `<label><input type="checkbox" ${ro} ${f.m[m.code] ? 'checked' : ''} onchange="prhHrEtat().form.m['${escHtml(m.code)}']=this.checked"> ${escHtml(m.libelle)}</label>`).join('');
     corps = `<div class="rh-hr-grille">
-      ${_prhHrInput('seuil1_h', 'Heures sup au-delà de (h)', f.seuil1_h, ro)}${_prhHrInput('taux1_pct', 'Premier taux (%)', f.taux1_pct, ro)}
-      ${_prhHrInput('seuil2_h', 'Second taux au-delà de (h)', f.seuil2_h, ro)}${_prhHrInput('taux2_pct', 'Second taux (%)', f.taux2_pct, ro)}
-      ${_prhHrInput('nuit_debut', 'Nuit : début', f.nuit_debut, ro)}${_prhHrInput('nuit_fin', 'Nuit : fin', f.nuit_fin, ro)}
-      ${_prhHrInput('taux_nuit_pct', 'Taux de nuit (%)', f.taux_nuit_pct, ro + ' placeholder="à saisir"')}${_prhHrInput('tolerance_min', "Ramené à l'horaire jusqu'à (min)", f.tolerance_min, ro)}
-      ${_prhHrInput('doublon_min', 'Doublon si moins de (min)', f.doublon_min, ro)}${_prhHrInput('jour_reference_h', 'Jour de congé sans planning (h)', f.jour_reference_h, ro)}
-      ${_prhHrInput('journee_debut', 'Journée : début', f.journee_debut, ro)}${_prhHrInput('journee_fin', 'Journée : fin', f.journee_fin, ro)}
-      ${_prhHrInput('journee_pause_min', 'Pause journée (min)', f.journee_pause_min, ro)}${_prhHrInput('continue_pause_min', 'Pause journée continue (min)', f.continue_pause_min, ro)}</div>
+      ${_prhHrChampEsc('seuil1_h', 'Heures sup au-delà de (h)', f.seuil1_h, ro)}${_prhHrChampEsc('taux1_pct', 'Premier taux (%)', f.taux1_pct, ro)}
+      ${_prhHrChampEsc('seuil2_h', 'Second taux au-delà de (h)', f.seuil2_h, ro)}${_prhHrChampEsc('taux2_pct', 'Second taux (%)', f.taux2_pct, ro)}
+      ${_prhHrChampEsc('nuit_debut', 'Nuit : début', f.nuit_debut, ro)}${_prhHrChampEsc('nuit_fin', 'Nuit : fin', f.nuit_fin, ro)}
+      ${_prhHrChampEsc('taux_nuit_pct', 'Taux de nuit (%)', f.taux_nuit_pct, ro + ' placeholder="à saisir"')}${_prhHrChampEsc('tolerance_min', "Ramené à l'horaire jusqu'à (min)", f.tolerance_min, ro)}
+      ${_prhHrChampEsc('doublon_min', 'Doublon si moins de (min)', f.doublon_min, ro)}${_prhHrChampEsc('jour_reference_h', 'Jour de congé sans planning (h)', f.jour_reference_h, ro)}
+      ${_prhHrChampEsc('journee_debut', 'Journée : début', f.journee_debut, ro)}${_prhHrChampEsc('journee_fin', 'Journée : fin', f.journee_fin, ro)}
+      ${_prhHrChampEsc('journee_pause_min', 'Pause journée (min)', f.journee_pause_min, ro)}${_prhHrChampEsc('continue_pause_min', 'Pause journée continue (min)', f.continue_pause_min, ro)}</div>
       <div class="rh-field"><label>Comptent dans le seuil des heures sup</label><div class="rh-hr-coches">
-        ${rg.motifs.map(m => `<label><input type="checkbox" ${ro} ${f.m[m.code] ? 'checked' : ''} onchange="prhHrEtat().form.m['${escHtml(m.code)}']=this.checked"> ${escHtml(m.libelle)}</label>`).join('')}
+        ${cases}
         <label><input type="checkbox" ${ro} ${f.feries_dans_seuil === '1' ? 'checked' : ''} onchange="prhHrChamp('feries_dans_seuil',this.checked?'1':'0')"> Jours fériés</label></div></div>`;
     actions = S.isEditor ? '<button type="button" class="rh-btn primary" onclick="prhHrEnregistrerReglages()">Enregistrer</button>' : '';
   } else if (o === 'horaires') {
