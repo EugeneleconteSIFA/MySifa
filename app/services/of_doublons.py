@@ -370,6 +370,10 @@ def reunir(conn, garde_id: int, retire_id: int, qui: Optional[str], maintenant: 
             conn.execute("INSERT OR REPLACE INTO of_numeros_alias (cle, of_id, numero, le) VALUES (?,?,?,?)",
                          (cle, garde_id, n, maintenant))
     conn.execute("DELETE FROM of_doublons_ecartes WHERE of_a=? OR of_b=?", (retire_id, retire_id))
+    if {garde.get("source"), retire.get("source")} == {"mysifa", "access"}:
+        # La saisie MySifa d'un côté, celle d'Access de l'autre : on les compare.
+        from app.services.of_comparaison import noter
+        noter(conn, garde_id, *((garde, retire) if garde["source"] == "mysifa" else (retire, garde)))
     conn.execute("DELETE FROM of_imports WHERE id=?", (retire_id,))
     return {"id": garde_id, "of_numero": numero, "repris": repris,
             "numero_retire": retire["of_numero"],

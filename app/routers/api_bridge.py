@@ -310,7 +310,12 @@ def push_of(
                 # `refresh_access_fields` autorise en plus la réécriture d'une
                 # valeur qui a changé côté Access — jamais sur un champ qu'un
                 # humain a saisi, le service s'en charge et journalise le refus.
-                maj = appliquer_maj(
+                #
+                # Exception de la phase de test : sur un OF saisi dans MySifa,
+                # Access a le dernier mot, et la saisie d'origine est gardée.
+                from app.services.of_comparaison import appliquer_access
+                fait_foi = appliquer_access(conn, existing["id"], dispo) if body.refresh_access_fields else None
+                maj = fait_foi if fait_foi is not None else appliquer_maj(
                     conn, "of_imports", existing["id"], dispo,
                     origine="access_bridge",
                     proteger_manuels=True,

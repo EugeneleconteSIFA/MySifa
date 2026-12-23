@@ -2682,6 +2682,10 @@ RESERVATION_URGENCE_JOURS = int(os.getenv("RESERVATION_URGENCE_JOURS", "7"))
 # ou retour de prod en attente, il passe dans « Archives ». Les OF d'avant
 # MySifa ont eu leur retour de prod dans Access.
 OF_SUIVI_DEPUIS = os.getenv("OF_SUIVI_DEPUIS", "2026-12-01")
+# Phase de test (23/12/2026) : un OF saisi dans MySifa l'est aussi dans Access,
+# qui fait foi (of_comparaison.py). À 0 le jour où les OF ne se créent plus que
+# dans MySifa.
+OF_ACCESS_FAIT_FOI = os.getenv("OF_ACCESS_FAIT_FOI", "1").strip() not in ("0", "false", "non", "")
 # Retour de prod proposé depuis les saisies (11/12/2026) : au-delà de cet
 # écart relatif avec le théorique de l'OF, la valeur est signalée à vérifier.
 OF_RETOUR_ECART_ALERTE = float(os.getenv("OF_RETOUR_ECART_ALERTE", "0.2"))
