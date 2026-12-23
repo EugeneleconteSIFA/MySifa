@@ -10,7 +10,8 @@
  * Inventaire du 18/10/2026, par nom d'état (S.compta*, S.paie*, set({})) :
  *   onglet (factor, acheteurs, comptes, banques, comparaison, cession, paie) ; mode de
  *   l'import Factor (fichier / collage) ; fenêtres de modification d'un
- *   acheteur, d'un compte, d'une banque ; Paie : période, employé
+ *   acheteur, d'un compte, d'un relevé factor
+ *   (clés d'adresse « banques » et « banque » conservées) ; Paie : période, employé
  *   sélectionné, historique des périodes.
  * Hors adresse : le résultat d'un import et les documents de la comparaison
  * de factures en cours de dépôt (ils dépendent d'un fichier) ; la
@@ -29,7 +30,7 @@ const _comptaPeriodeCourante = () => { const d = new Date(); return d.getFullYea
 function _comptaModale() {
   if (S.comptaEditAcheteurId != null) return { cle: 'acheteur', id: S.comptaEditAcheteurId };
   if (S.comptaEditCompteId != null) return { cle: 'compte', id: S.comptaEditCompteId };
-  if (S.comptaEditBanqueId != null) return { cle: 'banque', id: S.comptaEditBanqueId };
+  if (S.comptaEditReleveId != null) return { cle: 'banque', id: S.comptaEditReleveId };
   if ((S.comptaTab || 'factor') === 'paie' && S.paieShowHist) return { cle: 'historique', id: 'periodes' };
   return null;
 }
@@ -109,7 +110,7 @@ async function comptaAllerUrl(complet) {
   if (tab !== avantTab || !complet) {
     if (tab === 'acheteurs') loadComptaAcheteurs();
     else if (tab === 'comptes') loadComptaComptes();
-    else if (tab === 'banques') loadComptaBanques();
+    else if (tab === 'banques') loadComptaReleves();
   }
   if (tab === 'comparaison' && typeof comptaCmpOuvrir === 'function') {
     if (cmpVoulue != null && cmpVoulue !== S.comptaCmpId) comptaCmpOuvrir(cmpVoulue);
@@ -126,14 +127,14 @@ async function comptaAllerUrl(complet) {
   if (cour && (!voulue || cour.cle !== voulue.cle || String(cour.id) !== String(voulue.id))) {
     if (cour.cle === 'acheteur') closeComptaAcheteurModal();
     else if (cour.cle === 'compte') closeComptaCompteModal();
-    else if (cour.cle === 'banque') closeComptaBanqueModal();
+    else if (cour.cle === 'banque') closeComptaReleveModal();
     else { S.paieShowHist = false; render(); }
   }
   if (voulue && !_comptaModale()) {
     const id = /^[0-9]+$/.test(voulue.id) ? Number(voulue.id) : voulue.id;
     if (voulue.cle === 'acheteur') { await _comptaAttendre(() => (S.comptaAcheteurs || []).length); set({ comptaEditAcheteurId: id }); }
     else if (voulue.cle === 'compte') { await _comptaAttendre(() => (S.comptaComptes || []).length); set({ comptaEditCompteId: id }); }
-    else if (voulue.cle === 'banque') { await _comptaAttendre(() => (S.comptaBanques || []).length); set({ comptaEditBanqueId: id }); }
+    else if (voulue.cle === 'banque') { await _comptaAttendre(() => (S.comptaReleves || []).length); set({ comptaEditReleveId: id }); }
     else if (voulue.cle === 'historique' && tab === 'paie') paieShowHistory();
   }
 }

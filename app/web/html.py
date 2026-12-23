@@ -1726,7 +1726,7 @@ body.light .gsm-modal{box-shadow:0 24px 80px rgba(15,23,42,.18)}
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/portail_url.js?v=3"></script>
 <script src="/static/expe_url.js?v=9"></script>
-<script src="/static/compta_url.js?v=4"></script>
+<script src="/static/compta_url.js?v=5"></script>
 <script src="/static/myrh_url.js?v=7"></script>
 <script src="/static/motion.js" defer></script>
 <script>
@@ -1913,8 +1913,10 @@ let S={
   comptaResult:null,
   comptaEditAcheteurId:null,
   comptaEditCompteId:null,
-  comptaBanques:[],
-  comptaEditBanqueId:null,
+  comptaSource:null,
+  comptaDetail:{},
+  comptaReleves:[],
+  comptaEditReleveId:null,
   stockView:'grille',
   stockProduits:[],stockSelProduit:null,stockSelEmpl:null,
   stockGlobale:null,stockInvPriorites:[],stockSearch:'',stockGrilleFilter:'',stockMvtType:'entree',
@@ -4270,57 +4272,6 @@ async function loadDevis(){const d=await api('/api/rentabilite/devis');if(d)set(
 
 async function loadComptaAcheteurs(){try{const d=await api('/api/compta/acheteurs');if(d)set({comptaAcheteurs:d});}catch(e){}}
 async function loadComptaComptes(){try{const d=await api('/api/compta/comptes');if(d)set({comptaComptes:d});}catch(e){}}
-async function loadComptaBanques(){try{const d=await api('/api/compta/banques');if(d)set({comptaBanques:d});}catch(e){}}
-
-async function comptaTransformPaste(text){
-  try{
-    const t=String(text||'').trim();
-    if(!t){toast('Collez au moins une ligne','error');return;}
-    const r=await api('/api/compta/transform-paste',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})});
-    if(!r)return;
-    set({comptaResult:r,comptaPasteText:t});
-    toast('Transformation OK');
-  }catch(e){toast(e.message,'error');}
-}
-async function comptaTransform(file){
-  try{
-    const fd=new FormData();
-    fd.append('file',file);
-    const r=await api('/api/compta/transform',{method:'POST',body:fd});
-    if(!r)return;
-    set({comptaResult:r});
-    // Télécharger une copie du fichier importé (trace)
-    try{
-      const rows = Array.isArray(r.rows) ? r.rows : [];
-      const dates = rows.map(x=>String((x&&x.date)||'').slice(0,10)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d));
-      const dateFrom = dates.length ? dates.reduce((a,b)=>a<b?a:b) : '';
-      const dateTo   = dates.length ? dates.reduce((a,b)=>a>b?a:b) : '';
-      const sellers = [...new Set(rows.map(x=>String((x&&x.code_vendeur)||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr',{numeric:true}));
-      const sellersTag = sellers.slice(0,6).join('-') + (sellers.length>6?('-'+String(sellers.length)+'v'):'');
-      const errCount = rows.filter(x=>x && x.problem && String(x.compte||'').trim()==='').length;
-      const today = (new Date()).toISOString().slice(0,10);
-      const safe = (s)=>String(s||'').replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim();
-      const base = safe((file && file.name) ? file.name.replace(/\.(xlsx|xlsm|xls)$/i,'') : 'factor');
-      const parts = [
-        base,
-        today,
-        (dateFrom&&dateTo)?('du_'+dateFrom+'_au_'+dateTo):'',
-        sellersTag?('vendeurs-'+sellersTag):'',
-        'erreurs-'+String(errCount||0),
-      ].filter(Boolean);
-      const ext = (file && file.name && /\.[A-Za-z0-9]+$/.test(file.name)) ? file.name.slice(file.name.lastIndexOf('.')) : '.xlsx';
-      const fname = safe(parts.join('_')) + ext;
-      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: fname });
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(()=>{ try{URL.revokeObjectURL(a.href);}catch(e){}; try{a.remove();}catch(e){}; }, 800);
-    }catch(e){}
-    toast('Transformation OK');
-  }catch(e){
-    toast(e.message,'error');
-  }
-}
-
 async function comptaUpsertAcheteurs(items){
   try{
     await api('/api/compta/acheteurs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
@@ -4350,26 +4301,6 @@ async function comptaUpdateCompte(id,item){
     set({comptaEditCompteId:null});
     loadComptaComptes();
   }catch(e){toast(e.message,'error');}
-}
-
-async function comptaUpsertBanques(items){
-  try{
-    await api('/api/compta/banques',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
-    toast('Code de banque enregistré.');
-    loadComptaBanques();
-  }catch(e){toast(e.message,'error');}
-}
-async function comptaUpdateBanque(id,item){
-  try{
-    await api('/api/compta/banques/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(item)});
-    toast('Code de banque modifié.');
-    set({comptaEditBanqueId:null});
-    loadComptaBanques();
-  }catch(e){toast(e.message,'error');}
-}
-async function comptaDeleteBanque(id){
-  if(!confirm('Supprimer ce code de banque ?'))return;
-  try{await api('/api/compta/banques/'+id,{method:'DELETE'});loadComptaBanques();}catch(e){toast(e.message,'error');}
 }
 
 async function comptaDeleteAcheteur(id){

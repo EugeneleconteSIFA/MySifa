@@ -5,6 +5,7 @@ from app.web.compta_rh_outil_catalogues_assets import RH_OUTIL_CATALOGUES_CSS, R
 from app.web.compta_rh_outil_postes_assets import RH_OUTIL_POSTES_CSS, RH_OUTIL_POSTES_JS
 from app.web.myrh_employes_assets import MYRH_EMPLOYES_CSS, MYRH_EMPLOYES_JS
 from app.web.compta_comparaison_assets import COMPTA_COMPARAISON_JS
+from app.web.compta_factor_assets import COMPTA_FACTOR_JS
 
 COMPTA_MAIN_CSS = RH_OUTIL_CSS + RH_OUTIL_CATALOGUES_CSS + RH_OUTIL_POSTES_CSS + MYRH_EMPLOYES_CSS + r"""
 /* MyCompta — barre d'ajout (acheteurs / comptes) */
@@ -20,7 +21,7 @@ body.light .compta-add-bar-fields input:focus{box-shadow:0 0 0 3px color-mix(in 
 .compta-add-bar-actions{display:flex;gap:10px;margin-top:14px;align-items:center}
 """
 
-COMPTA_MAIN_JS = RH_OUTIL_JS + RH_OUTIL_CATALOGUES_JS + RH_OUTIL_POSTES_JS + MYRH_EMPLOYES_JS + COMPTA_COMPARAISON_JS + r"""
+COMPTA_MAIN_JS = RH_OUTIL_JS + RH_OUTIL_CATALOGUES_JS + RH_OUTIL_POSTES_JS + MYRH_EMPLOYES_JS + COMPTA_COMPARAISON_JS + COMPTA_FACTOR_JS + r"""
 // ── MyCompta (placeholder v0) ─────────────────────────────────────
 // ══════════════════════════════════════════════════════════════════
 // ── PAIE (onglet MyCompta) ────────────────────────────────────────
@@ -353,40 +354,6 @@ function renderPaieTab(){
 
 function closeComptaAcheteurModal(){set({comptaEditAcheteurId:null});}
 function closeComptaCompteModal(){set({comptaEditCompteId:null});}
-function closeComptaBanqueModal(){set({comptaEditBanqueId:null});}
-
-function renderComptaBanqueModal(){
-  const editId=S.comptaEditBanqueId;
-  if(!editId)return null;
-  const cur=(S.comptaBanques||[]).find(x=>String(x.id)===String(editId));
-  if(!cur)return null;
-  const codeI=h('input',{type:'text',placeholder:'Code vendeur (ex: 98, 100)',value:cur.code_vendeur||''});
-  const numI=h('input',{type:'text',placeholder:'Numéro de compte',value:cur.numero_compte||''});
-  const libI=h('input',{type:'text',placeholder:'Libellé (optionnel)',value:cur.libelle||''});
-  const overlay=h('div',{className:'add-row-modal',style:{zIndex:12000}});
-  overlay.addEventListener('click',e=>{if(e.target===overlay)closeComptaBanqueModal();});
-  const form=h('div',{className:'add-row-form',style:{maxWidth:'560px'},onClick:e=>e.stopPropagation()},
-    h('button',{type:'button',className:'add-row-close',onClick:closeComptaBanqueModal},'×'),
-    h('h3',null,'Modifier un code de banque'),
-    h('div',{className:'form-row'},
-      h('div',null,h('label',null,'Code vendeur'),codeI),
-      h('div',null,h('label',null,'Numéro de compte'),numI)
-    ),
-    h('div',{className:'form-row'},
-      h('div',{style:{gridColumn:'span 2'}},h('label',null,'Libellé'),libI)
-    ),
-    h('div',{className:'form-actions'},
-      h('button',{type:'button',className:'btn-ghost',onClick:closeComptaBanqueModal},'Annuler'),
-      h('button',{type:'button',className:'btn-sm',onClick:()=>{
-        const payload={code_vendeur:codeI.value,numero_compte:numI.value,libelle:libI.value||null};
-        if(!payload.code_vendeur||!payload.numero_compte){toast('Code vendeur et numéro de compte obligatoires','error');return;}
-        comptaUpdateBanque(editId,payload);
-      }},'Enregistrer')
-    )
-  );
-  overlay.appendChild(form);
-  return overlay;
-}
 
 function renderComptaAcheteurModal(){
   const editId=S.comptaEditAcheteurId;
@@ -470,8 +437,8 @@ function renderCompta(){
         iconEl('users',15),'  Acheteurs'),
       h('button',{className:'nav-btn'+(tab==='comptes'?' active':''),onClick:()=>{set({comptaTab:'comptes'});loadComptaComptes();}},
         iconEl('file',15),'  Table des comptes'),
-      h('button',{className:'nav-btn'+(tab==='banques'?' active':''),onClick:()=>{set({comptaTab:'banques'});loadComptaBanques();}},
-        iconEl('credit-card',15),'  Code de banque'),
+      h('button',{className:'nav-btn'+(tab==='banques'?' active':''),onClick:()=>{set({comptaTab:'banques'});loadComptaReleves();}},
+        iconEl('credit-card',15),'  Relevés factor'),
       h('div',{className:'nav-group-label msb-section'},h('span',null,'Contrôle')),
       h('button',{className:'nav-btn'+(tab==='comparaison'?' active':''),onClick:()=>{set({comptaTab:'comparaison'});}},
         iconEl('copy',15),'  Comparaison factures'),
@@ -505,148 +472,7 @@ function renderCompta(){
 
   let content;
   if(tab==='factor'){
-    const factorMode=S.comptaFactorMode||'file';
-    const modeBar=h('div',{style:{display:'flex',gap:'8px',marginBottom:'12px',flexWrap:'wrap'}},
-      h('button',{className:factorMode==='file'?'btn-sm':'btn-ghost btn-sm',type:'button',onClick:()=>set({comptaFactorMode:'file'})},
-        iconEl('upload',13),' Fichier'),
-      h('button',{className:factorMode==='paste'?'btn-sm':'btn-ghost btn-sm',type:'button',onClick:()=>set({comptaFactorMode:'paste'})},
-        iconEl('clipboard',13),' Coller')
-    );
-    const inp=h('input',{type:'file',accept:'.xlsx,.xlsm,.xls,.csv,.txt',style:{display:'none'}});
-    const zone=h('div',{className:'drop-zone',style:{marginBottom:'16px'}},
-      h('div',{className:'dz-icon'},iconEl('cloud-upload',36)),
-      h('div',{className:'dz-title'},'Dépose le fichier Factor'),
-      h('div',{className:'dz-sub'},'Excel (.xlsx, .xls) ou CSV (.csv)')
-    );
-    zone.addEventListener('click',()=>inp.click());
-    zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag');});
-    zone.addEventListener('dragleave',()=>zone.classList.remove('drag'));
-    zone.addEventListener('drop',e=>{
-      e.preventDefault();zone.classList.remove('drag');
-      const f=e.dataTransfer.files[0];if(f)comptaTransform(f);
-    });
-    inp.addEventListener('change',e=>{const f=e.target.files[0];if(f)comptaTransform(f);});
-    const pasteTa=h('textarea',{
-      className:'form-sel',
-      style:{width:'100%',minHeight:'180px',fontFamily:'ui-monospace,monospace',fontSize:'12px',resize:'vertical',boxSizing:'border-box'},
-      placeholder:'Collez ici les lignes Factor (ligne d\'en-tête incluse). Séparateur ; , ou tabulation.',
-      value:S.comptaPasteText||''
-    });
-    pasteTa.addEventListener('input',e=>{S.comptaPasteText=e.target.value;});
-    const pasteFromClip=h('button',{className:'btn-ghost btn-sm',type:'button',onClick:async()=>{
-      try{
-        const t=await navigator.clipboard.readText();
-        S.comptaPasteText=t||'';
-        set({comptaPasteText:S.comptaPasteText});
-      }catch(e){toast('Impossible de lire le presse-papiers','error');}
-    }},iconEl('clipboard',13),' Lire le presse-papiers');
-    const pasteGo=h('button',{className:'btn-sm',type:'button',onClick:()=>comptaTransformPaste(pasteTa.value)},
-      iconEl('upload',13),' Transformer');
-    const pasteBlock=h('div',{className:'card',style:{marginBottom:'16px',padding:'14px 18px'}},
-      h('div',{style:{fontSize:'13px',fontWeight:'600',color:'var(--text)',marginBottom:'8px'}},'Coller les lignes Factor'),
-      h('div',{style:{fontSize:'12px',color:'var(--muted)',marginBottom:'10px',lineHeight:'1.5'}},
-        'Copiez les lignes depuis Factor ou Excel, puis collez-les ci-dessous (en-têtes requis).'),
-      pasteTa,
-      h('div',{style:{display:'flex',gap:'8px',marginTop:'10px',flexWrap:'wrap'}},pasteFromClip,pasteGo)
-    );
-    const importBlock=factorMode==='paste'?pasteBlock:zone;
-
-    const r=S.comptaResult;
-    const miss=r && r.missing ? r.missing : null;
-    const missBox = miss ? h('div',{className:'card',style:{marginBottom:'16px'}},
-      h('div',{className:'card-header'},h('h3',null,'Contrôles')),
-      h('div',{style:{padding:'14px 18px',fontSize:'12px',color:'var(--muted)',lineHeight:'1.6'}},
-        (miss.comptes && miss.comptes.length)
-          ? h('div',null,
-              h('div',{style:{fontWeight:'700',color:'var(--text)',marginBottom:'6px'}},'Libellés manquants dans Table des comptes'),
-              ...miss.comptes.slice(0,12).map(x=>h('div',null,'- ',x.libelle_key,' (',x.count,')'))
-            )
-          : h('div',null,'✅ Aucun libellé manquant dans la table des comptes.'),
-        h('div',{style:{height:'10px'}}),
-        (miss.acheteurs && miss.acheteurs.length)
-          ? h('div',null,
-              h('div',{style:{fontWeight:'700',color:'var(--text)',marginBottom:'6px'}},'Acheteurs non reconnus'),
-              ...miss.acheteurs.slice(0,12).map(x=>h('div',null,'- ',x.buyer,' (',x.count,')'))
-            )
-          : h('div',null,'✅ Aucun acheteur manquant.'),
-        h('div',{style:{height:'10px'}}),
-        (miss.banques && miss.banques.length)
-          ? h('div',null,
-              h('div',{style:{fontWeight:'700',color:'var(--text)',marginBottom:'6px'}},'Codes vendeur sans compte CAF (Code de banque)'),
-              ...miss.banques.slice(0,12).map(x=>h('div',null,'- ',x.code_vendeur,' (',x.count,')'))
-            )
-          : h('div',null,'✅ Tous les codes vendeur ont un compte CAF.')
-      )
-    ) : null;
-
-    const cw = r && r.cw_text ? r.cw_text : '';
-    const copyBtn=h('button',{className:'btn-sm',onClick:async()=>{
-      try{ await navigator.clipboard.writeText(cw); toast('Copié pour CW'); }
-      catch(e){ toast('Impossible de copier','error'); }
-    }},iconEl('copy',13),' Copier pour CW');
-
-    function fmtAmt(v){
-      const n = (typeof v==='number') ? v : (v==null?0:Number(v));
-      if(!isFinite(n) || n===0) return '';
-      try{
-        return new Intl.NumberFormat('fr-FR',{minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
-      }catch(e){
-        return String(n);
-      }
-    }
-
-    const rows = (r && Array.isArray(r.rows)) ? r.rows : [];
-    const tbl = rows.length ? (()=>{
-      const head=h('thead',null,
-        h('tr',null,
-          h('th',null,'Date'),
-          h('th',null,'Code vendeur'),
-          h('th',null,'Compte'),
-          h('th',null,'Libellé'),
-          h('th',null,'Débit'),
-          h('th',null,'Crédit')
-        )
-      );
-      const body=h('tbody',null,
-        ...rows.map((rr,idx)=>{
-          const pb = rr && rr.problem ? String(rr.problem) : '';
-          const cls = pb ? ('cw-row-bad') : '';
-          const title = pb
-            ? ((pb==='compte_manquant'?'Compte manquant (Table des comptes)'
-              : pb==='banque_manquante'?'Compte CAF manquant (Code de banque)'
-              : 'Acheteur non reconnu') + (rr.problem_detail?(' — '+rr.problem_detail):''))
-            : '';
-          return h('tr',{className:cls, title},
-            h('td',null, rr.date||''),
-            h('td',null, rr.code_vendeur||''),
-            h('td',null, rr.compte||''),
-            h('td',null, rr.libelle||''),
-            h('td',null, fmtAmt(rr.debit)),
-            h('td',null, fmtAmt(rr.credit))
-          );
-        })
-      );
-
-      const table=h('table',{style:{minWidth:'980px'}}, head, body);
-      const top=h('div',{className:'tbl-scroll top'}); // barre de scroll horizontale
-      const bot=h('div',{className:'tbl-scroll bot'}, table);
-      top.addEventListener('scroll',()=>{ bot.scrollLeft = top.scrollLeft; });
-      bot.addEventListener('scroll',()=>{ top.scrollLeft = bot.scrollLeft; });
-      // sync initial width
-      requestAnimationFrame(()=>{ top.scrollLeft = bot.scrollLeft; });
-      return h('div',{className:'cw-table'},
-        top,
-        bot
-      );
-    })() : h('div',{className:'card-empty'},'Aucun résultat. Importez un fichier ou collez des lignes.');
-
-    content=h('div',null, modeBar, importBlock, inp,
-      missBox,
-      h('div',{className:'card'},
-        h('div',{className:'card-header'},h('h3',null,'Résultat (à coller dans CW)'), copyBtn),
-        h('div',{style:{padding:'14px 18px'}}, tbl)
-      )
-    );
+    content=renderComptaFactor();
   }else if(tab==='acheteurs'){
     const list=S.comptaAcheteurs||[];
     const imp=h('input',{type:'file',accept:'.xlsx,.xlsm,.xls',style:{display:'none'}});
@@ -722,41 +548,7 @@ function renderCompta(){
     ) : h('div',{className:'card-empty'},'Aucun compte');
     content=h('div',null,form,rows);
   }else if(tab==='banques'){
-    const list=S.comptaBanques||[];
-    const code=h('input',{type:'text',placeholder:'Code vendeur (ex: 98, 100)'});
-    const num=h('input',{type:'text',placeholder:'Numéro de compte (ex: 519320000000)'});
-    const lib=h('input',{type:'text',placeholder:'Libellé (optionnel)'});
-    const form=h('div',{className:'compta-add-bar'},
-      h('h3',null,'Ajouter un code de banque'),
-      h('div',{className:'compta-add-bar-meta'},
-        h('span',{className:'hint'},'Compte CAF de contrepartie selon le code vendeur Factor')
-      ),
-      h('div',{className:'compta-add-bar-fields'},
-        h('div',null,h('label',null,'Code vendeur'),code),
-        h('div',null,h('label',null,'Numéro de compte'),num),
-        h('div',null,h('label',null,'Libellé'),lib)
-      ),
-      h('div',{className:'compta-add-bar-actions'},
-        h('button',{className:'btn-sm',onClick:()=>{
-          const payload={code_vendeur:code.value,numero_compte:num.value,libelle:lib.value||null};
-          if(!payload.code_vendeur||!payload.numero_compte){toast('Code vendeur et numéro de compte obligatoires','error');return;}
-          comptaUpsertBanques([payload]);
-          code.value='';num.value='';lib.value='';
-        }},'Ajouter')
-      )
-    );
-    const rows=list.length? h('div',{className:'card'},
-      h('div',{className:'card-header'},h('h3',null,'Codes de banque ('+list.length+')')),
-      h('div',{style:{padding:'10px 16px'}},...list.map(b=>h('div',{className:'import-row'},
-        h('div',{style:{flex:1}},
-          h('div',{style:{fontSize:'13px',fontWeight:'600'}},'Vendeur ',b.code_vendeur,(b.libelle?(' — '+b.libelle):'')),
-          h('div',{style:{fontSize:'11px',color:'var(--muted)',fontFamily:'monospace'}},b.numero_compte)
-        ),
-        h('button',{className:'btn-ghost',onClick:()=>set({comptaEditBanqueId:b.id})},iconEl('edit',13),' Modifier'),
-        h('button',{className:'btn-danger',onClick:()=>comptaDeleteBanque(b.id)},iconEl('trash',13),' Supprimer')
-      )))
-    ) : h('div',{className:'card-empty'},'Aucun code de banque — ajoutez au moins 98 et 100');
-    content=h('div',null,form,rows);
+    content=renderComptaReleves();
   }else if(tab==='cession'){
     content=h('div',null,
       h('div',{className:'card',style:{padding:'40px',textAlign:'center'}},
@@ -790,7 +582,7 @@ function renderCompta(){
     body,
     renderComptaAcheteurModal(),
     renderComptaCompteModal(),
-    renderComptaBanqueModal()
+    renderComptaReleveModal()
   );
 }
 """
