@@ -147,6 +147,9 @@ class Bloc:
     # ((cle, sens), …). Ce sont des NIVEAUX (un état du jour), pas des flux :
     # grand format en courbe, avec la fourchette min–max de la journée.
     historique: tuple = ()
+    # Plus dessiné sur sa page : les indicateurs déjà épinglés continuent, lus
+    # par leur source (obligatoire), mais on ne peut plus le capturer.
+    retire: bool = False
 
     @property
     def grand(self) -> bool:
@@ -272,7 +275,7 @@ BLOCS: dict[str, Bloc] = {
         type="chiffre",
         valeurs=(("metrage", "Métrage (m)"), ("dossiers", "Dossiers produits"),
                  ("vitesse", "Vitesse (m/min)")),
-        acces="prod",
+        acces="prod", retire=True,  # tableau par machine depuis le 23/12/2026
         series=(("metrage", "+"),),
     ),
     "prod.ensemble.temps": Bloc(
@@ -280,7 +283,7 @@ BLOCS: dict[str, Bloc] = {
         type="chiffre",
         valeurs=(("production", "Production (min)"), ("calage", "Calage (min)"),
                  ("arrets", "Arrêts (min)")),
-        acces="prod",
+        acces="prod", retire=True,
         series=(("calage", "-"), ("production", "+"), ("arrets", "-")),
     ),
     # Mesures de l'automate, une carte par machine qui en a une.

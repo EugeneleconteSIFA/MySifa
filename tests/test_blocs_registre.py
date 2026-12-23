@@ -90,8 +90,13 @@ for e in reg.erreurs_registre():
     verifier(False, "registre : " + e)
 
 code = noms_dans_le_code()
-for nom in reg.BLOCS:
+_LUS = Path("static/mysifa_blocs_sources.js").read_text(encoding="utf-8")
+for nom, bloc in reg.BLOCS.items():
     cites = fichiers_citant(nom)
+    if bloc.retire:
+        verifier(not cites, f"{nom} : marqué retire=True mais encore cité dans {sorted(cites)}")
+        verifier(f'"{nom}": function' in _LUS, f"{nom} : retiré de sa page sans source — ses indicateurs seraient vides")
+        continue
     verifier(cites, f"{nom} : déclaré au registre mais absent du code "
                     "(bloc retiré ? poser son nom en alias du bloc qui le remplace)")
     verifier(len(cites) <= 1, f"{nom} : porté par plusieurs fichiers {sorted(cites)}")
