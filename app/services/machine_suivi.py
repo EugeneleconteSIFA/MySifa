@@ -338,6 +338,33 @@ def _prevu(conn, machine: str, no_dossier: str) -> Optional[dict]:
     return {"duree_s": int(float(r["duree_heures"]) * 3600), "fin_prevue": r["planned_end"]}
 
 
+def _metres_prevus(conn, machine: str, no_dossier: str) -> Optional[float]:
+    """Métrage prévu d'un dossier : celui de son OF. Un dossier planifié en
+    plusieurs lignes additionne leurs OF ; une ligne sans métrage = inconnu."""
+    ofs = conn.execute(
+        "SELECT DISTINCT o.id, o.metrage FROM planning_entries pe JOIN machines m ON m.id = pe.machine_id "
+        "LEFT JOIN of_imports o ON o.id = pe.of_import_id "
+        "WHERE trim(m.nom) = trim(?) AND trim(pe.reference) = trim(?)", (machine, no_dossier)).fetchall()
+    metres = [float(r["metrage"] or 0) for r in ofs]
+    return sum(metres) if metres and all(m > 0 for m in metres) else None
+
+
+def avancement(metres: Optional[float], prevus: Optional[float], tot: Dict[str, Any],
+               complet: bool) -> Optional[Dict[str, Any]]:
+    """Avancement du dossier : {metres_prevus, part, reste_s}. None sans
+    métrage prévu, ou si l'automate n'a pas vu tout le dossier (`complet`).
+    Reste estimé à la vitesse arrêts compris du dossier, une fois
+    AVANCEMENT_PRODUCTION_MIN_S de production passées ; None au-delà du prévu."""
+    if not prevus or metres is None or not complet:
+        return None
+    reste = prevus - metres
+    v = tot.get("vitesse_effective")
+    reste_s = None
+    if reste > 0 and v and (tot.get("production_s") or 0) >= AVANCEMENT_PRODUCTION_MIN_S:
+        reste_s = int(reste / v * 60)
+    return {"metres_prevus": round(prevus), "part": round(metres / prevus, 3), "reste_s": reste_s}
+
+
 def par_conducteur(segs: List[dict]) -> List[list]:
     """[[nom, segments]] : segments de travail de la journée regroupés par
     conducteur, dans l'ordre de première apparition. Un segment sans
@@ -463,6 +490,9 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
             "duree_s": bilan.get("duree_s"), "prevu": _prevu(conn, machine, dossier),
             "metres": ((bilan.get("compteurs") or {}).get("metres")),
         }
+        sortie_dossier["avancement"] = avancement(
+            sortie_dossier["metres"], _metres_prevus(conn, machine, dossier), bilan.get("totaux") or {},
+            not bilan.get("donnees_depuis"))
 
     a_saisir = [{"debut": ms._ms_local(x["debut_ms"]).strftime("%H:%M"), "duree_s": x["duree_s"]}
                 for x in segs if x.get("a_qualifier") and not x.get("en_cours")]
@@ -501,6 +531,7 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
 # La carte machine de MyProd se relit toutes les 15 s, par chaque visiteur :
 # le résumé est gardé RESUME_CACHE_S par source.
 RESUME_CACHE_S = 15
+AVANCEMENT_PRODUCTION_MIN_S = 600
 _cache_resume: Dict[int, tuple] = {}
 
 
@@ -521,18 +552,25 @@ def resume(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optio
     direct = next((x for x in ms.etat_direct(conn, r["machine_id"]) if x["source_id"] == sid), None)
     statut = direct["statut"] if direct else "jamais"
     out = {"statut": statut, "source": (r["libelle"] or "").strip() or "Machine", "vitesse": None, "etat": None, "metres_dossier": None, "metres_poste": None,
-           "trs": None, "conducteur": "", "a_saisir": 0, "collecteur_depuis": None}
-    if direct and direct.get("vitesse") and statut == "production":
+           "trs": None, "conducteur": "", "a_saisir": 0, "collecteur_depuis": None,
+           "avancement": None, "arrets_nb": None, "arrets_s": None, "alarme": None}
+    if direct and direct.get("vitesse") and statut in ("production", "arret"):
         v = direct["vitesse"]
         out["vitesse"] = {"valeur": v["valeur"], "unite": v["unite"]}
     if statut in ("collecteur_muet", "automate_injoignable") and direct and direct.get("collecteur"):
         out["collecteur_depuis"] = direct["collecteur"].get("dernier_envoi")
+    if statut in ("production", "arret", "connecte"):
+        out["alarme"] = next((a["libelle"] for a in direct["alarmes"] if a["role"] == "alarme"), None)
     if statut not in ("jamais", "collecteur_muet"):
         try:
             su = suivi(conn, sid, maintenant_ms)
             out["etat"] = su["etat"]
             out["metres_dossier"] = (su.get("dossier") or {}).get("metres")
+            out["avancement"] = (su.get("dossier") or {}).get("avancement")
             out["metres_poste"] = su["poste"]["metres"]
+            if su["poste"]["connu"]:
+                out["arrets_nb"] = su["poste"]["arrets_nb"]
+                out["arrets_s"] = su["poste"]["arret_s"]
             out["trs"] = su["trs"]["valeur"]
             out["conducteur"] = su["poste"]["conducteur"]
             out["a_saisir"] = len(su["a_saisir"])
