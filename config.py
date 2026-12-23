@@ -2686,6 +2686,9 @@ OF_SUIVI_DEPUIS = os.getenv("OF_SUIVI_DEPUIS", "2026-12-01")
 # qui fait foi (of_comparaison.py). À 0 le jour où les OF ne se créent plus que
 # dans MySifa.
 OF_ACCESS_FAIT_FOI = os.getenv("OF_ACCESS_FAIT_FOI", "1").strip() not in ("0", "false", "non", "")
+# Même numéro et même produit : jusqu'à cet écart relatif de quantité, la
+# saisie MySifa et l'OF d'Access sont le même OF (Marché 798 : 1 à 8 %).
+OF_ACCESS_ECART_QTE = float(os.getenv("OF_ACCESS_ECART_QTE", "0.1"))
 # Retour de prod proposé depuis les saisies (11/12/2026) : au-delà de cet
 # écart relatif avec le théorique de l'OF, la valeur est signalée à vérifier.
 OF_RETOUR_ECART_ALERTE = float(os.getenv("OF_RETOUR_ECART_ALERTE", "0.2"))

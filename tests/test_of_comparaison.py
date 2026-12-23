@@ -159,16 +159,21 @@ def test_adv_jamais_bloquee_par_un_of_d_access():
     # Autre quantité : second OF, signalé.
     for ecrit in ("Marché 798- L3", "Marché 798 - L3"):
         vider(); a = pousser(numero_of="Marché 798 - L3", qte_etiquettes=945000)["id"]
-        r = _creation(of_numero=ecrit, qte_etiquettes=900000)
+        r = _creation(of_numero=ecrit, qte_etiquettes=450000)
         assert r["id"] != a and r["of_numero"] == ecrit + " (2)"
         with get_db() as c:
             assert paires(c) == [{"a": a, "b": r["id"]}]
-        assert _creation(of_numero=ecrit, qte_etiquettes=500000)["of_numero"] == ecrit + " (3)"
+        assert _creation(of_numero=ecrit, qte_etiquettes=200000)["of_numero"] == ecrit + " (3)"
         # La même saisie deux fois reste refusée.
         try:
-            _creation(of_numero=ecrit + " (2)", qte_etiquettes=900000); assert False, "aurait dû refuser"
+            _creation(of_numero=ecrit + " (2)", qte_etiquettes=450000); assert False, "aurait dû refuser"
         except Exception as e:
             assert getattr(e, "status_code", 0) == 409, e
+    # Quantité du marché, arrondie au carton par Access (Marché 798 : 1 à 8 %).
+    vider(); a = pousser(numero_of="Marché 798 - L1", qte_etiquettes=420000)["id"]
+    assert _creation(of_numero="Marché 798- L1", qte_etiquettes=390000)["id"] == a
+    o, x = lire(a)
+    assert o["qte_etiquettes"] == 420000 and ("qte_etiquettes", 390000) in [(e["champ"], e["mysifa"]) for e in x["ecarts"]]
     # Quantité pas encore saisie : le même OF.
     vider(); a = pousser(numero_of="Marché 798 - L3", qte_etiquettes=945000)["id"]
     r = _creation(of_numero="Marché 798- L3", qte_etiquettes=None)

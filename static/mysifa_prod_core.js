@@ -4059,6 +4059,53 @@ function ofePoserQte(m,p){
   m._qtePropose=s;
 }
 
+/* « Marché 798- L3 » (23/12/2026) : le marché n'est pas une commande client,
+   mais RVGI connaît sa ligne et sa quantité. Elle se propose d'un clic, jamais
+   d'office : un marché se produit souvent en plusieurs fois. */
+async function ofeMarcheCharger(m){
+  if(!m||m.id||(m._commandes&&m._commandes.length)) return;
+  const lu=(id,v)=>{ const e=document.getElementById(id); return String(e?e.value:(m._dom&&m._dom[id]!==undefined?m._dom[id]:(v||''))).trim(); };
+  const numero=lu('ofe-numero',m.of_numero), ref=lu('ofe-reference',m.reference)||(m._fiche&&m._fiche.reference)||'';
+  const cle=numero+'|'+ref+'|'+((m._fiche&&m._fiche.id)||'');
+  if(m._marcheCle!==cle){
+    m._marcheCle=cle; m._marche=null;
+    if(/march/i.test(numero)&&ref){
+      let r=null;
+      try{ r=await api('/api/of/marche?numero='+encodeURIComponent(numero)+'&reference='+encodeURIComponent(ref)+(m._fiche?'&fiche_id='+encodeURIComponent(m._fiche.id):'')); }
+      catch(e){ if(m._marcheCle===cle) m._marcheCle=null; return; }
+      if(S.ofEditModal!==m||m._marcheCle!==cle) return;
+      m._marche=(r&&r.marche)||null;
+    }
+  }
+  ofeMarchePeindre(m);
+}
+function ofeMarchePeindre(m){
+  const zone=document.getElementById('ofe-cmd-resume');
+  if(!zone||m.id||(m._commandes&&m._commandes.length)) return;
+  const x=m._marche, avant=zone.querySelector('#ofe-marche');
+  if(avant) avant.remove();
+  if(zone.firstElementChild) zone.firstElementChild.style.display=x?'none':'';
+  if(!x) return;
+  zone.appendChild(h('div',{id:'ofe-marche',style:'display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--text)'},
+    h('a',{href:'/erp#/marches?q='+encodeURIComponent(x.numero)+'&fiche='+encodeURIComponent('marches:'+x.id),target:'_blank',rel:'noopener',title:'Voir le marché dans MyERP (nouvel onglet)',
+      style:'color:var(--accent);font-weight:700;text-decoration:none'},'Marché '+x.numero+', ligne '+x.ligne+' ↗'),
+    h('span',null,x.qte?Number(x.qte).toLocaleString('fr-FR')+(m._auMetre?' rouleaux':' étiquettes'):((x.messages||[])[0]||'Quantité à saisir.')),
+    x.qte?h('button',{type:'button',onClick:()=>ofeReprendreMarche(m),style:'padding:6px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer;font:inherit;font-weight:600'},'Reprendre cette quantité'):null));
+}
+/* Comme une quantité de commande : portée à la levée complète par le serveur. */
+function ofeReprendreMarche(m){
+  const x=m._marche;
+  if(S.ofEditModal!==m||!x||!x.qte) return;
+  ofeMemoriser(m);
+  m._qteCommandee=x.qte;
+  m._qteArrondir=true;
+  m._modifie=true;
+  if(!m._fiche){
+    m._qtePropose=''; ofePoserQte(m,{qte_proposee:x.qte});
+  }else ofeRecalculer();
+  toast('Quantité du marché reprise.');
+}
+
 /* Revenir à la quantité commandée : elle ne sera plus arrondie ensuite. */
 function ofeGarderQteCommandee(){
   const m=S.ofEditModal;
@@ -5303,6 +5350,7 @@ function ofePlanBrancher(overlay,m){
   overlay.addEventListener('change',function(e){
     const id=e.target&&e.target.id;
     if(['ofe-numero','ofe-delai','ofe-delai-etape2','ofe-laize','ofe-format','ofe-machine','ofe-reference'].indexOf(id)>=0) ofePlanChargerPlusTard(m);
+    if(id==='ofe-numero'||id==='ofe-reference') ofeMarcheCharger(m);
   });
   ofePlanChargerPlusTard(m,m._plan?600:150);
 }
@@ -5987,6 +6035,7 @@ function renderOfEditModal(){
           // il laissait croire que l'OF attendait encore quelque chose.
           (String((m._dom&&m._dom['ofe-numero']!==undefined)?m._dom['ofe-numero']:(m.of_numero||'')).trim()?'':' : numéro à saisir')+
           '.</div>';
+      if(!l.length) ofeMarcheCharger(m);
       zone.querySelectorAll('[data-retirer-cmd]').forEach(function(b){
         b.addEventListener('click',function(){ ofeRetirerCommande(Number(b.getAttribute('data-retirer-cmd'))); });
       });

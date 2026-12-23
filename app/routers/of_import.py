@@ -3023,6 +3023,19 @@ def comparaison_access(of_id: int, request: Request):
     return {**dict(o), **c}
 
 
+@router.get("/api/of/marche")
+def of_marche(request: Request, numero: str = "", reference: str = "", fiche_id: Optional[int] = None):
+    """La ligne de marché RVGI que désigne le numéro de l'OF en cours."""
+    _require_of_access(request)
+    from app.services.of_marche import marche_de_of
+    fiche = None
+    if fiche_id:
+        with get_db() as conn:
+            r = conn.execute("SELECT * FROM fiches_techniques WHERE id = ?", (fiche_id,)).fetchone()
+            fiche = dict(r) if r else None
+    return {"marche": marche_de_of(numero, reference, fiche)}
+
+
 @router.get("/api/of/controle")
 def of_controle(request: Request):
     """La fiche (et la référence) de l'OF concordent-elles avec les
