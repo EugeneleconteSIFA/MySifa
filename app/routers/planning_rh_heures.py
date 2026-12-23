@@ -15,6 +15,7 @@ from app.routers.planning_rh import _require_hr_edit, _require_hr_view, _validat
 from app.services import rh_heures_donnees as donnees
 from app.services.audit_service import log_action
 from app.services.rh_heures import Jour, Semaine, duree_txt, hhmm
+from app.services.rh_heures_pdf import fiches_pdf
 from app.services.rh_heures_xlsx import MOIS_FR, fiches_xlsx, recap_xlsx
 from app.services.rh_pointeuse_import import FichierIllisible, lire_pointages, normaliser
 from database import get_db
@@ -447,8 +448,8 @@ async def relier_badge(badge: str, request: Request):
 
 # ── Exports ──────────────────────────────────────────────────────
 
-def _telecharger(contenu: bytes, nom: str) -> Response:
-    return Response(contenu, media_type=_XLSX, headers={"Content-Disposition": f'attachment; filename="{nom}"'})
+def _telecharger(contenu: bytes, nom: str, type_mime: str = _XLSX) -> Response:
+    return Response(contenu, media_type=type_mime, headers={"Content-Disposition": f'attachment; filename="{nom}"'})
 
 
 @router.get("/export")
@@ -462,12 +463,16 @@ def exporter_recap(request: Request, mois: str):
 
 
 @router.get("/fiches")
-def exporter_fiches(request: Request, mois: str, user_id: Optional[int] = None):
+def exporter_fiches(request: Request, mois: str, user_id: Optional[int] = None, format: str = "xlsx"):
     _require_hr_view(request)
+    if format not in ("xlsx", "pdf"):
+        raise HTTPException(400, "Format inconnu : xlsx ou pdf.")
     a, m = _mois(mois)
     with get_db() as conn:
         d = donnees.calculer_mois(conn, a, m, user_id)
     if not d["salaries"]:
         raise HTTPException(404, f"Aucune fiche à produire pour {MOIS_FR[m].lower()} {a}.")
     qui = "_" + normaliser(d["salaries"][0]["nom"]).replace(" ", "-") if user_id else ""
+    if format == "pdf":
+        return _telecharger(fiches_pdf(d), f"fiches_heures{qui}_{a}-{m:02d}.pdf", "application/pdf")
     return _telecharger(fiches_xlsx(d), f"fiches_heures{qui}_{a}-{m:02d}.xlsx")

@@ -11,7 +11,7 @@ import io
 import re
 import zipfile
 from datetime import date, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -248,13 +248,19 @@ def _fiche(ws, s: Dict[str, Any], mois: Dict[str, Any]) -> Dict[str, float]:
     return calc
 
 
-def fiches_xlsx(mois: Dict[str, Any]) -> bytes:
+def fiches_classeur(mois: Dict[str, Any]) -> Tuple[Workbook, List[Dict[str, float]]]:
+    """Classeur des fiches et résultat des formules, onglet par onglet (sert aussi au PDF)."""
     wb = Workbook()
     wb.remove(wb.active)
     wb.calculation.fullCalcOnLoad = True
     resultats = [
         _fiche(wb.create_sheet(_titre_onglet(wb, f"{s['nom']} {s['prenom']}")), s, mois)
         for s in sorted(mois["salaries"], key=lambda x: (x["nom"], x["prenom"]))]
+    return wb, resultats
+
+
+def fiches_xlsx(mois: Dict[str, Any]) -> bytes:
+    wb, resultats = fiches_classeur(mois)
     return _avec_resultats(_octets(wb), resultats)
 
 

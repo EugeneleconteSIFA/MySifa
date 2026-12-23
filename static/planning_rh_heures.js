@@ -101,7 +101,8 @@ function buildHeuresTab() {
       <button type="button" class="rh-icon-btn" onclick="prhHrFormRecup()">${icon('plus', 13)} Heures dues</button>` : ''}
     ${d.salaries.length ? `
       <a class="rh-icon-btn" href="${lien('export?')}" download>${icon('printer', 13)} Récap Excel</a>
-      <a class="rh-icon-btn" href="${lien('fiches?')}" download>${icon('printer', 13)} Toutes les fiches</a>` : ''}
+      <a class="rh-icon-btn" href="${lien('fiches?')}" download title="Un onglet par salarié, modifiable">${icon('printer', 13)} Fiches Excel</a>
+      <a class="rh-icon-btn" href="${lien('fiches?format=pdf&')}" download title="Un seul fichier, une page par salarié">${icon('printer', 13)} Fiches PDF</a>` : ''}
     <button type="button" class="rh-icon-btn" onclick="prhHrReglages()">${icon('settings', 13)} Réglages</button>`;
   wrap.appendChild(barre);
 

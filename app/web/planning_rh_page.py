@@ -848,7 +848,7 @@ body.light #rh-toast.warn{background:#fffbeb;color:#92400e;border-color:#fcd34d}
 <!-- Outils du responsable (génération, publication, notes, équité) et vue employé. -->
 <script src="/static/planning_rh_outils.js?v=3"></script>
 <!-- Heures par salarié pour la paie (vue RH, onglet Heures). -->
-<script src="/static/planning_rh_heures.js?v=2"></script>
+<script src="/static/planning_rh_heures.js?v=3"></script>
 <script src="/static/mysifa_ai_chat.js?v=5"></script>
 <script src="/static/chat_mentions.js?v=2"></script>
 <script src="/static/chat_widget.js?v=24"></script>
