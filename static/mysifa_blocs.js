@@ -550,6 +550,12 @@
       });
     }
 
+    // « Bloc · objet » ; un objet qui cite déjà le nom du bloc se suffit.
+    function titreBloc(libelle, objetLib) {
+      if (!objetLib) return libelle;
+      return objetLib.toLowerCase().indexOf(libelle.toLowerCase()) >= 0 ? objetLib : libelle + " · " + objetLib;
+    }
+
     function dessinerBulle(bloc) {
       var b = registre[bloc.getAttribute("data-bloc")] || {};
       var lib = bloc.getAttribute("data-bloc-objet-libelle");
@@ -557,7 +563,7 @@
       bulle.innerHTML = "";
       var t = document.createElement("div");
       t.className = "cb-t";
-      t.textContent = (b.libelle || "Bloc") + (lib ? " · " + lib : "");
+      t.textContent = titreBloc(b.libelle || "Bloc", lib);
       bulle.appendChild(t);
       (b.valeurs || []).slice(0, 8).forEach(function (v) {
         var l = document.createElement("div");
@@ -1147,7 +1153,7 @@
         apercu: { valeurs: lireValeurs(el), nombres: lireNombres(el), tons: lireTons(el), objet: objet },
         taille: "m",
         titre: "Ajouter à mes tableaux de bord",
-        sousTitre: "Capturé : " + bloc.libelle + (objetLib ? " · " + objetLib : ""),
+        sousTitre: "Capturé : " + titreBloc(bloc.libelle, objetLib),
         // Un objet suivi se nomme par lui-même (« Cohésio 2 »), sinon le bloc.
         nom: objetLib || bloc.libelle,
         bouton: "Ajouter",

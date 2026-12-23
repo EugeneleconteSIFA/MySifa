@@ -9,6 +9,7 @@ from database import get_db
 from services.timings import compute_dossier_times
 from app.services.dossier_stats import marquer_vitesse_sessions, vitesse_sessions
 from app.services import machines_type as _mtype
+from app.services.machine_suivi import carte_etat
 from config import PROD_VITESSE_MAX_M_MIN
 from services.auth_service import get_current_user, is_admin, can_view_all_prod, require_admin
 from services.prod_machine_filter import append_machine_filter
@@ -550,6 +551,10 @@ def machine_status(request: Request):
                 result[mkey]['direct'] = d
         except Exception:
             pass
+        # Indicateur d'accueil : l'automate en principal, la saisie en dessous.
+        r_m = result[mkey]
+        r_m['carte'] = carte_etat(r_m.get('direct'), status_label, ton_statut_machine(status_key),
+                                  r_m['duree_min'])
 
     # Carte DSI (placeholder)
     result['DSI'] = {

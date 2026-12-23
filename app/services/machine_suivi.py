@@ -541,3 +541,57 @@ def resume(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optio
     if maintenant_ms is None:
         _cache_resume[sid] = (time.time(), out)
     return out
+
+
+# ─── Carte d'état : l'automate en principal, la saisie en dessous ─────
+
+# Mêmes mots que le bloc temps réel de MyProd (_MST_DIRECT_ETAT et _mstDirect,
+# mysifa_prod_core.js).
+ETATS_CARTE = {"production": "En marche", "arret": "À l'arrêt", "calage": "En calage",
+               "changement": "Changement de dossier", "hors_poste": "Hors poste"}
+PANNES_CARTE = {"jamais": "Aucune donnée reçue de l'automate",
+                "collecteur_muet": "Données machine interrompues",
+                "automate_injoignable": "Automate injoignable"}
+
+
+def _duree_carte(minutes: int) -> str:
+    h, m = divmod(minutes, 60)
+    return f"{h} h {m:02d}" if h else f"{m} min"
+
+
+def carte_etat(direct: Optional[Dict[str, Any]], saisie_label: str, saisie_ton: str,
+               saisie_duree_min: Optional[int]) -> Dict[str, Any]:
+    """Ce que montre l'indicateur d'accueil d'une machine (décision du
+    23/12/2026) : {etat, ton, duree_min, saisie, note}.
+
+    `direct` = `resume()`. Quand l'automate répond, l'état est le sien et
+    `saisie` porte l'état déclaré. Sinon l'état reste celui de la saisie,
+    `saisie` est vide et `note` dit pourquoi si une source est muette."""
+    from config import ton_statut_machine
+    repli = {"etat": saisie_label, "ton": saisie_ton, "duree_min": saisie_duree_min, "saisie": "", "note": ""}
+    if not direct:
+        return repli
+    statut = direct.get("statut")
+    if statut in PANNES_CARTE:
+        return {**repli, "note": PANNES_CARTE[statut]}
+    journal = direct.get("etat") or {}
+    # Calage, changement et hors poste viennent du journal ; marche ou arrêt,
+    # de l'automate à cet instant.
+    if journal.get("type") in ("calage", "changement", "hors_poste"):
+        type_ = journal["type"]
+    elif statut in ("production", "arret"):
+        type_ = statut
+    else:
+        return repli
+    minutes = None
+    if journal.get("type") == type_ and journal.get("duree_s") is not None:
+        minutes = int(journal["duree_s"] // 60)
+    etat = ETATS_CARTE[type_]
+    v = direct.get("vitesse") or {}
+    if type_ == "production":
+        if v.get("valeur") is not None:
+            etat += f" · {round(v['valeur'])} {v.get('unite') or 'm/min'}"
+    elif minutes:
+        etat += " · " + _duree_carte(minutes)
+    return {"etat": etat, "ton": ton_statut_machine(type_), "duree_min": minutes,
+            "saisie": saisie_label, "note": ""}

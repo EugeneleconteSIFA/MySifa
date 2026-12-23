@@ -74,7 +74,12 @@
     });
     return { lignes: l, total: l.length };
   }
-  function r(valeurs, nombres, tons) { return { valeurs: valeurs, nombres: nombres || {}, tons: tons || {} }; }
+  // `notes` : précisions toujours affichées sous les valeurs, sans rien choisir
+  // dans le questionnaire : [{texte, cle}]. Une note qui porte la `cle` d'une
+  // valeur déjà affichée est omise.
+  function r(valeurs, nombres, tons, notes) {
+    return { valeurs: valeurs, nombres: nombres || {}, tons: tons || {}, notes: notes || [] };
+  }
   // Des nombres seuls : affichés tels quels, comparés tels quels.
   function rN(v, fmt) {
     var t = {};
@@ -790,16 +795,26 @@
       return ctx.json("/api/production/machine-status").then(function (ms) {
         var m = ms && ms[ctx.objet];
         if (!m) return r({ etat: "Éteinte" }, {}, { etat: "neutre" });
-        var duree = m.duree_min;
+        // L'état de l'automate d'abord, celui de la saisie dessous (carte_etat,
+        // machine_suivi.py) ; sans automate, celui de la saisie seul.
+        var ct = m.carte || { etat: m.statut_label, ton: m.statut_ton, duree_min: m.duree_min };
+        var duree = ct.duree_min;
+        var dossier = m.dossier && m.dossier.no_dossier ? String(m.dossier.no_dossier) : "";
+        var notes = [];
+        if (ct.saisie) {
+          notes.push({ texte: "Saisie : " + ct.saisie });
+          if (dossier) notes.push({ texte: "dossier " + dossier, cle: "dossier" });
+        }
+        if (ct.note) notes.push({ texte: ct.note });
         var dureeTxt = duree == null || duree < 0 ? "" : duree < 1 ? "à l'instant"
           : (Math.floor(duree / 60) === 0 ? (duree % 60) + " min"
             : (duree % 60 === 0 ? Math.floor(duree / 60) + "h" : Math.floor(duree / 60) + "h " + (duree % 60) + "min"));
         return r({
-          etat: m.statut_label || "Éteinte",
+          etat: ct.etat || "Éteinte",
           operateur: m.operateur || "",
-          dossier: m.dossier && m.dossier.no_dossier ? String(m.dossier.no_dossier) : "",
+          dossier: dossier,
           depuis: dureeTxt
-        }, { depuis: duree }, { etat: m.statut_ton || "neutre" });
+        }, { depuis: duree }, { etat: ct.ton || "neutre" }, notes);
       });
     },
     "prod.ensemble.sanity": function (ctx) {

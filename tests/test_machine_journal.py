@@ -512,6 +512,33 @@ def test_resume_myprod():
         assert r["a_saisir"] == 1 and r["metres_poste"] is not None, r
 
 
+def test_carte_etat():
+    """Indicateur d'accueil : l'automate d'abord, la saisie en dessous ; la
+    saisie seule quand l'automate manque, avec la raison s'il est muet."""
+    from app.services.machine_suivi import carte_etat
+    saisie = ("Production", "ok", 95)
+    seule = {"etat": "Production", "ton": "ok", "duree_min": 95, "saisie": "", "note": ""}
+
+    def direct(statut, type_=None, duree_s=None, vitesse=None):
+        return {"statut": statut, "etat": type_ and {"type": type_, "duree_s": duree_s},
+                "vitesse": vitesse and {"valeur": vitesse, "unite": "m/min"}}
+
+    assert carte_etat(None, *saisie) == seule
+    assert carte_etat(direct("collecteur_muet"), *saisie) == {**seule, "note": "Données machine interrompues"}
+    assert carte_etat(direct("connecte"), *saisie) == seule, "source sans vitesse ni journal"
+    c = carte_etat(direct("production", "production", 600, 81.6), *saisie)
+    assert c == {"etat": "En marche · 82 m/min", "ton": "ok", "duree_min": 10, "saisie": "Production", "note": ""}, c
+    c = carte_etat(direct("arret", "arret", 725), *saisie)
+    assert (c["etat"], c["ton"], c["duree_min"], c["saisie"]) == ("À l'arrêt · 12 min", "danger", 12, "Production"), c
+    # La machine vient de s'arrêter, le journal ne l'a pas encore : pas de durée empruntée.
+    c = carte_etat(direct("arret", "production", 3600), *saisie)
+    assert (c["etat"], c["duree_min"]) == ("À l'arrêt", None), c
+    # Le calage du journal l'emporte sur marche ou arrêt.
+    c = carte_etat(direct("production", "calage", 3900, 30), *saisie)
+    assert (c["etat"], c["ton"]) == ("En calage · 1 h 05", "warn"), c
+    assert carte_etat(direct("arret", "hors_poste", 60), *saisie)["ton"] == "neutre"
+
+
 def test_deuxieme_source_poussee():
     """Une 2e source sur la même machine (station poussée en http, mesures
     seules, sans vitesse) ne prend la place de la source principale nulle

@@ -66,6 +66,12 @@ l'API** (`statut_ton` de `/api/production/machine-status`, `ton` de
 `danger`, pas `warn` : `--warn` est un bleu dans Ambre. Le test du registre
 vérifie que page et source fournissent le ton déclaré.
 
+**Précisions sous les valeurs** (décision du 23/12/2026) : quatrième argument
+de `r()`, `[{texte, cle}]`, toujours affiché, indicateurs déjà épinglés
+compris. Une note dont la `cle` est une valeur affichée est omise. Sert à la
+carte d'une machine : état de l'automate en badge, « Saisie : Production ·
+dossier … » dessous (`carte_etat()` de `machine_suivi.py`).
+
 **Appli du bloc** : chaque `appli` du registre a son entrée dans `APPLIS`
 (libellé, icône, teinte `accent` / `c1`…`c4` du thème). L'indicateur en tire
 son filet de couleur et sa pastille. Une appli nouvelle s'y ajoute avec son

@@ -273,6 +273,7 @@
       ".mac-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;font-size:12px;color:var(--text2,#cbd5e1);min-width:0}",
       ".mac-meta > span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}",
       ".mac-meta > span + span::before{content:'·';margin:0 6px;color:var(--muted,#94a3b8)}",
+      ".mac-notes{color:var(--muted,#94a3b8)}",
       ".mac-meta b{font-weight:700;color:var(--text,#f1f5f9)}",
       ".mac-meta .alerte b{color:var(--danger,#f87171)}",
       ".mac-pied{display:flex;align-items:center;gap:8px;padding:6px 10px 8px 14px;font-size:11px;color:var(--muted,#94a3b8);min-width:0}",
@@ -1189,6 +1190,16 @@
     });
     if (tuiles.childNodes.length) zone.appendChild(tuiles);
     if (meta.childNodes.length) zone.appendChild(meta);
+    // Précisions de la source (« Saisie : Production · dossier 9933025 »).
+    var notes = (c.notes || []).filter(function (n) {
+      return n.texte && !(n.cle && items.some(function (it) { return it.cle === n.cle && it.t; }));
+    });
+    if (notes.length) {
+      var zn = document.createElement("div");
+      zn.className = "mac-meta mac-notes";
+      notes.forEach(function (n) { var x = span("", n.texte); x.title = n.texte; zn.appendChild(x); });
+      zone.appendChild(zn);
+    }
 
     var seuil = c.el.querySelector(".mac-pied .seuil");
     if (enAlerte.length) {
@@ -1347,6 +1358,7 @@
             c.valeurs = res.valeurs || {};
             c.nombres = res.nombres || {};
             c.tons = res.tons || {};
+            c.notes = res.notes || [];
             c.majLe = Date.now();
             afficherValeurs(c);
           }).catch(function () { /* on garde les valeurs de la page */ });
@@ -1982,6 +1994,7 @@
           c.valeurs = (res && res.valeurs) || {};
           c.nombres = (res && res.nombres) || {};
           c.tons = (res && res.tons) || {};
+          c.notes = (res && res.notes) || [];
           c.majLe = Date.now();
           c.el.classList.add("prete");
           afficherValeurs(c);
