@@ -225,17 +225,29 @@ def bilan(conn) -> Dict[str, Any]:
 
 def of_access_a_completer(conn, numero: Any, reference: Any, quantite: Any) -> Optional[Dict[str, Any]]:
     """L'OF d'Access (pont ou PDF) que la création en cours dans MySifa désigne :
-    même numéro, même produit, même quantité, à produire, et seul dans ce cas."""
+    même numéro, même produit, même quantité (ou pas encore saisie), à produire,
+    et seul dans ce cas."""
     p = produit({"reference": reference})
-    if not actif() or not p or _nombre(quantite) <= 0:
+    if not actif() or not p:
         return None
     trouves = []
     for o in trouver_of(conn, numero, reference):
         l = dict(conn.execute("SELECT * FROM of_imports WHERE id = ?", (o["id"],)).fetchone())
-        if l.get("source") != "mysifa" and produit(l) == p and _nombre(l["qte_etiquettes"]) == _nombre(quantite) \
+        if l.get("source") != "mysifa" and produit(l) == p and _nombre(quantite) in (0, _nombre(l["qte_etiquettes"])) \
                 and _lire(conn, l["id"]) is None and not _produit_fini(conn, l):
             trouves.append(l)
     return trouves[0] if len(trouves) == 1 else None
+
+
+def second_of(conn, numero: Any, reference: Any, quantite: Any) -> bool:
+    """Le numéro est pris par un OF d'Access d'une autre quantité, et par aucun
+    OF de cette quantité-là : la création en fait un second."""
+    q = _nombre(quantite)
+    if not actif() or q <= 0:
+        return False
+    pris = [dict(conn.execute("SELECT source, qte_etiquettes FROM of_imports WHERE id = ?", (o["id"],)).fetchone())
+            for o in trouver_of(conn, numero, reference)]
+    return any(o["source"] != "mysifa" for o in pris) and all(_nombre(o["qte_etiquettes"]) != q for o in pris)
 
 
 def completer_of_access(conn, of: Dict[str, Any], champs: Dict[str, Any], qui: Optional[str], le: str) -> None:

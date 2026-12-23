@@ -965,7 +965,7 @@ version de référence de tout OF, quel que soit son chemin d'arrivée.
 - Même numéro mais autre produit : rien n'est écrit, l'écart se montre.
 - Une matière réellement différente détache la référence MyStock.
 - OF arrivé d'Access avant la création dans MySifa : `POST /api/of` rejoint cet OF
-  sans question si numéro, produit et quantité sont les mêmes. Quantité
+  sans question si numéro, produit et quantité (ou quantité vide) sont les mêmes. Quantité
   différente : second OF « (2) », signalé « Doublon possible ».
 - La saisie d'origine de MySifa est gardée dans `of_comparaisons_access`, posée par
   le pont, la réunion de doublons ou un PDF déposé sur un OF saisi ici. Access qui

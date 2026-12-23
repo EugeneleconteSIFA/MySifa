@@ -3174,9 +3174,18 @@ async def create_of(request: Request):
         completer = of_access_a_completer(conn, numero, champs.get("reference"), champs.get("qte_etiquettes"))
         if completer:
             numero = champs["of_numero"] = completer["of_numero"]
-        elif propose:
-            numero = ratt.numero_of_libre(conn, numero)
-            champs["of_numero"] = numero
+        else:
+            # Vraiment un second OF du même numéro (autre quantité que celui
+            # d'Access, ou numéro proposé) : « (2) », signalé « Doublon
+            # possible ». L'ADV n'est pas bloquée.
+            from app.services.of_comparaison import second_of
+            if propose or second_of(conn, numero, champs.get("reference"), champs.get("qte_etiquettes")):
+                from app.services.of_doublons import trouver_of
+                base, n = numero, 2
+                while ratt.numero_of_libre(conn, numero) != numero or trouver_of(conn, numero, champs.get("reference")):
+                    numero = "%s (%d)" % (base, n)
+                    n += 1
+                champs["of_numero"] = numero
         double = None if completer else conn.execute(
             "SELECT id FROM of_imports WHERE LOWER(TRIM(of_numero)) = LOWER(TRIM(?))",
             (numero,),
