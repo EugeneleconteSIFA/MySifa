@@ -2803,7 +2803,7 @@ body.stock-embed { background: var(--bg, transparent) !important; }
 <script src="/static/stock_salle_encre.js?v=14"></script>
 <script src="/static/mysifa_stock_modals.js?v=unite4"></script>
 <script src="/static/mysifa_scanner.js?v=1"></script>
-<script src="/static/mysifa_donnees_prod.js?v=20"></script>
+<script src="/static/mysifa_donnees_prod.js?v=21"></script>
 <script src="/static/mysifa_destockage.js?v=13"></script>
 <script src="/static/mysifa_dock.js?v=5"></script>
 <script src="/static/mysifa_postit.js?v=16"></script>
