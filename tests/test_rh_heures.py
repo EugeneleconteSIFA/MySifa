@@ -232,9 +232,10 @@ check("atelier seulement", sorted(s["user_id"] for s in appel(rh.recap, Req(), "
 check("bureau : pas de détail", appel(rh.detail, BUR, Req(), "2026-12")[0], 404)
 
 # Un horaire du jour identique au prévu fixe bien les heures retenues.
-corriger(jour="2026-12-10", nature="horaire", debut="5:25", fin="13:00", pause=20, motif="Horaire normal")
+_, r10 = corriger(jour="2026-12-10", nature="horaire", debut="5:25", fin="13:00", pause=20, motif="Horaire normal")
 j = jour(fiche(), "2026-12-10")
 check("horaire du jour 5h25–13h : retenu tel quel", (j["debut"], j["fin"], j["travail"], j["a_verifier"]), ("5:25", "13:00", 435, False))
+appel(rh.annuler_correction, r10["id"], Req())
 
 # Samedi 12/12 : 8h sup dont 1h de nuit.
 check("correction sans motif refusée", corriger(jour="2026-12-12", nature="horaire", debut="4:00", fin="12:00", pause=0)[0], 400)

@@ -124,6 +124,10 @@ check("récup : le samedi en dernier", proposer_recup(melange, 330)[-1], (LUNDI 
 deja = calculer_jour(Entree(J[1], [h("12:00"), h("21:30")], aprem(1), recup_min=60), R)
 check("récup déjà validée : le soir est pris, reste l'avance", proposer_recup([deja, melange[3]], 180), [(J[2], 120), (J[1], 60)])
 
+sam = calculer_jour(Entree(LUNDI + timedelta(days=5), [h("3:58"), h("12:00")], Horaire(h("4:00"), h("12:00"), 0),
+                           horaire_impose=True), R)
+check("samedi à l'horaire saisi : proposable en récupération", proposer_recup([sam], 480), [(sam.jour, 480)])
+
 # ── Arrondi ──────────────────────────────────────────────────────
 
 
@@ -142,6 +146,10 @@ check("44 min d'avance : pas comptées", (j.debut, j.nuit, j.a_verifier), (h("5:
 j = jour(["11:51", "20:35"], aprem(0))
 check("11h51 pour 13h : une heure en plus, à vérifier", (j.debut, j.travail, j.motifs),
       (h("12:00"), aprem(0).duree + 60, ["Arrivée 11:51, comptée à 12:00, prévu 13:00"]))
+j = jour(["12:04", "20:35"], aprem(0))
+check("12h04 pour 13h : pointé après midi, compté à 12h30", (j.debut, j.travail), (h("12:30"), aprem(0).duree + 30))
+j = jour(["12:00", "20:35"], aprem(0))
+check("12h00 pile pour 13h : compté à 12h", j.debut, h("12:00"))
 j = jour(["3:50", "13:00"])
 check("3h50 pour 5h25 : comptée à 4h, 1h de nuit", (j.debut, j.nuit), (h("4:00"), 60))
 j = jour(["3:50", "13:40"], horaire_impose=True)

@@ -8,7 +8,7 @@ Règles (Eugène, 23/12/2026) :
 - pointage à `tolerance_min` ou moins de l'horaire prévu : ramené à l'horaire ;
   au-delà, heure réelle et jour « à vérifier » ;
 - arrivée en avance de moins de `avance_min` : comptée à l'heure prévue. Au-delà,
-  c'est du travail en plus : comptée à la demi-heure la plus proche, « à vérifier » ;
+  c'est du travail en plus : comptée à la demi-heure qui suit le pointage, « à vérifier » ;
 - horaire du jour saisi par un responsable : le temps pointé en dehors ne compte pas ;
 - doublon, pointage manquant : « à vérifier » ;
 - heures sup par semaine civile, au-delà de seuil1 (taux 1) puis seuil2 (taux 2) ;
@@ -28,7 +28,7 @@ JOUR_MIN = 1440
 # Un horaire connu est proposé à la place de celui du planning quand il colle
 # mieux aux pointages d'au moins ce total (arrivée + départ).
 GAIN_HORAIRE_MIN = 120
-# Une vraie avance est comptée par demi-heure : 11h51 vaut 12h, 3h50 vaut 4h.
+# Une vraie avance compte à partir de la demi-heure suivante : 11h51 vaut 12h, 12h04 vaut 12h30.
 PAS_AVANCE_MIN = 30
 
 
@@ -258,7 +258,7 @@ def calculer_jour(e: Entree, r: Reglages, connus: Optional[List[Horaire]] = None
                             or (e.horaire_impose and hors_horaire):
                         setattr(j, cle, prevue)
                     elif avance > 0:
-                        j.debut = min(prevue, (reel + PAS_AVANCE_MIN // 2) // PAS_AVANCE_MIN * PAS_AVANCE_MIN)
+                        j.debut = min(prevue, -(-reel // PAS_AVANCE_MIN) * PAS_AVANCE_MIN)
                         j.motifs.append(f"Arrivée {hhmm(reel)}, comptée à {hhmm(j.debut)}, prévu {hhmm(prevue)}")
                     else:
                         j.motifs.append(f"{nom} {hhmm(reel)}, prévu {hhmm(prevue)}")
@@ -275,7 +275,9 @@ def calculer_jour(e: Entree, r: Reglages, connus: Optional[List[Horaire]] = None
             j.motifs.append("Travail un jour férié")
         elif part_absente >= 1:
             j.motifs.append("Pointage pendant une absence")
-        j.recup_possible = max(0, j.travail - j.prevu)
+        # Un samedi est en plus de la semaine, même quand son horaire est saisi.
+        attendu = 0 if e.jour.weekday() >= 5 else j.prevu
+        j.recup_possible = max(0, j.travail - attendu)
         j.recup = min(max(0, e.recup_min), j.travail)
         j.exces = max(0, j.recup_possible - j.recup)
         j.nuit = min(_nuit_hors_recup(j.debut, j.fin, j.horaire, j.recup, r), j.travail - j.recup)
