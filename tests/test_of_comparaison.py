@@ -113,15 +113,15 @@ class _Req:
     async def json(self): return self._b
 
 
-def _creation(**k):
+def _creation(**autres):
     of_import._require_of_access = lambda r: {"id": 1, "nom": "Zoé"}
     of_import.log_action = lambda **kw: None
     with get_db() as c:
         c.execute("INSERT OR IGNORE INTO fiches_techniques (reference, date_import) VALUES ('954/0100', ?)", (LE,))
         f = c.execute("SELECT id FROM fiches_techniques WHERE reference='954/0100'").fetchone()[0]
         c.commit()
-    b = dict(of_numero="9932891/L1", reference="954/0100", format="Rond de 50 mm", laize=510, qte_etiquettes=2169000,
-             conditionnement="Bobine de 1 000", outil_1_numero="1986-P", fiche_id=f, forcer_motif="essai de creation", **k)
+    b = dict(dict(of_numero="9932891/L1", reference="954/0100", format="Rond de 50 mm", laize=510, qte_etiquettes=2169000,
+                  conditionnement="Bobine de 1 000", outil_1_numero="1986-P", fiche_id=f, forcer_motif="essai de creation"), **autres)
     return asyncio.run(of_import.create_of(_Req(b)))
 
 
@@ -151,6 +151,28 @@ def test_second_of_a_quantite_differente_est_signale():
     vider(); a = creer(of_numero="9932891 - L1", source="access"); b = creer(of_numero="9932891/L1 (2)", qte_etiquettes=5000)
     with get_db() as c:
         assert paires(c) == [{"a": a, "b": b}] and paires_sures(c) == []
+
+
+def test_adv_jamais_bloquee_par_un_of_d_access():
+    """« Marché 798- L3 » / « Marché 798 - L3 » (23/12/2026) : la création était refusée."""
+    from app.services.of_doublons import paires
+    # Autre quantité : second OF, signalé.
+    for ecrit in ("Marché 798- L3", "Marché 798 - L3"):
+        vider(); a = pousser(numero_of="Marché 798 - L3", qte_etiquettes=945000)["id"]
+        r = _creation(of_numero=ecrit, qte_etiquettes=900000)
+        assert r["id"] != a and r["of_numero"] == ecrit + " (2)"
+        with get_db() as c:
+            assert paires(c) == [{"a": a, "b": r["id"]}]
+        assert _creation(of_numero=ecrit, qte_etiquettes=500000)["of_numero"] == ecrit + " (3)"
+        # La même saisie deux fois reste refusée.
+        try:
+            _creation(of_numero=ecrit + " (2)", qte_etiquettes=900000); assert False, "aurait dû refuser"
+        except Exception as e:
+            assert getattr(e, "status_code", 0) == 409, e
+    # Quantité pas encore saisie : le même OF.
+    vider(); a = pousser(numero_of="Marché 798 - L3", qte_etiquettes=945000)["id"]
+    r = _creation(of_numero="Marché 798- L3", qte_etiquettes=None)
+    assert r["id"] == a and lire(a)[0]["qte_etiquettes"] == 945000
 
 
 def test_comparaison_reservee_aux_superadmins():
