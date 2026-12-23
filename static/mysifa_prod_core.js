@@ -19866,7 +19866,7 @@ function _pcTableau(rows, ouvrir){
     h('tbody',null, ...lignes.map(x=>{
       const t = x.t;
       const met = x.metres==null ? '—' : fN(x.metres)+' m';
-      // Widget d'accueil : une ligne mesurée par la machine.
+      // Widget d'accueil : chaque ligne, mesurée par la machine ou saisie.
       return h('tr', t ? {'data-bloc':'prod.ensemble.donnees-machine',
           'data-bloc-objet':x.machine,
           // Le nom proposé dit d'où viennent les chiffres : la carte d'état
@@ -19877,7 +19877,13 @@ function _pcTableau(rows, ouvrir){
           'data-bloc-valeur-marche':mn(x.marche),'data-bloc-nombre-marche':String(Math.round(x.marche)),
           'data-bloc-valeur-arrets':mn(x.arrets),'data-bloc-nombre-arrets':String(Math.round(x.arrets)),
           'data-bloc-valeur-calage':mn(x.calage),'data-bloc-nombre-calage':String(Math.round(x.calage))}
-          : {'data-pc-machine':x.machine, className:(at.jusquAujourdhui && at.machines.has(x.machine) ? 'releve-attente' : '')},
+          : {'data-pc-machine':x.machine,'data-bloc':'prod.ensemble.saisies-machine',
+          'data-bloc-objet':x.machine,'data-bloc-objet-libelle':x.machine+' · saisies',
+          'data-bloc-valeur-metrage':met,'data-bloc-nombre-metrage':String(x.metres||0),
+          'data-bloc-valeur-marche':mn(x.marche),'data-bloc-nombre-marche':String(Math.round(x.marche)),
+          'data-bloc-valeur-arrets':mn(x.arrets),'data-bloc-nombre-arrets':String(Math.round(x.arrets)),
+          'data-bloc-valeur-calage':mn(x.calage),'data-bloc-nombre-calage':String(Math.round(x.calage)),
+          className:(at.jusquAujourdhui && at.machines.has(x.machine) ? 'releve-attente' : '')},
         h('td',{className:'pc-nom'}, ouvrir && x.saisie
           ? h('button',{type:'button',title:'Afficher le détail de la machine',onClick:()=>ouvrir(x.machine)}, x.machine) : x.machine),
         td('Métrage', met, 'var(--accent)'), td('Marche', mn(x.marche), 'var(--success)'),
