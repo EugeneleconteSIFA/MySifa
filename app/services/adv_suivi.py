@@ -1,21 +1,29 @@
 """Qui suit quelle commande, parmi les ADV.
 
+Les personnes : les comptes actifs de l'administration des ventes
+(`ROLES_ADV_SUIVI`), moins ceux écartés dans la fenêtre « Qui suit quoi »
+(`adv_sans_suivi`). Un rattachement à quelqu'un d'autre est ignoré.
+
 Le suiveur d'une commande est, dans l'ordre :
-1. la personne à qui elle a été confiée dans MySifa (`adv_suiveurs`) ;
+1. celui qu'on a choisi dans sa fiche (`adv_suiveurs` ; compte 0 = personne,
+   choisi exprès) ;
 2. le compte relié à l'opérateur RVGI de la commande (`cde_entete.operateur`,
    le filtre « Opérateur - Adv » du TDB Commandes) par `adv_operateurs` ;
-3. à défaut, l'opérateur RVGI lui-même, désigné par son numéro.
+3. à défaut, personne.
 
 Les noms du personnel de RVGI (`gen_sala`) ne sont pas lus : le lien entre un
 numéro et un compte se règle dans l'appli.
-
-Une personne se désigne par une clé : `u<id du compte>` ou `op<opérateur>`.
 """
 
 from __future__ import annotations
 
 import sqlite3
 from typing import Any, Callable, Dict, List, Optional
+
+from config import ROLES_ADV_SUIVI
+
+# Dans `adv_suiveurs` : la commande n'est suivie par personne, choisi exprès.
+PERSONNE = 0
 
 
 def _lire(conn, sql: str) -> List[Dict[str, Any]]:
@@ -40,55 +48,49 @@ def initiales(nom: Any) -> str:
     return "".join(m[0] for m in (mots if len(mots) < 2 else (mots[0], mots[-1]))).upper() or "?"
 
 
-def referentiel(conn, schema: str = "mysifa") -> Dict[str, Any]:
-    """Liens opérateur → compte, commandes confiées, et noms des comptes."""
+def comptes(conn, schema: str = "mysifa") -> List[Dict[str, Any]]:
+    """Les comptes actifs de l'administration des ventes ; `suit` est faux pour
+    ceux qui ne suivent pas de commandes."""
     p = schema + "." if schema else ""
+    sans = {int(r["user_id"]) for r in _lire(conn, "SELECT user_id FROM %sadv_sans_suivi" % p)}
+    rows = _lire(conn, "SELECT id, nom FROM %susers WHERE COALESCE(actif, 1) = 1 AND role IN (%s)"
+                 % (p, ",".join("'%s'" % r for r in sorted(ROLES_ADV_SUIVI))))
+    return sorted(({"id": int(r["id"]), "nom": (r["nom"] or "").strip(), "suit": int(r["id"]) not in sans}
+                   for r in rows), key=lambda c: c["nom"].lower())
+
+
+def referentiel(conn, schema: str = "mysifa") -> Dict[str, Any]:
+    """Les personnes qui suivent, les liens opérateur → personne, et les
+    commandes attribuées une à une. Seuls comptent les liens vers ces personnes."""
+    p = schema + "." if schema else ""
+    noms = {c["id"]: c["nom"] for c in comptes(conn, schema) if c["suit"]}
     ops = {int(r["operateur"]): int(r["user_id"])
-           for r in _lire(conn, "SELECT operateur, user_id FROM %sadv_operateurs" % p)}
+           for r in _lire(conn, "SELECT operateur, user_id FROM %sadv_operateurs" % p)
+           if int(r["user_id"]) in noms}
     cdes = {str(r["numero"]): r
-            for r in _lire(conn, "SELECT numero, user_id, maj_le, maj_par FROM %sadv_suiveurs" % p)}
-    noms = {}
-    if ops or cdes:
-        noms = {int(r["id"]): (r["nom"] or "").strip() for r in _lire(conn, "SELECT id, nom FROM %susers" % p)}
+            for r in _lire(conn, "SELECT numero, user_id, maj_le, maj_par FROM %sadv_suiveurs" % p)
+            if int(r["user_id"]) in noms or int(r["user_id"]) == PERSONNE}
     return {"operateurs": ops, "commandes": cdes, "noms": noms}
 
 
-def comptes(conn, roles) -> List[Dict[str, Any]]:
-    """Les comptes actifs à qui rattacher des commandes (`ROLES_ADV_SUIVI`)."""
-    roles = sorted(roles)
-    rows = conn.execute(
-        "SELECT id, nom FROM users WHERE COALESCE(actif, 1) = 1 AND role IN (%s)"
-        % ",".join("?" * len(roles)), roles).fetchall()
-    return sorted(({"id": r["id"], "nom": (r["nom"] or "").strip()} for r in rows),
-                  key=lambda c: c["nom"].lower())
-
-
 def de_commande(numero: str, op: Optional[int], ref: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """Le suiveur d'une commande, ou None (ni opérateur, ni personne)."""
-    confiee = ref["commandes"].get(str(numero))
-    uid = int(confiee["user_id"]) if confiee else ref["operateurs"].get(op)
-    if uid is not None and ref["noms"].get(uid):
-        nom = ref["noms"][uid]
-        return {"cle": "u%d" % uid, "user_id": uid, "nom": nom, "initiales": initiales(nom),
-                "operateur": op, "confiee": bool(confiee),
-                "maj_par": (confiee or {}).get("maj_par"), "maj_le": (confiee or {}).get("maj_le")}
-    if op is None:
+    """Le suiveur d'une commande, ou None : personne. `confiee` : reprise à la
+    personne que désigne l'opérateur RVGI."""
+    choix = ref["commandes"].get(str(numero))
+    defaut = ref["operateurs"].get(op)
+    uid = int(choix["user_id"]) if choix else defaut
+    if uid is None or uid == PERSONNE:
         return None
-    return {"cle": "op%d" % op, "user_id": None, "nom": "Opérateur RVGI %d" % op, "initiales": str(op),
-            "operateur": op, "confiee": False, "maj_par": None, "maj_le": None}
+    nom = ref["noms"][uid]
+    return {"cle": "u%d" % uid, "user_id": uid, "nom": nom, "initiales": initiales(nom),
+            "confiee": bool(choix) and defaut is not None and defaut != uid,
+            "maj_par": (choix or {}).get("maj_par"), "maj_le": (choix or {}).get("maj_le")}
 
 
-def resume(lignes: List[Dict[str, Any]], compter: Callable[[List[Dict[str, Any]]], Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Les personnes qui suivent des lignes du carnet, avec leurs compteurs —
-    les mêmes que les tuiles, calculés sur leurs seules lignes."""
-    par: Dict[str, List[Dict[str, Any]]] = {}
-    for l in lignes:
-        if l.get("suivi"):
-            par.setdefault(l["suivi"]["cle"], []).append(l)
-    out = []
-    for cle, ls in par.items():
-        s = ls[0]["suivi"]
-        out.append({"cle": cle, "user_id": s["user_id"], "nom": s["nom"], "initiales": s["initiales"],
-                    "compteurs": compter(ls)})
-    out.sort(key=lambda x: (x["user_id"] is None, -x["compteurs"]["carnet"]["commandes"], x["nom"]))
-    return out
+def resume(lignes: List[Dict[str, Any]], noms: Dict[int, str],
+           compter: Callable[[List[Dict[str, Any]]], Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Chaque personne qui suit des commandes, même sans aucune, avec ses
+    compteurs — les mêmes que les tuiles, calculés sur ses seules lignes."""
+    return [{"cle": "u%d" % uid, "user_id": uid, "nom": nom, "initiales": initiales(nom),
+             "compteurs": compter([l for l in lignes if (l.get("suivi") or {}).get("user_id") == uid])}
+            for uid, nom in sorted(noms.items(), key=lambda x: x[1].lower())]

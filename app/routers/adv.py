@@ -29,7 +29,7 @@ from app.services.audit_service import log_action
 from services.auth_service import effective_role, get_current_user
 from config import (ADV_ETATS, ADV_PREPA_STATUTS, ADV_REPIQUAGE_STATUTS,
                     ROLES_ADV, ROLES_ADV_CARNET,
-                    ROLES_ADV_LECTURE, ROLES_ADV_PREPA, ROLES_ADV_SANS_BULLE, ROLES_ADV_SUIVI)
+                    ROLES_ADV_LECTURE, ROLES_ADV_PREPA, ROLES_ADV_SANS_BULLE)
 from database import get_db
 
 router = APIRouter()
@@ -92,7 +92,7 @@ def commandes(request: Request):
         # régler qui suit quoi, pour l'ADV.
         data["moi"] = "u%d" % int(user.get("id") or 0)
         if data["droits"]["adv"]:
-            data["comptes_adv"] = adv_suivi.comptes(conn, ROLES_ADV_SUIVI)
+            data["comptes_adv"] = adv_suivi.comptes(conn, "")
             data["operateurs_adv"] = adv_suivi.referentiel(conn, "")["operateurs"]
     return data
 
@@ -100,14 +100,44 @@ def commandes(request: Request):
 # ── Qui suit quoi ────────────────────────────────────────────────────────────
 
 def _compte_suiveur(conn, user_id: int) -> dict:
-    c = next((c for c in adv_suivi.comptes(conn, ROLES_ADV_SUIVI) if c["id"] == user_id), None)
+    c = next((c for c in adv_suivi.comptes(conn, "") if c["id"] == user_id and c["suit"]), None)
     if not c:
-        raise HTTPException(status_code=400, detail="Ce compte ne peut pas suivre de commandes (inactif, ou hors administration des ventes).")
+        raise HTTPException(status_code=400, detail="Ce compte ne peut pas suivre de commandes (inactif, hors administration des ventes, ou écarté dans « Qui suit quoi »).")
     return c
 
 
 class SuiveurIn(BaseModel):
-    user_id: Optional[int] = None         # None : retire le lien
+    user_id: Optional[int] = None         # None : personne
+    # Commande seulement : oublier le choix fait à la main, la commande suit
+    # de nouveau son opérateur RVGI.
+    auto: bool = False
+
+
+class PersonneIn(BaseModel):
+    suit: bool
+
+
+@router.put("/api/adv/suivi/personnes/{user_id}")
+def regler_personne(user_id: int, body: PersonneIn, request: Request):
+    """Dit si un compte de l'administration des ventes suit des commandes.
+    Écarté, il sort des listes et de la barre ; ses liens sont ignorés, pas
+    effacés : le remettre les retrouve."""
+    user = _exiger(request, ROLES_ADV)
+    with get_db() as conn:
+        c = next((c for c in adv_suivi.comptes(conn, "") if c["id"] == user_id), None)
+        if not c:
+            raise HTTPException(status_code=404, detail="Compte de l'administration des ventes introuvable.")
+        if body.suit:
+            conn.execute("DELETE FROM adv_sans_suivi WHERE user_id=?", (user_id,))
+        else:
+            conn.execute("INSERT OR IGNORE INTO adv_sans_suivi (user_id, maj_le, maj_par) VALUES (?, ?, ?)",
+                         (user_id, adv.maintenant(), _nom(user)))
+        conn.commit()
+    _badges_invalider()
+    log_action(user=user, action="UPDATE", module="adv",
+               objet="Suivi ADV · %s %s" % (c["nom"], "suit des commandes" if body.suit else "ne suit pas de commandes"),
+               detail={"avant": {"suit": c["suit"]}, "apres": {"suit": body.suit}}, request=request)
+    return {"ok": True, "user_id": user_id, "nom": c["nom"], "suit": body.suit}
 
 
 @router.put("/api/adv/suivi/operateurs/{operateur}")
@@ -141,26 +171,27 @@ def relier_operateur(operateur: int, body: SuiveurIn, request: Request):
 
 @router.put("/api/adv/suivi/commandes/{numero}")
 def confier_commande(numero: str, body: SuiveurIn, request: Request):
-    """Confie une commande (toutes ses lignes) à quelqu'un ; sans compte, elle
-    revient à son opérateur RVGI."""
+    """Attribue une commande (toutes ses lignes) à quelqu'un, ou à personne ;
+    `auto` la rend à la personne reliée à son opérateur RVGI."""
     user = _exiger(request, ROLES_ADV)
     numero, _ = _cle(numero, 0)
     with get_db() as conn:
         avant = conn.execute("SELECT user_id FROM adv_suiveurs WHERE numero=?", (numero,)).fetchone()
         nom = None
-        if body.user_id is None:
+        if body.auto:
             conn.execute("DELETE FROM adv_suiveurs WHERE numero=?", (numero,))
         else:
-            nom = _compte_suiveur(conn, body.user_id)["nom"]
+            if body.user_id is not None:
+                nom = _compte_suiveur(conn, body.user_id)["nom"]
             conn.execute("""
                 INSERT INTO adv_suiveurs (numero, user_id, maj_le, maj_par) VALUES (?, ?, ?, ?)
                 ON CONFLICT(numero) DO UPDATE SET user_id=excluded.user_id,
                     maj_le=excluded.maj_le, maj_par=excluded.maj_par
-            """, (numero, body.user_id, adv.maintenant(), _nom(user)))
+            """, (numero, adv_suivi.PERSONNE if body.user_id is None else body.user_id, adv.maintenant(), _nom(user)))
         conn.commit()
     _badges_invalider()
     log_action(user=user, action="UPDATE", module="adv",
-               objet="Commande %s · suivie par %s" % (numero, nom or "son opérateur RVGI"),
+               objet="Commande %s · suivie par %s" % (numero, "son opérateur RVGI" if body.auto else nom or "personne"),
                detail={"avant": dict(avant) if avant else None, "apres": {"user_id": body.user_id}},
                request=request)
     return {"ok": True, "numero": numero, "user_id": body.user_id, "nom": nom}

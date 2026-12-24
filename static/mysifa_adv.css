@@ -818,15 +818,13 @@ table.adv-table.adv-prepa-table{width:100%;max-width:none}
 
 /* ── Qui suit quoi (23/12/2026) ───────────────────────────────── */
 /* Badge rond aux initiales : une teinte du thème par personne ; en pointillé
-   quand la commande a été confiée à la main, gris tant que l'opérateur RVGI
-   n'est relié à aucun compte. */
+   quand la commande a été reprise à la personne que désigne RVGI. */
 .adv-qui{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:22px;height:22px;padding:0 3px;border-radius:999px;
   font-size:9.5px;font-weight:800;line-height:1;letter-spacing:.2px;color:var(--text);border:1px solid transparent;vertical-align:middle}
 .adv-qui.c1{background:color-mix(in srgb,var(--c1) 34%,var(--card));border-color:color-mix(in srgb,var(--c1) 60%,transparent)}
 .adv-qui.c2{background:color-mix(in srgb,var(--c2) 34%,var(--card));border-color:color-mix(in srgb,var(--c2) 60%,transparent)}
 .adv-qui.c3{background:color-mix(in srgb,var(--c3) 34%,var(--card));border-color:color-mix(in srgb,var(--c3) 60%,transparent)}
 .adv-qui.c5{background:color-mix(in srgb,var(--c5) 34%,var(--card));border-color:color-mix(in srgb,var(--c5) 60%,transparent)}
-.adv-qui.inconnu{background:var(--bg);border-color:var(--border);color:var(--muted)}
 .adv-qui.confiee{border-style:dashed;border-color:var(--text2)}
 .adv-table td.c-suivi{padding:4px 3px;text-align:center}
 .adv-suivi{display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:auto}
@@ -838,6 +836,9 @@ table.adv-table.adv-prepa-table{width:100%;max-width:none}
 .adv-suivi-b.active .n{color:inherit}
 .adv-suivi-b.regler{padding:0 9px}
 .adv-select{max-width:100%;padding:7px 9px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+.qsq-gens{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px}
+.qsq-gens label{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
+.qsq-gens input{width:auto;flex:none;margin:0;accent-color:var(--accent)}
 .qsq-liste{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .qsq-op{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
 .qsq-t{flex:1 1 240px;min-width:0}

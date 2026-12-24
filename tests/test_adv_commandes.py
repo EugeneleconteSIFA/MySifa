@@ -776,7 +776,6 @@ check("et la ligne va dans « Stock partiel » de la Prépa", adv.groupe_prepa(U
 
 # ── Qui suit quoi : l'opérateur RVGI de la commande, ou la personne à qui on l'a confiée
 print("\nQui suit quoi")
-import config  # noqa: E402
 from app.services import adv_suivi  # noqa: E402
 check("sans opérateur dans le miroir : personne", {l["suivi"] is None for l in adv.construire()["lignes"]}, {True})
 m = sqlite3.connect(miroir.ERP_MIRROR_DB)
@@ -790,19 +789,34 @@ m.commit()
 m.close()
 d = adv.construire()
 par = {l["cle"]: l for l in d["lignes"]}
-check("opérateur pas encore relié (base sans les tables) : désigné par son numéro",
-      (par["9930001-1"]["suivi"]["cle"], par["9930001-1"]["suivi"]["user_id"], par["9930001-1"]["suivi"]["initiales"]),
-      ("op57", None, "57"))
-check("opérateur à 0 : non renseigné", par["9930004-1"]["suivi"], None)
-spec = importlib.util.spec_from_file_location("mig_sv", "app/core/migrations/2026_12_23_adv_suiveurs.py")
-mig = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mig)
+check("opérateur pas encore relié (base sans les tables) : suivie par personne",
+      (par["9930001-1"]["operateur"], par["9930001-1"]["suivi"], d["suiveurs"]), (57, None, []))
+check("opérateur à 0 : non renseigné", par["9930004-1"]["operateur"], None)
+
+
+def _migration(fichier):
+    spec = importlib.util.spec_from_file_location("mig_sv", "app/core/migrations/" + fichier)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+mig = _migration("2026_12_23_adv_suiveurs.py")
+sans = _migration("2026_12_24_adv_sans_suivi.py")
 b = sqlite3.connect(miroir.DB_PATH)
 mig.appliquer(b)
 mig.appliquer(b)                      # rejouable
 b.execute("CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, nom TEXT, role TEXT, actif INTEGER)")
 b.executemany("INSERT INTO users(id, nom, role, actif) VALUES (?,?,?,1)",
-              [(101, "Anne-Lise Martin", "administration_ventes"), (102, "Bob Durand", "administration_ventes")])
+              [(101, "Anne-Lise Martin", "administration_ventes"), (102, "Bob Durand", "administration_ventes"),
+               (103, sans.DEPART[0], "administration_ventes"), (104, "Zoé Sans Commande", "administration_ventes"),
+               (105, "Direction Test", "direction")])
+sans.appliquer(b)
+check("départ : l'ADV qui ne suit rien est écarté", b.execute("SELECT user_id FROM adv_sans_suivi").fetchall(), [(103,)])
+b.execute("DELETE FROM adv_sans_suivi")
+sans.appliquer(b)
+check("rejouée : ne ré-écarte pas quelqu'un qu'on a remis", b.execute("SELECT COUNT(*) FROM adv_sans_suivi").fetchone()[0], 0)
+b.execute("INSERT INTO adv_sans_suivi(user_id, maj_le) VALUES (103, 'x')")
 b.executemany("INSERT INTO adv_operateurs(operateur, user_id, maj_le) VALUES (?,?,?)", [(57, 101, "x"), (4, 102, "x")])
 b.execute("INSERT INTO adv_suiveurs(numero, user_id, maj_le, maj_par) VALUES ('9930003', 101, 'x', 'Bob')")
 b.commit()
@@ -812,17 +826,28 @@ par = {l["cle"]: l for l in d["lignes"]}
 check("opérateur relié : le compte et ses initiales",
       (par["9930001-1"]["suivi"]["nom"], par["9930001-1"]["suivi"]["initiales"]), ("Anne-Lise Martin", "AM"))
 check("commande confiée : l'emporte sur l'opérateur RVGI",
-      (par["9930003-1"]["suivi"]["user_id"], par["9930003-1"]["suivi"]["confiee"], par["9930003-1"]["suivi"]["operateur"]), (101, True, 4))
+      (par["9930003-1"]["suivi"]["user_id"], par["9930003-1"]["suivi"]["confiee"], par["9930003-1"]["operateur"]), (101, True, 4))
 sv = {x["cle"]: x for x in d["suiveurs"]}
-check("une entrée par personne", sorted(sv), ["u101", "u102"])
+check("une entrée par personne qui suit, même sans commande", [x["nom"] for x in d["suiveurs"]],
+      ["Anne-Lise Martin", "Bob Durand", "Zoé Sans Commande"])
 check("compteurs de la personne = ses seules lignes",
       (sv["u101"]["compteurs"]["carnet"]["lignes"], sv["u101"]["compteurs"]["carnet"]["commandes"]),
       (sum(1 for l in d["lignes"] if l["numero"] in ("9930001", "9930003")), 2))
 bd = adv.badges()
-check("bulle : les commandes en retard de chacun",
+check("bulle : les commandes en retard de chacun, le total pour qui n'en suit aucune",
       bd["retard_par_user"], {101: sv["u101"]["compteurs"]["retard"], 102: sv["u102"]["compteurs"]["retard"]})
 check("et leur somme ne dépasse pas le total",
       sum(x["commandes"] for x in bd["retard_par_user"].values()) <= bd["retard_commandes"], True)
+b = sqlite3.connect(miroir.DB_PATH)
+b.execute("UPDATE adv_suiveurs SET user_id = 0 WHERE numero = '9930003'")
+b.execute("INSERT INTO adv_suiveurs(numero, user_id, maj_le) VALUES ('9930001', 105, 'x')")   # hors ADV
+b.execute("INSERT INTO adv_suiveurs(numero, user_id, maj_le) VALUES ('9930002', 103, 'x')")   # écarté
+b.commit()
+b.close()
+par = {l["cle"]: l["suivi"] and l["suivi"]["nom"] for l in adv.construire()["lignes"]}
+check("« Personne » choisi exprès : l'emporte sur l'opérateur RVGI", par["9930003-1"], None)
+check("attribuée hors ADV ou à un compte écarté : ignoré, retour à l'opérateur",
+      (par["9930001-1"], par["9930002-1"]), ("Anne-Lise Martin", "Bob Durand"))
 b = sqlite3.connect(":memory:")
 b.row_factory = sqlite3.Row
 b.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, nom TEXT, role TEXT, actif INTEGER)")
@@ -831,7 +856,7 @@ b.executemany("INSERT INTO users(nom, role, actif) VALUES (?,?,?)",
                ("Technique", "administration_technique", 1), ("Patron", "direction", 1), ("Racine", "superadmin", 1),
                ("Vendeur", "commercial", 1)])
 check("liste des comptes : l'administration des ventes seule, comptes actifs",
-      [c["nom"] for c in adv_suivi.comptes(b, config.ROLES_ADV_SUIVI)], ["Anne", "zoé"])
+      [(c["nom"], c["suit"]) for c in adv_suivi.comptes(b, "")], [("Anne", True), ("zoé", True)])
 b.close()
 check("initiales", [adv_suivi.initiales(x) for x in ("Laure Petit", "Jean de La Tour", "Zoé", None)], ["LP", "JT", "Z", "?"])
 
