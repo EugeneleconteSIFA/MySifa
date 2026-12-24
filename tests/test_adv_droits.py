@@ -60,6 +60,10 @@ src_badges = open("app/routers/adv.py", encoding="utf-8").read().split('@router.
 check("la route sort avant tout calcul pour ces rôles",
       src_badges.index("ROLES_ADV_SANS_BULLE") < src_badges.index("adv.badges()"), True)
 
+print("\nQui peut suivre des commandes")
+check("l'administration des ventes seule, ni direction, ni administration technique",
+      config.ROLES_ADV_SUIVI, {config.ROLE_ADMINISTRATION, config.ROLE_ADMINISTRATION_VENTES})
+
 print("\nRoutes d'écriture")
 src = open("app/routers/adv.py", encoding="utf-8").read()
 routes = []

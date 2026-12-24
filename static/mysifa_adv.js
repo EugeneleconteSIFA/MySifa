@@ -528,6 +528,13 @@
     return g;
   }
 
+  // Nom d'une personne qui suit des commandes, même hors de la liste.
+  function nomSuiveur(uid) {
+    var p = ((S.carnet || {}).comptes_adv || []).find(function (c) { return c.id === uid; })
+      || ((S.carnet || {}).suiveurs || []).find(function (s) { return s.user_id === uid; });
+    return p ? p.nom : null;
+  }
+
   // Liste des comptes possibles, pour un opérateur ou pour une commande.
   function choixCompte(valeur, vide, label, onChange) {
     var el = h('select', {className: 'adv-select', 'aria-label': label}, h('option', {value: ''}, vide));
@@ -536,6 +543,14 @@
       if (c.id === valeur) o.selected = true;
       el.appendChild(o);
     });
+    // Déjà rattaché à un compte sorti de la liste (parti, changé de rôle) : on
+    // le montre, sans pouvoir le choisir à nouveau.
+    if (valeur && el.value !== String(valeur)) {
+      var hors = h('option', {value: String(valeur)}, nomSuiveur(valeur) || 'Compte hors ADV');
+      hors.disabled = true;
+      hors.selected = true;
+      el.appendChild(hors);
+    }
     el.addEventListener('change', function () { onChange(el.value ? Number(el.value) : null, el); });
     return el;
   }
@@ -605,8 +620,8 @@
     }
     var liens = S.carnet.operateurs_adv || {};
     var defaut = sv && liens[sv.operateur];
-    var c = defaut && S.carnet.comptes_adv.find(function (x) { return x.id === defaut; });
-    var auto = c ? c.nom + ' (RVGI)' : sv && sv.operateur ? 'Opérateur RVGI ' + sv.operateur : 'Personne';
+    var c = defaut && nomSuiveur(defaut);
+    var auto = c ? c + ' (RVGI)' : sv && sv.operateur ? 'Opérateur RVGI ' + sv.operateur : 'Personne';
     return h('label', {className: 'fi-suivi'}, sv ? badgeSuivi(sv) : null, h('span', {text: 'Suivie par'}),
       choixCompte(sv && sv.confiee ? sv.user_id : null, auto, 'Suivie par', async function (v, el) {
         el.disabled = true;

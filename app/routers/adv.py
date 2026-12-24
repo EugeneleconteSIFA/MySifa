@@ -27,9 +27,9 @@ from app.services import adv_mise_en_forme as mef
 from app.services import adv_suivi
 from app.services.audit_service import log_action
 from services.auth_service import effective_role, get_current_user
-from config import (ADV_ETATS, ADV_PREPA_STATUTS, ADV_REPIQUAGE_STATUTS, ROLE_ADMINISTRATION_VENTES,
+from config import (ADV_ETATS, ADV_PREPA_STATUTS, ADV_REPIQUAGE_STATUTS,
                     ROLES_ADV, ROLES_ADV_CARNET,
-                    ROLES_ADV_LECTURE, ROLES_ADV_PREPA, ROLES_ADV_SANS_BULLE)
+                    ROLES_ADV_LECTURE, ROLES_ADV_PREPA, ROLES_ADV_SANS_BULLE, ROLES_ADV_SUIVI)
 from database import get_db
 
 router = APIRouter()
@@ -92,28 +92,17 @@ def commandes(request: Request):
         # régler qui suit quoi, pour l'ADV.
         data["moi"] = "u%d" % int(user.get("id") or 0)
         if data["droits"]["adv"]:
-            data["comptes_adv"] = _comptes_adv(conn)
+            data["comptes_adv"] = adv_suivi.comptes(conn, ROLES_ADV_SUIVI)
             data["operateurs_adv"] = adv_suivi.referentiel(conn, "")["operateurs"]
     return data
 
 
 # ── Qui suit quoi ────────────────────────────────────────────────────────────
 
-def _comptes_adv(conn) -> list:
-    """Les comptes actifs qui peuvent suivre des commandes, l'administration
-    des ventes en tête."""
-    roles = sorted(ROLES_ADV)
-    rows = conn.execute(
-        "SELECT id, nom, role FROM users WHERE COALESCE(actif, 1) = 1 AND role IN (%s)"
-        % ",".join("?" * len(roles)), roles).fetchall()
-    return [{"id": r["id"], "nom": (r["nom"] or "").strip()}
-            for r in sorted(rows, key=lambda r: (r["role"] != ROLE_ADMINISTRATION_VENTES, (r["nom"] or "").lower()))]
-
-
 def _compte_suiveur(conn, user_id: int) -> dict:
-    c = next((c for c in _comptes_adv(conn) if c["id"] == user_id), None)
+    c = next((c for c in adv_suivi.comptes(conn, ROLES_ADV_SUIVI) if c["id"] == user_id), None)
     if not c:
-        raise HTTPException(status_code=400, detail="Ce compte ne peut pas suivre de commandes (inactif, ou hors ADV).")
+        raise HTTPException(status_code=400, detail="Ce compte ne peut pas suivre de commandes (inactif, ou hors administration des ventes).")
     return c
 
 
