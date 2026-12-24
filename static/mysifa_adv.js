@@ -53,7 +53,7 @@
   var S = {
     onglet: ONGLETS[0],
     filtre: 'tous',
-    suivi: 'tous',               // qui suit : 'tous', 'moi', 'u<compte>' ou 'op<opérateur RVGI>'
+    suivi: 'tous',               // qui suit : 'tous', 'moi' ou 'u<compte>'
     affichage: 'lignes',         // carnet : 'lignes' ou 'commandes' (une rangée par commande)
     cdeOuvertes: {},             // vue commandes : commandes dépliées sur leurs lignes
     tri: 'expedition',
@@ -235,7 +235,7 @@
     var f = u.get('filtre', null, FILTRES);
     if (f || complet) S.filtre = f || 'tous';
     var sv = u.get('suivi', null);
-    if (sv || complet) S.suivi = /^(moi|u\d{1,9}|op\d{1,6})$/.test(sv || '') ? sv : 'tous';
+    if (sv || complet) S.suivi = /^(moi|u\d{1,9})$/.test(sv || '') ? sv : 'tous';
     var af = u.get('affichage', null, ['commandes']);
     if (af || complet) S.affichage = af || 'lignes';
     var t = u.get('tri', null, TRIS);
@@ -473,10 +473,11 @@
 
   /* ── Qui suit quoi ──────────────────────────────────────────── */
 
-  // La personne dont on regarde les commandes (« moi » → sa clé), ou null.
+  // La personne dont on regarde les commandes (« moi » → sa clé), ou null :
+  // toutes. Qui ne suit pas de commandes n'a pas de « Mes commandes ».
   function cleSuivi() {
-    if (S.suivi === 'tous') return null;
-    return S.suivi === 'moi' ? ((S.carnet || {}).moi || 'u0') : S.suivi;
+    var cle = S.suivi === 'moi' ? (S.carnet || {}).moi : S.suivi;
+    return ((S.carnet || {}).suiveurs || []).some(function (x) { return x.cle === cle; }) ? cle : null;
   }
   // Une teinte par personne, stable tant que l'équipe l'est (--c4 est prise
   // par la sous-traitance).
@@ -485,7 +486,7 @@
     return ['c1', 'c2', 'c3', 'c5'][Math.max(0, cles.indexOf(cle)) % 4];
   }
   function badgeSuivi(sv, idTip) {
-    return h('span', {className: 'adv-qui ' + (sv.user_id ? teinteSuivi(sv.cle) : 'inconnu') + (sv.confiee ? ' confiee' : ''),
+    return h('span', {className: 'adv-qui ' + teinteSuivi(sv.cle) + (sv.confiee ? ' confiee' : ''),
       'aria-label': 'Suivie par ' + sv.nom, 'data-tip': idTip || null, text: sv.initiales});
   }
   function choisirSuivi(v) {
@@ -499,7 +500,7 @@
   // vaut pour elles comme pour le tableau.
   function choixSuivi(d) {
     var svs = d.suiveurs || [];
-    if (!svs.length) return null;
+    if (!svs.length && !DROITS.adv) return null;
     var moi = svs.find(function (x) { return x.cle === d.moi; });
     var qui = cleSuivi();
     var bouton = function (v, actif, enfants, titre, sous) {
@@ -516,41 +517,25 @@
     svs.forEach(function (x) {
       if (moi && x.cle === moi.cle) return;
       g.appendChild(bouton(x.cle, qui === x.cle,
-        [badgeSuivi(x), x.user_id ? x.nom.split(' ')[0] : 'Opérateur ' + x.initiales, h('span', {className: 'n', text: String(x.compteurs.carnet.commandes)})], x.nom, detail(x)));
+        [badgeSuivi(x), x.nom.split(' ')[0], h('span', {className: 'n', text: String(x.compteurs.carnet.commandes)})], x.nom, detail(x)));
     });
-    // Un choix qui ne correspond (plus) à personne : on peut toujours en sortir
-    // par « Toutes », et le tableau dit qu'il est vide.
     if (DROITS.adv) {
       g.appendChild(h('button', {type: 'button', className: 'adv-suivi-b regler', 'aria-label': 'Qui suit quoi',
-        'data-tip': tip('suivi|regler', 'Qui suit quoi', 'Relier chaque opérateur RVGI à un compte MySifa.'),
+        'data-tip': tip('suivi|regler', 'Qui suit quoi', 'Les personnes qui suivent des commandes, et ce que chacune suit.'),
         html: ICONE_QUI, onClick: function () { ouvrirQuiSuitQuoi(); }}));
     }
     return g;
   }
 
-  // Nom d'une personne qui suit des commandes, même hors de la liste.
-  function nomSuiveur(uid) {
-    var p = ((S.carnet || {}).comptes_adv || []).find(function (c) { return c.id === uid; })
-      || ((S.carnet || {}).suiveurs || []).find(function (s) { return s.user_id === uid; });
-    return p ? p.nom : null;
-  }
-
-  // Liste des comptes possibles, pour un opérateur ou pour une commande.
-  function choixCompte(valeur, vide, label, onChange) {
-    var el = h('select', {className: 'adv-select', 'aria-label': label}, h('option', {value: ''}, vide));
+  // Les personnes qui suivent des commandes, et « Personne ».
+  function choixCompte(valeur, label, onChange) {
+    var el = h('select', {className: 'adv-select', 'aria-label': label}, h('option', {value: ''}, 'Personne'));
     ((S.carnet || {}).comptes_adv || []).forEach(function (c) {
+      if (!c.suit) return;
       var o = h('option', {value: String(c.id)}, c.nom);
       if (c.id === valeur) o.selected = true;
       el.appendChild(o);
     });
-    // Déjà rattaché à un compte sorti de la liste (parti, changé de rôle) : on
-    // le montre, sans pouvoir le choisir à nouveau.
-    if (valeur && el.value !== String(valeur)) {
-      var hors = h('option', {value: String(valeur)}, nomSuiveur(valeur) || 'Compte hors ADV');
-      hors.disabled = true;
-      hors.selected = true;
-      el.appendChild(hors);
-    }
     el.addEventListener('change', function () { onChange(el.value ? Number(el.value) : null, el); });
     return el;
   }
@@ -568,27 +553,38 @@
     var liens = S.carnet.operateurs_adv || {};
     var ops = {};
     (S.carnet.lignes || []).forEach(function (l) {
-      var o = l.suivi && l.suivi.operateur;
+      var o = l.operateur;
       if (!o) return;
       var x = ops[o] || (ops[o] = {op: o, cdes: {}, clients: {}});
       if (!x.cdes[l.numero]) { x.cdes[l.numero] = 1; x.clients[l.client] = (x.clients[l.client] || 0) + 1; }
     });
     var moi = Number(String(S.carnet.moi || '').slice(1));
-    var puisJe = (S.carnet.comptes_adv || []).some(function (c) { return c.id === moi; });
-    var relier = async function (op, uid, el) {
+    var puisJe = (S.carnet.comptes_adv || []).some(function (c) { return c.id === moi && c.suit; });
+    var regler = async function (chemin, corps, el, message) {
       if (el) el.disabled = true;
       try {
-        var r = await api('/api/adv/suivi/operateurs/' + op, {method: 'PUT', body: {user_id: uid}});
-        toast(r.nom ? 'Commandes suivies par ' + r.nom + '.' : 'Opérateur RVGI ' + op + ' détaché.');
+        toast(message(await api('/api/adv/suivi/' + chemin, {method: 'PUT', body: corps})));
         await charger();
         S.prepa = null;
         render();
         ouvrirQuiSuitQuoi(true);
       } catch (e) {
         toast(e.message, 'danger');
-        if (el) el.disabled = false;
+        if (el) { el.disabled = false; if (el.type === 'checkbox') el.checked = !el.checked; }
       }
     };
+    var relier = function (op, uid, el) {
+      regler('operateurs/' + op, {user_id: uid}, el, function (r) { return 'Commandes suivies par ' + (r.nom || 'personne') + '.'; });
+    };
+    // Qui suit des commandes : décoché, un compte sort des listes et de la barre.
+    var gens = h('div', {className: 'qsq-gens'}, (S.carnet.comptes_adv || []).map(function (c) {
+      var k = h('input', {type: 'checkbox'});
+      k.checked = c.suit;
+      k.addEventListener('change', function () {
+        regler('personnes/' + c.id, {suit: k.checked}, k, function (r) { return r.nom + (r.suit ? ' suit des commandes.' : ' ne suit pas de commandes.'); });
+      });
+      return h('label', {}, k, c.nom);
+    }));
     var liste = Object.keys(ops).map(function (k) { return ops[k]; }).sort(function (a, b) { return Object.keys(b.cdes).length - Object.keys(a.cdes).length; });
     var corps = h('div', {className: 'qsq-liste'}, liste.map(function (x) {
       var noms = Object.keys(x.clients).sort(function (a, b) { return x.clients[b] - x.clients[a] || (a < b ? -1 : 1); });
@@ -600,40 +596,41 @@
           h('div', {className: 'qsq-c', title: noms.join('\n'), text: noms.slice(0, 5).join(' · ') + (noms.length > 5 ? ' · +' + (noms.length - 5) : '')})),
         h('div', {className: 'qsq-r'},
           puisJe && uid !== moi ? h('button', {type: 'button', className: 'btn btn-petit', onClick: function (ev) { relier(x.op, moi, ev.currentTarget); }}, 'C’est moi') : null,
-          choixCompte(uid, 'Pas encore relié', 'Compte de l’opérateur RVGI ' + x.op, function (v, el) { relier(x.op, v, el); })));
+          choixCompte(uid, 'Commandes de l’opérateur RVGI ' + x.op, function (v, el) { relier(x.op, v, el); })));
     }));
     var voile = h('div', {className: 'adv-voile', onClick: function (ev) { if (ev.target === voile) fermerFiche(); }},
       h('div', {className: 'adv-modal qsq', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Qui suit quoi'},
         h('h3', {text: 'Qui suit quoi'}),
-        h('div', {className: 'm-sous', text: 'Chaque commande porte un opérateur dans RVGI. Reliez-le à un compte : ses commandes deviennent « Mes commandes » de cette personne. Une commande isolée se confie depuis sa fiche.'}),
+        h('div', {className: 'm-sous', text: 'Cochez les personnes qui suivent des commandes, puis donnez à chacune les siennes. Une commande isolée s’attribue depuis sa fiche.'}),
+        gens,
         corps,
         h('div', {className: 'm-pied'}, h('button', {type: 'button', className: 'btn', onClick: function () { fermerFiche(); }}, 'Fermer'))));
     m.appendChild(voile);
   }
 
-  // « Suivie par » dans la fiche : la personne, et pour l'ADV de quoi confier
-  // toute la commande à quelqu'un d'autre.
+  // « Suivie par » dans la fiche : la personne, et pour l'ADV de quoi attribuer
+  // toute la commande à quelqu'un d'autre, ou à personne.
   function suiviFiche(l) {
     var sv = l.suivi;
     if (!DROITS.adv || !(S.carnet && S.carnet.comptes_adv)) {
       return sv ? h('span', {className: 'adv-badge', text: 'Suivie par ' + sv.nom}) : null;
     }
-    var liens = S.carnet.operateurs_adv || {};
-    var defaut = sv && liens[sv.operateur];
-    var c = defaut && nomSuiveur(defaut);
-    var auto = c ? c + ' (RVGI)' : sv && sv.operateur ? 'Opérateur RVGI ' + sv.operateur : 'Personne';
+    // Revenir à la personne que désigne RVGI efface le choix fait à la main :
+    // la commande suit de nouveau les réglages de « Qui suit quoi ».
+    var defaut = (S.carnet.operateurs_adv || {})[l.operateur] || null;
     return h('label', {className: 'fi-suivi'}, sv ? badgeSuivi(sv) : null, h('span', {text: 'Suivie par'}),
-      choixCompte(sv && sv.confiee ? sv.user_id : null, auto, 'Suivie par', async function (v, el) {
+      choixCompte(sv ? sv.user_id : null, 'Suivie par', async function (v, el) {
         el.disabled = true;
+        var nom = v ? el.selectedOptions[0].textContent : 'personne';
         try {
-          var r = await api('/api/adv/suivi/commandes/' + encodeURIComponent(l.numero), {method: 'PUT', body: {user_id: v}});
-          toast('Commande ' + l.numero + (r.nom ? ' confiée à ' + r.nom + '.' : ' rendue à son opérateur RVGI.'));
+          await api('/api/adv/suivi/commandes/' + encodeURIComponent(l.numero), {method: 'PUT', body: {user_id: v, auto: v === defaut}});
+          toast('Commande ' + l.numero + ' suivie par ' + nom + '.');
           await charger();
           if (S.onglet === 'prepa') S.carnet = null; else S.prepa = null;
           render();
           fermerFiche(true);
           ouvrirFiche(l.cle, true);
-        } catch (e) { toast(e.message, 'danger'); el.disabled = false; }
+        } catch (e) { toast(e.message, 'danger'); el.disabled = false; el.value = sv ? String(sv.user_id) : ''; }
       }));
   }
 
@@ -839,8 +836,8 @@
     }},
     {cle: 'suivi', famille: 'id', label: 'ADV', tri: 'suivi', td: function (l) {
       return h('td', {className: 'c-suivi'}, l.suivi ? badgeSuivi(l.suivi, tip(l.cle + '|suivi', 'Suivie par ' + l.suivi.nom,
-        l.suivi.confiee ? 'Confiée' + (l.suivi.maj_par ? ' par ' + l.suivi.maj_par : '') + (l.suivi.maj_le ? ' le ' + dateFr(l.suivi.maj_le) : '')
-          : l.suivi.user_id ? 'D’après l’opérateur de la commande dans RVGI' : 'Opérateur pas encore relié à un compte')) : null);
+        l.suivi.maj_le ? 'Attribuée' + (l.suivi.maj_par ? ' par ' + l.suivi.maj_par : '') + ' le ' + dateFr(l.suivi.maj_le)
+          : 'D’après l’opérateur de la commande dans RVGI')) : null);
     }},
     {cle: 'client', famille: 'id', label: 'Client', tri: 'client', td: function (l) {
       return h('td', {className: 'client', title: l.client}, h('span', {className: 'client-t', text: l.client}));
@@ -1010,7 +1007,7 @@
       a_fabriquer: meme ? somme(function (l) { return l.a_fabriquer; }) : null,
       stock: {alloue: meme ? somme(function (l) { return (l.stock || {}).alloue; }) : 0, total: 0,
         unite: meme ? (l0.stock || {}).unite : null, connu: articles.length === 1 && (l0.stock || {}).connu, emplacements: []},
-      etapes: etapes, infos: infos, tolerance: null, suivi: l0.suivi,
+      etapes: etapes, infos: infos, tolerance: null, suivi: l0.suivi, operateur: l0.operateur,
       sous_traitance: sts.length ? {commandes: [].concat.apply([], sts.map(function (l) { return l.sous_traitance.commandes || []; })),
         fournisseur: uniques(sts.map(function (l) { return l.sous_traitance.fournisseur; }).filter(Boolean)).join(', ') || null,
         rattachement: null} : null

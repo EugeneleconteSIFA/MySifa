@@ -1161,6 +1161,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
             "jour_manuel": (jp or {}).get("jour"),
             "jour_manuel_par": (jp or {}).get("maj_par"),
             "infos": infos.get(cle, []),
+            "operateur": adv_suivi.operateur(b.get("operateur")),
             "suivi": adv_suivi.de_commande(str(b["numero"]), adv_suivi.operateur(b.get("operateur")), suivi),
         }
         l["sous_traitance"] = _sous_traitance_de_ligne(l, sous_traitances)
@@ -1307,7 +1308,7 @@ def construire(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
     lignes.sort(key=lambda x: (x["expedition"] or "9999-12-31", x["numero"], x["ligne"]))
     sortie["lignes"] = lignes
     sortie["compteurs"] = compteurs(lignes)
-    sortie["suiveurs"] = adv_suivi.resume(lignes, compteurs)
+    sortie["suiveurs"] = adv_suivi.resume(lignes, suivi["noms"], compteurs)
     return sortie
 
 
@@ -1393,9 +1394,11 @@ def badges(aujourdhui: Optional[date] = None) -> Dict[str, Any]:
     c = base.get("compteurs") or compteurs(base["lignes"])
     urgentes = sum(1 for l in base["lignes"] if urgence(l, groupe_prepa(l), j))
     return {"present": base["present"], "urgentes": urgentes,
-            # Chaque ADV ne voit que ses commandes en retard (23/12/2026).
+            # Chaque ADV ne voit que ses commandes en retard (23/12/2026). Qui
+            # n'en suit encore aucune garde le total : sa bulle resterait
+            # vide tant que rien ne lui est attribué.
             "retard_par_user": {s["user_id"]: s["compteurs"]["retard"]
-                                for s in base.get("suiveurs") or [] if s["user_id"] is not None},
+                                for s in base.get("suiveurs") or [] if s["compteurs"]["carnet"]["commandes"]},
             "retard_commandes": c["retard"]["commandes"],
             "retard": c["retard"]["lignes"], "semaine": c["semaine"]["lignes"]}
 
