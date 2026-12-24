@@ -776,6 +776,7 @@ check("et la ligne va dans « Stock partiel » de la Prépa", adv.groupe_prepa(U
 
 # ── Qui suit quoi : l'opérateur RVGI de la commande, ou la personne à qui on l'a confiée
 print("\nQui suit quoi")
+import config  # noqa: E402
 from app.services import adv_suivi  # noqa: E402
 check("sans opérateur dans le miroir : personne", {l["suivi"] is None for l in adv.construire()["lignes"]}, {True})
 m = sqlite3.connect(miroir.ERP_MIRROR_DB)
@@ -822,6 +823,16 @@ check("bulle : les commandes en retard de chacun",
       bd["retard_par_user"], {101: sv["u101"]["compteurs"]["retard"], 102: sv["u102"]["compteurs"]["retard"]})
 check("et leur somme ne dépasse pas le total",
       sum(x["commandes"] for x in bd["retard_par_user"].values()) <= bd["retard_commandes"], True)
+b = sqlite3.connect(":memory:")
+b.row_factory = sqlite3.Row
+b.execute("CREATE TABLE users(id INTEGER PRIMARY KEY, nom TEXT, role TEXT, actif INTEGER)")
+b.executemany("INSERT INTO users(nom, role, actif) VALUES (?,?,?)",
+              [("zoé", "administration_ventes", 1), ("Anne", "administration_ventes", None), ("Partie", "administration_ventes", 0),
+               ("Technique", "administration_technique", 1), ("Patron", "direction", 1), ("Racine", "superadmin", 1),
+               ("Vendeur", "commercial", 1)])
+check("liste des comptes : l'administration des ventes seule, comptes actifs",
+      [c["nom"] for c in adv_suivi.comptes(b, config.ROLES_ADV_SUIVI)], ["Anne", "zoé"])
+b.close()
 check("initiales", [adv_suivi.initiales(x) for x in ("Laure Petit", "Jean de La Tour", "Zoé", None)], ["LP", "JT", "Z", "?"])
 
 print()

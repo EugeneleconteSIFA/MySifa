@@ -53,6 +53,16 @@ def referentiel(conn, schema: str = "mysifa") -> Dict[str, Any]:
     return {"operateurs": ops, "commandes": cdes, "noms": noms}
 
 
+def comptes(conn, roles) -> List[Dict[str, Any]]:
+    """Les comptes actifs à qui rattacher des commandes (`ROLES_ADV_SUIVI`)."""
+    roles = sorted(roles)
+    rows = conn.execute(
+        "SELECT id, nom FROM users WHERE COALESCE(actif, 1) = 1 AND role IN (%s)"
+        % ",".join("?" * len(roles)), roles).fetchall()
+    return sorted(({"id": r["id"], "nom": (r["nom"] or "").strip()} for r in rows),
+                  key=lambda c: c["nom"].lower())
+
+
 def de_commande(numero: str, op: Optional[int], ref: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Le suiveur d'une commande, ou None (ni opérateur, ni personne)."""
     confiee = ref["commandes"].get(str(numero))

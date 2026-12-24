@@ -836,6 +836,10 @@ ROLES_ADV_LECTURE = ROLES_ADV_PREPA | ROLES_ADV_CARNET
 # sur la tuile du portail (décision du 07/12/2026 : l'administration
 # technique n'est pas alertée des commandes en retard).
 ROLES_ADV_SANS_BULLE = {ROLE_ADMINISTRATION_TECHNIQUE}
+# Comptes à qui une commande peut être rattachée (« Qui suit quoi », « Suivie
+# par ») : l'administration des ventes seule. La direction règle, elle ne suit
+# pas (décision du 24/12/2026).
+ROLES_ADV_SUIVI = {ROLE_ADMINISTRATION, ROLE_ADMINISTRATION_VENTES}
 
 # MyAO (appels d'offre fournisseurs, prospects). Décision du 18/12/2026 :
 # ouvert à l'administration technique, pas à l'ADV.
