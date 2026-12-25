@@ -168,6 +168,21 @@ with get_db() as conn:
           ("auto", "auto:identique", True))
     check("compteur de validations", r["validees"], 2)
 
+    # Sans OF, ni papier ni colle : proposé, et la raison est écrite en base.
+    e3 = conn.execute(
+        "INSERT INTO planning_entries (machine_id, position, reference, client, format_l, format_h, "
+        "laize, planned_start) VALUES (?,?,'R3',?,?,?,?,?)",
+        (mid, 3, "GRAND FRAIS", 90, 95, 470, "2026-10-13")).lastrowid
+    d3 = conn.execute("INSERT INTO devis (filename, client, date_devis, format_h, format_v, laize, imported_at) "
+                      "VALUES ('90x95 mm.xlsx','Grand Frais','2026-10-10',95,90,470,'2026-10-12')").lastrowid
+    rapprocher(conn)
+    doutes = {x["planning_entry_id"]: x["doute"] for x in conn.execute("SELECT * FROM rent_links")}
+    check("aucun doute écrit sur un rattachement validé", doutes[e1], "")
+    check("la raison est écrite sur une proposition", doutes.get(e3), "papier, colle, prix (inconnu d'un côté)")
+    conn.execute("DELETE FROM devis WHERE id=?", (d3,))
+    conn.execute("DELETE FROM rent_links WHERE planning_entry_id=?", (e3,))
+    conn.execute("DELETE FROM planning_entries WHERE id=?", (e3,))
+
     # Rejet sur e1, comme le fait DELETE /links/{id}
     conn.execute("INSERT INTO rent_rejets (planning_entry_id, devis_id) VALUES (?,?)", (e1, ids[0]))
     conn.execute("DELETE FROM rent_links WHERE planning_entry_id=?", (e1,))
@@ -188,8 +203,8 @@ with patch.object(rent, "require_rentabilite", lambda request: {"email": "test"}
     sug = rent.devis_suggeres(e1, None, limit=5, q="")
     cherche = rent.devis_suggeres(e1, None, limit=5, q="enlevable")
 check("chaque devis dit ce qui concorde", {x["cle"]: x["etat"] for x in sug[0]["criteres"]}["client"], "ok")
-check("les six critères, dans l'ordre", [x["cle"] for x in sug[0]["criteres"]],
-      ["format", "client", "laize", "papier", "colle", "prix"])
+check("les sept critères, dans l'ordre", [x["cle"] for x in sug[0]["criteres"]],
+      ["format", "client", "laize", "papier", "colle", "prix", "quantité"])
 check("la recherche marche encore", [x["devis_id"] for x in cherche], [ids[1]])
 
 print("\n8. Notification « Dossiers à venir sans devis » (superadmin)")
@@ -349,7 +364,62 @@ r = proposer([dict(idk[0])], [dossier(3, "9933168", clients_equivalents={"idkids
 check("équivalence sans prix : proposé, pas validé", (bool(r), r[0]["valide"]), (True, False))
 c = {x["cle"]: x["etat"] for x in evaluer(dict(idk[0]), dossier(3, "x", matiere=None, adhesif=None), VOC)["criteres"]}
 check("critères affichés", c, {"format": "ok", "client": "non", "laize": "ok", "papier": "inconnu",
-                               "colle": "inconnu", "prix": "inconnu"})
+                               "colle": "inconnu", "prix": "inconnu", "quantité": "inconnu"})
+
+print("\n12. Quantité commandée")
+import sqlite3 as _sq                                      # noqa: E402
+import time as _time                                       # noqa: E402
+
+erp = _sq.connect(":memory:")
+erp.row_factory = _sq.Row
+for pre in ("cde", "cdm"):
+    erp.execute(f"CREATE TABLE {pre}_ligne (numero, code1, code2, pun, des1, cuv, qte, corbeille)")
+    erp.execute(f"CREATE TABLE {pre}_entete (numero, amjc, corbeille)")
+erp.executemany("INSERT INTO cde_entete VALUES (?,?,0)", [(9933168, "2026-12-22"), (9933200, "2026-12-22")])
+erp.executemany("INSERT INTO cde_ligne VALUES (?,?,?,?,?,?,?,?)", [
+    (9933168, "1258", "0063", 0.899, "B250/Etiquette, bleu", "5", 600, 0),
+    (9933168, "1258", "0064", 0.899, "B250/Etiquette, verte", "5", 7000, 0),
+    (9933168, "1258", "0065", 0.899, "B250/Etiquette, supprimée", "5", 9999, 1),
+    (9933168, "", "", 45.0, "Frais de port", "U", 1, 0),
+    (9933200, "487", "0006", 8.0, "B2000/ Etiquette", "11", 40000, 0),
+    (9933200, "487", "0007", 30.0, "C/12 000 Etiquette", "1", 5, 0)])
+tar = dpc._tarifs(erp)
+okd = {"id": 1, "reference": "9933168 (A OUVRIR°", "ref_produit": "1258/0063"}
+pv = dpc.prix_des_dossiers([okd, {"id": 2, "reference": "9933200", "ref_produit": "487/0006"}], tar)
+check("bobines converties, article et commande entière", pv[1]["quantites"],
+      {"article": 150000, "commande": 1900000, "articles": 2})
+check("une ligne au carton : total inconnu, pas trop petit", pv[2]["quantites"],
+      {"article": 40000, "commande": None, "articles": 2})
+check("la ligne au carton ne donne pas de prix",
+      dpc.prix_des_dossiers([{"id": 3, "reference": "9933200", "ref_produit": "487/0007"}], tar), {})
+check("lecture limitée aux pièces citées", {t["numero"] for t in dpc._tarifs(erp, ["9933200"])}, {"9933200"})
+check("aucune pièce citée : rien lu", dpc._tarifs(erp, []), [])
+
+def vendu(prix, art, tout=None, jour="2026-10-12"):
+    return {"prix": [prix], "fort": True, "source": "commande x", "jour": jour,
+            "quantites": {"article": art, "commande": tout, "articles": 2}}
+B2N = {k: v for k, v in B2.items() if not k.startswith("_")}
+B2N["date_devis"] = "2026-10-05"
+def dv(i, **k):
+    return {**B2N, "id": i, **k}
+def note(**k):
+    return evaluer(dv(1, qte_etiquettes=1900000), {**ENTREE, "prix_vendu": vendu(9.0, 150000, 1900000), **k}, VOC)
+n = note()
+check("la commande entière suffit", {c["cle"]: c["etat"] for c in n["criteres"]}["quantité"], "ok")
+check("quantité différente : aucun point retiré",
+      note(prix_vendu=vendu(9.0, 5000))["score"], note(prix_vendu=vendu(9.0, None))["score"])
+check("devis fait des mois après la commande : la quantité ne compte pas",
+      note(prix_vendu=vendu(9.0, 1900000, jour="2026-03-01"))["qte_egale"], False)
+deux = lambda: [dv(1, prix_mille=[9.27], qte_etiquettes=5000000, date_devis="2026-10-08"),
+                dv(2, prix_mille=[9.27], qte_etiquettes=4500000)]
+e_ = lambda v: [{**{k: x for k, x in ENTREE.items() if not k.startswith("_")}, "prix_vendu": v}]
+r = proposer(deux(), e_(vendu(9.27, None)), [], VOC)
+check("sans quantité connue : la plus récente, validée au prix", (r[0]["devis_id"], r[0]["valide"], r[0]["doute"]), (1, True, ""))
+r = proposer(deux(), e_(vendu(9.27, 4500000)), [], VOC)
+check("la quantité choisit l'autre version, mais ne valide pas", (r[0]["devis_id"], r[0]["valide"]), (2, False))
+check("et la raison le dit", "quantité commandée" in r[0]["doute"], True)
+r = proposer([dv(1, prix_mille=[3.5])], e_(vendu(3.6, None)), [], VOC)
+check("prix différent : la raison est en clair", r[0]["doute"], "prix différent : 3,60 € vendu, 3,50 € au devis")
 
 print()
 if FAIL:

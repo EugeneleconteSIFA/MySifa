@@ -497,6 +497,7 @@ def list_links(request: Request):
             "valide_at": _texte(r, "valide_at", "") or None,
             "valide_par": _texte(r, "valide_par", "") or None,
             "motif": _texte(r, "motif", ""),
+            "doute": _texte(r, "doute", ""),
             "score": _colonne(r, "score", 0.0),
             "no_dossiers": [],
         }
@@ -561,6 +562,7 @@ def get_links(planning_entry_id: int, request: Request):
         "valide_at": (_texte(link, "valide_at", "") or None) if link else None,
         "valide_par": (_texte(link, "valide_par", "") or None) if link else None,
         "motif": _texte(link, "motif", "") if link else "",
+        "doute": _texte(link, "doute", "") if link else "",
         "devis": dict(dv) if dv else None,
         "no_dossiers": [r["no_dossier"] for r in prod],
     }
@@ -734,6 +736,7 @@ def rapprocher(conn) -> dict:
     propositions = proposer_rapprochements(
         devis_rows, entrees, decides, _vocabulaire(conn), _rejets(conn))
     proposees = {p["planning_entry_id"] for p in propositions}
+    avec_doute = "doute" in {r[1] for r in conn.execute("PRAGMA table_info(rent_links)").fetchall()}
 
     now = datetime.now().isoformat()
     nouvelles = validees = 0
@@ -759,6 +762,9 @@ def rapprocher(conn) -> dict:
             (p["planning_entry_id"], p["devis_id"], now, p["score"], p["motif"],
              VALIDEUR_AUTO + (p.get("valide_par") or "identique") if valide else None, now if valide else None),
         )
+        if avec_doute:
+            conn.execute("UPDATE rent_links SET doute=? WHERE planning_entry_id=?",
+                         (p.get("doute") or "", p["planning_entry_id"]))
     retirees = 0
     for eid, l in liens.items():
         if l["origine"] == "auto" and not l["valide_at"] and eid not in proposees:
@@ -1949,7 +1955,13 @@ def caracteristiques_dossier_devis(conn, planning_entry_id: int, devis_id: Optio
             except Exception:
                 pass
         ex_classeur = (ch or {}).get("valeurs", {}).get("etiquettes_rouleau")
-    res = comparer(dict(entree), dict(devis) if devis is not None else {}, ex_classeur, _vocabulaire(conn))
+    # Tant que l'OF n'est pas lié, la commande RVGI dit déjà la quantité.
+    commande = None
+    if not entree["of_qte_etiquettes"] or not (entree["of_qte_bobines"] or entree["of_conditionnement"]):
+        from app.services.devis_prix_commande import commande_du_dossier
+        commande = commande_du_dossier(dict(entree))
+    res = comparer(dict(entree), dict(devis) if devis is not None else {}, ex_classeur,
+                   _vocabulaire(conn), commande)
     res["devis_id"] = int(devis["id"]) if devis is not None else None
     if devis is None:
         for l in res["lignes"]:

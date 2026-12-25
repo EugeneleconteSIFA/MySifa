@@ -62,6 +62,20 @@ check("colle du dossier : référence de l'OF", L["colle"]["dossier"] == "réf. 
 check("colle du devis : type et code du nom", "Permanent" in L["colle"]["devis"] and "2028" in L["colle"]["devis"], L["colle"])
 check("matière du devis : famille lue dans le nom, écrite comme l'OF", L["matiere"]["devis"].startswith("PP"), L["matiere"])
 
+print("2 bis. OF pas encore lié : la commande RVGI comble")
+okaidi = {"format_l": 50, "format_h": 50, "reference": "9933168 (A OUVRIR°"}
+dv_ok = {"format_v": 50, "format_h": 50, "qte_etiquettes": 1900000, "filename": "50 mm RONDES.xlsx"}
+cde = {"source": "commande 9933168", "ex_rouleau": 250,
+       "quantites": {"article": 150000, "commande": 1900000, "articles": 7}}
+L = {l["cle"]: l for l in comparer(okaidi, dv_ok, 250.0, VOC, cde)["lignes"]}
+check("quantité de la commande, avec sa source", (L["quantite"]["dossier"], L["quantite"]["source"], L["quantite"]["ecart"])
+      == (1900000, "commande 9933168, 7 articles", False), L["quantite"])
+check("étiquettes par rouleau", (L["ex_rouleau"]["dossier"], L["ex_rouleau"]["ecart"]) == (250, False), L["ex_rouleau"])
+L = {l["cle"]: l for l in comparer({**okaidi, "reference": "9933168 - L1"}, {}, None, VOC, cde)["lignes"]}
+check("dossier d'une seule ligne : son article", L["quantite"]["dossier"] == 150000, L["quantite"])
+L = {l["cle"]: l for l in comparer(roquette, devis_ok, None, VOC, cde)["lignes"]}
+check("l'OF garde la main", L["quantite"]["dossier"] == 120900 and not L["quantite"]["source"], L["quantite"])
+
 print("3. Écarts")
 devis_ko = {"format_v": 80, "format_h": 40, "qte_etiquettes": 500000,
             "filename": "Roquette 80x40 thermique eco enlevable 4253 B3500 500.000.xlsx"}

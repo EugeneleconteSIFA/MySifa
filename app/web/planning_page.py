@@ -156,6 +156,7 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .dvp-etat{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;font-weight:600;
   padding:12px 14px;border-radius:10px;margin-bottom:14px;border:1px solid var(--border2);background:var(--bg)}
 .dvp-etat-lib{flex:1;min-width:160px}
+.dvp-doute{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--text)}
 .dvp-pt{width:9px;height:9px;border-radius:50%;flex-shrink:0;background:var(--muted)}
 .dvp-etat.is-rouge{color:var(--danger);border-color:var(--danger)}
 .dvp-etat.is-rouge .dvp-pt{background:var(--danger)}
@@ -2439,10 +2440,10 @@ async function _devisPlanCharger(){
   try{
     const [lien,sugg]=await Promise.all([
       apiAbs("/api/rentabilite/links/"+st.id),
-      apiAbs("/api/rentabilite/planning/"+st.id+"/devis-suggeres?limit=5")
+      apiAbs("/api/rentabilite/planning/"+st.id+"/devis-suggeres?limit=6")
     ]);
     if(_devisPlan!==st) return;
-    st.lien=lien||{devis_id:null,no_dossiers:[]}; st.sugg=Array.isArray(sugg)?sugg:[];
+    st.lien=lien||{devis_id:null,no_dossiers:[]}; _devisPlanRanger(sugg);
   }catch(e){
     const b=document.querySelector("#devis-plan-voile .dvp-boite");
     if(b) b.innerHTML=`<div class="dvp-attente">${escHtml(apiErrorMessage(e,"Devis indisponibles."))}</div>
@@ -2450,6 +2451,14 @@ async function _devisPlanCharger(){
     return;
   }
   _devisPlanRendre();
+}
+// Le devis lié est dans l'encadré du haut (`st.lie`), pas dans « Autres devis ».
+function _devisPlanRanger(r){
+  const st=_devisPlan, id=Number(st.lien&&st.lien.devis_id)||0;
+  st.sugg=Array.isArray(r)?r:[];
+  if(st.q) return;
+  st.lie=st.sugg.find(x=>Number(x.devis_id)===id)||null;
+  st.sugg=st.sugg.filter(x=>Number(x.devis_id)!==id).slice(0,5);
 }
 function _devisPlanEtat(l){ return !l||!l.devis_id?"rouge":((l.origine==="auto"&&!l.valide_at)?"orange":"vert"); }
 function _devisPlanDetails(d){
@@ -2472,9 +2481,9 @@ function _devisPlanCriteres(criteres){
 }
 function _devisPlanListe(){
   const st=_devisPlan; if(!st) return "";
-  if(!st.sugg.length) return `<div class="dvp-vide">${st.q?"Aucun résultat pour « "+escHtml(st.q)+" »":"Aucun devis au format de ce dossier. Tape un client ou un nom de fichier."}</div>`;
+  if(!st.sugg.length) return `<div class="dvp-vide">${st.q?"Aucun résultat pour « "+escHtml(st.q)+" »":st.lien&&st.lien.devis_id?"Aucun autre devis au format de ce dossier.":"Aucun devis au format de ce dossier. Tape un client ou un nom de fichier."}</div>`;
   const lieId=st.lien&&st.lien.devis_id;
-  return (st.q?"":`<div class="dvp-liste-t">${lieId?"Devis les plus ressemblants":"Aucun devis sûr — voici les plus ressemblants"}</div>`)+st.sugg.map(x=>{
+  return (st.q?"":`<div class="dvp-liste-t">${lieId?"Autres devis ressemblants":"Aucun devis sûr — voici les plus ressemblants"}</div>`)+st.sugg.map(x=>{
     const sc=Math.round(Number(x.score)||0);
     const lie=Number(x.devis_id)===Number(st.lien&&st.lien.devis_id);
     const ton=x.contradiction?"contraire":(sc>=58?"fort":(sc>0?"moyen":"nul"));
@@ -2503,19 +2512,20 @@ function _devisPlanRendre(){
       <button type="button" class="dvp-btn dvp-btn-danger" onclick="_devisPlanAction('rejeter')">Rejeter</button>`
     :etat==="vert"?`<button type="button" class="dvp-btn dvp-btn-danger" onclick="_devisPlanAction('rejeter')">Détacher</button>`:"";
   const d=l.devis||null;
-  const lieInfo=d?(st.sugg.find(x=>Number(x.devis_id)===Number(l.devis_id))||d):null;
+  const lieInfo=d?(st.lie||d):null;
   b.innerHTML=`<div class="dvp-tete">
       <div><div class="dvp-titre">${escHtml((s.client||"").trim()||"Dossier")}</div>
         <div class="dvp-sous">${escHtml([s.numero_of||s.reference,fm].filter(Boolean).join(" · "))}</div></div>
       <button type="button" class="dvp-fermer" onclick="fermerDevisPlanning()" aria-label="Fermer">×</button>
     </div>
     <div class="dvp-etat is-${etat}" title="${escAttr(l.motif||"")}">
-      <span class="dvp-pt"></span><span class="dvp-etat-lib">${lib}</span>
+      <span class="dvp-pt"></span><span class="dvp-etat-lib">${lib}${etat==="orange"&&l.doute?`<span class="dvp-doute">À vérifier : ${escHtml(l.doute)}</span>`:""}</span>
       ${actions?`<span class="dvp-actions">${actions}</span>`:""}
     </div>
     ${lieInfo?`<div class="dvp-courant">
         <div class="dvp-courant-txt"><div class="dvp-client">${escHtml(lieInfo.client||"Devis lié")}</div>
-          <div class="dvp-details">${escHtml(_devisPlanDetails(lieInfo))}</div></div>
+          <div class="dvp-details">${escHtml(_devisPlanDetails(lieInfo))}</div>
+          ${_devisPlanCriteres(lieInfo.criteres)}</div>
         <button type="button" class="dvp-btn" onclick="_devisPlanChoisir(null)">Retirer</button>
       </div>`:""}
     <div class="dvp-cherche">
@@ -2533,9 +2543,9 @@ async function _devisPlanChercher(q){
   const st=_devisPlan; if(!st) return;
   st.q=String(q||"").trim(); const t=++st.jeton;
   let r=[];
-  try{ r=await apiAbs("/api/rentabilite/planning/"+st.id+"/devis-suggeres?limit="+(st.q?30:5)+(st.q?"&q="+encodeURIComponent(st.q):"")); }catch(_){ r=[]; }
+  try{ r=await apiAbs("/api/rentabilite/planning/"+st.id+"/devis-suggeres?limit="+(st.q?30:6)+(st.q?"&q="+encodeURIComponent(st.q):"")); }catch(_){ r=[]; }
   if(!_devisPlan||t!==st.jeton) return;
-  st.sugg=Array.isArray(r)?r:[];
+  _devisPlanRanger(r);
   const liste=document.getElementById("dvp-liste");
   if(liste) liste.innerHTML=_devisPlanListe();
 }

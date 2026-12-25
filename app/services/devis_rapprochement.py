@@ -55,6 +55,11 @@ validation automatique : la proposition reste orange et dit les deux prix. Le
 prix vient de `devis_prix_commande`. L'article compte aussi : un devis déjà
 rattaché à un autre dossier du même article est un candidat naturel.
 
+LA QUANTITÉ COMMANDÉE (décision du 25/12/2026) aide à classer, jamais à
+valider : un client commande souvent autre chose que ce qu'il a fait chiffrer.
+Une quantité différente ne retire donc rien, et un devis que seule la quantité
+fait sortir du lot est proposé, pas validé.
+
 LE FORMAT SE LIT À DEUX ENDROITS : les cases du classeur, et le nom du fichier.
 Le classeur note parfois la cote de coupe (64×64) quand le nom et l'OF portent
 la cote commerciale (65×65).
@@ -84,6 +89,9 @@ POIDS_MOTS = 4
 POIDS_PRIX = 25
 POIDS_PRIX_ARTICLE = 12
 POIDS_ARTICLE = 12
+POIDS_QUANTITE = 8
+# Quantité « identique » : à l'arrondi près d'un nombre entier de bobines.
+TOLERANCE_QUANTITE = 0.02
 # Un devis daté de plus d'un mois après la commande n'est pas celui que le
 # client a accepté, même au bon prix : proposé, jamais validé d'office.
 JOURS_APRES_COMMANDE_MAX = 30
@@ -389,6 +397,30 @@ def _score_prix(devis: dict, entree: dict) -> tuple[float, str, bool | None]:
     return 0.0, "", None
 
 
+def _milliers(n) -> str:
+    return "{:,.0f}".format(n).replace(",", " ")
+
+
+def _score_quantite(devis: dict, entree: dict) -> tuple[float, str, bool | None]:
+    """Quantité du devis contre celle de l'article, ou de toute la commande."""
+    vendu, chiffre = entree.get("prix_vendu") or {}, _nombre(devis.get("qte_etiquettes"))
+    q = vendu.get("quantites") or {}
+    connues = [v for v in (q.get("article"), q.get("commande")) if v]
+    if not connues or not chiffre:
+        return 0.0, "", None
+    if any(abs(v - chiffre) <= TOLERANCE_QUANTITE * chiffre for v in connues):
+        return POIDS_QUANTITE, "quantité commandée identique (%s)" % _milliers(chiffre), True
+    return 0.0, "%s commandées, %s au devis" % (
+        _milliers(min(connues, key=lambda v: abs(v - chiffre))), _milliers(chiffre)), False
+
+
+def _jours_apres_commande(devis: dict, entree: dict) -> int:
+    """De combien de jours le devis suit la commande ; 0 s'il la précède ou qu'on l'ignore."""
+    vendu = entree.get("prix_vendu") or {}
+    dd, dc = _jour(devis.get("date_devis")), _jour(vendu.get("jour"))
+    return max(0, (dd - dc).days) if vendu.get("fort") and dd and dc else 0
+
+
 def _score_article(devis: dict, entree: dict) -> tuple[float, str]:
     if int(devis.get("id") or 0) in (entree.get("devis_article") or ()):
         return POIDS_ARTICLE, "article %s déjà rattaché à ce devis" % (entree.get("ref_produit") or "").strip()
@@ -506,7 +538,8 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
     if s_format <= 0:
         return {"score": 0.0, "fond": 0.0, "motif": "", "format_ok": False,
                 "contradiction": False, "identique": False, "prix_egal": None,
-                "client_ok": False, "client_deduit": False, "criteres": []}
+                "client_ok": False, "client_deduit": False, "criteres": [],
+                "socle": 0.0, "qte_egale": False}
 
     cd, ce = pd["car"], pe["car"]
     total, motifs = s_format, [m_format]
@@ -549,8 +582,19 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
     total += pts
     if motif:
         motifs.append(motif)
+    # Hors de `fond` : la quantité varie d'une version à l'autre du même devis.
+    # Un devis fait bien après la commande reprend souvent sa quantité : il
+    # chiffre la suivante, ce n'est pas un indice.
+    pts, m_qte, qte_egale = _score_quantite(devis, entree)
+    qte_compte = bool(qte_egale) and _jours_apres_commande(devis, entree) <= JOURS_APRES_COMMANDE_MAX
+    pts = pts if qte_compte else 0.0
+    if qte_compte:
+        motifs.append(m_qte)
+    borne = lambda v: round(max(0.0, min(100.0, v)), 1)
     return {
-        "score": round(max(0.0, min(100.0, total)), 1),
+        "score": borne(total + pts),
+        "socle": borne(total),              # la note sans la quantité
+        "qte_egale": qte_compte,
         "fond": round(fond, 1),
         "motif": " · ".join(m for m in motifs if m),
         "format_ok": True,
@@ -560,7 +604,9 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
         "client_ok": s_client[0] > 0,
         "client_deduit": client_deduit,
         "criteres": _criteres(devis, entree, pd, pe, s_client, s_laize, s_papier, s_colle,
-                              m_prix, prix_egal),
+                              m_prix, prix_egal) + [
+            {"cle": "quantité", "etat": {True: "ok", False: "non", None: "inconnu"}[qte_egale],
+             "detail": m_qte or "quantité de la commande ou du devis inconnue"}],
     }
 
 
@@ -635,6 +681,8 @@ def _plus_recente_version(candidats: list[dict], devis_par_id: dict, entree: dic
         fonds = {c["fond"] for c in candidats}
         if len(sigs) != 1 or max(fonds) - min(fonds) > 0.5:
             return None
+    # À prix et produit égaux, celle qui porte la quantité commandée.
+    candidats = [c for c in candidats if c.get("qte_egale")] or candidats
     # La version en vigueur est celle d'avant la COMMANDE quand on en connaît
     # la date : un devis refait entre la commande et la production n'est pas
     # celui que le client a signé.
@@ -677,6 +725,8 @@ def classer_pour_entree(devis_rows, entree: dict, limite: int = 8,
             "client_ok": note["client_ok"],
             "client_deduit": note["client_deduit"],
             "criteres": note["criteres"],
+            "socle": note["socle"],
+            "qte_egale": note["qte_egale"],
         })
     classes.sort(key=lambda c: (-c["score"], -c["devis_id"]))
     return classes[:limite]
@@ -694,6 +744,20 @@ def meilleur_devis(devis_rows, entree: dict, voc: dict | None = None,
                if not c["contradiction"] or (c.get("prix_egal") and c.get("client_ok"))]
     # Papier ou colle contraires, mais client et prix de la commande : l'OF ou
     # le nom du fichier se trompe. À confirmer par quelqu'un, jamais validé.
+    avec = _choisir(classes, lignes, entree)
+    # Le même choix sans regarder la quantité : s'il diffère, c'est elle qui a
+    # tranché, et elle ne valide rien.
+    sans = _choisir(sorted(({**c, "score": c["socle"], "qte_egale": False} for c in classes),
+                           key=lambda c: (-c["score"], -c["devis_id"])), lignes, entree)
+    choix = avec or sans
+    if choix is None:
+        return None
+    meme = bool(avec and sans and avec["devis_id"] == sans["devis_id"])
+    return {**choix, "par_quantite": not meme,
+            "ambigu": bool(choix.get("ambigu") or (meme and sans.get("ambigu")))}
+
+
+def _choisir(classes: list[dict], lignes: list[dict], entree: dict) -> dict | None:
     if not classes or classes[0]["score"] < SCORE_MINIMAL:
         return None
     tete = classes[0]
@@ -718,10 +782,9 @@ def meilleur_devis(devis_rows, entree: dict, voc: dict | None = None,
 
 def _doute_sur(devis: dict, entree: dict) -> str:
     """Ce qui empêche de valider sans relecture un devis pourtant bien classé."""
-    vendu = entree.get("prix_vendu") or {}
-    dd, dc = _jour(devis.get("date_devis")), _jour(vendu.get("jour"))
-    if vendu.get("fort") and dd and dc and (dd - dc).days > JOURS_APRES_COMMANDE_MAX:
-        return "devis fait %d j après la commande" % (dd - dc).days
+    apres = _jours_apres_commande(devis, entree)
+    if apres > JOURS_APRES_COMMANDE_MAX:
+        return "devis fait %d j après la commande" % apres
     nom, e = cotes_du_nom(devis.get("filename")), _cotes(entree.get("format_l"), entree.get("format_h"))
     cases = _cotes(devis.get("format_h"), devis.get("format_v"))
     # Le classeur et son nom se contredisent franchement (110×50, « 110x150 ») :
@@ -731,6 +794,27 @@ def _doute_sur(devis: dict, entree: dict) -> str:
         return "format %s dans le nom du fichier, %s dans le classeur" % (
             "×".join("%g" % c for c in nom), "×".join("%g" % c for c in cases))
     return ""
+
+
+def _raisons_du_doute(p: dict, raison: str) -> str:
+    """Pourquoi une proposition attend quelqu'un, en clair sous son bandeau."""
+    c = {x["cle"]: x for x in p.get("criteres") or []}
+    dit = [("" if k == "prix" else k + " : ") + c[k]["detail"]
+           for k in ("prix", "papier", "colle", "laize", "client")
+           if k in c and c[k]["etat"] == "non"]
+    if raison:
+        dit.append(raison)
+    if p.get("client_deduit"):
+        dit.append(c.get("client", {}).get("detail") or "client déduit des prix")
+    if p.get("ambigu"):
+        dit.append("plusieurs devis au même prix")
+    if p.get("par_quantite"):
+        dit.append("choisi d'après la quantité commandée")
+    if not dit:
+        manque = [k for k in ("papier", "colle", "laize", "prix") if c.get(k, {}).get("etat") == "inconnu"]
+        dit.append("%s (inconnu d'un côté)" % ", ".join(manque) if manque
+                   else "aucun prix de commande pour le confirmer")
+    return " · ".join(d for d in dit if d)
 
 
 def proposer(devis_rows, entrees_rows, deja_liees, voc: dict | None = None,
@@ -752,7 +836,8 @@ def proposer(devis_rows, entrees_rows, deja_liees, voc: dict | None = None,
         p = meilleur_devis(devis_rows, en, voc, rejets.get(eid))
         if p:
             raison = _doute_sur(par_id[p["devis_id"]], en)
-            doute = raison or p.get("client_deduit") or p.get("ambigu") or p.get("contradiction")
+            doute = raison or p.get("client_deduit") or p.get("ambigu") or p.get("contradiction") \
+                or p.get("par_quantite")
             au_prix = bool(p.get("prix_egal") and p.get("client_ok") and not doute)
             identique = bool(p.get("identique") and not doute)
             retenus.append({
@@ -760,6 +845,7 @@ def proposer(devis_rows, entrees_rows, deja_liees, voc: dict | None = None,
                 "planning_entry_id": eid,
                 "score": p["score"],
                 "motif": p["motif"] + (" · " + raison if raison else ""),
+                "doute": "" if au_prix or identique else _raisons_du_doute(p, raison),
                 "valide": au_prix or identique,
                 "valide_par": "prix" if au_prix else ("identique" if identique else None),
             })

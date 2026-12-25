@@ -10799,7 +10799,7 @@ async function loadRentLinks(){
     d.forEach(l=>{ map[Number(l.planning_entry_id)] = {
       devis_id: l.devis_id||null, no_dossiers: l.no_dossiers||[],
       origine: l.origine||'manuel', valide_at: l.valide_at||null,
-      motif: l.motif||'', score: l.score||null, valide_par: l.valide_par||null,
+      motif: l.motif||'', doute: l.doute||'', score: l.score||null, valide_par: l.valide_par||null,
       // Les chiffres du devis rattaché, pour le survol d'un bloc. Repris tels
       // quels : ce sont ceux de la fiche devis, et les recalculer ici
       // produirait un troisième chiffre pour le même dossier.
@@ -10823,7 +10823,7 @@ async function rentEnsureLinks(entryId){
   const d = await api('/api/rentabilite/links/'+entryId);
   const entry = {devis_id:d.devis_id||null, no_dossiers:d.no_dossiers||[],
     origine:d.origine||'manuel', valide_at:d.valide_at||null,
-    motif:d.motif||'', score:d.score||null};
+    motif:d.motif||'', doute:d.doute||'', score:d.score||null};
   S.rentLinksById = {...(S.rentLinksById||{}), [entryId]:entry};
   return entry;
 }
@@ -11356,6 +11356,13 @@ function rentLibelleEtat(lien, etat){
   return RENT_ETAT_LIB[etat];
 }
 
+/* Ce qu'il faut vérifier avant de confirmer, écrit sous l'état : au survol,
+   personne ne le lisait (retour du 25/12/2026). */
+function rentDoute(lien, etat){
+  return etat === 'orange' && lien && lien.doute
+    ? h('span',{className:'rent-lier-doute'}, 'À vérifier : ' + lien.doute) : null;
+}
+
 var RENT_ETAT_LIB = {
   rouge:   'Aucun devis rattaché',
   orange:  'Rattachement proposé — à confirmer',
@@ -11515,7 +11522,7 @@ function rentCriteres(criteres){
 function rentSelecteurDevis(o){
   const devisList = S.devisList || [];
   let courant = o.devisId ? Number(o.devisId) : null;
-  let items = [], actif = -1, jeton = 0, minuteur = null;
+  let items = [], actif = -1, jeton = 0, minuteur = null, noteLie = null;
 
   const resume = h('div',{className:'rent-choix-courant'});
   const champ = h('input',{type:'text', className:'rent-input rent-choix-champ',
@@ -11551,7 +11558,8 @@ function rentSelecteurDevis(o){
     resume.append(
       h('div',{className:'rent-choix-resume', title:dv.filename || ''},
         h('div',{className:'rent-choix-client'}, dv.client || ('Devis #' + courant)),
-        h('div',{className:'rent-choix-details'}, details(dv))),
+        h('div',{className:'rent-choix-details'}, details({...(noteLie || {}), ...dv})),
+        noteLie ? rentCriteres(noteLie.criteres) : null),
       h('button',{type:'button', className:'btn-sec rent-choix-voir', title:'Ouvrir la fiche du devis',
         onClick:()=>ouvrirDevisModal(courant)}, 'Voir'),
       h('button',{type:'button', className:'btn-sec', title:'Ne lier aucun devis',
@@ -11568,7 +11576,7 @@ function rentSelecteurDevis(o){
     if(!items.length){
       const q = champ.value.trim();
       liste.append(h('div',{className:'rent-choix-rien'},
-        q ? 'Aucun résultat pour « ' + q + ' »' : 'Aucun devis au format de ce dossier. Tape un client ou un nom de fichier.'));
+        q ? 'Aucun résultat pour « ' + q + ' »' : courant ? 'Aucun autre devis au format de ce dossier.' : 'Aucun devis au format de ce dossier. Tape un client ou un nom de fichier.'));
     }else{
       if(titre) liste.append(h('div',{className:'rent-choix-titre'}, titre));
       items.forEach((s, i) => {
@@ -11610,10 +11618,17 @@ function rentSelecteurDevis(o){
     let r = [];
     try{
       r = await api('/api/rentabilite/planning/' + o.entryId + '/devis-suggeres?limit='
-        + (q ? 30 : 5) + (q ? '&q=' + encodeURIComponent(q) : ''));
+        + (q ? 30 : 6) + (q ? '&q=' + encodeURIComponent(q) : ''));
     }catch(_){ r = []; }
     if(t !== jeton || document.activeElement !== champ) return;
     items = Array.isArray(r) ? r : [];
+    // Le devis lié est déjà dans l'encadré du haut : ses critères y montent,
+    // et il quitte la liste. Une recherche, elle, montre tout ce qu'elle trouve.
+    if(!q){
+      noteLie = items.find(s => Number(s.devis_id) === courant) || null;
+      items = items.filter(s => Number(s.devis_id) !== courant).slice(0, 5);
+      if(noteLie) peindreResume();
+    }
     actif = items.length ? 0 : -1;
     // Sans devis rattaché, le moteur n'a rien trouvé d'assez sûr : ces lignes
     // sont une aide à la recherche, pas des rattachements (retour du 25/12/2026).
@@ -11623,6 +11638,7 @@ function rentSelecteurDevis(o){
 
   const choisir = (id) => {
     courant = id ? Number(id) : null;
+    noteLie = null;
     champ.value = '';
     fermer(); champ.blur();
     peindreResume();
@@ -11680,7 +11696,8 @@ function rentCaracTableau(r, avecDossier){
     zone.append(h('div',{className:'rent-carac-ligne' + (l.ecart ? ' is-ecart' : ''),
         title: l.ecart ? l.libelle + ' : le dossier diffère du devis' : ''},
       h('span',{className:'rent-carac-lib'}, l.ecart ? h('span',{className:'rent-carac-diff'},'≠') : null, l.libelle),
-      avecDossier ? h('span',{className:'rent-carac-val'}, fmt(l, l.dossier)) : null,
+      avecDossier ? h('span',{className:'rent-carac-val'}, fmt(l, l.dossier),
+        l.source ? h('span',{className:'rent-carac-source'}, l.source) : null) : null,
       devis));
   });
   return zone;
@@ -11798,7 +11815,7 @@ async function ouvrirRattachementModal(entryId, file){
   }
   const bandeau = h('div',{className:'rent-lier-etat rent-lier-etat-' + etat, title:lien.motif || ''},
     h('span',{className:'rent-point rent-point-' + etat}),
-    h('span',{className:'rent-lier-etat-lib'}, rentLibelleEtat(lien, etat)),
+    h('span',{className:'rent-lier-etat-lib'}, rentLibelleEtat(lien, etat), rentDoute(lien, etat)),
     actionsHaut.length ? h('div',{className:'rent-lier-actions'}, ...actionsHaut) : null);
 
   const boite = h('div',{className:'contact-modal rent-lier-modal'},
@@ -12761,8 +12778,8 @@ function renderRentPanneau(g, listeVisible){
   const bandeauProposition = rentEtatLien(lien)==='orange'
     ? h('div',{className:'rent-lier-etat rent-lier-etat-orange rent-panneau-prop'},
         h('span',{className:'rent-point rent-point-orange'}),
-        h('span',{title:lien.motif||''},'Rattachement proposé — à confirmer'),
-        h('span',{style:{flex:'1'}}),
+        h('span',{className:'rent-lier-etat-lib', title:lien.motif||''},
+          'Rattachement proposé — à confirmer', rentDoute(lien, 'orange')),
         h('button',{type:'button',className:'btn-sm',onClick:async e=>{
           e.stopPropagation(); await rentValiderLien(entryId);
         }}, iconEl('check-circle',13),' Confirmer'),
