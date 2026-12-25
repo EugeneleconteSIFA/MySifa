@@ -141,6 +141,11 @@ carte). Le grand format n'existe que pour un bloc qui déclare :
   des relevés. `series=` et `historique=` s'excluent. Le test des relevés
   exige `historique=` sur tout bloc relevé, et inversement.
 
+- `journee=True` (25/12/2026) : le jour en cours par quart d'heure, pour une
+  vitesse, qui n'a droit ni à `series=` ni à `historique=`. Source dans
+  `JOURNEES`, qui rend `{points: [{h, v}], fin}` : 0 à l'arrêt, `null` sans
+  donnée. Exclut les trois autres grands formats.
+
 **Filtres sur la carte en grand format** (décision du 14/10/2026) : un bloc
 qui a des filtres (`mysifa_blocs_filtres.js`) les montre, en grand format
 seulement, sous le titre de sa carte. Les choix et périodes deviennent des

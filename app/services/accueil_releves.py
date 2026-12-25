@@ -567,6 +567,8 @@ RECONSTITUABLES = {
     "prod.ensemble.temps": "série par jour en base (by_day de /api/dashboard/production)",
     "prod.ensemble.saisies-machine": "saisies de production horodatées en base",
     "prod.ensemble.donnees-machine": "arrêts et compteur horodatés dans les bases de données machine",
+    "prod.ensemble.vitesse-machine": "vitesse horodatée dans les bases de données machine",
+    "prod.ensemble.arrets-machine": "arrêts horodatés dans les bases de données machine",
     "prod.ensemble.sanity": "recalculable sur les saisies datées de MyProd",
     "prod.erreurs.score": "recalculable sur les saisies datées de MyProd",
     "prod.erreurs.kpis": "recalculable sur les saisies datées de MyProd",

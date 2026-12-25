@@ -121,7 +121,7 @@ TONS_CONFIG = re.search(r"^TONS_ETAT = \(([^)]*)\)", Path("config.py").read_text
 verifier(TONS_CONFIG and tuple(re.findall(r'"([a-z]+)"', TONS_CONFIG.group(1))) == reg.TONS,
          "TONS du registre et TONS_ETAT de config.py divergent")
 _sources_par_nom = dict(re.findall(r'^    "([a-z0-9.\-]+)": function(.*?)(?=^    "[a-z0-9.\-]+": function|\Z)',
-                                   SOURCES, flags=re.M | re.S))
+                                   SOURCES.split("var SERIES = {", 1)[0], flags=re.M | re.S))
 for nom, b in reg.BLOCS.items():
     for cle in b.tons:
         verifier(any(f"data-bloc-ton-{cle}" in TEXTES[f] for f in fichiers_citant(nom)),
@@ -134,14 +134,16 @@ for nom, b in reg.BLOCS.items():
 # ── 3quater-bis. Grand format : la série ou la liste existe ─────────────
 _noms_de = lambda objet: set(re.findall(r'^    "([a-z0-9.\-]+)": function', SOURCES.split("var " + objet + " = {", 1)[1].split("\n  };", 1)[0], flags=re.M)) \
     if ("var " + objet + " = {") in SOURCES else set()
-SERIES_JS, LISTES_JS = _noms_de("SERIES"), _noms_de("LISTES")
+SERIES_JS, LISTES_JS, JOURNEES_JS = _noms_de("SERIES"), _noms_de("LISTES"), _noms_de("JOURNEES")
 for nom, b in reg.BLOCS.items():
     if b.series:
         verifier(nom in SERIES_JS, f"{nom} : series= déclaré mais aucune entrée dans SERIES (mysifa_blocs_sources.js)")
     if b.liste:
         verifier(nom in LISTES_JS, f"{nom} : liste=True mais aucune entrée dans LISTES (mysifa_blocs_sources.js)")
+    if b.journee:
+        verifier(nom in JOURNEES_JS, f"{nom} : journee=True mais aucune entrée dans JOURNEES (mysifa_blocs_sources.js)")
     verifier(not b.tableau or b.liste, f"{nom} : tableau=True exige liste=True (ses lignes viennent de LISTES)")
-for nom in SERIES_JS | LISTES_JS:
+for nom in SERIES_JS | LISTES_JS | JOURNEES_JS:
     verifier(nom in reg.BLOCS and reg.BLOCS[nom].grand, f"{nom} : série ou liste sans déclaration au registre")
 try:
     reg.valider_widget({"bloc": "messages.non-lus", "hauteur": "l"}, creation=False)

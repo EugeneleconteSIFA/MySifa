@@ -909,6 +909,32 @@
           s, null, enCours ? [{ texte: "Dossier en cours compté à la fin" }] : []);
       });
     },
+    // Tuiles de l'automate dans la carte machine : mêmes champs que _mstDirect
+    // (mysifa_prod_core.js).
+    "prod.ensemble.vitesse-machine": function (ctx) {
+      return directMachine(ctx).then(function (d) {
+        if (!d) return { introuvable: true };
+        var v = d.vitesse ? d.vitesse.valeur : null, u = (d.vitesse && d.vitesse.unite) || "m/min";
+        return r({
+          vitesse: v == null ? "—" : fN(Math.round(v)) + " " + u, etat: d.etat_libelle || "",
+          moyenne: d.vitesse_jour == null ? "—" : fN(d.vitesse_jour) + " m/min"
+        }, { vitesse: v, moyenne: d.vitesse_jour }, { etat: d.etat_ton || "neutre" });
+      });
+    },
+    "prod.ensemble.arrets-machine": function (ctx) {
+      return directMachine(ctx).then(function (d) {
+        if (!d) return { introuvable: true };
+        var mn = function (s) { return Math.floor(Number(s || 0) / 60); };
+        var connu = d.arrets_nb != null;
+        return r({
+          duree: connu ? fMin(mn(d.arrets_s)) : "—", nombre: connu ? String(d.arrets_nb) : "—",
+          "sans-cause": connu ? String(d.arrets_sans_cause || 0) : "—"
+        }, {
+          duree: connu ? mn(d.arrets_s) : null, nombre: d.arrets_nb, "sans-cause": d.arrets_sans_cause
+        }, null, !connu ? (d.etat_libelle ? [{ texte: d.etat_libelle }] : [])
+          : mn(d.micro_s) ? [{ texte: "Dont " + fMin(mn(d.micro_s)) + " de micro-arrêts" }] : []);
+      });
+    },
     // Données de l'automate : mêmes valeurs que _pmBloc (mysifa_prod_core.js).
     "prod.ensemble.donnees-machine": function (ctx) {
       return periodeProd(ctx).then(function (p) {
@@ -1025,6 +1051,20 @@
     });
   }
 
+  // Mesures en direct d'une machine reliée à un automate, suivie par son nom ;
+  // null si elle n'en a plus.
+  function directMachine(ctx) {
+    return ctx.json("/api/production/machine-status").then(function (ms) {
+      var m = Object.keys(ms || {}).map(function (k) { return ms[k]; }).filter(function (x) {
+        return x && x.direct && String(x.nom || "").trim() === String(ctx.objet || "").trim();
+      })[0];
+      return m ? m.direct : null;
+    });
+  }
+  function journeeMachine(ctx) {
+    return ctx.json("/api/machine/journee?" + new URLSearchParams({ machine: String(ctx.objet || "") }).toString());
+  }
+
   var SERIES = {
     // Même agrégat by_day que le tableau « Par jour » de la Vue d'ensemble.
     "prod.ensemble.quantites": function (ctx) {
@@ -1061,7 +1101,32 @@
     return m ? m[3] + "/" + m[2] : "";
   }
 
+  /* ── Journée en cours (grand format) ───────────────────────────────────
+     Rend { points: [{h, v}], fin } : une valeur par quart d'heure, 0 à
+     l'arrêt, null sans donnée. */
+  var JOURNEES = {
+    "prod.ensemble.vitesse-machine": function (ctx) {
+      return journeeMachine(ctx).then(function (d) {
+        return { points: ((d && d.quarts) || []).map(function (q) { return { h: q.heure, v: q.vitesse }; }), fin: d && d.fin };
+      });
+    }
+  };
+
   var LISTES = {
+    // Arrêts du poste, le plus long d'abord ; la barre compare au plus long.
+    "prod.ensemble.arrets-machine": function (ctx) {
+      return journeeMachine(ctx).then(function (d) {
+        var a = (d && d.arrets) || [], max = a.length ? a[0].duree_s : 0;
+        return {
+          lignes: a.map(function (x) {
+            var mn = Math.floor(x.duree_s / 60);
+            return { libelle: x.debut + " · " + (x.cause || (x.en_cours ? "En cours" : x.a_qualifier ? "Sans cause" : "Arrêt court")),
+                     detail: mn < 1 ? "< 1 min" : fMin(mn), ratio: max ? x.duree_s / max : null };
+          }),
+          total: a.length
+        };
+      });
+    },
     // MyProd › Outils › Vue générale : la carte machine, un outil par ligne.
     "prod.outils.machine": function (ctx) {
       return outilsEnPlace(ctx).then(function (ms) {
@@ -1226,4 +1291,5 @@
   window.MySifaBlocsSources = SOURCES;
   window.MySifaBlocsSeries = SERIES;
   window.MySifaBlocsListes = LISTES;
+  window.MySifaBlocsJournees = JOURNEES;
 })();

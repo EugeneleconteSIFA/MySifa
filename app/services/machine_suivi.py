@@ -383,6 +383,13 @@ def par_conducteur(segs: List[dict]) -> List[list]:
     return groupes
 
 
+def poste_actuel(segs: List[dict]) -> List[dict]:
+    """Segments du conducteur qui a travaillé en dernier : le « poste » que
+    montrent la vue En direct, MyProd et les indicateurs d'accueil."""
+    groupes = [g[1] for g in par_conducteur(segs)]
+    return max(reversed(groupes), key=lambda g: g[-1]["fin_ms"], default=[])
+
+
 def _periodes(segs: List[dict]) -> List[tuple]:
     out = []
     for sg in segs:
@@ -514,7 +521,11 @@ def suivi(conn, source_id: int, maintenant_ms: Optional[int] = None) -> Dict[str
             "arrets_nb": t["arrets_nb"], "calage_s": t["calage_s"] + t["changement_s"],
             "metres": t["metres"] if ouverture else None, "vitesse_effective": t["vitesse_effective"],
             "vitesse_production": None if vitesse_prod is None else round(vitesse_prod),
+            "micro_s": t["micro_s"],
+            "sans_cause": sum(1 for x in poste if x.get("a_qualifier") and not x.get("en_cours")),
         },
+        # Même moyenne que « Vitesse en marche » des tableaux de bord sur la journée.
+        "vitesse_jour": mj.totaux(segs)["vitesse_en_marche"],
         "trs": {
             "valeur": _r3(actuel["trs"]), "disponibilite": _r3(actuel["dispo"]),
             "performance": _r3(actuel["perf"]), "qualite": _r3(actuel["qualite"]),
@@ -553,7 +564,8 @@ def resume(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optio
     statut = direct["statut"] if direct else "jamais"
     out = {"statut": statut, "source": (r["libelle"] or "").strip() or "Machine", "vitesse": None, "etat": None, "metres_dossier": None, "metres_poste": None,
            "trs": None, "conducteur": "", "a_saisir": 0, "collecteur_depuis": None,
-           "avancement": None, "arrets_nb": None, "arrets_s": None, "alarme": None}
+           "avancement": None, "arrets_nb": None, "arrets_s": None, "alarme": None,
+           "vitesse_jour": None, "arrets_sans_cause": None, "micro_s": None}
     if direct and direct.get("vitesse") and statut in ("production", "arret"):
         v = direct["vitesse"]
         out["vitesse"] = {"valeur": v["valeur"], "unite": v["unite"]}
@@ -571,11 +583,15 @@ def resume(conn, machine_nom: str, maintenant_ms: Optional[int] = None) -> Optio
             if su["poste"]["connu"]:
                 out["arrets_nb"] = su["poste"]["arrets_nb"]
                 out["arrets_s"] = su["poste"]["arret_s"]
+                out["arrets_sans_cause"] = su["poste"]["sans_cause"]
+                out["micro_s"] = su["poste"]["micro_s"]
+            out["vitesse_jour"] = su["vitesse_jour"]
             out["trs"] = su["trs"]["valeur"]
             out["conducteur"] = su["poste"]["conducteur"]
             out["a_saisir"] = len(su["a_saisir"])
         except Exception:
             logger.exception("[machine_suivi] résumé MyProd")
+    out.update(etat_badge(out))
     if maintenant_ms is None:
         _cache_resume[sid] = (time.time(), out)
     return out
@@ -590,6 +606,24 @@ ETATS_CARTE = {"production": "En marche", "arret": "À l'arrêt", "calage": "En 
 PANNES_CARTE = {"jamais": "Aucune donnée reçue de l'automate",
                 "collecteur_muet": "Données machine interrompues",
                 "automate_injoignable": "Automate injoignable"}
+
+
+def type_etat(direct: Dict[str, Any]) -> Optional[str]:
+    """Calage, changement et hors poste viennent du journal ; marche ou arrêt,
+    de l'automate à cet instant. None si rien ne permet de le dire."""
+    journal = direct.get("etat") or {}
+    if journal.get("type") in ("calage", "changement", "hors_poste"):
+        return journal["type"]
+    return direct.get("statut") if direct.get("statut") in ("production", "arret") else None
+
+
+def etat_badge(direct: Dict[str, Any]) -> Dict[str, str]:
+    """État de la machine en badge (indicateur « Vitesse ») : libellé et ton."""
+    from config import ton_statut_machine
+    panne = PANNES_CARTE.get(direct.get("statut"))
+    type_ = None if panne else type_etat(direct)
+    return {"etat_libelle": panne or ETATS_CARTE.get(type_, ""),
+            "etat_ton": ton_statut_machine(type_) if type_ else "neutre"}
 
 
 def carte_etat(direct: Optional[Dict[str, Any]], saisie_label: str, saisie_ton: str,
@@ -613,13 +647,8 @@ def carte_etat(direct: Optional[Dict[str, Any]], saisie_label: str, saisie_ton: 
     if statut in PANNES_CARTE:
         return repli
     journal = direct.get("etat") or {}
-    # Calage, changement et hors poste viennent du journal ; marche ou arrêt,
-    # de l'automate à cet instant.
-    if journal.get("type") in ("calage", "changement", "hors_poste"):
-        type_ = journal["type"]
-    elif statut in ("production", "arret"):
-        type_ = statut
-    else:
+    type_ = type_etat(direct)
+    if type_ is None:
         return repli
     minutes = None
     if journal.get("type") == type_ and journal.get("duree_s") is not None:

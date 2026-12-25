@@ -18000,7 +18000,7 @@ function _mstDirect(m){
     const duree = e.type === type ? _mstDureeS(e.duree_s) : '';
     etat = _MST_DIRECT_ETAT[type] + (duree ? ' · ' + duree : '');
   }
-  const tuile = (libelle, valeur, unite, titre)=> h('div',{className:'mst-direct-t', title:titre||null},
+  const tuile = (libelle, valeur, unite, titre, bloc)=> h('div',{className:'mst-direct-t', title:titre||null, ...(bloc||{})},
     h('span',null,libelle), h('b',null, valeur, unite ? h('small',null,' '+unite) : null));
   const v = d.vitesse && d.vitesse.valeur;
   const av = d.avancement;
@@ -18011,13 +18011,29 @@ function _mstDirect(m){
     h('div',{className:'mst-direct-barre'}, h('i',{style:{width:Math.min(100,pct)+'%'}})),
     h('div',null, pct+' % des '+_mstNb(av.metres_prevus)+' m prévus' + (reste ? ' · reste environ '+reste : ''))) : null;
   const n = d.a_saisir || 0;
+  // Indicateurs d'accueil : mêmes textes que leurs sources (directMachine,
+  // mysifa_blocs_sources.js).
+  const mn = s=> Math.floor((Number(s)||0)/60);
+  const nb = x=> x == null ? null : String(x);
+  const blocV = {'data-bloc':'prod.ensemble.vitesse-machine','data-bloc-objet':String(m.nom||''),
+    'data-bloc-objet-libelle':String(m.nom||'')+' · Vitesse',
+    'data-bloc-valeur-vitesse':v != null ? _mstNb(v)+' '+(d.vitesse.unite || 'm/min') : '—','data-bloc-nombre-vitesse':nb(v),
+    'data-bloc-valeur-etat':d.etat_libelle || '','data-bloc-ton-etat':d.etat_ton || 'neutre',
+    'data-bloc-valeur-moyenne':d.vitesse_jour != null ? _mstNb(d.vitesse_jour)+' m/min' : '—','data-bloc-nombre-moyenne':nb(d.vitesse_jour)};
+  const connu = d.arrets_nb != null;
+  const blocA = {'data-bloc':'prod.ensemble.arrets-machine','data-bloc-objet':String(m.nom||''),
+    'data-bloc-objet-libelle':String(m.nom||'')+' · Arrêts',
+    'data-bloc-valeur-duree':connu ? fMin(mn(d.arrets_s)) : '—','data-bloc-nombre-duree':connu ? String(mn(d.arrets_s)) : null,
+    'data-bloc-valeur-nombre':connu ? String(d.arrets_nb) : '—','data-bloc-nombre-nombre':nb(d.arrets_nb),
+    'data-bloc-valeur-sans-cause':connu ? String(d.arrets_sans_cause||0) : '—','data-bloc-nombre-sans-cause':nb(d.arrets_sans_cause)};
   return zone(type === 'production' ? 'production' : (type === 'arret' ? 'arret'
       : (!type || type === 'hors_poste' ? 'muet' : 'calage')), etat,
     h('div',{className:'mst-direct-ts'},
-      tuile('Vitesse', v != null ? _mstNb(v) : '—', v != null ? (d.vitesse.unite || 'm/min') : ''),
+      tuile('Vitesse', v != null ? _mstNb(v) : '—', v != null ? (d.vitesse.unite || 'm/min') : '',
+        d.vitesse_jour != null ? 'Moyenne du jour en marche : '+_mstNb(d.vitesse_jour)+' m/min' : '', blocV),
       tuile('Métrage du dossier', d.metres_dossier != null ? _mstNb(d.metres_dossier) : '—', d.metres_dossier != null ? 'm' : ''),
       tuile('Arrêts du poste', d.arrets_nb != null ? String(d.arrets_nb) : '—',
-        d.arrets_s ? '· '+(_mstDureeS(d.arrets_s) || '< 1 min') : '', 'Nombre d\u2019arrêts et durée totale, micro-arrêts compris'),
+        d.arrets_s ? '· '+(_mstDureeS(d.arrets_s) || '< 1 min') : '', 'Nombre d\u2019arrêts et durée totale, micro-arrêts compris', blocA),
       tuile('TRS', d.trs != null ? String(Math.round(d.trs*100)) : '—', d.trs != null ? '%' : '')),
     suite,
     d.alarme ? h('div',{className:'mst-direct-al'}, 'Alarme : '+d.alarme) : null,

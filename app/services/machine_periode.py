@@ -13,19 +13,21 @@ compris) = temps de poste.
 """
 from __future__ import annotations
 
+import re
 import time
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from app.services import machine_journal as mj
 from app.services import machine_signaux as ms
-from app.services.machine_suivi import TYPES_POSTE, meme_personne
+from app.services.machine_suivi import TYPES_POSTE, _valeur_a, meme_personne, poste_actuel
 
 # Un jour passé ne bouge plus que si une saisie est corrigée ; le jour en
 # cours avance.
 CACHE_JOUR_S = 30
 CACHE_PASSE_S = 300
 CAUSES_MAX = 5
+PAS_MS = 15 * 60 * 1000
 _cache: Dict[tuple, tuple] = {}
 
 
@@ -142,6 +144,66 @@ def periode(conn, du: Optional[str], au: Optional[str], machines: Optional[List[
             "par_operateur": {k: _totaux(v) for k, v in par_op.items()},
         })
     return {"machines": sortie}
+
+
+def _vitesse_par_quart(b, variable_id: int, debut_ms: int, fin_ms: int, trous: List[tuple]) -> List[dict]:
+    """Vitesse moyenne de chaque quart d'heure, arrêts compris (à l'arrêt = 0).
+    L'automate n'envoie qu'un changement : une valeur vaut jusqu'à la suivante.
+    Un quart d'heure sans donnée a une vitesse None, jamais 0."""
+    bornes = [(debut_ms, _valeur_a(b, variable_id, debut_ms))] + [
+        (r["ts_ms"], ms._num(r["valeur"])) for r in b.execute(
+            "SELECT ts_ms, valeur FROM signaux WHERE variable_id = ? AND ts_ms > ? AND ts_ms < ? ORDER BY ts_ms",
+            (variable_id, debut_ms, fin_ms))]
+    cumul: Dict[int, List[float]] = {}
+    for i, (t, v) in enumerate(bornes):
+        fin = bornes[i + 1][0] if i + 1 < len(bornes) else fin_ms
+        while v is not None and t < fin:
+            q = t // PAS_MS
+            f = min(fin, (q + 1) * PAS_MS)
+            muet = next(((a, z) for a, z in trous if a < f and z > t), None)
+            if muet and muet[0] <= t:
+                t = min(fin, muet[1])
+                continue
+            if muet:
+                f = muet[0]
+            c = cumul.setdefault(q, [0.0, 0.0])
+            c[0] += v * (f - t)
+            c[1] += f - t
+            t = f
+    sortie = []
+    for q in range(debut_ms // PAS_MS, (fin_ms - 1) // PAS_MS + 1):
+        c = cumul.get(q)
+        sortie.append({"heure": ms._ms_local(q * PAS_MS).strftime("%H:%M"),
+                       "vitesse": round(c[0] / c[1]) if c else None})
+    return sortie
+
+
+def journee(conn, machine: str, maintenant_ms: Optional[int] = None) -> Dict[str, Any]:
+    """Détail des indicateurs d'accueil « Vitesse » et « Arrêts du poste » :
+    {quarts: [{heure, vitesse}], fin, arrets: [{debut, duree_s, cause, a_qualifier, en_cours}]}.
+    La vitesse couvre la journée ; les arrêts, le poste du dernier conducteur,
+    comme la carte de MyProd, du plus long au plus court."""
+    cache = maintenant_ms is None
+    maintenant_ms = maintenant_ms if maintenant_ms is not None else int(time.time() * 1000)
+    vide = {"quarts": [], "fin": None, "arrets": []}
+    s = next((x for x in _sources(conn) if x["machine"].strip() == (machine or "").strip()), None)
+    if s is None:
+        return vide
+    segs = _segments_jour(conn, s["id"], ms._ms_local(maintenant_ms).date(), maintenant_ms, cache)
+    travail = [x for x in segs if x["type"] in TYPES_POSTE]
+    if not travail:
+        return vide
+    debut, fin = travail[0]["debut_ms"], travail[-1]["fin_ms"]
+    trous = [(x["debut_ms"], x["fin_ms"]) for x in segs if x["type"] == "trou"]
+    with ms.bruts_db() as b:
+        quarts = _vitesse_par_quart(b, mj._variable(conn, s["id"], "vitesse"), debut, fin, trous)
+    arrets = sorted((x for x in poste_actuel(segs) if x["type"] == "arret"), key=lambda x: -x["duree_s"])
+    return {"quarts": quarts, "fin": ms._ms_local(fin).strftime("%H:%M"),
+            "arrets": [{"debut": ms._ms_local(x["debut_ms"]).strftime("%H:%M"), "duree_s": x["duree_s"],
+                        # Sans le numéro de code : « Casse bande », pas « 53 - Casse bande ».
+                        "cause": re.sub(r"^\d+\s*-\s*", "", (x.get("cause") or {}).get("libelle") or ""),
+                        "a_qualifier": bool(x.get("a_qualifier")),
+                        "en_cours": bool(x.get("en_cours"))} for x in arrets]}
 
 
 def dossier(conn, no_dossier: str, maintenant_ms: Optional[int] = None) -> Dict[str, Any]:
