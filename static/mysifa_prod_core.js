@@ -17988,7 +17988,6 @@ function _mstDirect(m){
     ...suite);
   const panne = {jamais:'Aucune donnée reçue', collecteur_muet:'Données interrompues',
     automate_injoignable:'Automate injoignable'}[d.statut];
-  if(panne) return zone('muet', panne);
   const e = d.etat || {};
   // Calage, changement et hors poste viennent du journal ; marche ou arrêt,
   // de l'automate à cet instant.
@@ -18026,14 +18025,20 @@ function _mstDirect(m){
     'data-bloc-valeur-duree':connu ? fMin(mn(d.arrets_s)) : '—','data-bloc-nombre-duree':connu ? String(mn(d.arrets_s)) : null,
     'data-bloc-valeur-nombre':connu ? String(d.arrets_nb) : '—','data-bloc-nombre-nombre':nb(d.arrets_nb),
     'data-bloc-valeur-sans-cause':connu ? String(d.arrets_sans_cause||0) : '—','data-bloc-nombre-sans-cause':nb(d.arrets_sans_cause)};
+  const tuileV = tuile('Vitesse', v != null ? _mstNb(v) : '—', v != null ? (d.vitesse.unite || 'm/min') : '',
+    d.vitesse_jour != null ? 'Moyenne du jour en marche : '+_mstNb(d.vitesse_jour)+' m/min' : '', blocV);
+  const tuileA = tuile('Arrêts du poste', d.arrets_nb != null ? String(d.arrets_nb) : '—',
+    d.arrets_s ? '· '+(_mstDureeS(d.arrets_s) || '< 1 min') : '', 'Nombre d\u2019arrêts et durée totale, micro-arrêts compris', blocA);
+  // Automate muet ou injoignable : les tuiles restent, pour pouvoir épingler
+  // leurs indicateurs à tout moment. Ni métrage ni TRS : ils seraient partiels.
+  if(panne) return zone('muet', panne, h('div',{className:'mst-direct-ts'},
+    tuileV, tuile('Métrage du dossier','—',''), tuileA, tuile('TRS','—','')));
   return zone(type === 'production' ? 'production' : (type === 'arret' ? 'arret'
       : (!type || type === 'hors_poste' ? 'muet' : 'calage')), etat,
     h('div',{className:'mst-direct-ts'},
-      tuile('Vitesse', v != null ? _mstNb(v) : '—', v != null ? (d.vitesse.unite || 'm/min') : '',
-        d.vitesse_jour != null ? 'Moyenne du jour en marche : '+_mstNb(d.vitesse_jour)+' m/min' : '', blocV),
+      tuileV,
       tuile('Métrage du dossier', d.metres_dossier != null ? _mstNb(d.metres_dossier) : '—', d.metres_dossier != null ? 'm' : ''),
-      tuile('Arrêts du poste', d.arrets_nb != null ? String(d.arrets_nb) : '—',
-        d.arrets_s ? '· '+(_mstDureeS(d.arrets_s) || '< 1 min') : '', 'Nombre d\u2019arrêts et durée totale, micro-arrêts compris', blocA),
+      tuileA,
       tuile('TRS', d.trs != null ? String(Math.round(d.trs*100)) : '—', d.trs != null ? '%' : '')),
     suite,
     d.alarme ? h('div',{className:'mst-direct-al'}, 'Alarme : '+d.alarme) : null,
