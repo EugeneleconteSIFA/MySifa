@@ -180,6 +180,18 @@ with get_db() as conn:
     check("devis rejeté jamais reproposé", liens.get(e1, {}).get("devis_id") != ids[0], True)
     check("liaison confirmée intacte", liens[e2]["valide_at"], "2026-10-15")
 
+print("\n7 bis. Ce que lit la fenêtre de choix")
+from unittest.mock import patch                          # noqa: E402
+from app.routers import rentabilite as rent              # noqa: E402
+
+with patch.object(rent, "require_rentabilite", lambda request: {"email": "test"}):
+    sug = rent.devis_suggeres(e1, None, limit=5, q="")
+    cherche = rent.devis_suggeres(e1, None, limit=5, q="enlevable")
+check("chaque devis dit ce qui concorde", {x["cle"]: x["etat"] for x in sug[0]["criteres"]}["client"], "ok")
+check("les six critères, dans l'ordre", [x["cle"] for x in sug[0]["criteres"]],
+      ["format", "client", "laize", "papier", "colle", "prix"])
+check("la recherche marche encore", [x["devis_id"] for x in cherche], [ids[1]])
+
 print("\n8. Notification « Dossiers à venir sans devis » (superadmin)")
 from app.services import notifications as notif          # noqa: E402
 
@@ -288,6 +300,56 @@ check("un seul mot commun : pas le même client",
       evaluer(devis(43, "50x60.xlsx", client="Carrefour France"), {**ENTREE, "client": "GLS France"}, VOC)["client_ok"], False)
 avec = evaluer(dict(B2), {**ENTREE, "devis_article": {40}}, VOC)
 check("article déjà rattaché à ce devis : dit dans le motif", "déjà rattaché" in avec["motif"], True)
+
+print("\n10. Prix à la bobine")
+check("B250/", dpc.etiquettes_par_bobine("B250/Etiquette, diamètre 50 mm"), 250)
+check("B/2000 et B20.000/", (dpc.etiquettes_par_bobine("B/2000 Etiquette 52 x 31"),
+                             dpc.etiquettes_par_bobine("B20.000/ Etiquette 100 x 20 mm")), (2000, 20000))
+check("carton ou sans nombre : rien", (dpc.etiquettes_par_bobine("C/12 000 Etiquette"),
+                                       dpc.etiquettes_par_bobine("Etiquette 40 x 20 mm")), (None, None))
+check("0,899 € les 250 = 3,596 € le mille", dpc.prix_au_mille(0.899, "5", "B250/Etiquette"),
+      {"prix": 3.596, "bobine": "0,899 € les 250"})
+check("bobine sans nombre d'étiquettes : ignorée", dpc.prix_au_mille(12.51, "5", "Etiquette 50 mm x 40 ml"), None)
+check("au carton : ignoré", dpc.prix_au_mille(32.98, "1", "B250/Etiquette"), None)
+bob = [{"origine": "commande", "numero": "9932494", "article": ("487", "10"), "jour": "2026-10-13",
+        **dpc.prix_au_mille(18.8, "5", "B750/Etiquette")}]
+pb = dpc.prix_des_dossiers([{"id": 9, "reference": "9932494", "ref_produit": "487/0010"}], bob)[9]
+r = proposer([{**B2, "prix_mille": [25.02]}], [{**ENTREE, "prix_vendu": pb}], [], VOC)
+check("prix arrondi à la bobine : égal à 0,5 % près, validé", (r[0]["valide"], "18,8 € les 750" in r[0]["motif"]),
+      (True, True))
+r = proposer([{**B2, "prix_mille": [24.0]}], [{**ENTREE, "prix_vendu": pb}], [], VOC)
+check("4 % d'écart : différent, pas validé", r[0]["valide"], False)
+
+print("\n11. Clients équivalents")
+from app.services import devis_clients_equivalents as equiv  # noqa: E402
+
+ok_ = {"client": "OKAIDI", "format_l": 50, "format_h": 60, "laize": 470, "planned_start": "2026-10-20",
+       "matiere": "THERMIQUE PRO", "adhesif": "Permanent 2028Y - 19", "ref_produit": "1258/0063"}
+idk = [{**B2, "id": 50, "client": "IDKIDS", "prix_mille": [5.38]}]
+def dossier(i, ref, **k):
+    return {**ok_, "id": i, "reference": ref, "numero_of": ref, **k}
+prix_ok = {"prix": [5.38], "fort": True, "source": "commande x", "jour": "2026-10-13"}
+deux = [dossier(1, "9932532 - L1"), dossier(2, "9932619")]
+pr = equiv.preuves(idk, deux, {1: 50, 2: 50})
+check("deux commandes rattachées par quelqu'un", equiv.equivalents(dossier(3, "9933168"), pr), {"idkids": "decide"})
+check("sa propre décision ne compte pas", equiv.equivalents(deux[0], pr), {})
+memes = [dossier(1, "9932532 - L1"), dossier(2, "9932532 - L2")]
+check("deux lignes d'une même commande n'en font qu'une",
+      equiv.equivalents(dossier(3, "9933168"), equiv.preuves(idk, memes, {1: 50, 2: 50})), {})
+pr = equiv.preuves(idk, [{**d, "prix_vendu": prix_ok} for d in deux], {})
+check("deux commandes au même prix : équivalence déduite", equiv.equivalents(dossier(3, "9933168"), pr), {"idkids": "prix"})
+check("format différent : aucune preuve",
+      equiv.preuves(idk, [{**d, "format_l": 90, "prix_vendu": prix_ok} for d in deux], {}), [])
+check("couple rejeté : aucune preuve",
+      equiv.preuves(idk, [{**d, "prix_vendu": prix_ok} for d in deux], {}, {1: {50}, 2: {50}}), [])
+for source, attendu in (("decide", (True, True)), ("prix", (True, False))):
+    r = proposer([dict(idk[0])], [dossier(3, "9933168", prix_vendu=prix_ok, clients_equivalents={"idkids": source})], [], VOC)
+    check("équivalence « %s » : proposé / validé" % source, (bool(r), r[0]["valide"]), attendu)
+r = proposer([dict(idk[0])], [dossier(3, "9933168", clients_equivalents={"idkids": "decide"})], [], VOC)
+check("équivalence sans prix : proposé, pas validé", (bool(r), r[0]["valide"]), (True, False))
+c = {x["cle"]: x["etat"] for x in evaluer(dict(idk[0]), dossier(3, "x", matiere=None, adhesif=None), VOC)["criteres"]}
+check("critères affichés", c, {"format": "ok", "client": "non", "laize": "ok", "papier": "inconnu",
+                               "colle": "inconnu", "prix": "inconnu"})
 
 print()
 if FAIL:

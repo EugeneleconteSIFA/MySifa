@@ -16,8 +16,10 @@ DEUX SOURCES, DANS CET ORDRE :
 - à défaut (production pour le stock), le dernier prix vendu de l'article avant
   la production (« faible ») : il départage deux devis, il n'en valide aucun.
 
-Seules les lignes vendues AU MILLE comptent. Un prix au carton ou à la bobine
-demanderait le nombre d'étiquettes par unité, que RVGI ne donne pas ici.
+Une ligne vendue À LA BOBINE se ramène au mille quand sa désignation donne le
+nombre d'étiquettes (« B250/Etiquette … », 0,899 € → 3,596 € le mille). Sur 17
+dossiers vendus ainsi et déjà rattachés, 14 retombent sur un prix de leur devis
+(25/12/2026). Sans ce nombre, ou au carton, la ligne est ignorée.
 
 Lecture seule, et jamais bloquant : sans miroir RVGI, tout rend « rien ».
 """
@@ -28,6 +30,11 @@ import re
 
 # Unité de vente « au mille » dans RVGI (table fic_uv).
 UNITE_MILLE = "11"
+
+# Bobine et rouleau (« fic_uv »). « B250/ », « B/2000 », « B20.000/ » ; « C/12 000 »
+# est un carton, et une désignation sans nombre ne se convertit pas.
+UNITES_BOBINE = ("5", "14")
+RE_BOBINE = re.compile(r"^\s*B\s*/?\s*(\d{1,3}(?:\.\d{3})+|\d{2,6})(?!\d)", re.IGNORECASE)
 
 # Deux prix au mille se valent à l'arrondi du centime près.
 TOLERANCE_PRIX = 0.0051
@@ -49,6 +56,11 @@ def article(ref_produit) -> tuple[str, str] | None:
 
 def _article_rvgi(code1, code2) -> tuple[str, str] | None:
     return article(f"{str(code1 or '').strip()}/{str(code2 or '').strip()}")
+
+
+def etiquettes_par_bobine(designation) -> int | None:
+    m = RE_BOBINE.match(str(designation or ""))
+    return int(m.group(1).replace(".", "")) or None if m else None
 
 
 def marches(*textes) -> list[str]:
@@ -80,6 +92,18 @@ def prix_des_devis(conn) -> dict[int, list[float]]:
 
 
 # ── Côté RVGI ─────────────────────────────────────────────────────
+def prix_au_mille(pun, cuv, designation) -> dict | None:
+    """{"prix": …} et, quand il vient d'une bobine, {"bobine": « 0,899 € les 250 »}."""
+    pun = float(pun or 0)
+    if str(cuv or "").strip() == UNITE_MILLE:
+        return {"prix": round(pun, 2)}
+    n = etiquettes_par_bobine(designation)
+    if not n or str(cuv or "").strip() not in UNITES_BOBINE:
+        return None
+    return {"prix": round(pun / n * 1000.0, 4),
+            "bobine": "%s € les %d" % (("%g" % pun).replace(".", ","), n)}
+
+
 def _tarifs(erp) -> list[dict]:
     """Chaque prix au mille des commandes et des marchés, avec sa date."""
     lignes = []
@@ -87,17 +111,19 @@ def _tarifs(erp) -> list[dict]:
                               ("marché", "cdm_ligne", "cdm_entete")):
         try:
             rows = erp.execute(
-                f"""SELECT l.numero, l.code1, l.code2, l.pun, substr(e.amjc,1,10) AS jour
+                f"""SELECT l.numero, l.code1, l.code2, l.pun, l.des1, TRIM(l.cuv) AS cuv,
+                           substr(e.amjc,1,10) AS jour
                       FROM {lig} l JOIN {ent} e ON e.numero = l.numero AND e.corbeille = 0
-                     WHERE l.corbeille = 0 AND TRIM(l.cuv) = ? AND l.pun > 0""",
-                (UNITE_MILLE,)).fetchall()
+                     WHERE l.corbeille = 0 AND TRIM(l.cuv) IN (?,?,?) AND l.pun > 0""",
+                (UNITE_MILLE, *UNITES_BOBINE)).fetchall()
         except Exception:
             continue
         for r in rows:
             art = _article_rvgi(r["code1"], r["code2"])
-            if art:
+            tarif = prix_au_mille(r["pun"], r["cuv"], r["des1"]) if art else None
+            if tarif:
                 lignes.append({"origine": origine, "numero": str(r["numero"]), "article": art,
-                               "prix": round(float(r["pun"]), 2), "jour": str(r["jour"] or "")})
+                               "jour": str(r["jour"] or ""), **tarif})
     return lignes
 
 
@@ -129,6 +155,7 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
             out[int(e["id"])] = {
                 "prix": sorted({t["prix"] for t in trouves}), "fort": True,
                 "source": "%s %s" % (trouves[0]["origine"], trouves[0]["numero"]),
+                "bobine": {t["prix"]: t["bobine"] for t in trouves if t.get("bobine")},
                 "jour": max(t["jour"] for t in trouves)}
             continue
         jour = str(e.get("planned_start") or e.get("planned_end") or "")[:10]
@@ -136,6 +163,7 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
         if avant:
             d = avant[-1]
             out[int(e["id"])] = {"prix": [d["prix"]], "fort": False,
+                                 "bobine": {d["prix"]: d["bobine"]} if d.get("bobine") else {},
                                  "source": "%s %s" % (d["origine"], d["numero"]), "jour": d["jour"]}
     return out
 
