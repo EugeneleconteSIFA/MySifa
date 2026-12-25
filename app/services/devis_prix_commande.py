@@ -21,6 +21,12 @@ nombre d'étiquettes (« B250/Etiquette … », 0,899 € → 3,596 € le mille
 dossiers vendus ainsi et déjà rattachés, 14 retombent sur un prix de leur devis
 (25/12/2026). Sans ce nombre, ou au carton, la ligne est ignorée.
 
+LA QUANTITÉ vient des mêmes lignes, en étiquettes : celle de l'article du
+dossier, et celle de toute la commande, car un devis chiffre souvent plusieurs
+références d'un coup (sept couleurs Okaidi, un seul devis). Sur 86 dossiers
+rattachés à la main, 46 ont la quantité du devis à 2 % près, contre 34 devis
+d'autres clients sur 1 324 au même format (25/12/2026).
+
 Lecture seule, et jamais bloquant : sans miroir RVGI, tout rend « rien ».
 """
 
@@ -104,27 +110,65 @@ def prix_au_mille(pun, cuv, designation) -> dict | None:
             "bobine": "%s € les %d" % (("%g" % pun).replace(".", ","), n)}
 
 
-def _tarifs(erp) -> list[dict]:
-    """Chaque prix au mille des commandes et des marchés, avec sa date."""
+def quantite_etiquettes(qte, cuv, designation) -> float | None:
+    """La quantité d'une ligne RVGI, en étiquettes. None si l'unité ne le permet pas."""
+    q, uv = float(qte or 0), str(cuv or "").strip()
+    if q <= 0:
+        return None
+    if uv == UNITE_MILLE:
+        return q
+    n = etiquettes_par_bobine(designation) if uv in UNITES_BOBINE else None
+    return q * n if n else None
+
+
+def _tarifs(erp, numeros: list[str] | None = None) -> list[dict]:
+    """Chaque ligne d'article des commandes et des marchés : prix au mille, quantité.
+
+    Une ligne vendue autrement (carton, planche) sort sans « prix » : elle ne
+    sert qu'à savoir que la quantité totale de sa commande est inconnue."""
     lignes = []
+    numeros = [int(n) for n in numeros] if numeros is not None else None
+    if numeros == []:
+        return lignes
+    filtre = " AND l.numero IN (%s)" % ",".join("?" * len(numeros)) if numeros else ""
     for origine, lig, ent in (("commande", "cde_ligne", "cde_entete"),
                               ("marché", "cdm_ligne", "cdm_entete")):
         try:
             rows = erp.execute(
                 f"""SELECT l.numero, l.code1, l.code2, l.pun, l.des1, TRIM(l.cuv) AS cuv,
-                           substr(e.amjc,1,10) AS jour
+                           l.qte, substr(e.amjc,1,10) AS jour
                       FROM {lig} l JOIN {ent} e ON e.numero = l.numero AND e.corbeille = 0
-                     WHERE l.corbeille = 0 AND TRIM(l.cuv) IN (?,?,?) AND l.pun > 0""",
-                (UNITE_MILLE, *UNITES_BOBINE)).fetchall()
+                     WHERE l.corbeille = 0{filtre}""", numeros or []).fetchall()
         except Exception:
             continue
         for r in rows:
             art = _article_rvgi(r["code1"], r["code2"])
-            tarif = prix_au_mille(r["pun"], r["cuv"], r["des1"]) if art else None
-            if tarif:
-                lignes.append({"origine": origine, "numero": str(r["numero"]), "article": art,
-                               "jour": str(r["jour"] or ""), **tarif})
+            if not art:
+                continue                    # frais, transport, texte libre
+            tarif = prix_au_mille(r["pun"], r["cuv"], r["des1"]) if float(r["pun"] or 0) > 0 else None
+            lignes.append({"origine": origine, "numero": str(r["numero"]), "article": art,
+                           "jour": str(r["jour"] or ""),
+                           "qte": quantite_etiquettes(r["qte"], r["cuv"], r["des1"]),
+                           "ex_rouleau": etiquettes_par_bobine(r["des1"]), **(tarif or {})})
     return lignes
+
+
+def _pieces(entree: dict) -> list[tuple[str, str]]:
+    """Les commandes et les marchés que cite un dossier."""
+    from app.services.rentabilite_reel import racines_commande
+    ref, num = entree.get("reference"), entree.get("numero_of")
+    return ([("commande", n) for n in racines_commande({"numero_of": num, "reference": ref}, [])]
+            + [("marché", n) for n in marches(num, ref)])
+
+
+def _quantites(trouves: list[dict], pieces: list[dict]) -> dict:
+    """{"article", "commande", "articles"} en étiquettes ; None = inconnu.
+
+    Une seule ligne sans quantité lisible, et le total est inconnu plutôt que
+    trop petit."""
+    somme = lambda ls: sum(t["qte"] for t in ls) if ls and all(t.get("qte") for t in ls) else None
+    return {"article": somme(trouves), "commande": somme(pieces),
+            "articles": len({t["article"] for t in pieces})}
 
 
 def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict]:
@@ -132,11 +176,13 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
 
     Rend `{id: {"prix": [...], "fort": bool, "source": str, "jour": "AAAA-MM-JJ"}}`,
     sans entrée quand on ne sait pas."""
-    from app.services.rentabilite_reel import racines_commande
-
     par_piece: dict[tuple, list[dict]] = {}
     par_article: dict[tuple, list[dict]] = {}
+    par_numero: dict[tuple, list[dict]] = {}
     for t in tarifs:
+        par_numero.setdefault((t["origine"], t["numero"]), []).append(t)
+        if t.get("prix") is None:
+            continue
         par_piece.setdefault((t["origine"], t["numero"], t["article"]), []).append(t)
         par_article.setdefault(t["article"], []).append(t)
     for v in par_article.values():
@@ -147,16 +193,16 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
         art = article(e.get("ref_produit"))
         if not art:
             continue
-        ref, num = e.get("reference"), e.get("numero_of")
-        pieces = [("commande", n) for n in racines_commande({"numero_of": num, "reference": ref}, [])]
-        pieces += [("marché", n) for n in marches(num, ref)]
+        pieces = _pieces(e)
         trouves = [t for o, n in pieces for t in par_piece.get((o, n, art), [])]
         if trouves:
             out[int(e["id"])] = {
                 "prix": sorted({t["prix"] for t in trouves}), "fort": True,
                 "source": "%s %s" % (trouves[0]["origine"], trouves[0]["numero"]),
                 "bobine": {t["prix"]: t["bobine"] for t in trouves if t.get("bobine")},
-                "jour": max(t["jour"] for t in trouves)}
+                "jour": max(t["jour"] for t in trouves),
+                "quantites": _quantites([t for p in pieces for t in par_numero.get(p, []) if t["article"] == art],
+                                        [t for p in pieces for t in par_numero.get(p, [])])}
             continue
         jour = str(e.get("planned_start") or e.get("planned_end") or "")[:10]
         avant = [t for t in par_article.get(art, []) if not jour or t["jour"] <= jour]
@@ -166,6 +212,32 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
                                  "bobine": {d["prix"]: d["bobine"]} if d.get("bobine") else {},
                                  "source": "%s %s" % (d["origine"], d["numero"]), "jour": d["jour"]}
     return out
+
+
+def commande_du_dossier(entree: dict) -> dict:
+    """Ce que RVGI sait d'un dossier dont l'OF n'est pas encore lié.
+
+    {"source": « commande 9933168 », "quantites": {...}, "ex_rouleau": 250} ;
+    vide si rien n'est trouvé. Ne lit que les pièces citées par le dossier."""
+    art, pieces = article(entree.get("ref_produit")), _pieces(entree)
+    if not art or not pieces:
+        return {}
+    try:
+        from app.services import erp_mirror
+        if not erp_mirror.miroir_present():
+            return {}
+        with erp_mirror.get_erp_db() as erp:
+            lignes = [t for t in _tarifs(erp, [n for _, n in pieces])
+                      if (t["origine"], t["numero"]) in pieces]
+    except Exception:
+        return {}
+    trouves = [t for t in lignes if t["article"] == art]
+    if not trouves:
+        return {}
+    rouleaux = {t["ex_rouleau"] for t in trouves}
+    return {"source": "%s %s" % (trouves[0]["origine"], trouves[0]["numero"]),
+            "quantites": _quantites(trouves, lignes),
+            "ex_rouleau": rouleaux.pop() if len(rouleaux) == 1 else None}
 
 
 def charger(entrees: list[dict]) -> dict[int, dict]:

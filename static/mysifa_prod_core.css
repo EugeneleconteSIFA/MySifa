@@ -1687,6 +1687,9 @@ body.light .trc-ruptures-t,body.light .trc-rupture{color:#b45309}
 .rent-lier-etat-rouge,.rent-lier-etat-inconnu{width:fit-content;border-radius:999px;padding:4px 12px}
 .rent-lier-etat-rouge .rent-lier-etat-lib,.rent-lier-etat-inconnu .rent-lier-etat-lib{flex:none;min-width:0}
 .rent-lier-etat-lib{flex:1;min-width:180px}
+.rent-choix-resume .rent-choix-details{white-space:normal}
+.rent-lier-doute{display:block;margin-top:2px;font-weight:400;color:var(--text)}
+.rent-carac-source{display:block;font-size:11px;font-weight:400;color:var(--muted)}
 .rent-lier-etat .rent-lier-actions{display:flex;gap:8px;margin:0}
 .rent-lier-etat-vert{background:var(--success-bg);color:var(--success)}
 .rent-lier-etat-orange{background:var(--warn-bg);color:var(--warn)}

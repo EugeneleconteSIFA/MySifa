@@ -13,6 +13,7 @@ D'où vient chaque valeur :
 | Format | OF (`format`), sinon le planning | classeur (`format_v × format_h`) |
 | Quantité | OF (`qte_etiquettes`) | classeur (`Prix!B13`) |
 | Étiquettes par rouleau | OF : « Bobine de 650 étiquettes », sinon quantité ÷ bobines | classeur (`Prix!E12`), sinon « B3500 » du nom de fichier |
+| … sans OF lié | commande RVGI (`commande_du_dossier`), quantité et étiquettes par rouleau | |
 | Matière | OF (`matiere`) | nom du fichier (le « Matière n° » du classeur pointe un fichier externe, figé) |
 | Colle | OF (`adhesif_label`, sinon `ref_adhesif`) | nom du fichier (types et codes 4 chiffres) |
 
@@ -78,12 +79,36 @@ def _multiple(a: float, b: float) -> bool:
     return k >= 2 and abs(grand - k * petit) <= 0.001 * grand
 
 
-def comparer(entree: dict, devis: dict, ex_rouleau_classeur, voc: dict) -> dict:
+def _quantite_commande(commande: dict, reference, qte_devis) -> tuple[Optional[float], str]:
+    """La quantité à montrer quand l'OF n'en donne pas, et d'où elle vient.
+
+    Un devis chiffre soit l'article, soit toute la commande : on montre celle
+    des deux qui répond au devis, sinon l'article pour un dossier d'une seule
+    ligne (« 9932705 - L1 »), sinon la commande entière."""
+    q, source = commande.get("quantites") or {}, commande.get("source") or ""
+    art, tout = _n(q.get("article")), _n(q.get("commande"))
+    plusieurs = int(q.get("articles") or 1) > 1
+    dit_tout = source + (", %d articles" % q["articles"] if plusieurs else "")
+    dit_art = source + (", cet article" if plusieurs else "")
+    choix = [(art, dit_art), (tout, dit_tout)]
+    if not re.search(r"-\s*L\s*\d", str(reference or ""), re.IGNORECASE):
+        choix.reverse()
+    choix = [c for c in choix if c[0]]
+    qd = _n(qte_devis)
+    for c in choix:
+        if qd and abs(c[0] - qd) / qd <= 0.02:
+            return c
+    return choix[0] if choix else (None, "")
+
+
+def comparer(entree: dict, devis: dict, ex_rouleau_classeur, voc: dict,
+             commande: Optional[dict] = None) -> dict:
     """Les cinq lignes « Dossier / Devis ».
 
     `entree` : planning_entries + OF (`of_format`, `of_qte_etiquettes`,
     `of_qte_bobines`, `of_conditionnement`, `matiere`, `adhesif_label`,
-    `ref_adhesif`). `devis` : ligne de `devis` (format_h, format_v,
+    `ref_adhesif`). `commande` : ce que RVGI sait du dossier, qui comble les
+    cases que l'OF laisse vides ; la ligne dit alors sa `source`. `devis` : ligne de `devis` (format_h, format_v,
     qte_etiquettes, filename)."""
     ce = caracteristiques_entree(
         {"matiere": entree.get("matiere"),
@@ -99,18 +124,23 @@ def comparer(entree: dict, devis: dict, ex_rouleau_classeur, voc: dict) -> dict:
     lignes.append({"cle": "format", "libelle": "Format", "dossier": fe, "devis": fd, "ecart": ecart_f})
 
     # Quantité
-    qe, qd = _n(entree.get("of_qte_etiquettes")), _n(devis.get("qte_etiquettes"))
+    qe, qd, source_q = _n(entree.get("of_qte_etiquettes")), _n(devis.get("qte_etiquettes")), ""
+    if not qe and commande:
+        qe, source_q = _quantite_commande(commande, entree.get("reference"), qd)
     ecart_q = bool(qe and qd and abs(qe - qd) / qd > ECART_QUANTITE and not _multiple(qe, qd))
     lignes.append({"cle": "quantite", "libelle": "Quantité", "unite": "ex",
-                   "dossier": qe, "devis": qd, "ecart": ecart_q,
+                   "dossier": qe, "devis": qd, "ecart": ecart_q, "source": source_q,
                    "note": "multiple exact" if (qe and qd and qe != qd and _multiple(qe, qd)) else ""})
 
     # Étiquettes par rouleau
     re_ = ex_par_rouleau_of(entree.get("of_conditionnement"), entree.get("of_qte_etiquettes"),
                             entree.get("of_qte_bobines"))
+    source_r = ""
+    if not re_ and commande and _n(commande.get("ex_rouleau")):
+        re_, source_r = _n(commande["ex_rouleau"]), commande.get("source") or ""
     rd = ex_par_rouleau_devis(ex_rouleau_classeur, devis.get("filename"))
     lignes.append({"cle": "ex_rouleau", "libelle": "Étiquettes par rouleau", "unite": "ex",
-                   "dossier": re_, "devis": rd, "ecart": bool(re_ and rd and abs(re_ - rd) > 0.5)})
+                   "dossier": re_, "devis": rd, "source": source_r, "ecart": bool(re_ and rd and abs(re_ - rd) > 0.5)})
 
     # Matière : le texte de l'OF tel quel ; côté devis, la famille lue dans
     # le nom du fichier. L'écart ne se juge que sur deux familles connues.
