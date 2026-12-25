@@ -11508,6 +11508,13 @@ function rentCriteres(criteres){
   }));
 }
 
+/* Un devis sans montants ne donne ni marge ni coût : dit dans la liste. « À
+   lire » n'y est pas, le serveur s'en charge en arrière-plan. */
+var RENT_MONTANTS = {
+  illisibles: ['montants illisibles', 'Le classeur s\'ouvre, mais ses montants n\'y sont pas là où on les attend.'],
+  absent: ['fichier absent', 'Le fichier du devis n\'est plus sur le serveur : ses montants ne peuvent pas être lus.'],
+};
+
 /* Choisir le devis d'un dossier. Remplace le menu déroulant de sept cents
    devis, qu'on ne pouvait que faire défiler.
 
@@ -13004,6 +13011,8 @@ function ouvrirDevisModal(devisId){
             iconEl('check-circle',13),' Validé'+(dv.valide_at?' le '+String(dv.valide_at).slice(0,10):''))
         : h('button',{type:'button',className:'btn-sm',onClick:()=>validerDevis(dv.id)},
             iconEl('check-circle',13),' Valider'),
+      dv.fichier_present ? h('a',{className:'btn-sec rf-excel',download:'',title:dv.filename||'',
+        href:'/api/rentabilite/devis/'+Number(dv.id)+'/fichier'},'Ouvrir l\'Excel') : null,
       h('button',{type:'button',className:'btn-sec',onClick:()=>{
         fermerDevisModal(); ouvrirCorrectionDevis(dv);
       }},'Modifier'),
@@ -13186,7 +13195,8 @@ function renderRentDevis(){
               h('td',null,
                 h('div',{className:'rent-devis-client'},
                   h('span',{className:'rent-devis-nom'}, dv.client||'(client non lu)'),
-                  doute?rentPastille('à vérifier','manque',dv.note||''):null),
+                  doute?rentPastille('à vérifier','manque',dv.note||''):null,
+                  RENT_MONTANTS[dv.montants]?rentPastille(RENT_MONTANTS[dv.montants][0],'manque',RENT_MONTANTS[dv.montants][1]):null),
                 h('div',{className:'rent-fichier',title:dv.filename||''}, dv.filename||'')),
               h('td',null, dv.date_devis ? String(dv.date_devis).slice(0,10) : '—'),
               h('td',{className:'num'}, fmt(dv.qte_etiquettes)),

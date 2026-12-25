@@ -218,11 +218,143 @@
     return wrap;
   }
 
+  // ── Vérifier le calcul ─────────────────────────────────────────────
+  // La soustraction telle que le serveur l'a faite, chaque chiffre avec
+  // l'endroit où il a été lu (service `rentabilite_verification.py`). Rien
+  // n'est recalculé ici. Ouvert une fois, le bloc le reste d'un dossier à
+  // l'autre : on contrôle rarement un dossier seul.
+  var verifOuvert = false;
+
+  function lienExcel(devis, cls) {
+    if (!devis || !devis.id) return null;
+    if (devis.present === false) return el('span', 'rf-muted', 'Fichier du devis absent du serveur');
+    var a = el('a', cls || 'btn-sec rf-excel', 'Ouvrir l\'Excel');
+    a.href = '/api/rentabilite/devis/' + Number(devis.id) + '/fichier';
+    a.setAttribute('download', '');
+    a.title = devis.fichier || '';
+    return a;
+  }
+
+  function euros(v, l) {
+    return v == null ? '—' : nb(v, l.decimales || 0) + ' ' + (l.unite || '€');
+  }
+
+  var NATURES = {
+    mesure: {lib: 'mesuré', cls: 'ok'}, estime: {lib: 'estimé', cls: 'warn'}, devis: {lib: 'du devis', cls: 'neutre'}
+  };
+
+  function tableau(entetes, lignes, cls) {
+    var wrap = el('div', 'rf-table-wrap'), t = el('table', 'rf-table ' + (cls || '')), th = el('tr');
+    entetes.forEach(function (c) { th.appendChild(el('th', c[1] || '', c[0])); });
+    t.appendChild(th);
+    lignes.forEach(function (l) {
+      var tr = el('tr', l.cls || '');
+      l.cases.forEach(function (c, i) {
+        var td = el('td', entetes[i][1] || '');
+        if (c && c.nodeType) td.appendChild(c); else td.textContent = c == null || c === '' ? '—' : String(c);
+        tr.appendChild(td);
+      });
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t);
+    return wrap;
+  }
+
+  function calculPose(v) {
+    return tableau([['', ''], ['Devis', 'rf-num'], ['Réel', 'rf-num rf-reel'], ['D\'où vient le réel', 'rf-muted']],
+      (v.lignes || []).map(function (l) {
+        var nom = el('span', '', (l.signe ? l.signe + ' ' : '') + l.libelle);
+        var devis = el('span', '', euros(l.devis, l));
+        if (l.cellule) devis.appendChild(el('span', 'rf-cellule', l.cellule));
+        if (l.devis_lu != null || l.devis_detail) {
+          infobulle(devis, {titre: l.libelle + ' au devis', lignes: [
+            ['Lu dans l\'Excel', l.devis_lu != null ? euros(l.devis_lu, l) : ''], ['Calcul', l.devis_detail]]});
+        }
+        var source = el('span', '');
+        if (NATURES[l.nature]) source.appendChild(el('span', 'rf-nature rf-' + NATURES[l.nature].cls, NATURES[l.nature].lib));
+        source.appendChild(document.createTextNode(l.source || ''));
+        return {cls: l.signe === '=' ? 'rf-total' : '', cases: [nom, devis, euros(l.reel, l), source]};
+      }), 'rf-pose');
+  }
+
+  function jour(d) {
+    var t = String(d || '').slice(0, 10).split('-');
+    return t.length === 3 ? t[2] + '/' + t[1] + '/' + t[0] : '';
+  }
+
+  function detail(titre, compte, contenu) {
+    var d = el('details', 'rf-detail');
+    d.appendChild(el('summary', '', titre + ' (' + compte + ')'));
+    d.appendChild(contenu);
+    return d;
+  }
+
+  function verification(f) {
+    var v = f.verification;
+    if (!v) return null;
+    var bloc = el('details', 'rf-verif');
+    bloc.open = verifOuvert;
+    bloc.addEventListener('toggle', function () { verifOuvert = bloc.open; });
+    bloc.appendChild(el('summary', '', 'Vérifier le calcul'));
+    var corps = el('div', 'rf-verif-corps');
+    bloc.appendChild(corps);
+
+    var entete = el('div', 'rf-verif-devis');
+    entete.appendChild(el('span', 'rf-verif-fichier', (f.devis || {}).fichier || 'Devis'));
+    var lien = lienExcel(f.devis);
+    if (lien) entete.appendChild(lien);
+    corps.appendChild(entete);
+    corps.appendChild(calculPose(v));
+    if ((v.notes || []).length) {
+      var ul = el('ul', 'rf-notes');
+      v.notes.forEach(function (n) { ul.appendChild(el('li', '', n)); });
+      corps.appendChild(ul);
+    }
+
+    var fact = v.factures || [], conso = f.consommations || [], temps = v.temps || [];
+    corps.appendChild(detail('Lignes de facture RVGI', fact.length, fact.length
+      ? tableau([['Facture', ''], ['Commande', ''], ['Article', ''], ['Quantité', 'rf-num'], ['Prix', 'rf-num'], ['Montant HT', 'rf-num rf-reel']],
+          fact.map(function (l) {
+            var a = el('span', '', l.article);
+            infobulle(a, l.designation);
+            return {cases: [l.numero + (l.date ? ' · ' + jour(l.date) : ''), l.commande, a, nb(l.qte),
+              nb(l.prix, 3) + ' € ' + l.unite, nb(l.montant, 2) + ' €']};
+          }))
+      : el('div', 'rf-vide', 'Aucune facture trouvée pour cette commande.')));
+    corps.appendChild(detail('Sorties de stock MyStock', conso.length, conso.length
+      ? tableau([['Matière', ''], ['Sorti, retours déduits', 'rf-num'], ['Surface', 'rf-num'], ['Prix', 'rf-num'], ['Valeur', 'rf-num rf-reel'], ['Compté en', '']],
+          conso.map(function (c) {
+            var m = el('span', '', c.reference || c.designation);
+            infobulle(m, {titre: c.designation || c.reference, lignes: [
+              ['Laize', c.laize_mm ? nb(c.laize_mm) + ' mm' : ''],
+              ['Longueur d\'une bobine', c.ml_bobine ? nb(c.ml_bobine) + ' ml' : ''],
+              ['Unités par palette', c.unites_par_palette ? nb(c.unites_par_palette) : '']]});
+            return {cls: c.sans_prix ? 'rf-modifie' : '', cases: [m, nb(c.quantite, 2) + ' ' + c.unite,
+              c.surface_m2 != null ? nb(c.surface_m2) + ' m²' : '', c.sans_prix ? 'pas de prix' : nb(c.prix, 4) + ' ' + c.unite_prix,
+              nb(c.valeur, 2) + ' €', c.compte_en || 'non compté']};
+          }))
+      : el('div', 'rf-vide', 'Aucune sortie de stock pour ce dossier.')));
+    var blocTemps = corps.appendChild(detail('Temps saisis dans MyProd', temps.length, temps.length
+      ? tableau([['Dossier', ''], ['Calage', 'rf-num'], ['Production', 'rf-num'], ['Arrêts', 'rf-num'], ['Nettoyage', 'rf-num'], ['Occupation machine', 'rf-num rf-reel'], ['Métrage', 'rf-num'], ['Étiquettes', 'rf-num']],
+          temps.map(function (t) {
+            return {cases: [t.dossier].concat(['temps_calage_mn', 'temps_production_mn', 'temps_arret_mn', 'temps_nettoyage_mn', 'duree_totale_mn']
+              .map(function (c) { return nb(t[c]) + ' mn'; }), [nb(t.metrage_ml) + ' ml', nb(t.qte_etiquettes)])};
+          }))
+      : el('div', 'rf-vide', 'Aucune saisie pour ce dossier.')));
+    if (temps.length) {
+      blocTemps.appendChild(el('div', 'rf-detail-note',
+        'L\'occupation machine va du début à la fin de production : elle comprend aussi les temps hors de ces quatre catégories. C\'est elle qui divise la marge.'));
+    }
+    return bloc;
+  }
+
   // ── Fiche ──────────────────────────────────────────────────────────
   function dessiner(f) {
     var racine = el('div', 'rf-fiche');
     if (!f || f.etat === 'sans_devis' || f.etat === 'sans_chiffrage' || f.etat === 'sans_mesure') {
       racine.appendChild(el('div', 'rf-vide', (f && f.message) || 'Rentabilité non disponible.'));
+      var seul = f && lienExcel(f.devis);
+      if (seul) racine.appendChild(el('div', 'rf-verif-devis')).appendChild(seul);
       return racine;
     }
 
@@ -272,6 +404,9 @@
         + nb(f.redevise.non_refacture) + ' € n\'ont pas été refacturés.'));
     }
 
+    var verif = verification(f);
+    if (verif) racine.appendChild(verif);
+
     var cascades = el('div', 'rf-cascades');
     cascades.appendChild(cascade('Marge brute, du devis au réel', f.cascade_marge, '€', 0));
     cascades.appendChild(cascade('Coût horaire, du devis au réel', f.cascade_cout_horaire, '€/h', 0));
@@ -310,5 +445,5 @@
     });
   }
 
-  window.MySifaRentFiche = {monter: monter, dessiner: dessiner, infobulle: infobulle};
+  window.MySifaRentFiche = {monter: monter, dessiner: dessiner, infobulle: infobulle, lienExcel: lienExcel};
 })();

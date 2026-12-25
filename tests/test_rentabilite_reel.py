@@ -251,6 +251,73 @@ try:
 except LookupError:
     check("devis inconnu : LookupError", True)
 
+print("2 ter. Vérifier le calcul")
+with get_db() as conn:
+    f = fiche_rentabilite(conn, 707)
+    sec = fiche_rentabilite(conn, 707, relire=False)
+ve, r = f["verification"], f["reel"]
+V = {l["cle"]: l for l in ve["lignes"]}
+check("ordre de la soustraction", [l["cle"] for l in ve["lignes"]] == [
+    "prix_vente", "cout_matiere", "cout_encre", "cout_cliche", "cout_outil", "cout_emballage", "cout_transport",
+    "marge_brute", "mb_pct", "heures", "cout_horaire"])
+postes = [c for c in V if c.startswith("cout_") and c != "cout_horaire"]
+for cote in ("devis", "reel"):
+    check(f"{cote} : prix − postes = marge", proche(V["prix_vente"][cote] - sum(V[c][cote] or 0 for c in postes),
+                                                    V["marge_brute"][cote], 1e-4), V)
+check("même marge que la fiche", proche(V["marge_brute"]["reel"], r["marge_brute"]["probable"], 1e-4)
+      and proche(V["mb_pct"]["reel"], r["mb_pct"]["probable"], 1e-3), (V["marge_brute"], r["marge_brute"]))
+check("même coût horaire que la fiche", proche(V["cout_horaire"]["reel"], r["cout_horaire"]["probable"], 1e-3)
+      and proche(V["cout_horaire"]["devis"], f["devis_calcul"]["cout_horaire"], 1e-3), V["cout_horaire"])
+check("nature : facture et stock mesurés, outil et transport repris du devis",
+      [V[c]["nature"] for c in ("prix_vente", "cout_matiere", "cout_emballage", "cout_outil", "cout_transport")]
+      == ["mesure", "mesure", "mesure", "devis", "devis"], V)
+check("le détail dit ce qui n'est pas mesuré", any("outil, transport" in n for n in ve["notes"]), ve["notes"])
+check("facture en clair", [(x["numero"], x["montant"], x["unite"]) for x in ve["factures"]]
+      == [("26110036", 6756.0, "le mille")], ve["factures"])
+check("temps du dossier", len(ve["temps"]) == 1 and ve["temps"][0]["qte_etiquettes"] == 600000, ve["temps"])
+fr = next(c for c in f["consommations"] if c["matiere_id"] == 31)
+check("sortie refaisable à la main", proche(fr["quantite"] * fr["ml_bobine"] * fr["laize_mm"] / 1000 * fr["prix"],
+                                           fr["valeur"], 1e-3) and fr["compte_en"] == "matière", fr)
+check("tableau de bord : sans le détail", "factures" not in sec["verification"])
+
+print("2 quater. Fichier du devis et montants manquants")
+from app.services import rentabilite_reel as rr                      # noqa: E402
+from app.services.devis_chiffrage import chemin_fichier, etat_montants  # noqa: E402
+config.DEVIS_UPLOAD_DIR = os.path.join(tmp, "devis")
+os.makedirs(config.DEVIS_UPLOAD_DIR)
+for n in ("a.xlsx", "secret.env"):
+    Path(config.DEVIS_UPLOAD_DIR, n).write_bytes(b"x")
+Path(tmp, "dehors.xlsx").write_bytes(b"x")
+check("fichier conservé retrouvé", chemin_fichier("a.xlsx") is not None)
+check("chemin absolu ou remontant : refusé", chemin_fichier(os.path.join(tmp, "dehors.xlsx")) is None
+      and chemin_fichier("../dehors.xlsx") is None)
+check("extension étrangère aux devis : refusée", chemin_fichier("secret.env") is None and chemin_fichier("") is None)
+check("états des montants", [etat_montants(True, 5.0, True), etat_montants(True, None, True),
+                             etat_montants(False, None, True), etat_montants(False, None, False)]
+      == ["lus", "illisibles", "a_lire", "absent"])
+with get_db() as conn:
+    conn.executemany("INSERT INTO devis (id, filename, date_devis, fichier_chemin, imported_at) VALUES (?,?,?,?,'2026-12-01')",
+                     [(20, "vieux.xlsx", "2026-01-01", "a.xlsx"), (21, "recent.xlsx", "2026-12-01", "a.xlsx"),
+                      (22, "perdu.xlsx", "2026-12-02", "perdu.xlsx"), (23, "lie.xlsx", "2026-01-01", "a.xlsx")])
+    conn.execute("INSERT INTO rent_links (planning_entry_id, devis_id, updated_at) VALUES (708, 23, '2026-12-01')")
+    conn.commit()
+    check("à lire : liés d'abord, puis récents ; ni lus ni perdus", rr.montants_a_lire(conn) == [23, 21, 20], rr.montants_a_lire(conn))
+rr.RATTRAPAGE_PAUSE_S = 0
+check("rattrapage lancé", rr.rattraper_montants([23, 21, 20]))
+import time as _t                                                     # noqa: E402
+for _ in range(200):
+    if not rr._verrou_rattrapage.locked():
+        break
+    _t.sleep(0.05)
+with get_db() as conn:
+    check("un classeur illisible n'est pas relu sans fin", rr.montants_a_lire(conn) == [])
+    ill = fiche_rentabilite(conn, 708)
+    check("et la fiche dit pourquoi", ill["etat"] == "sans_chiffrage" and ill["message"].startswith("Montants du devis illisibles."), ill)
+    conn.execute("DELETE FROM rent_links WHERE planning_entry_id=708")
+    for t in ("devis_chiffrage WHERE devis_id", "devis WHERE id"):
+        conn.execute(f"DELETE FROM {t} IN (20,21,22,23)")
+    conn.commit()
+
 print("3. États explicites")
 with get_db() as conn:
     check("créneau sans devis", fiche_rentabilite(conn, 708)["etat"] == "sans_devis")

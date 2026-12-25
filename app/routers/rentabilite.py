@@ -27,6 +27,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse
 
 from database import get_db
 from services.auth_service import get_current_user
@@ -800,7 +801,13 @@ def lancer_rapprochement(request: Request):
                 "La base n'a pas encore la migration des liaisons automatiques. "
                 "Redémarre l'application pour qu'elle s'applique.",
             )
-        return rapprocher(conn)
+        bilan = rapprocher(conn)
+        # À l'ouverture de Rentabilité, les montants jamais lus se rattrapent
+        # en arrière-plan : sans eux, un devis n'a ni marge ni coût.
+        from app.services import rentabilite_reel
+        a_lire = rentabilite_reel.montants_a_lire(conn)
+    rentabilite_reel.rattraper_montants(a_lire)
+    return {**bilan, "montants_a_lire": len(a_lire)}
 
 
 def _texte_devis(dv: dict) -> str:
@@ -1397,7 +1404,38 @@ def list_devis(request: Request):
                GROUP BY d.id
                ORDER BY d.imported_at DESC"""
         ).fetchall()
-    return [dict(r) for r in rows]
+        from app.services import devis_chiffrage
+        lus = {int(r["devis_id"]): r["prix_vente"] for r in conn.execute(
+            "SELECT devis_id, prix_vente FROM devis_chiffrage").fetchall()} \
+            if devis_chiffrage.table_presente(conn) else {}
+    out = []
+    for r in rows:
+        did, present = int(r["id"]), devis_chiffrage.chemin_fichier(_texte(r, "fichier_chemin")) is not None
+        out.append({**dict(r), "fichier_present": present,
+                    "montants": devis_chiffrage.etat_montants(did in lus, lus.get(did), present)})
+    return out
+
+
+@router.get("/api/rentabilite/devis/{devis_id}/fichier")
+def telecharger_devis(devis_id: int, request: Request):
+    """Le devis d'origine, tel qu'il a été reçu. Toujours en téléchargement."""
+    require_rentabilite(request)
+    from app.services import devis_chiffrage
+    with get_db() as conn:
+        d = conn.execute("SELECT filename, fichier_chemin FROM devis WHERE id=?", (devis_id,)).fetchone()
+    if not d:
+        raise HTTPException(404, "Devis introuvable.")
+    chemin = devis_chiffrage.chemin_fichier(d["fichier_chemin"])
+    if not chemin:
+        raise HTTPException(404, "Le fichier de ce devis n'est plus sur le serveur.")
+    # Le nom d'origine, sinon celui du serveur ; l'extension est celle du fichier servi.
+    ext = _extension(chemin)
+    nom = os.path.basename(str(d["filename"] or "").replace("\\", "/")) or os.path.basename(chemin)
+    nom = "".join(c for c in nom if c.isprintable())
+    if _extension(nom) != ext:
+        nom += "." + ext
+    return FileResponse(chemin, media_type="application/octet-stream", filename=nom,
+                        headers={"X-Content-Type-Options": "nosniff"})
 
 
 # ── Détail d'un devis ─────────────────────────────────────────────

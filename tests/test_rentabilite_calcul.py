@@ -261,14 +261,32 @@ check("taux machine lu en B44", lecture["sources"].get("taux_horaire") == "Prix!
 
 with get_db() as conn:
     conn.execute("INSERT INTO devis (id, filename, laize, imported_at, fichier_chemin) "
-                 "VALUES (2, '80x40 test.xlsx', 510, '2026-11-20', ?)", (chemin,))
+                 "VALUES (2, '80x40 été.xlsx', 510, '2026-11-20', ?)", (os.path.basename(chemin),))
+    conn.execute("INSERT INTO devis (id, filename, imported_at, fichier_chemin) "
+                 "VALUES (8, 'perdu.xlsx', '2026-11-20', 'perdu.xlsx')")
     conn.commit()
 
-from app.routers.rentabilite import router as rent_router  # noqa: E402
+import config                                              # noqa: E402
+config.DEVIS_UPLOAD_DIR = dossier
+from app.routers.rentabilite import router as rent_router, telecharger_devis  # noqa: E402
 appli = FastAPI()
 appli.include_router(rent_router)
 cli = TestClient(appli, raise_server_exceptions=True)
 USER = {"id": 1, "nom": "Test", "email": "test@sifa", "role": "direction"}
+with patch("app.routers.rentabilite.get_current_user", return_value=dict(USER)):
+    # L'Excel d'origine : en téléchargement, sous son vrai nom, réservé à Rentabilité.
+    fic = telecharger_devis(2, None)
+    disp = fic.headers.get("content-disposition", "")
+    check("Excel : en téléchargement, jamais affiché", disp.startswith("attachment") and "80x40" in disp, disp)
+    check("Excel : type neutre", fic.headers.get("x-content-type-options") == "nosniff"
+          and str(fic.media_type) == "application/octet-stream", dict(fic.headers))
+    check("Excel absent du serveur : 404", cli.get("/api/rentabilite/devis/8/fichier").status_code == 404)
+    check("devis inconnu : 404", cli.get("/api/rentabilite/devis/9999/fichier").status_code == 404)
+    liste = {d["id"]: d for d in cli.get("/api/rentabilite/devis").json()}
+    check("liste : fichier et montants", (liste[2]["fichier_present"], liste[2]["montants"],
+          liste[8]["fichier_present"], liste[8]["montants"]) == (True, "a_lire", False, "absent"), liste[2])
+with patch("app.routers.rentabilite.get_current_user", return_value={**USER, "role": "fabrication"}):
+    check("Excel refusé à un opérateur", cli.get("/api/rentabilite/devis/2/fichier").status_code == 403)
 with patch("app.routers.rentabilite.get_current_user", return_value=dict(USER)):
     rep = cli.get("/api/rentabilite/devis/2/chiffrage").json()
     check("route chiffrage : lu depuis le fichier conservé",
