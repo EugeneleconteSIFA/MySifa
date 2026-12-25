@@ -524,10 +524,12 @@
     var h = c.w.bloc_info && c.w.bloc_info.historique;
     return !!(h && Object.keys(h).length);
   }
-  // Grand format : « graphique » (série MyProd), « liste » ou « courbe » (relevés).
+  // Grand format : « graphique » (série MyProd), « journee » (le jour en cours par
+  // quart d'heure), « liste » ou « courbe » (relevés).
   function modeGrand(c) {
     var bi = c.w.bloc_info || {};
     if ((bi.valeurs || []).some(function (v) { return v.serie; })) return "graphique";
+    if (bi.journee) return "journee";
     if (bi.liste && aHistorique(c)) return paramUrl(c.w.url_capture, "bloc_vue") === "courbe" ? "courbe" : "liste";
     if (bi.liste) return "liste";
     if (aHistorique(c)) return "courbe";
@@ -690,6 +692,44 @@
     mil.title = "Moyenne des jours travaillés sur " + b.vals.length + " jours";
     pied.appendChild(mil);
     pied.appendChild(span("", d1.slice(8, 10) + "/" + d1.slice(5, 7)));
+    g.appendChild(pied);
+    return g;
+  }
+
+  /* Le jour en cours, une barre par quart d'heure (source JOURNEES) : à l'arrêt,
+     un trait ; sans donnée, un vide. Seuil d'alerte en pointillé. */
+  function journee(c, it) {
+    var J = c.journee || {}, pts = J.points || [];
+    var g = document.createElement("div");
+    if (!pts.length) { g.appendChild(span("mac-li-vide", "Aucune production aujourd'hui.")); return g; }
+    var H = 96, L = 276, pas = Math.min(L / pts.length, 14), lb = Math.max(1.5, pas * 0.74);
+    var unite = it ? it.uniteLib : "";
+    var seuil = it && it.regle && (it.regle.op === "<" || it.regle.op === ">") ? nombre(it.regle.seuil) : null;
+    var max = Math.max.apply(null, pts.map(function (p) { return p.v || 0; }).concat([seuil || 0, 1])) * 1.08;
+    var svg = "";
+    pts.forEach(function (p, k) {
+      var x = k * pas, h = p.v ? Math.max(2, p.v / max * (H - 2)) : 2;
+      if (p.v != null) {
+        svg += '<rect x="' + (x + (pas - lb) / 2).toFixed(1) + '" y="' + (H - h).toFixed(1) + '" width="' + lb.toFixed(1) +
+          '" height="' + h.toFixed(1) + '" rx="1" fill="' + (p.v ? "var(--mac-a)" : "var(--border)") + '"/>';
+      }
+      svg += '<rect x="' + x.toFixed(1) + '" y="0" width="' + pas.toFixed(1) + '" height="' + H + '" fill="transparent"><title>' +
+        esc(p.h + " : " + (p.v == null ? "sans données" : p.v ? valeurUnite(p.v, unite) : "à l'arrêt")) + "</title></rect>";
+    });
+    if (seuil != null) {
+      var y = (H - seuil / max * (H - 2)).toFixed(1);
+      svg += '<line x1="0" y1="' + y + '" x2="' + L + '" y2="' + y + '" stroke="var(--danger)" stroke-width="1" stroke-dasharray="4 3"/>' +
+        '<text x="' + (L - 2) + '" y="' + Math.max(9, y - 3) + '" font-size="9" font-weight="600" fill="var(--danger)" text-anchor="end">Seuil</text>';
+    }
+    g.className = "mac-graph";
+    g.innerHTML = '<svg viewBox="0 0 ' + L + " " + H + '" role="img" aria-label="' + esc((it ? it.lib : "Valeur") + " par quart d'heure, de " + pts[0].h + " à " + J.fin) + '">' + svg + "</svg>";
+    var pied = document.createElement("div");
+    pied.className = "mac-graph-pied";
+    pied.appendChild(span("", pts[0].h));
+    var mil = span("", "Moyenne par quart d'heure");
+    mil.title = "Arrêts et calage compris";
+    pied.appendChild(mil);
+    pied.appendChild(span("", J.fin || ""));
     g.appendChild(pied);
     return g;
   }
@@ -1246,6 +1286,8 @@
         if (ih && c.releves) extra.appendChild(courbe(c, ih));
       } else if (mg === "liste" && c.liste) {
         extra.appendChild(liste(c));
+      } else if (mg === "journee" && c.journee) {
+        extra.appendChild(journee(c, items.filter(function (it) { return !it.texte; })[0]));
       }
     }
 
@@ -1377,6 +1419,12 @@
           c.serieCapture = c.w.url_capture;
           Promise.resolve().then(function () { return S_[c.w.bloc](ctx); })
             .then(function (r) { c.serie = r || null; afficherValeurs(c); }).catch(function () {});
+        }
+        var J_ = window.MySifaBlocsJournees || {};
+        if (taille(c) === "l" && modeGrand(c) === "journee" && typeof J_[c.w.bloc] === "function" && c.journeeCapture !== c.w.url_capture) {
+          c.journeeCapture = c.w.url_capture;
+          Promise.resolve().then(function () { return J_[c.w.bloc](ctx); })
+            .then(function (r) { c.journee = r || null; afficherValeurs(c); }).catch(function () {});
         }
         var pr = chargerReleves(c);
         if (pr) pr.then(function () { afficherValeurs(c); });
@@ -1513,8 +1561,8 @@
     var tailles = [["s", "Compact : une ligne, une seule valeur"], ["m", "Standard"]];
     if (w.bloc_info && w.bloc_info.grand) {
       var mg_ = (w.bloc_info.valeurs || []).some(function (v) { return v.serie; }) ? "graphique"
-        : (w.bloc_info.liste ? (aHistorique(c) ? "liste ou courbe" : "liste") : "courbe");
-      tailles.push(["l", { graphique: "Grand : graphique jour par jour", liste: "Grand : liste détaillée",
+        : w.bloc_info.journee ? "journee" : (w.bloc_info.liste ? (aHistorique(c) ? "liste ou courbe" : "liste") : "courbe");
+      tailles.push(["l", { graphique: "Grand : graphique jour par jour", journee: "Grand : la journée, quart d'heure par quart d'heure", liste: "Grand : liste détaillée",
                            "liste ou courbe": "Grand : liste détaillée ou courbe", courbe: "Grand : courbe jour par jour" }[mg_]]);
     }
     var hc = w.hauteur === "s" || w.hauteur === "l" ? w.hauteur : "m";
@@ -1942,6 +1990,12 @@
         c.liste = r || null;
       }).catch(function () { /* liste facultative */ }));
     }
+    var J_ = window.MySifaBlocsJournees || {};
+    if (taille(c) === "l" && modeGrand(c) === "journee" && typeof J_[c.w.bloc] === "function") {
+      attente.push(Promise.resolve().then(function () { return J_[c.w.bloc](ctx); }).then(function (r) {
+        c.journee = r || null;
+      }).catch(function () { /* graphique facultatif */ }));
+    }
     var p_ = chargerReleves(c);
     if (p_) attente.push(p_);
     if (attente.length) Promise.all(attente).then(function () { if (W.cartes[c.w.id]) afficherValeurs(c); });
@@ -2159,7 +2213,7 @@
       {
         icon: ICO('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
         title: "Personnaliser la colonne",
-        body: "<p><span class=\"mguide-hl\">Personnaliser</span> permet de <strong>glisser</strong> chaque indicateur à sa place. Sous chacun : trois boutons règlent la <strong>taille</strong> (compact sur une ligne, standard, grand avec graphique sur 30 jours ou liste quand le bloc en a), les curseurs changent les <strong>filtres</strong>, les <strong>valeurs</strong> et leurs alertes, le crayon le <strong>renomme</strong>. La corbeille, en haut de chaque indicateur, le supprime (deux clics). Le chevron au bord de la colonne la replie et la rouvre.</p>",
+        body: "<p><span class=\"mguide-hl\">Personnaliser</span> permet de <strong>glisser</strong> chaque indicateur à sa place. Sous chacun : trois boutons règlent la <strong>taille</strong> (compact sur une ligne, standard, grand avec graphique ou liste quand le bloc en a), les curseurs changent les <strong>filtres</strong>, les <strong>valeurs</strong> et leurs alertes, le crayon le <strong>renomme</strong>. La corbeille, en haut de chaque indicateur, le supprime (deux clics). Le chevron au bord de la colonne la replie et la rouvre.</p>",
         illu: SVG +
           '<rect x="80" y="10" width="180" height="130" rx="10" fill="var(--bg)" stroke="var(--border)"/>' +
           '<rect x="90" y="18" width="90" height="16" rx="5" fill="var(--card)" stroke="var(--border)"/><text x="135" y="29" font-size="7" fill="var(--text2)" text-anchor="middle">TABLEAUX DE BORD</text>' +

@@ -11092,7 +11092,7 @@ async function renderSettingsBlocsCapturables() {
     if (b.grand) {
       const aSerie = (b.valeurs || []).some(v => v.serie);
       const aHisto = b.historique && Object.keys(b.historique).length;
-      const lib = aSerie ? 'Grand · graphique' : (b.liste && aHisto) ? 'Grand · liste ou courbe' : b.liste ? 'Grand · liste' : 'Grand · courbe';
+      const lib = aSerie ? 'Grand · graphique' : b.journee ? 'Grand · journée' : (b.liste && aHisto) ? 'Grand · liste ou courbe' : b.liste ? 'Grand · liste' : 'Grand · courbe';
       p.push(pastille(lib, 'var(--accent)', 'Format grand proposé à la capture'));
     }
     const h = b.historique || {};

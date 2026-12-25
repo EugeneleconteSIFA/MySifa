@@ -147,13 +147,16 @@ class Bloc:
     # ((cle, sens), …). Ce sont des NIVEAUX (un état du jour), pas des flux :
     # grand format en courbe, avec la fourchette min–max de la journée.
     historique: tuple = ()
+    # Courbe du jour en cours, par quart d'heure (source JOURNEES) : pour une
+    # vitesse, qui ne s'additionne pas et n'a donc ni série ni niveau de 18 h.
+    journee: bool = False
     # Plus dessiné sur sa page : les indicateurs déjà épinglés continuent, lus
     # par leur source (obligatoire), mais on ne peut plus le capturer.
     retire: bool = False
 
     @property
     def grand(self) -> bool:
-        return bool(self.series) or self.liste or bool(self.historique)
+        return bool(self.series) or self.liste or self.journee or bool(self.historique)
 
 
 # Nom stable → bloc. Un nom ne change JAMAIS : pour renommer, créer le nouveau
@@ -285,6 +288,20 @@ BLOCS: dict[str, Bloc] = {
                  ("arrets", "Arrêts (min)")),
         acces="prod", retire=True,
         series=(("calage", "-"), ("production", "+"), ("arrets", "-")),
+    ),
+    # Tuiles de l'automate dans la carte machine : une par machine qui en a un.
+    "prod.ensemble.vitesse-machine": Bloc(
+        appli="prod", libelle="Vitesse", url="/prod?page=production", type="objet",
+        valeurs=(("vitesse", "Vitesse (m/min)"), ("etat", "État"),
+                 ("moyenne", "Moy. en marche (m/min)")),
+        textes=("etat",), tons=("etat",),
+        acces="prod", objet="machine", journee=True,
+    ),
+    "prod.ensemble.arrets-machine": Bloc(
+        appli="prod", libelle="Arrêts", url="/prod?page=production", type="objet",
+        valeurs=(("duree", "Temps d'arrêt du poste (min)"), ("nombre", "Arrêts"),
+                 ("sans-cause", "Sans cause")),
+        acces="prod", objet="machine", liste=True,
     ),
     # Mesures de l'automate, une carte par machine qui en a une.
     "prod.ensemble.donnees-machine": Bloc(
@@ -768,6 +785,8 @@ def erreurs_registre() -> list[str]:
                 errs.append(f"{nom} : historique {t!r} absent des valeurs, ou valeur texte")
             if sens not in SENS_HISTORIQUE:
                 errs.append(f"{nom} : sens d'historique {sens!r} invalide (+, - ou =)")
+        if b.journee and (b.series or b.liste or b.historique):
+            errs.append(f"{nom} : journee= exclut series=, liste= et historique= — un seul grand format")
         if b.series and b.historique:
             errs.append(f"{nom} : series= et historique= à la fois — un bloc a une série OU des relevés")
         for t, sens in b.series:

@@ -539,7 +539,8 @@
         for (var n = el; n && n !== document.body; n = n.parentElement) chemin.add(n);
       });
       var parents = [document.body];
-      chemin.forEach(function (n) { if (!n.classList.contains("mysifa-capturable")) parents.push(n); });
+      // Un bloc capturable reste lisible en entier, même s'il en contient un autre.
+      chemin.forEach(function (n) { if (!n.closest(".mysifa-capturable")) parents.push(n); });
       parents.forEach(function (p) {
         for (var i = 0; i < p.children.length; i++) {
           var c = p.children[i];
@@ -871,10 +872,11 @@
         var choisie = TAILLES.filter(function (t) { return t.k === etat.taille; })[0];
         var AIDES_GRAND = {
           graphique: "La carte et un graphique jour par jour sur la période choisie, avec le seuil d'alerte.",
+          journee: "La carte et la journée en cours, quart d'heure par quart d'heure.",
           liste: "La carte et la liste détaillée : les 5 premières lignes, les plus urgentes d'abord.",
           courbe: "La carte et la courbe jour par jour : la valeur relevée à 18 h, et en bande le minimum et le maximum de la journée."
         };
-        var modeG = aSerie ? "graphique" : deuxGrands ? etat.vue : bloc.liste ? "liste" : "courbe";
+        var modeG = aSerie ? "graphique" : bloc.journee ? "journee" : deuxGrands ? etat.vue : bloc.liste ? "liste" : "courbe";
         var aideGrand = AIDES_GRAND[modeG];
         h += '<div class="cap-lbl">Taille sur l\'accueil</div><div class="cap-choix" role="group" aria-label="Taille">' +
           tailles.map(function (t) {

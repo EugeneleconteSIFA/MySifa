@@ -9,7 +9,7 @@ Données machine côté utilisateurs : vue en direct et référentiel.
   POST  /api/machine/journal/qualifier           cause et contexte d'un arrêt (base machine)
   POST  /api/machine/journal/declarer            arrivée, départ ou dossier du conducteur
   POST  /api/machine/journal/declaration/retirer déclaration faite par erreur
-  GET   /api/machine/periode, /dossier           données machine des tableaux de bord MyProd
+  GET   /api/machine/periode, /dossier, /journee données machine des tableaux de bord MyProd
                                                  (vue globale de la production)
   GET   /api/machine/sources[?machine_id=]       sources et état du collecteur
   POST  /api/machine/sources                     nouvelle source (machine, adresse)
@@ -93,6 +93,13 @@ def dossier(request: Request, no_dossier: str):
     _vue_production(request)
     with get_db() as conn:
         return mp.dossier(conn, no_dossier)
+
+
+@router.get("/journee")
+def journee(request: Request, machine: str):
+    _vue_production(request)
+    with get_db() as conn:
+        return mp.journee(conn, machine)
 
 
 @router.get("/arrets")

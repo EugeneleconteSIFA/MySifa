@@ -95,6 +95,7 @@ def _bloc_public(nom: str, b: reg.Bloc) -> dict:
                     for c, l in b.valeurs],
         "liste": b.liste,
         "tableau": b.tableau,
+        "journee": b.journee,
         "grand": b.grand,
         # Relevés quotidiens : sens par valeur, grand format en courbe.
         "historique": {c: sens for c, sens in b.historique},
