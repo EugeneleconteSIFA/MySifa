@@ -11351,6 +11351,8 @@ function rentEtatLien(link){
 function rentLibelleEtat(lien, etat){
   if(etat === 'vert' && lien && lien.valide_par === 'auto:identique')
     return 'Validé automatiquement — format, laize, client et matière identiques';
+  if(etat === 'vert' && lien && lien.valide_par === 'auto:prix')
+    return 'Validé automatiquement — format, client et prix de la commande identiques';
   return RENT_ETAT_LIB[etat];
 }
 
@@ -11482,6 +11484,23 @@ function rentMenuDeroulant(o){
   return racine;
 }
 
+/* Sous chaque devis de la liste : ce qui concorde, ce qui diffère, ce qu'on
+   ignore. Un critère inconnu se dit : c'est lui qui explique une note moyenne. */
+var RENT_CRITERES = {
+  ok:      {signe:'✓', cls:'is-ok'},
+  non:     {signe:'≠', cls:'is-non'},
+  inconnu: {signe:'?', cls:'is-inconnu'},
+};
+function rentCriteres(criteres){
+  if(!criteres || !criteres.length) return null;
+  return h('div',{className:'rent-criteres'}, ...criteres.map(c => {
+    const e = RENT_CRITERES[c.etat] || RENT_CRITERES.inconnu;
+    const quoi = {ok:'concorde', non:'diffère', inconnu:'inconnu'}[c.etat] || '';
+    return h('span',{className:'rent-critere ' + e.cls,
+      title: c.cle + ' : ' + (c.detail || quoi)}, e.signe + ' ' + c.cle);
+  }));
+}
+
 /* Choisir le devis d'un dossier. Remplace le menu déroulant de sept cents
    devis, qu'on ne pouvait que faire défiler.
 
@@ -11570,7 +11589,8 @@ function rentSelecteurDevis(o){
             h('span',{className:'rent-choix-score ' + ton,
               title: s.motif ? 'Concordance : ' + s.motif : 'Aucun critère en commun avec le dossier'},
               score ? score + ' %' : '—')),
-          h('div',{className:'rent-choix-details', title:s.filename || ''}, details(s))));
+          h('div',{className:'rent-choix-details', title:s.filename || ''}, details(s)),
+          rentCriteres(s.criteres)));
       });
     }
     liste.hidden = false;
@@ -11595,7 +11615,10 @@ function rentSelecteurDevis(o){
     if(t !== jeton || document.activeElement !== champ) return;
     items = Array.isArray(r) ? r : [];
     actif = items.length ? 0 : -1;
-    peindreListe(q ? null : 'Les plus plausibles pour ce dossier');
+    // Sans devis rattaché, le moteur n'a rien trouvé d'assez sûr : ces lignes
+    // sont une aide à la recherche, pas des rattachements (retour du 25/12/2026).
+    peindreListe(q ? null : (courant ? 'Autres devis ressemblants'
+      : (items.some(s => s.criteres) ? 'Aucun devis sûr — voici les plus ressemblants' : null)));
   };
 
   const choisir = (id) => {

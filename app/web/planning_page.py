@@ -191,6 +191,10 @@ body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:1
 .dvp-item-tete{display:flex;align-items:center;gap:10px;min-width:0}
 .dvp-client{font-size:15px;font-weight:700;color:var(--text);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dvp-details{font-size:13px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dvp-criteres{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--text2)}
+.dvp-criteres .is-ok{color:var(--success)}
+.dvp-criteres .is-non{color:var(--danger)}
+.dvp-criteres .is-inconnu{color:var(--muted)}
 .dvp-tag{font-size:10px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
 .dvp-tag.is-rejete{color:var(--danger)}
 .dvp-score{font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px;font-variant-numeric:tabular-nums;flex-shrink:0}
@@ -2457,10 +2461,20 @@ function _devisPlanDetails(d){
     j.length===3?j[2]+"/"+j[1]+"/"+j[0]:null
   ].filter(Boolean).join(" · ");
 }
+// ✓ concorde, ≠ diffère, ? inconnu : même lecture que MyProd › Rentabilité.
+function _devisPlanCriteres(criteres){
+  if(!criteres||!criteres.length) return "";
+  const signes={ok:"✓",non:"≠",inconnu:"?"};
+  return `<span class="dvp-criteres">${criteres.map(c=>{
+    const etat=signes[c.etat]?c.etat:"inconnu";
+    return `<span class="is-${etat}" title="${escAttr(c.cle+(c.detail?" : "+c.detail:""))}">${signes[etat]} ${escHtml(c.cle)}</span>`;
+  }).join("")}</span>`;
+}
 function _devisPlanListe(){
   const st=_devisPlan; if(!st) return "";
   if(!st.sugg.length) return `<div class="dvp-vide">${st.q?"Aucun résultat pour « "+escHtml(st.q)+" »":"Aucun devis au format de ce dossier. Tape un client ou un nom de fichier."}</div>`;
-  return (st.q?"":`<div class="dvp-liste-t">Les plus plausibles pour ce dossier</div>`)+st.sugg.map(x=>{
+  const lieId=st.lien&&st.lien.devis_id;
+  return (st.q?"":`<div class="dvp-liste-t">${lieId?"Devis les plus ressemblants":"Aucun devis sûr — voici les plus ressemblants"}</div>`)+st.sugg.map(x=>{
     const sc=Math.round(Number(x.score)||0);
     const lie=Number(x.devis_id)===Number(st.lien&&st.lien.devis_id);
     const ton=x.contradiction?"contraire":(sc>=58?"fort":(sc>0?"moyen":"nul"));
@@ -2470,6 +2484,7 @@ function _devisPlanListe(){
         ${lie?`<span class="dvp-tag">lié</span>`:""}${x.rejete?`<span class="dvp-tag is-rejete">rejeté</span>`:""}
         <span class="dvp-score is-${ton}" title="${escAttr(x.motif?"Concordance : "+x.motif:"")}">${sc?sc+" %":"—"}</span></span>
       <span class="dvp-details">${escHtml(_devisPlanDetails(x))}</span>
+      ${_devisPlanCriteres(x.criteres)}
     </button>`;
   }).join("");
 }
@@ -2481,7 +2496,8 @@ function _devisPlanRendre(){
   const fm=s.format_l&&s.format_h?`${s.format_l}×${s.format_h} mm`:"";
   const lib=etat==="rouge"?"Aucun devis rattaché"
           :etat==="orange"?"Rattachement proposé — à confirmer"
-          :(l.valide_par==="auto:identique"?"Validé automatiquement — format, laize, client et matière identiques":"Rattaché et validé");
+          :l.valide_par==="auto:identique"?"Validé automatiquement — format, laize, client et matière identiques"
+          :l.valide_par==="auto:prix"?"Validé automatiquement — format, client et prix de la commande identiques":"Rattaché et validé";
   const actions=etat==="orange"
     ?`<button type="button" class="dvp-btn dvp-btn-plein" onclick="_devisPlanAction('valider')">Confirmer</button>
       <button type="button" class="dvp-btn dvp-btn-danger" onclick="_devisPlanAction('rejeter')">Rejeter</button>`
@@ -2570,7 +2586,7 @@ async function rafraichirBoutonDevis(id){
   const nomDevis=client?' : '+client:'';
   b.title=etat==='rouge'?'Aucun devis rattaché — ouvrir le rattachement'
         :etat==='orange'?'Devis proposé automatiquement, à confirmer'+nomDevis+(l.motif?' — '+l.motif:'')
-        :'Devis rattaché'+nomDevis+(l.valide_par==='auto:identique'?' (validé automatiquement)':'');
+        :'Devis rattaché'+nomDevis+(String(l.valide_par||'').startsWith('auto:')?' (validé automatiquement)':'');
 }
 
 function isAdmin(u){return u&&(u.role==="direction"||u.role==="administration"||u.role==="administration_ventes"||u.role==="administration_technique"||u.role==="superadmin");}

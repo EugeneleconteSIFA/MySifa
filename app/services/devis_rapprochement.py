@@ -330,8 +330,41 @@ def _score_client(cd: str, ce: str, nom: str) -> tuple[float, str]:
     return 0.0, ""
 
 
+def meme_client(a: str, b: str) -> bool:
+    """Deux noms normalisés qui désignent visiblement le même client."""
+    return _score_client(a, b, "")[0] > 0
+
+
+def meme_format(devis: dict, entree: dict) -> bool:
+    e = _cotes(entree.get("format_l"), entree.get("format_h"))
+    return any(_score_format(d, e)[0] > 0 for d in (
+        _cotes(devis.get("format_h"), devis.get("format_v")), cotes_du_nom(devis.get("filename"))))
+
+
+def meme_laize(devis: dict, entree: dict) -> bool:
+    return _score_laize(devis, entree)[0] > 0
+
+
+def _client_equivalent(cd: str, entree: dict) -> str:
+    """« decide », « prix » ou « » — voir `devis_clients_equivalents`."""
+    sources = {src for nom, src in (entree.get("clients_equivalents") or {}).items()
+               if cd and meme_client(cd, nom)}
+    return "decide" if "decide" in sources else ("prix" if sources else "")
+
+
 def _eur(n) -> str:
     return ("%.2f" % n).replace(".", ",") + " €"
+
+
+def tolerance_prix(vendu: dict, v: float) -> float:
+    """Le centime ; 0,5 % quand le prix vient d'une bobine, dont le tarif est
+    lui-même arrondi (18,80 € les 750 pour 25,02 € le mille au devis)."""
+    return max(0.0051, 0.005 * v) if v in (vendu.get("bobine") or {}) else 0.0051
+
+
+def _dit_prix(vendu: dict, v: float) -> str:
+    b = (vendu.get("bobine") or {}).get(v)
+    return _eur(v) + (" (%s)" % b if b else "")
 
 
 def _score_prix(devis: dict, entree: dict) -> tuple[float, str, bool | None]:
@@ -342,17 +375,17 @@ def _score_prix(devis: dict, entree: dict) -> tuple[float, str, bool | None]:
     vendu, chiffres = entree.get("prix_vendu") or {}, devis.get("prix_mille") or []
     if not vendu.get("prix") or not chiffres:
         return 0.0, "", None
-    egal = next((v for v in vendu["prix"] for c in chiffres if abs(v - c) <= 0.0051), None)
+    egal = next((v for v in vendu["prix"] for c in chiffres
+                 if abs(v - c) <= tolerance_prix(vendu, v)), None)
     if vendu.get("fort"):
         if egal is not None:
-            return POIDS_PRIX, "prix %s identique à la %s" % (_eur(egal), vendu["source"]) \
+            return POIDS_PRIX, "prix %s identique à la %s" % (_dit_prix(vendu, egal), vendu["source"]) \
                 if not vendu["source"].startswith("marché") \
-                else "prix %s identique au %s" % (_eur(egal), vendu["source"]), True
-        v = vendu["prix"][0]
-        proche = min(chiffres, key=lambda c: abs(c - v))
-        return 0.0, "prix différent : %s vendu, %s au devis" % (_eur(v), _eur(proche)), False
+                else "prix %s identique au %s" % (_dit_prix(vendu, egal), vendu["source"]), True
+        v, proche = min(((v, c) for v in vendu["prix"] for c in chiffres), key=lambda t: abs(t[0] - t[1]))
+        return 0.0, "prix différent : %s vendu, %s au devis" % (_dit_prix(vendu, v), _eur(proche)), False
     if egal is not None:
-        return POIDS_PRIX_ARTICLE, "prix %s du dernier achat de l'article" % _eur(egal), None
+        return POIDS_PRIX_ARTICLE, "prix %s du dernier achat de l'article" % _dit_prix(vendu, egal), None
     return 0.0, "", None
 
 
@@ -473,12 +506,21 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
     if s_format <= 0:
         return {"score": 0.0, "fond": 0.0, "motif": "", "format_ok": False,
                 "contradiction": False, "identique": False, "prix_egal": None,
-                "client_ok": False}
+                "client_ok": False, "client_deduit": False, "criteres": []}
 
     cd, ce = pd["car"], pe["car"]
     total, motifs = s_format, [m_format]
     s_papier, s_colle = _score_papier(cd, ce), _score_colle(cd, ce)
     s_client = _score_client(pd["client"], pe["client"], pe["nom"])
+    client_deduit = equivalent = False
+    if s_client[0] <= 0 and pe["client"]:
+        source = _client_equivalent(pd["client"], entree)
+        if source:
+            nom = (devis.get("client") or "").strip()
+            equivalent, client_deduit = True, source == "prix"
+            s_client = ((POIDS_CLIENT, "client %s = %s, d'après vos rattachements" % (pe["nom"], nom))
+                        if source == "decide" else
+                        (POIDS_CLIENT * 0.8, "client %s = %s, déduit de commandes au même prix" % (pe["nom"], nom)))
     s_laize = _score_laize(devis, entree)
     s_prix, m_prix, prix_egal = _score_prix(devis, entree)
     s_article = _score_article(devis, entree)
@@ -487,13 +529,16 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
         if motif:
             motifs.append(motif)
     contradiction = s_papier[0] < 0 or s_colle[0] < 0
+    # Un client équivalent ne valide qu'avec le prix : sous le nom du groupe, il
+    # y a souvent plusieurs papiers au même format (SNV / LDC, 2 erreurs sur 5).
     # « Même matière » : même famille, et même qualificatif quand l'OF en
     # porte un (thermique éco ≠ thermique pro ; « Couché » seul suffit).
     meme_matiere = bool(cd["famille"]) and cd["famille"] == ce["famille"] and bool(
         not ce["qualificatif"]
         or (cd["qualificatif"] and _prefixe_commun(cd["qualificatif"], ce["qualificatif"])))
     identique = (not contradiction and meme_matiere and s_laize[0] > 0
-                 and s_client[0] >= POIDS_CLIENT * 0.8 and prix_egal is not False)
+                 and s_client[0] >= POIDS_CLIENT * 0.8 and not equivalent
+                 and prix_egal is not False)
     utilises = {cd["famille"], cd["qualificatif"], *cd["colles"]}
     pts, motif = _score_mots(pd["mots"], pe["mots"], utilises)
     total += pts
@@ -513,7 +558,46 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
         "identique": identique,
         "prix_egal": prix_egal,
         "client_ok": s_client[0] > 0,
+        "client_deduit": client_deduit,
+        "criteres": _criteres(devis, entree, pd, pe, s_client, s_laize, s_papier, s_colle,
+                              m_prix, prix_egal),
     }
+
+
+def _criteres(devis, entree, pd, pe, s_client, s_laize, s_papier, s_colle, m_prix, prix_egal) -> list[dict]:
+    """Ce qui concorde, ce qui diffère, ce qu'on ignore — pour l'écran.
+
+    « inconnu » n'est pas un écart : l'information manque d'un côté, et le dire
+    évite de prendre un devis à 52 % pour un devis qui contredit le dossier."""
+    def dire(cle, pts, connu, ok="", non="", manque=""):
+        etat = "ok" if pts > 0 else ("non" if connu else "inconnu")
+        return {"cle": cle, "etat": etat, "detail": {"ok": ok, "non": non, "inconnu": manque}[etat]}
+
+    cd, ce = pd["car"], pe["car"]
+    ld, le = _nombre(devis.get("laize")), _nombre(entree.get("laize"))
+    vendu, chiffres = entree.get("prix_vendu") or {}, devis.get("prix_mille") or []
+    papier_ok = s_papier[0] if s_papier[1] else 0      # même famille, autre papier : un écart
+    mots = lambda c: " ".join(x for x in (c["famille"], c["qualificatif"]) if x)
+    prix = {"cle": "prix", "etat": "inconnu", "detail":
+            "aucun prix au mille dans RVGI" if not vendu.get("prix") else "aucun prix lu dans le devis"}
+    if m_prix:
+        prix = {"cle": "prix", "etat": "non" if prix_egal is False else "ok", "detail": m_prix}
+    elif vendu.get("prix") and chiffres:
+        prix["detail"] = "seul un achat antérieur de l'article est connu, à un autre prix"
+    return [
+        {"cle": "format", "etat": "ok", "detail": ""},
+        dire("client", s_client[0], pd["client"] and pe["client"], s_client[1],
+             "%s au dossier, %s au devis" % (pe["nom"], (devis.get("client") or "").strip()), "client non lu au devis"),
+        dire("laize", s_laize[0], ld and le, s_laize[1],
+             "%g au dossier, %g au devis" % (le or 0, ld or 0), "laize absente d'un côté"),
+        dire("papier", papier_ok, cd["famille"] and ce["famille"], s_papier[1],
+             "%s au dossier, %s au devis" % (mots(ce), mots(cd)),
+             "OF sans matière, ou pas encore lié" if not ce["famille"] else "papier non lu au devis"),
+        dire("colle", s_colle[0], cd["colles"] and ce["colle"], s_colle[1],
+             "%s au dossier, %s au devis" % (ce["colle"], " / ".join(cd["colles"])),
+             "OF sans colle, ou pas encore lié" if not ce["colle"] else "colle non lue au devis"),
+        prix,
+    ]
 
 
 # ── Versions successives d'un même devis ──────────────────────────
@@ -591,6 +675,8 @@ def classer_pour_entree(devis_rows, entree: dict, limite: int = 8,
             "identique": note["identique"],
             "prix_egal": note["prix_egal"],
             "client_ok": note["client_ok"],
+            "client_deduit": note["client_deduit"],
+            "criteres": note["criteres"],
         })
     classes.sort(key=lambda c: (-c["score"], -c["devis_id"]))
     return classes[:limite]
@@ -666,7 +752,7 @@ def proposer(devis_rows, entrees_rows, deja_liees, voc: dict | None = None,
         p = meilleur_devis(devis_rows, en, voc, rejets.get(eid))
         if p:
             raison = _doute_sur(par_id[p["devis_id"]], en)
-            doute = raison or p.get("ambigu") or p.get("contradiction")
+            doute = raison or p.get("client_deduit") or p.get("ambigu") or p.get("contradiction")
             au_prix = bool(p.get("prix_egal") and p.get("client_ok") and not doute)
             identique = bool(p.get("identique") and not doute)
             retenus.append({

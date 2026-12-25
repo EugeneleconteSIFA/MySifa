@@ -676,7 +676,22 @@ def _completer_rapprochement(conn, devis_rows: list, entrees: list) -> None:
     prix = dpc.prix_des_devis(conn)
     for d in devis_rows:
         d["prix_mille"] = prix.get(int(d["id"])) or []
-    vendus = dpc.charger(entrees)
+    # Les clients équivalents s'apprennent sur TOUT le planning, même quand on
+    # n'étudie qu'un dossier : il faut deux commandes pour en établir un.
+    planning = [dict(r) for r in conn.execute(_SQL_ENTREES_RAPPROCHEMENT + " WHERE m.actif = 1").fetchall()]
+    connus = {int(e["id"]) for e in planning}
+    planning += [dict(e) for e in entrees if int(e["id"]) not in connus]
+    vendus = dpc.charger(planning)
+    for e in planning:
+        e["prix_vendu"] = vendus.get(int(e["id"]))
+    from app.services import devis_clients_equivalents as equiv
+    humains = {int(r["planning_entry_id"]): int(r["devis_id"]) for r in conn.execute(
+        """SELECT planning_entry_id, devis_id FROM rent_links
+            WHERE devis_id IS NOT NULL
+              AND (COALESCE(origine, 'manuel') <> 'auto'
+                   OR (valide_at IS NOT NULL AND COALESCE(valide_par, '') NOT LIKE 'auto:%'))"""
+    ).fetchall()}
+    preuves_clients = equiv.preuves(devis_rows, planning, humains, _rejets(conn))
     memoire: dict = {}
     for r in conn.execute(
         """SELECT l.planning_entry_id AS eid, l.devis_id, e.ref_produit
@@ -689,6 +704,7 @@ def _completer_rapprochement(conn, devis_rows: list, entrees: list) -> None:
             memoire.setdefault(art, {}).setdefault(int(r["devis_id"]), set()).add(int(r["eid"]))
     for e in entrees:
         e["prix_vendu"] = vendus.get(int(e["id"]))
+        e["clients_equivalents"] = equiv.equivalents(e, preuves_clients)
         e["devis_article"] = {did for did, eids in memoire.get(dpc.article(e["ref_produit"]), {}).items()
                               if eids - {int(e["id"])}}
 
@@ -726,8 +742,9 @@ def rapprocher(conn) -> dict:
         if not avant or avant["devis_id"] != p["devis_id"]:
             nouvelles += 1
         # Même format, laize, client et matière — ou même format, client et
-        # prix que la commande : le rattachement naît validé. `valide_par` le dit, pour qu'on sache que personne ne l'a
-        # relu — « Détacher » reste possible comme sur toute liaison verte.
+        # prix que la commande : le rattachement naît validé. `valide_par` le
+        # dit, pour qu'on sache que personne ne l'a relu — « Détacher » reste
+        # possible comme sur toute liaison verte.
         valide = bool(p.get("valide"))
         validees += valide
         conn.execute(
