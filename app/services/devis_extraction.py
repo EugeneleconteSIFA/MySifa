@@ -431,6 +431,20 @@ def multiple_exact(a: float, b: float) -> bool:
     return k >= 2 and abs(grand - k * petit) < 1
 
 
+# En dessous, la quantité du nom et celle des calculs disent la même chose :
+# 2 850 000 annoncés et 3 000 000 calculés ne changent rien à la comparaison.
+ECART_QUANTITE_NEGLIGEABLE = 0.10
+
+
+def quantites_coherentes(a: float, b: float) -> bool:
+    """Deux quantités d'un devis qui ne méritent aucune remarque : égales,
+    multiples exactes l'une de l'autre, ou à moins de 10 % d'écart."""
+    a, b = float(a or 0), float(b or 0)
+    if a <= 0 or b <= 0:
+        return False
+    return multiple_exact(a, b) or (max(a, b) - min(a, b)) / max(a, b) <= ECART_QUANTITE_NEGLIGEABLE
+
+
 def _controles_paliers(donnees: dict, paliers: list) -> list[dict]:
     """Vérifie sur QUELLE quantité les temps du devis ont été calculés.
 
@@ -480,17 +494,20 @@ def _controles_paliers(donnees: dict, paliers: list) -> list[dict]:
     nom = str(donnees.get("filename") or "")
     for brut in _RE_QTE_NOM_FICHIER.findall(nom):
         val = float(brut.replace(".", ""))
-        if qte_calc > 0 and (abs(val - qte_calc) < 1 or multiple_exact(val, qte_calc)):
+        if quantites_coherentes(val, qte_calc):
             continue
         if any(abs(q - val) < 1 for q in quantites):
+            # Une information, plus un doute (25/12/2026) : la fiche de
+            # rentabilité ramène le devis à la quantité produite, personne n'a
+            # rien à corriger. 143 devis attendaient une relecture pour ça.
             alertes.append({
-                "niveau": "avertissement",
+                "niveau": "info",
                 "champs": ["qte_etiquettes"],
                 "court": (f"Fichier : {_fmt(val)} ex · calculs : {_fmt(qte_calc)} ex"),
                 "message": (
-                    f"Le nom du fichier annonce {_fmt(val)} ex, qui est bien un palier "
-                    f"du devis — mais les temps sont calculés pour {_fmt(qte_calc)} ex. "
-                    "Comparer la production réelle à ces temps fausserait l'écart."
+                    f"Le nom du fichier annonce {_fmt(val)} ex, les temps sont calculés "
+                    f"pour {_fmt(qte_calc)} ex. La fiche de rentabilité ramène le devis "
+                    "à la quantité du dossier."
                 ),
             })
             break

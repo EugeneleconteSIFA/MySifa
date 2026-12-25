@@ -328,6 +328,43 @@ with get_db() as conn:
 check("migration : note réduite à l'autre raison", r["note"] == "non lu : Vitesse devisée" and r["a_verifier"] == 1, dict(r))
 check("migration : alerte de quantité retirée", "4 320 000" not in r["coherence_json"], r["coherence_json"])
 
+print("13. Quantités : une information, plus une relecture")
+from app.services.devis_extraction import _controles_paliers, quantites_coherentes  # noqa: E402
+check("moins de 10 % d'écart : cohérent", quantites_coherentes(2850000, 3000000))
+check("2,5 millions contre 1 : signalé", not quantites_coherentes(2500000, 1000000))
+pal = [{"quantite": 2500000.0, "prix_mille": 3.0}, {"quantite": 1000000.0, "prix_mille": 4.0}]
+al = _controles_paliers({"qte_etiquettes": 1000000, "filename": "50x60 velin 2.500.000 01-12-2026.xlsx"}, pal)
+check("autre palier : information seulement", [a["niveau"] for a in al if a.get("court")] == ["info"], al)
+mig2 = importlib.import_module("app.core.migrations.2026_12_25_devis_alertes_quantite")
+LONG = ("Le nom du fichier annonce {} ex, qui est bien un palier du devis — mais les temps sont calculés pour {} ex. "
+        "Comparer la production réelle à ces temps fausserait l'écart.")
+CAS = {11: (LONG.format("6 000 000", "12 000 000"), None),
+       12: ("Fichier : 23 000 000 ex · calculs : 7 700 000 ex", LONG.format("23 000 000", "7 700 000")),
+       13: (LONG.format("800 000", "80 000") + " · non lu : Vitesse devisée", None),
+       14: ("non lu : Laize", None),
+       15: ("Fichier : 500 000 ex · calculs : 200 000 ex · Vitesse × temps ≠ métrage devisé (12 % d'écart)", None)}
+with get_db() as conn:
+    for i, (note, msg) in CAS.items():
+        co = json.dumps([{"niveau": "avertissement", "champs": ["qte_etiquettes"], "message": msg or note.split(" · ")[0]}],
+                        ensure_ascii=False)
+        conn.execute("INSERT INTO devis (id, filename, imported_at, a_verifier, note, coherence_json) "
+                     "VALUES (?, 'x.xlsx', '2026-12-25', 1, ?, ?)", (i, note, co))
+    conn.commit()
+    with contextlib.redirect_stdout(io.StringIO()):
+        mig2.appliquer(conn)
+        premier = [tuple(r) for r in conn.execute("SELECT id, a_verifier, note, coherence_json FROM devis ORDER BY id")]
+        mig2.appliquer(conn)
+        second = [tuple(r) for r in conn.execute("SELECT id, a_verifier, note, coherence_json FROM devis ORDER BY id")]
+    etat = {r[0]: r for r in premier}
+check("multiple exact, forme longue : plus à vérifier, plus de remarque",
+      etat[11][1:] == (0, "", "[]"), etat[11])
+check("autre palier : plus à vérifier, reste une information",
+      etat[12][1] == 0 and json.loads(etat[12][3])[0]["niveau"] == "info", etat[12])
+check("champ non lu : reste à vérifier pour ça seul", etat[13][1:3] == (1, "non lu : Vitesse devisée"), etat[13])
+check("devis sans remarque de quantité : intact", etat[14][1:3] == (1, "non lu : Laize"), etat[14])
+check("autre incohérence : reste à vérifier", etat[15][1] == 1 and etat[15][2].startswith("Vitesse"), etat[15])
+check("migration rejouable", premier == second)
+
 import shutil                                            # noqa: E402
 shutil.rmtree(dossier, ignore_errors=True)
 os.unlink(db)

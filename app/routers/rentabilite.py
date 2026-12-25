@@ -618,9 +618,10 @@ async def put_links(planning_entry_id: int, request: Request):
     return {"success": True}
 
 
-# Signature d'une validation faite par le moteur (format, laize, client et
-# matière identiques), distincte d'un e-mail : on sait que personne n'a relu.
-VALIDEUR_AUTO = "auto:identique"
+# Signature d'une validation faite par le moteur, distincte d'un e-mail : on
+# sait que personne n'a relu, et pourquoi le moteur était sûr — « identique »
+# (format, laize, client, matière) ou « prix » (format, client, prix vendu).
+VALIDEUR_AUTO = "auto:"
 
 _COLONNES_DEVIS_RAPPROCHEMENT = (
     "id, filename, client, date_devis, format_h, format_v, laize, "
@@ -631,7 +632,7 @@ _COLONNES_DEVIS_RAPPROCHEMENT = (
 # sert de date quand le créneau n'a pas de début prévu.
 _SQL_ENTREES_RAPPROCHEMENT = """
     SELECT e.id, e.client, e.description, e.ref_produit, e.reference,
-           e.format_l, e.format_h, e.laize, e.planned_start,
+           e.numero_of, e.format_l, e.format_h, e.laize, e.planned_start, e.planned_end,
            o.matiere AS matiere, o.adhesif_label AS adhesif
       FROM planning_entries e
       JOIN machines m ON m.id = e.machine_id
@@ -665,6 +666,33 @@ def _rejets(conn) -> dict:
     return out
 
 
+def _completer_rapprochement(conn, devis_rows: list, entrees: list) -> None:
+    """Ajoute aux lignes du moteur le prix au mille et la mémoire de l'article.
+
+    Le prix vendu vient de RVGI, en lecture. Un devis n'est « déjà rattaché à
+    l'article » que par une liaison décidée, et jamais par celle du dossier
+    lui-même : il se confirmerait tout seul."""
+    from app.services import devis_prix_commande as dpc
+    prix = dpc.prix_des_devis(conn)
+    for d in devis_rows:
+        d["prix_mille"] = prix.get(int(d["id"])) or []
+    vendus = dpc.charger(entrees)
+    memoire: dict = {}
+    for r in conn.execute(
+        """SELECT l.planning_entry_id AS eid, l.devis_id, e.ref_produit
+             FROM rent_links l JOIN planning_entries e ON e.id = l.planning_entry_id
+            WHERE l.devis_id IS NOT NULL
+              AND NOT (COALESCE(l.origine, 'manuel') = 'auto' AND l.valide_at IS NULL)"""
+    ).fetchall():
+        art = dpc.article(r["ref_produit"])
+        if art:
+            memoire.setdefault(art, {}).setdefault(int(r["devis_id"]), set()).add(int(r["eid"]))
+    for e in entrees:
+        e["prix_vendu"] = vendus.get(int(e["id"]))
+        e["devis_article"] = {did for did, eids in memoire.get(dpc.article(e["ref_produit"]), {}).items()
+                              if eids - {int(e["id"])}}
+
+
 def rapprocher(conn) -> dict:
     """Pose ou rafraîchit les propositions du moteur sur tout le planning.
 
@@ -686,6 +714,7 @@ def rapprocher(conn) -> dict:
     decides = [eid for eid, l in liens.items()
                if l["devis_id"] and (l["origine"] != "auto" or l["valide_at"])]
 
+    _completer_rapprochement(conn, devis_rows, entrees)
     propositions = proposer_rapprochements(
         devis_rows, entrees, decides, _vocabulaire(conn), _rejets(conn))
     proposees = {p["planning_entry_id"] for p in propositions}
@@ -696,8 +725,8 @@ def rapprocher(conn) -> dict:
         avant = liens.get(p["planning_entry_id"])
         if not avant or avant["devis_id"] != p["devis_id"]:
             nouvelles += 1
-        # Même format, laize, client et matière : le rattachement naît
-        # validé. `valide_par` le dit, pour qu'on sache que personne ne l'a
+        # Même format, laize, client et matière — ou même format, client et
+        # prix que la commande : le rattachement naît validé. `valide_par` le dit, pour qu'on sache que personne ne l'a
         # relu — « Détacher » reste possible comme sur toute liaison verte.
         valide = bool(p.get("valide"))
         validees += valide
@@ -711,7 +740,7 @@ def rapprocher(conn) -> dict:
                      origine='auto', score=excluded.score, motif=excluded.motif,
                      valide_par=excluded.valide_par, valide_at=excluded.valide_at""",
             (p["planning_entry_id"], p["devis_id"], now, p["score"], p["motif"],
-             VALIDEUR_AUTO if valide else None, now if valide else None),
+             VALIDEUR_AUTO + (p.get("valide_par") or "identique") if valide else None, now if valide else None),
         )
     retirees = 0
     for eid, l in liens.items():
@@ -776,13 +805,15 @@ def devis_suggeres(planning_entry_id: int, request: Request, limit: int = 8, q: 
         ).fetchall()]
         voc = _vocabulaire(conn)
         rejetes = _rejets(conn).get(planning_entry_id, set())
+        entree = dict(entree)
+        _completer_rapprochement(conn, devis_rows, [entree])
 
     limite = max(1, min(int(limit or 8), 40))
     mots = [m for m in normaliser_recherche(q).split() if m]
     if mots:
         devis_rows = [d for d in devis_rows
                       if all(m in normaliser_recherche(_texte_devis(d)) for m in mots)]
-        classes = classer_devis_pour_entree(devis_rows, dict(entree), len(devis_rows), voc)
+        classes = classer_devis_pour_entree(devis_rows, entree, len(devis_rows), voc)
         notes = {c["devis_id"]: c for c in classes}
         # Meilleure concordance d'abord ; à concordance égale, le plus récent.
         devis_rows.sort(key=lambda d: str(d.get("date_devis") or ""), reverse=True)
@@ -791,7 +822,7 @@ def devis_suggeres(planning_entry_id: int, request: Request, limit: int = 8, q: 
                                                "fond": 0.0, "motif": ""}
                    for d in devis_rows[:limite]]
     else:
-        classes = classer_devis_pour_entree(devis_rows, dict(entree), limite, voc)
+        classes = classer_devis_pour_entree(devis_rows, entree, limite, voc)
 
     par_id = {int(d["id"]): d for d in devis_rows}
     # Étiquettes par rouleau : lues dans le classeur, sinon le « B3500 » du nom.
@@ -1795,11 +1826,11 @@ def _alertes_lecture_devis(devis, socle: dict, indicateurs: dict, controles: lis
     # Contrôles posés à la lecture : les AVERTISSEMENTS seulement — les
     # informations (« le devis chiffre trois quantités ») chargeaient l'écran
     # sans rien demander. Une quantité de fichier qui est un multiple exact de
-    # celle des calculs n'est pas une incohérence (multiple_exact).
-    from app.services.devis_extraction import multiple_exact, _RE_QTE_NOM_FICHIER
+    # celle des calculs n'est pas une incohérence (quantites_coherentes).
+    from app.services.devis_extraction import quantites_coherentes, _RE_QTE_NOM_FICHIER
     qte_calc = float(socle.get("qte_etiquettes") or 0)
     qtes_fichier = [float(b.replace(".", "")) for b in _RE_QTE_NOM_FICHIER.findall(_texte(devis, "filename", ""))]
-    quantite_coherente = any(multiple_exact(q, qte_calc) for q in qtes_fichier)
+    quantite_coherente = any(quantites_coherentes(q, qte_calc) for q in qtes_fichier)
     courts = set()
     try:
         for c in json.loads(_texte(devis, "coherence_json", "[]") or "[]"):
