@@ -210,6 +210,85 @@ with get_db() as conn:
     check("règle seedée active pour le superadmin", (regle.get("actif"), regle.get("roles")),
           (True, ["superadmin"]))
 
+print("\n9. Prix au mille, article, format du nom, client dans un autre ordre")
+# `evaluer` garde sa lecture dans la ligne elle-même : une copie modifiée doit
+# repartir sans elle, comme une ligne fraîche de la base.
+ENTREE = {k: v for k, v in ENTREE.items() if not k.startswith("_")}
+from app.services import devis_prix_commande as dpc       # noqa: E402
+from app.services.devis_rapprochement import cotes_du_nom, proposer  # noqa: E402
+
+check("format lu dans le nom", cotes_du_nom("65x65 couché permanent 05-08-2026.xlsx"), [65.0, 65.0])
+check("rond lu dans le nom", cotes_du_nom("38 mm RONDS Couché permanent.xlsx"), [38.0, 38.0])
+check("quantité et date ne font pas un format", cotes_du_nom("velin 3.705.000 12-10-2026.xlsx"), [])
+check("article malgré le conditionnement", dpc.article("1153/0005 - box de 510 000"), ("1153", "5"))
+check("marchés abrégés", dpc.marches("M. 784 + M. 795 - L1", "M760 + Stock", "Marché 798- L3"),
+      ["784", "795", "760", "798"])
+check("une machine n'est pas un marché", dpc.marches("9932980 - L12", "PP M76 B5000"), [])
+
+TARIFS = [
+    {"origine": "commande", "numero": "9932980", "article": ("954", "110"), "prix": 3.26, "jour": "2026-12-01"},
+    {"origine": "marché", "numero": "798", "article": ("1068", "5"), "prix": 3.82, "jour": "2026-11-25"},
+    {"origine": "commande", "numero": "9930001", "article": ("1153", "5"), "prix": 4.0, "jour": "2026-01-05"},
+    {"origine": "commande", "numero": "9930002", "article": ("1153", "5"), "prix": 4.2, "jour": "2026-06-05"},
+    {"origine": "commande", "numero": "9930003", "article": ("1153", "5"), "prix": 9.9, "jour": "2027-01-05"}]
+px = dpc.prix_des_dossiers([
+    {"id": 1, "reference": "9932980 - L12", "ref_produit": "954/0110"},
+    {"id": 2, "reference": "Marché 798 - L1", "ref_produit": "1068/0005"},
+    {"id": 3, "reference": "Stock 1153/0005", "ref_produit": "1153/0005 - box", "planned_start": "2026-12-01"},
+    {"id": 4, "reference": "9932980 - L13", "ref_produit": "954/0999"}], TARIFS)
+check("prix de la commande, sur l'article", (px[1]["prix"], px[1]["fort"]), ([3.26], True))
+check("prix du marché", (px[2]["prix"], px[2]["source"]), ([3.82], "marché 798"))
+check("stock : dernier prix AVANT la production, indice faible", (px[3]["prix"], px[3]["fort"]), ([4.2], False))
+check("article inconnu : aucun prix", 4 in px, False)
+
+E65 = {"id": 1, "client": "NANOTERA/MONOPRIX", "format_l": 65, "format_h": 65, "laize": 510,
+       "planned_start": "2026-12-10", "prix_vendu": px[1]}
+
+
+def nano(i, fichier, prix, dt, **k):
+    return {"id": i, "filename": fichier, "client": "Nanotera - Elpev", "format_h": 64, "format_v": 64,
+            "laize": 510, "date_devis": dt, "prix_mille": prix, **k}
+
+
+n1 = nano(1, "65x65 couché permanent 7 séries 1.435.000 05-08-2026.xlsx", [4.78, 5.02], "2026-08-05")
+n2 = nano(2, "65x65 couché permanent 7 séries 5.460.000 20-11-2026.xlsx", [3.11, 3.26, 3.43], "2026-11-20")
+r = proposer([n1, n2], [E65], [], VOC)
+check("65×65 du nom, 64×64 du classeur : le devis au bon prix, validé",
+      (r[0]["devis_id"], r[0]["valide"], r[0]["valide_par"]), (2, True, "prix"))
+r = proposer([n1], [E65], [], VOC)
+check("prix différent : jamais validé, et le motif le dit",
+      (r[0]["valide"], "prix différent : 3,26 € vendu, 3,43" in r[0]["motif"] or "3,26 € vendu" in r[0]["motif"])
+      if r else (False, True), (False, True))
+b2 = devis(40, "50x60 mm thermique pro permanent 12-10-2026.xlsx", prix_mille=[9.0])
+e2p = {**ENTREE, "prix_vendu": {"prix": [5.0], "fort": True, "source": "commande 9930000", "jour": "2026-10-13"}}
+B2 = dict(b2)
+r = proposer([dict(B2)], [dict(e2p)], [], VOC)
+check("tout identique sauf le prix : proposé, plus validé", (bool(r), r[0]["valide"]), (True, False))
+r = proposer([{**B2, "client": "Bricorama", "prix_mille": [5.0]}], [dict(e2p)], [], VOC)
+check("même prix mais autre client : pas validé", r[0]["valide"], False)
+r = proposer([{**B2, "prix_mille": [5.0]}, devis(41, "Correction 50x60 mm thermique pro permanent 12-10-2026.xlsx",
+             prix_mille=[5.0])], [dict(e2p)], [], VOC)
+check("deux fichiers différents au même prix : proposé, pas validé", (len(r), r[0]["valide"]), (1, False))
+r = proposer([{**B2, "filename": "50x60 mm thermique pro enlevable 12-10-2026.xlsx", "prix_mille": [5.0]}],
+             [dict(e2p)], [], VOC)
+check("bon prix mais colle contraire : proposé, pas validé", (len(r), bool(r) and r[0]["valide"]), (1, False))
+r = proposer([{**B2, "prix_mille": [5.0], "date_devis": "2026-12-01"}], [dict(e2p)], [], VOC)
+check("devis fait bien après la commande : proposé, pas validé",
+      (r[0]["valide"], "après la commande" in r[0]["motif"]), (False, True))
+r = proposer([{**B2, "prix_mille": [5.0], "filename": "50x160 mm thermique pro permanent 12-10-2026.xlsx"}],
+             [dict(e2p)], [], VOC)
+check("nom et classeur en désaccord sur le format : pas validé", r[0]["valide"], False)
+faible = {**e2p, "prix_vendu": {**e2p["prix_vendu"], "fort": False}}
+check("prix d'un achat antérieur : appoint, ne valide rien",
+      evaluer({**B2, "prix_mille": [5.0]}, faible, VOC)["prix_egal"], None)
+mc = {**ENTREE, "client": "ARRIVE - Maitre coq"}
+check("mêmes mots, autre ordre : même client",
+      evaluer(devis(42, "50x60.xlsx", client="Maitre Coq - Arrivé SAS"), mc, VOC)["client_ok"], True)
+check("un seul mot commun : pas le même client",
+      evaluer(devis(43, "50x60.xlsx", client="Carrefour France"), {**ENTREE, "client": "GLS France"}, VOC)["client_ok"], False)
+avec = evaluer(dict(B2), {**ENTREE, "devis_article": {40}}, VOC)
+check("article déjà rattaché à ce devis : dit dans le motif", "déjà rattaché" in avec["motif"], True)
+
 print()
 if FAIL:
     print(f"ÉCHEC — {len(FAIL)} contrôle(s) en défaut")

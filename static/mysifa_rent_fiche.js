@@ -243,7 +243,7 @@
         {titre: 'Provisoire', note: raison.charAt(0).toUpperCase() + raison.slice(1)}));
     } else {
       tete.appendChild(infobulle(el('span', 'rf-etat rf-etat-ok', 'Complet'),
-        {titre: 'Complet', lignes: [['Production', 'terminée'], ['Matière', 'déstockée'], ['Facture', 'RVGI']]}));
+        {titre: 'Complet', lignes: [['Production', 'terminée'], ['Matière', 'déstockée'], ['Facture', f.prix_estime ? 'aucune (stock), prix estimé' : 'RVGI']]}));
     }
     racine.appendChild(tete);
 

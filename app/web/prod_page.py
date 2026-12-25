@@ -159,9 +159,9 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_confirm.js?v=4"></script>
 <!-- Fiche rentabilite d'un dossier, devise contre reel (Pilotage de Rentabilite) -->
 <link rel="stylesheet" href="/static/mysifa_rent_fiche.css?v=8">
-<script src="/static/mysifa_rent_fiche.js?v=5"></script>
+<script src="/static/mysifa_rent_fiche.js?v=6"></script>
 <!-- Rentabilite > Tableau de bord (nuage MB x cout horaire, causes, liste) -->
-<script src="/static/mysifa_rent_tableau.js?v=7"></script>
+<script src="/static/mysifa_rent_tableau.js?v=8"></script>
 <!-- Rentabilite > lecture d'un devis : resultat, chaine du classeur, sensibilite -->
 <script src="/static/mysifa_rent_devis.js?v=3"></script>
 <!-- MyProd › Outils : parc d'outils par nature (plaques, magnetiques, cliches…) (avant le coeur : il charge les natures au demarrage) -->

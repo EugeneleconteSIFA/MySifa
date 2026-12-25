@@ -277,6 +277,46 @@ check("provisoire, il manque la facture", f["etat"] == "provisoire" and f["manqu
 pv = next(p for p in f["parametres"] if p["parametre"] == "Prix de vente")
 check("PV estimé depuis le devis", pv["source"].startswith("estimé") and pv["reel"] == 6756, pv)
 
+print("4 bis. Production pour le stock : prix facturé de l'article")
+e = sqlite3.connect(erp)
+e.executescript("""
+INSERT INTO vte_entete VALUES (26120001, 0, '2026-11-20 09:00');
+INSERT INTO vte_ligne VALUES (26120001, 0, 9939999, 1, '185', '0009', 'x', 100000, 12.0, 1200.0, '11');
+INSERT INTO vte_entete VALUES (26050001, 0, '2026-05-20 09:00');
+INSERT INTO vte_ligne VALUES (26050001, 0, 9930500, 1, '185', '0009', 'x', 100000, 10.0, 1000.0, '11');
+""")
+e.commit()
+e.close()
+from app.services.rentabilite_reel import prix_facture_article  # noqa: E402
+px = prix_facture_article("185/0009 - box", "2026-11-09")
+check("facture la plus proche de la production", px == {"facture": "26120001", "date": "2026-11-20", "prix_mille": 12.0}, px)
+check("article jamais facturé : rien", prix_facture_article("185/0010", "2026-11-09") is None)
+check("facture trop ancienne : rien", prix_facture_article("185/0009", "2029-01-01") is None)
+with get_db() as conn:
+    avant = tuple(conn.execute("SELECT reference, numero_of, planned_end FROM planning_entries WHERE id=707").fetchone())
+    conn.execute("INSERT OR IGNORE INTO rent_prod_links (planning_entry_id, no_dossier) VALUES (707, '9932862')")
+    conn.execute("UPDATE planning_entries SET reference='Stock 185/0009', numero_of='', planned_end='2026-11-09T16:54:00' WHERE id=707")
+    # Les saisies gardent leur numéro dans la réalité : ici on le retire aussi.
+    conn.execute("UPDATE production_data SET no_dossier='Stock 185/0009' WHERE no_dossier='9932862'")
+    conn.execute("DELETE FROM rent_prod_links WHERE planning_entry_id=707")
+    f = fiche_rentabilite(conn, 707)
+    pv = next(p for p in f["parametres"] if p["parametre"] == "Prix de vente")
+    check("stock : jugé, 600 000 ex à 12 €", pv["reel"] == 7200 and "facture" not in f["manque"], (pv, f["manque"]))
+    check("stock : prix estimé signalé", (f["prix_estime"] or {}).get("prix_mille") == 12.0
+          and any("production pour le stock" in a["message"] for a in f["alertes"]), f["alertes"])
+    conn.execute("UPDATE planning_entries SET reference='M760 + Stock' WHERE id=707")
+    conn.execute("UPDATE production_data SET no_dossier='M760 + Stock' WHERE no_dossier='Stock 185/0009'")
+    f = fiche_rentabilite(conn, 707)
+    check("marché : attend toujours sa facture", f["prix_estime"] is None and "facture" in f["manque"], f["manque"])
+    conn.rollback()
+    check("jeu de test rétabli", tuple(conn.execute(
+        "SELECT reference, numero_of, planned_end FROM planning_entries WHERE id=707").fetchone()) == avant)
+e = sqlite3.connect(erp)
+e.execute("DELETE FROM vte_ligne")
+e.execute("DELETE FROM vte_entete WHERE numero IN (26120001, 26050001)")
+e.commit()
+e.close()
+
 print("5. Tableau de bord")
 from datetime import date                                # noqa: E402
 from app.services.rentabilite_reel import bornes_periode, tableau_de_bord  # noqa: E402

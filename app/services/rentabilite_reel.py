@@ -6,6 +6,10 @@ facturé (arbitrage d'Eugène du 20/11/2026 — pas de temps réel, la rigueur
 d'abord). Avant, la fiche se calcule quand même, marquée « provisoire », et
 dit ce qui manque.
 
+Une production pour le STOCK n'a pas de commande, donc jamais de facture : elle
+se juge au prix facturé du même article à la date la plus proche, et le dit
+partout (« prix estimé », décision du 25/12/2026).
+
 D'OÙ VIENT CHAQUE CHIFFRE
 
 - Temps et métrage : `_reel_depuis_saisies` du router Rentabilité, qui appelle
@@ -37,6 +41,7 @@ from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_parametres
 from app.services.devis_chiffrage import prix_m2_retenu
+from app.services.devis_prix_commande import marches
 from app.services.rentabilite_calcul import (
     EntreesReelles, Fourchette, calcul_devis, calcul_reel, cascade_cout_horaire,
     cascade_marge, controler_devis, croiser_surfaces, redevise_laize, verdict,
@@ -290,6 +295,42 @@ def factures_rvgi(racines, ref_produit: Optional[str]) -> Optional[dict]:
     }
 
 
+# Une production pour le stock n'a ni commande ni facture. Au-delà d'un an, un
+# prix facturé ne dit plus ce que valent les étiquettes d'aujourd'hui.
+PRIX_STOCK_JOURS_MAX = 365
+
+
+def prix_facture_article(ref_produit, jour: Optional[str]) -> Optional[dict]:
+    """Le prix au mille facturé pour l'article, à la date la plus proche de `jour`.
+
+    Sert aux productions pour le stock. Les étiquettes se vendent souvent dans
+    les jours qui suivent : la facture la plus proche, avant ou après. None
+    quand l'article n'a rien au mille dans l'année, ou sans miroir RVGI."""
+    from app.services import devis_prix_commande as dpc, erp_mirror
+    art = dpc.article(ref_produit)
+    if not art or not jour or not erp_mirror.miroir_present():
+        return None
+    with erp_mirror.get_erp_db() as erp:
+        rows = erp.execute(
+            """SELECT l.numero, l.code1, l.code2, substr(e.amjf,1,10) AS jour,
+                      SUM(l.htn) AS ht, SUM(l.qte) AS qte,
+                      ABS(julianday(substr(e.amjf,1,10)) - julianday(?)) AS ecart
+                 FROM vte_ligne l
+                 JOIN vte_entete e ON e.numero = l.numero AND e.corbeille = 0
+                WHERE l.corbeille = 0 AND TRIM(l.cuv) = ? AND l.htn > 0 AND l.qte > 0
+                  AND LTRIM(TRIM(l.code1), '0') = ?
+                GROUP BY l.numero, l.code1, l.code2
+               HAVING ecart <= ?
+                ORDER BY ecart, l.numero DESC""",
+            (jour[:10], dpc.UNITE_MILLE, art[0], PRIX_STOCK_JOURS_MAX),
+        ).fetchall()
+    for r in rows:
+        if dpc.article(f"{str(r['code1']).strip()}/{str(r['code2']).strip()}") == art:
+            return {"facture": str(r["numero"]), "date": r["jour"],
+                    "prix_mille": round(_f(r["ht"]) / _f(r["qte"]) * 1000.0, 2)}
+    return None
+
+
 def pv_au_produit(montant: float, qte_facturee: Optional[float], part: float,
                   qte_produite: float) -> tuple[float, Optional[float]]:
     """Part de la facture qui revient aux étiquettes produites par ce créneau.
@@ -473,6 +514,11 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     qte_devis = _f(devis["qte_etiquettes"])
     facture = bool(fact and fact["montant"] > 0)
     prorata = 1.0
+    # Ni commande ni marché : produit pour le stock, aucune facture ne viendra.
+    prix_estime = stock = None
+    if not facture and not racines and qte_prod > 0 and not marche \
+            and not marches(entree["reference"], entree["numero_of"]):
+        stock = prix_facture_article(entree["ref_produit"], str(entree["planned_end"] or entree["updated_at"] or ""))
     if facture:
         pv, facturees = pv_au_produit(fact["montant"], fact["qte_ex"], part, qte_prod)
         source_pv = "facture RVGI" + (f" · {part * 100:.0f} % de la commande" if part < 0.999 else "")
@@ -483,6 +529,15 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                 "ou d'un autre dossier, le prix de vente est ramené aux étiquettes produites.".replace(",", " ")})
         if marche and fact["qte_ex"] and qte_prod > 0:
             prorata = min(1.0, fact["qte_ex"] * part / qte_prod)
+    elif stock:
+        prix_estime = stock
+        pv = stock["prix_mille"] * qte_prod / 1000.0
+        le = "/".join(reversed(stock["date"].split("-")))
+        prix = f"{stock['prix_mille']:.2f}".replace(".", ",")
+        source_pv = f"estimé : {prix} €/mille facturés le {le}"
+        alertes.append({"niveau": "info", "message":
+            f"Dossier sans commande (production pour le stock) : prix de vente estimé à {prix} €/mille, le prix de la facture "
+            f"{stock['facture']} du {le} pour le même article."})
     else:
         base = min(qte_prod, qte_devis) if qte_devis else qte_prod
         pv = _f(v["prix_vente"]) / qte_devis * base if qte_devis else _f(v["prix_vente"])
@@ -531,7 +586,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         seuils["mb_pct"], seuils["cout_horaire"])
 
     manque = [m for m, ok in (("production terminée", produit), ("matière déstockée", destocke),
-                              ("facture", facture)) if not ok]
+                              ("facture", facture or bool(prix_estime))) if not ok]
     provisoire = bool(manque) or prorata < 0.999
     if marche and prorata < 0.999:
         alertes.append({"niveau": "info",
@@ -609,6 +664,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "raisons": raisons,
         "ramene": round(k, 4),
         "manque": manque,
+        "prix_estime": prix_estime,
         "marche": marche,
         "dossiers": dossiers,
         "racine": racine,
@@ -759,6 +815,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "reference": f.get("reference"), "client": f.get("client"),
         "machine": f.get("machine"), "format": f.get("format"),
         "etat": f.get("etat"), "manque": f.get("manque") or [],
+        "prix_estime": f.get("prix_estime"),
         "verdict": f.get("verdict") or {},
         "mb_pct": reel.get("mb_pct"), "cout_horaire": reel.get("cout_horaire"),
         "marge_brute": (reel.get("marge_brute") or {}).get("probable"),
@@ -878,6 +935,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "reference": cle.replace("+", " · ") if cle[:2] == "99" else tete.get("reference"),
             "client": tete.get("client"), "machine": " · ".join(machines), "format": tete.get("format"),
             "etat": etat, "manque": manque,
+            "prix_estime": next((m["prix_estime"] for m in ms if m.get("prix_estime")), None),
             "verdict": verdict(mb_pct, eh, seuils["mb_pct"], seuils["cout_horaire"]) if (mb_pct and eh) else {},
             "mb_pct": mb_pct, "cout_horaire": eh,
             "marge_brute": round(mbf.probable, 2) if mbf else None,

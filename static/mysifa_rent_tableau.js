@@ -611,6 +611,12 @@
         bulle(qui.appendChild(el('span', 'rt-modifie', 'modifié')),
           {titre: 'Changé par rapport au devis', note: l.modifies.join(', ')});
       }
+      if (l.prix_estime) {
+        bulle(qui.appendChild(el('span', 'rt-modifie', 'prix estimé')),
+          {titre: 'Prix de vente estimé', note: 'Production pour le stock, sans facture à elle. '
+            + String(l.prix_estime.prix_mille).replace('.', ',') + ' €/mille, prix facturé le '
+            + l.prix_estime.date.split('-').reverse().join('/') + ' pour le même article.'});
+      }
       r.appendChild(qui);
       r.appendChild(mini(l.mb_pct, enfant ? null : l.devis_mb_pct, S.mb_pct, Math.min(0, S.mb_pct - 30), S.mb_pct + 30, '%', 1));
       r.appendChild(mini(l.cout_horaire, enfant ? null : l.devis_cout_horaire, S.cout_horaire, 0, ehMax, '€/h', 0));
