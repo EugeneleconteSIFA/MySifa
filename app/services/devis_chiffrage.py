@@ -195,15 +195,36 @@ def chemin_fichier(fichier_chemin: Optional[str]) -> Optional[str]:
     """Le chemin réel du classeur conservé, ou None s'il n'existe plus.
 
     `_conserver_fichier` enregistre un NOM relatif au dossier des devis
-    (`DEVIS_UPLOAD_DIR`) ; un chemin absolu reste accepté.
+    (`DEVIS_UPLOAD_DIR`). Seul ce nom compte, et seulement une extension de
+    devis : le fichier se télécharge, et la colonne est écrite depuis une
+    requête — un chemin absolu ouvrirait n'importe quel fichier du serveur.
     """
-    nom = str(fichier_chemin or "").strip()
-    if not nom:
+    from config import DEVIS_EXTENSIONS_ACCEPTEES, DEVIS_UPLOAD_DIR
+    nom = os.path.basename(str(fichier_chemin or "").strip().replace("\\", "/"))
+    if nom.lower().rsplit(".", 1)[-1] not in DEVIS_EXTENSIONS_ACCEPTEES:
         return None
-    if not os.path.isabs(nom):
-        from config import DEVIS_UPLOAD_DIR
-        nom = os.path.join(DEVIS_UPLOAD_DIR, os.path.basename(nom))
-    return nom if os.path.isfile(nom) else None
+    chemin = os.path.join(DEVIS_UPLOAD_DIR, nom)
+    return chemin if os.path.isfile(chemin) else None
+
+
+def etat_montants(ch_existe: bool, prix_vente, present: bool) -> str:
+    """« lus », « illisibles » (classeur ouvert, montants introuvables),
+    « absent » (plus de fichier) ou « a_lire »."""
+    if prix_vente is not None:
+        return "lus"
+    if ch_existe:
+        return "illisibles"
+    return "a_lire" if present else "absent"
+
+
+def pourquoi_sans_montants(ch: Optional[dict], present: bool) -> str:
+    etat = etat_montants(ch is not None, None, present)
+    if etat == "illisibles":
+        raison = " ".join((ch or {}).get("erreurs") or []) or "Le prix de vente (« Budget ») est introuvable."
+        return "Montants du devis illisibles. " + raison
+    if etat == "absent":
+        return "Montants du devis inconnus : son fichier n'est plus sur le serveur."
+    return "Les montants du devis ne sont pas encore lus."
 
 
 def relire_depuis_fichier(conn, devis_id: int) -> Optional[dict]:
@@ -237,4 +258,8 @@ def chiffrage_du_devis(conn, devis_id: int) -> Optional[dict]:
         sources = json.loads(row["sources_json"] or "{}")
     except (TypeError, ValueError):
         sources = {}
-    return {"valeurs": valeurs, "sources": sources, "lu_at": row["lu_at"]}
+    try:
+        erreurs = json.loads(row["erreurs_json"] or "[]")
+    except (TypeError, ValueError):
+        erreurs = []
+    return {"valeurs": valeurs, "sources": sources, "erreurs": erreurs, "lu_at": row["lu_at"]}

@@ -39,7 +39,7 @@ des appels restent à facturer.
 import re
 from typing import Optional
 
-from app.services import devis_chiffrage, rentabilite_parametres
+from app.services import devis_chiffrage, rentabilite_parametres, rentabilite_verification
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_prix_commande import marches
 from app.services.rentabilite_calcul import (
@@ -232,6 +232,13 @@ def consommations_mystock(conn, entree_id: int, dossiers: list[str]) -> list[dic
             "surface_m2": round(surface, 2) if surface is not None else None,
             "valeur": round(valeur, 2),
             "sans_prix": valeur == 0,
+            # De quoi refaire la ligne à la main.
+            "ml_bobine": _f(r["ml_bobine"]) or None if cat in CATEGORIES_LAIZEES else None,
+            "prix": prix if cat in CATEGORIES_LAIZEES else _f(r["prix_unitaire"]),
+            "unite_prix": "€/m²" if cat in CATEGORIES_LAIZEES else "€/" + ("kg" if cat == "adhesif" else "unité"),
+            "unites_par_palette": _f(r["unites_par_palette"]) or None if cat in CATEGORIES_A_LA_PALETTE else None,
+            "compte_en": "matière" if cat in CATEGORIES_MATIERE
+                         else "emballage" if cat in CATEGORIES_EMBALLAGE else "",
         })
     return lignes
 
@@ -446,10 +453,12 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     if ch is None and relire and devis_chiffrage.relire_depuis_fichier(conn, devis["id"]) is not None:
         conn.commit()
         ch = devis_chiffrage.chiffrage_du_devis(conn, devis["id"])
-    tete["devis"] = {"id": devis["id"], "fichier": devis["filename"], "date": devis["date_devis"]}
+    present = devis_chiffrage.chemin_fichier(devis["fichier_chemin"]) is not None
+    tete["devis"] = {"id": devis["id"], "fichier": devis["filename"], "date": devis["date_devis"],
+                     "present": present}
     if ch is None or ch["valeurs"].get("prix_vente") is None:
         return {**tete, "etat": "sans_chiffrage", "devis_id": devis["id"],
-                "message": "Les montants du devis ne sont pas lus — relire le devis depuis l'onglet Devis."}
+                "message": devis_chiffrage.pourquoi_sans_montants(ch, present)}
 
     params = rentabilite_parametres.lire(conn)
     v = ch["valeurs"]
@@ -628,6 +637,23 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     else:
         etat = "complet"
 
+    verification = rentabilite_verification.construire(
+        valeurs=v, ramene=vr, sources=ch["sources"], k=k, qte_devis=qte_devis, qte_prod=qte_prod,
+        laize_devis=laize_d, prix_m2_devis=prix_m2_retenu(v), prix_vente=pv, source_pv=source_pv,
+        nature_pv="mesure" if facture else "estime", surface_m2=surface.probable, prix_m2=prix_m2_r,
+        source_matiere=source_matiere, matiere_mesuree=source_matiere == "MyStock",
+        matiere_stock=matiere_eur, surface_stock=surface_stock,
+        surface_compteur=surf_compteur.probable if surf_compteur else None,
+        annexes={n: f.probable for n, f in annexes.items()},
+        mesures={n for n, ok in (("emballage", emballage_eur > 0), ("transport", transport is not None)) if ok},
+        prorata=prorata, duree_mn=duree)
+    # Le détail à déplier. Le tableau de bord juge des dizaines de dossiers
+    # d'un coup et n'en montre rien : il s'en passe.
+    if relire:
+        verification["factures"] = rentabilite_verification.facture_en_clair((fact or {}).get("lignes"))
+        verification["temps"] = rentabilite_verification.temps_par_dossier(
+            dossiers, lambda d: s if len(dossiers) == 1 else _saisies(conn, d))
+
     lignes = [
         _ligne("Laize", laize_d, laize_r, "mm", "exacte", "bobines sorties MyStock" if laize_r else "non mesurée"),
         _ligne("Prix matière", prix_m2_retenu(v), prix_m2_r, "€/m²", "exact", source_matiere, 4),
@@ -684,6 +710,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                      "non_refacture": round(pv_redevise - _f(vr["prix_vente"]), 2)} if pv_redevise else None,
         "parametres": lignes,
         "consommations": conso,
+        "verification": verification,
         "factures": (fact or {}).get("lignes", []),
         "alertes": alertes,
     }
@@ -1100,6 +1127,53 @@ def _relire_en_fond(devis_ids: list[int]) -> None:
             _verrou_lecture.release()
 
     threading.Thread(target=travail, name="rentabilite-relecture-devis", daemon=True).start()
+
+
+# Un classeur se lit en un quart de seconde de calcul pur : sept cents d'affilée
+# ralentiraient les saisies de l'atelier. Une pause entre deux laisse la place.
+RATTRAPAGE_PAUSE_S = 1.0
+_verrou_rattrapage = threading.Lock()
+
+
+def montants_a_lire(conn) -> list[int]:
+    """Les devis dont les montants n'ont jamais été lus et dont le fichier est là.
+
+    Ceux qu'un dossier porte d'abord, puis les plus récents. Un classeur lu
+    sans succès a sa ligne dans `devis_chiffrage` : il n'est pas repris."""
+    if not devis_chiffrage.table_presente(conn):
+        return []
+    rows = conn.execute(
+        """SELECT d.id, d.fichier_chemin FROM devis d
+            WHERE COALESCE(d.fichier_chemin, '') <> ''
+              AND NOT EXISTS (SELECT 1 FROM devis_chiffrage c WHERE c.devis_id = d.id)
+            ORDER BY EXISTS (SELECT 1 FROM rent_links l WHERE l.devis_id = d.id) DESC,
+                     d.date_devis DESC, d.id DESC""").fetchall()
+    return [int(r["id"]) for r in rows if devis_chiffrage.chemin_fichier(r["fichier_chemin"])]
+
+
+def rattraper_montants(devis_ids: list[int]) -> bool:
+    """Lit ces devis en arrière-plan, un par un. False si un rattrapage tourne déjà."""
+    if not devis_ids or not _verrou_rattrapage.acquire(blocking=False):
+        return False
+
+    def travail():
+        from database import get_db
+        try:
+            for did in devis_ids:
+                try:
+                    with get_db() as c:
+                        # Un écran a pu le lire entre-temps.
+                        if devis_chiffrage.chiffrage_du_devis(c, did) is None:
+                            devis_chiffrage.relire_depuis_fichier(c, did)
+                            c.commit()
+                except Exception:
+                    pass
+                time.sleep(RATTRAPAGE_PAUSE_S)
+        finally:
+            _verrou_rattrapage.release()
+
+    threading.Thread(target=travail, name="rentabilite-rattrapage-montants", daemon=True).start()
+    return True
 
 
 def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", force: bool = False) -> dict:

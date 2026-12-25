@@ -230,3 +230,27 @@
 /* Progression au fil des m² */
 .rt-prog-tendance { font-size: 13px; font-weight: 600; margin: 2px 0 6px; align-self: flex-start; display: inline-block; }
 .rt-tendance { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+
+/* Vérifier le calcul */
+.rf-verif { border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.rf-verif > summary { padding: 11px 14px; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.rf-verif-corps { display: flex; flex-direction: column; gap: 12px; padding: 2px 14px 14px; }
+.rf-verif-devis { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.rf-verif-fichier { min-width: 0; overflow-wrap: anywhere; color: var(--text2); }
+.rf-excel { flex-shrink: 0; text-decoration: none; }
+.rf-pose tr.rf-total td { font-weight: 700; background: var(--bg); }
+.rf-pose tr.rf-total td.rf-muted { font-weight: 400; }
+.rf-cellule { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.rf-nature { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.rf-nature.rf-ok { color: var(--success); background: var(--success-bg); }
+.rf-nature.rf-warn { color: var(--warn); background: var(--warn-bg); }
+.rf-nature.rf-neutre { color: var(--text2); background: var(--bg); border: 1px solid var(--border); }
+.rf-notes { margin: 0; padding-left: 18px; font-size: 12px; color: var(--text2); line-height: 1.55; }
+.rf-detail > summary { padding: 4px 0; font-size: 13px; color: var(--text); cursor: pointer; }
+.rf-detail > .rf-table-wrap { margin-top: 6px; }
+.rf-verif .rf-table th, .rf-verif .rf-table td { padding-left: 8px; padding-right: 8px; max-width: none; }
+.rf-pose td:first-child, .rf-pose td.rf-muted { white-space: normal; overflow: visible; text-overflow: clip; }
+.rf-detail .rf-table { font-size: 12px; }
+.rf-verif .rf-detail .rf-table th, .rf-verif .rf-detail .rf-table td { padding-left: 5px; padding-right: 5px; }
+.rf-detail-note { margin-top: 6px; font-size: 12px; color: var(--text2); }
+.rf-detail .rf-table th { white-space: normal; vertical-align: bottom; }
