@@ -82,6 +82,8 @@
     return cible;
   }
   function nbDossiers(l) {
+    var hors = (l.sans_devis || []).length;
+    if (hors) return l.nb_dossiers + ' dossier' + (l.nb_dossiers > 1 ? 's' : '') + ' sur ' + (l.nb_dossiers + hors);
     return l.nb_dossiers > 1 ? l.nb_dossiers + ' dossiers' : '';
   }
   // Un écran vide dit pourquoi : rien de produit, ou rien encore de jugeable.
@@ -640,7 +642,7 @@
   function correspond(l, q) {
     q = plat(q).trim();
     if (!q) return true;
-    var texte = plat([l.client, l.reference, l.machine, l.format].concat((l.membres || []).map(function (m) { return m.reference; })).join(' '));
+    var texte = plat([l.client, l.reference, l.machine, l.format].concat((l.membres || []).concat(l.sans_devis || []).map(function (m) { return m.reference; })).join(' '));
     return q.split(/\s+/).every(function (mot) { return texte.indexOf(mot) >= 0; });
   }
   function filtresListe(toutes, F, o, surRecherche) {
@@ -772,6 +774,12 @@
           {titre: 'Pas d\'écart au devis', note: 'Devis fait pour ' + nb(l.devis_eloigne.devis) + ' ex, '
             + nb(l.devis_eloigne.produit) + ' ex produits : trop éloigné pour comparer.'});
       }
+      if ((l.sans_devis || []).length) {
+        var ns = l.sans_devis.length;
+        bulle(qui.appendChild(el('span', 'rt-modifie', 'commande incomplète')),
+          {titre: 'Commande incomplète', note: ns + ' dossier' + (ns > 1 ? 's' : '') + ' sans devis validé : '
+            + l.sans_devis.map(function (m) { return m.reference; }).join(', ') + '. Leurs coûts, calage compris, ne sont pas comptés.'});
+      }
       if (l.prix_estime) {
         bulle(qui.appendChild(el('span', 'rt-modifie', 'prix estimé')),
           {titre: 'Prix de vente estimé', note: l.prix_estime.surplus
@@ -787,6 +795,19 @@
       r.appendChild(enfant ? el('span', 'rt-enfant-note', '') : tag(l));
       return r;
     }
+    // Un dossier de la commande qui n'entre pas dans le calcul : un clic ouvre
+    // la fenêtre où son devis se valide.
+    function ligneSansDevis(m) {
+      var r = el('button', 'rt-ligne rt-ligne-enfant rt-ligne-hors');
+      r.type = 'button';
+      r.addEventListener('click', function () { o.ouvrir(m.planning_entry_id); });
+      var qui = r.appendChild(el('span', 'rt-qui'));
+      qui.appendChild(el('b', '', m.reference || ''));
+      qui.appendChild(el('span', '', [m.machine, jour(m.date)].filter(Boolean).join(' · ')));
+      r.appendChild(el('span', 'rt-hors-note', 'Non compté : ' + (m.propose ? 'un devis est proposé, il reste à le valider.' : 'aucun devis rattaché.')));
+      r.appendChild(el('span', 'rt-tag rt-tag-warn', m.propose ? 'À valider' : 'Sans devis'));
+      return r;
+    }
     // Seules les lignes se redessinent pendant la frappe : le champ garde le curseur.
     var corps = carte.appendChild(el('div', ''));
     function peindre() {
@@ -798,6 +819,7 @@
         corps.appendChild(ligne(l, false));
         // Les dossiers d'une commande, dessous : on y voit lequel a porté le calage.
         (l.membres || []).slice().sort(plusRecent).forEach(function (m) { corps.appendChild(ligne(m, true)); });
+        (l.sans_devis || []).forEach(function (m) { corps.appendChild(ligneSansDevis(m)); });
       });
     }
     peindre();

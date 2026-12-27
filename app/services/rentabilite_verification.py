@@ -96,7 +96,7 @@ def recap_production(conn, dossiers: list[str], estimees: list[dict]) -> dict:
                 "calage_mn": round(_f(t.get("temps_calage_min")), 1), "production_mn": round(_f(t.get("temps_prod_min")), 1),
                 "arret_mn": round(_f(t.get("temps_arret_min")), 1), "nettoyage_mn": round(_f(t.get("temps_nettoyage_min")), 1),
                 "duree_mn": round(_f(t.get("temps_total_calage_min")) or _f(t.get("temps_total_min")), 1),
-                "metrage_ml": round(_f(t.get("metrage_m"))), "qte": round(qte),
+                "metrage_ml": round(_f(t.get("metrage_m"))), "qte": round(qte, 1),
                 "estime": faux["estime"] if faux else None})
         for o in dossier_stats._by_operation(lignes):
             # Tout ce qui n'est ni calage, ni production, ni pointage : une
@@ -174,8 +174,10 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
                      f"({palier['raison']}). Les calculs de l'Excel sont faits à {_n(au_mille, 2)} €/mille pour "
                      f"{_n(qte_devis)} ex.")
     for e in (quantite or {}).get("estimees") or []:
-        notes.append(f"Quantité : {_n(e['qte'])} ex saisis pour {_n(_f(e['ml']))} m, impossible. "
-                     f"{_n(e['estime'])} ex retenus, d'après le compteur et les poses du devis.")
+        saisi = _n(e["qte"], 0 if float(e["qte"]).is_integer() else 1)
+        source = (f"saisis sans doute en {e['unite']}" if e.get("unite") else "d'après le compteur et les poses du devis")
+        notes.append(f"Quantité : {saisi} ex saisis pour {_n(_f(e['ml']))} m, impossible. "
+                     f"{_n(e['estime'])} ex retenus, {source}.")
     if (quantite or {}).get("cumuls"):
         notes.append(f"Quantité : {_n(quantite['qte'])} ex retenus. Les saisies additionnées donnent "
                      f"{_n(quantite['saisie'])} ex, une fin de production portant le total du dossier.")
