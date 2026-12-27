@@ -161,9 +161,20 @@ with get_db() as conn:
 
     r = rapprocher(conn)
     liens = {x["planning_entry_id"]: dict(x) for x in conn.execute("SELECT * FROM rent_links")}
+    check("identiques mais prix inconnu : proposés, jamais validés seuls",
+          (r["proposees"], r["validees"], liens[e1]["valide_at"]), (2, 0, None))
+    check("et la raison le dit", "prix" in liens[e1]["doute"], True)
+
+    # Le dernier prix vendu de l'article est celui du devis : validés.
+    from app.services import devis_prix_commande as _dpc
+    _vrais = (_dpc.charger, _dpc.prix_des_devis)
+    _dpc.prix_des_devis = lambda c: {ids[0]: [5.0]}
+    _dpc.charger = lambda es: {i: {"prix": [5.0], "fort": False, "source": "commande x", "jour": "2026-09-01"} for i in (e1, e2)}
+    r = rapprocher(conn)
+    liens = {x["planning_entry_id"]: dict(x) for x in conn.execute("SELECT * FROM rent_links")}
     check("les deux dossiers rattachés au même devis (refabrication)",
           [liens.get(e1, {}).get("devis_id"), liens.get(e2, {}).get("devis_id")], [ids[0], ids[0]])
-    check("identiques : validés d'office par le moteur",
+    check("identiques, prix retrouvé : validés d'office",
           (liens[e1]["origine"], liens[e1]["valide_par"], bool(liens[e1]["valide_at"])),
           ("auto", "auto:identique", True))
     check("compteur de validations", r["validees"], 2)
@@ -194,6 +205,44 @@ with get_db() as conn:
     liens = {x["planning_entry_id"]: dict(x) for x in conn.execute("SELECT * FROM rent_links")}
     check("devis rejeté jamais reproposé", liens.get(e1, {}).get("devis_id") != ids[0], True)
     check("liaison confirmée intacte", liens[e2]["valide_at"], "2026-10-15")
+    _dpc.charger, _dpc.prix_des_devis = _vrais
+
+    print("\n7 ter. Devis à revoir")
+    import asyncio                                       # noqa: E402
+    from app.routers import rentabilite as _rr           # noqa: E402
+    from app.services import rentabilite_prix as _rp     # noqa: E402
+    d5 = conn.execute("INSERT INTO devis (filename, client, date_devis, format_h, format_v, laize, imported_at) "
+                      "VALUES ('50x60 mm thermique pro permanent bis 14-10-2026.xlsx','Grand Frais','2026-10-14',60,50,470,'2026-10-14')").lastrowid
+    conn.commit()
+    _avant = (_rp.lire_prix_vendu, _rp.prix_du_devis, _dpc.prix_des_devis, _rr.require_rentabilite)
+    _prix = {ids[0]: [9.92], d5: [5.29]}
+    _vendu = {"prix": 5.29, "source": "facturé"}
+    _rp.lire_prix_vendu = lambda e, ds: _vendu
+    _rp.prix_du_devis = lambda c, d: _prix.get(int(d["id"]), [])
+    _dpc.prix_des_devis = lambda c: _prix
+    _rr.require_rentabilite = lambda req: {"email": "eugene"}
+
+    class _Req:
+        def __init__(self, corps): self._c = corps
+        async def json(self): return self._c
+    ligne = lambda: next((l for l in _rp.a_revoir(conn)["lignes"] if l["planning_entry_id"] == e2), None)
+    l = ligne()
+    check("rattachement manuel au mauvais prix : listé, avec le bon devis",
+          (l["ecart_pct"], l["confirme"], (l["autre"] or {}).get("id")), (-46.7, False, d5))
+    asyncio.run(_rr.confirmer_prix(e2, _Req({"prix": 5.29})))
+    r = _rp.a_revoir(conn)
+    check("« C'est le bon devis » : plus à revoir, gardé dans les confirmés", (r["a_revoir"], ligne()["confirme"]), (0, True))
+    _vendu["prix"] = 6.5
+    check("le prix vendu change : de nouveau à revoir", ligne()["confirme"], False)
+    _vendu["prix"] = 5.29
+    asyncio.run(_rr.confirmer_prix(e2, _Req({"prix": None})))
+    check("remis à revoir", ligne()["confirme"], False)
+    asyncio.run(_rr.confirmer_prix(e2, _Req({"prix": 5.29})))
+    asyncio.run(_rr.put_links(e2, _Req({"devis_id": d5, "no_dossiers": []})))
+    check("le bon devis pris : sorti de la liste", ligne(), None)
+    asyncio.run(_rr.put_links(e2, _Req({"devis_id": ids[0], "no_dossiers": []})))
+    check("changer de devis efface la confirmation", ligne()["confirme"], False)
+    _rp.lire_prix_vendu, _rp.prix_du_devis, _dpc.prix_des_devis, _rr.require_rentabilite = _avant
 
 print("\n7 bis. Ce que lit la fenêtre de choix")
 from unittest.mock import patch                          # noqa: E402

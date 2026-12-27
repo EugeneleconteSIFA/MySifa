@@ -850,6 +850,8 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         conn, planning_entry_id, devis, rentabilite_prix.prix_vendu(entree, dossiers, fact, stock, vendu), chercher=relire)
     if prix_devis and prix_devis["alerte"]:
         alertes.insert(0, {"niveau": "avertissement", "cle": "prix_devis", "message": prix_devis["message"]})
+    elif prix_devis and prix_devis["confirme"]:
+        alertes.append({"niveau": "info", "message": prix_devis["message"]})
 
     cascade_mb = cascade_marge(vr, laize_d or laize_ref, entrees, laize_ref) if reel else []
     cascade_eh = cascade_cout_horaire(vr, calage_d, entrees) if reel else []
@@ -1374,6 +1376,11 @@ CACHE_SECONDES = 600
 _cache_fiches: dict[int, tuple[float, Optional[dict]]] = {}
 _verrou_lecture = threading.Lock()
 _lecture = {"en_cours": False, "restants": 0}
+
+
+def oublier_fiche(planning_entry_id: int) -> None:
+    """Le devis d'un dossier vient de changer : sa fiche se recalcule."""
+    _cache_fiches.pop(int(planning_entry_id), None)
 
 
 def vider_cache() -> None:

@@ -55,6 +55,12 @@ validation automatique : la proposition reste orange et dit les deux prix. Le
 prix vient de `devis_prix_commande`. L'article compte aussi : un devis déjà
 rattaché à un autre dossier du même article est un candidat naturel.
 
+SANS PRIX, RIEN NE SE VALIDE SEUL (décision du 27/12/2026). Un dossier dont on
+ne connaît pas le prix vendu, ou un devis sans prix lisible, est proposé même
+quand tout le reste est identique : c'est par là que des devis d'un autre
+produit passaient pour justes. Le dernier prix vendu de l'article suffit ici,
+puisque format, laize, client et matière concordent déjà.
+
 LA QUANTITÉ COMMANDÉE (décision du 25/12/2026) aide à classer, jamais à
 valider : un client commande souvent autre chose que ce qu'il a fait chiffrer.
 Une quantité différente ne retire donc rien, et un devis que seule la quantité
@@ -601,6 +607,7 @@ def evaluer(devis: dict, entree: dict, voc: dict | None = None) -> dict:
         "contradiction": contradiction,
         "identique": identique,
         "prix_egal": prix_egal,
+        "prix_retrouve": s_prix > 0,        # prix de la commande, ou du dernier achat de l'article
         "client_ok": s_client[0] > 0,
         "client_deduit": client_deduit,
         "criteres": _criteres(devis, entree, pd, pe, s_client, s_laize, s_papier, s_colle,
@@ -722,6 +729,7 @@ def classer_pour_entree(devis_rows, entree: dict, limite: int = 8,
             "contradiction": note["contradiction"],
             "identique": note["identique"],
             "prix_egal": note["prix_egal"],
+            "prix_retrouve": note["prix_retrouve"],
             "client_ok": note["client_ok"],
             "client_deduit": note["client_deduit"],
             "criteres": note["criteres"],
@@ -839,7 +847,7 @@ def proposer(devis_rows, entrees_rows, deja_liees, voc: dict | None = None,
             doute = raison or p.get("client_deduit") or p.get("ambigu") or p.get("contradiction") \
                 or p.get("par_quantite")
             au_prix = bool(p.get("prix_egal") and p.get("client_ok") and not doute)
-            identique = bool(p.get("identique") and not doute)
+            identique = bool(p.get("identique") and p.get("prix_retrouve") and not doute)
             retenus.append({
                 "devis_id": p["devis_id"],
                 "planning_entry_id": eid,
