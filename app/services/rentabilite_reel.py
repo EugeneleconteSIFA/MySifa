@@ -576,7 +576,16 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         alertes.append({"niveau": "info", "message":
             f"Quantité saisie en cumul le {jours} : {_milliers(qte_prod)} ex retenus au lieu de "
             f"{_milliers(quantite['saisie'])}. À corriger dans MyProd."})
-    if quantite["impossible"]:
+    for e in quantite["estimees"]:
+        alertes.append({"niveau": "avertissement", "message":
+            f"Quantité saisie impossible le {'/'.join(reversed(e['date'].split('-')))} : {_milliers(e['qte'])} ex pour "
+            f"{_milliers(_f(e['ml']))} m au compteur. {_milliers(e['estime'])} ex retenus à la place, estimés au compteur. "
+            "À corriger dans MyProd."})
+    if quantite["compteur_faux"]:
+        alertes.append({"niveau": "avertissement", "message":
+            f"Métrage impossible : {_milliers(metrage)} m au compteur pour {_milliers(qte_prod)} ex, alors que l'OF en demande "
+            f"{_milliers(qte_of)}. Compteur à corriger dans MyProd."})
+    elif quantite["impossible"] and not quantite["estimees"]:
         alertes.append({"niveau": "avertissement", "message":
             f"Quantité saisie impossible : {_milliers(qte_prod)} ex pour {_milliers(metrage)} m au compteur. "
             "À corriger dans MyProd."})
@@ -595,6 +604,8 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     laize_ref = laize_r or laize_d or _f(entree["laize"]) or None
     surf_compteur = Fourchette.relative(metrage * laize_ref / 1000.0, params["fourchette_metrage_pct"]) \
         if (metrage > 0 and laize_ref) else None
+    if quantite["compteur_faux"] and surface_stock:
+        surf_compteur = None                        # le compteur est faux : MyStock fait foi
     surf_stock = Fourchette.relative(surface_stock, params["fourchette_matiere_pct"]) if surface_stock else None
     surface, croisement, ecart = croiser_surfaces(surf_compteur, surf_stock, params["ecart_croisement_pct"])
     if croisement == "incoherent":
@@ -817,6 +828,13 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         verification["factures"] = rentabilite_verification.facture_en_clair((fact or {}).get("lignes"))
         verification["temps"] = rentabilite_verification.temps_par_dossier(
             dossiers, lambda d: s if len(dossiers) == 1 else _saisies(conn, d))
+        production = rentabilite_verification.recap_production(conn, dossiers, quantite["estimees"])
+        production["devis"] = {"calage_mn": round(calage_d, 1),
+                               "production_mn": round(max(0.0, _f(vr.get("temps_total_mn")) - calage_d), 1)}
+        production["of"] = qte_of or None
+        production["retenue"] = round(qte_prod)
+    else:
+        production = None
 
     lignes = [
         _ligne("Laize", laize_d, laize_r, "mm", "exacte", "bobines sorties MyStock" if laize_r else "non mesurée"),
@@ -855,6 +873,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "ramene": round(k, 4),
         "manque": manque,
         "prix_estime": prix_estime,
+        "production": production,
         "marche": marche,
         "dossiers": dossiers,
         "racine": racine,

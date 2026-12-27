@@ -276,5 +276,30 @@ with get_db() as conn:
     check("stock et facture partielle ensemble : même marge", "solde de la facture" in h["manque"]
           and abs(m(h, "mb_pct") - m(s, "mb_pct")) < 0.2 and h["reel"]["prix_vente"] == 8500.0, (m(h, "mb_pct"), m(s, "mb_pct"), h["reel"]["prix_vente"]))
 
+print("8. Quantité et compteur se contredisent : l'OF tranche")
+S = [{"dossier": "x", "date": "2026-12-21", "qte": 132500, "ml": 3932}, {"dossier": "x", "date": "2026-12-22", "qte": 9450000, "ml": 5059}]
+r = F.arbitrer_impossible(S, 48.8, 9582500, 452000)
+check("Stock 1153/0029 : la fin fautive est estimée au compteur", r["qte"] == 379500 and not r["compteur_faux"]
+      and [x["date"] for x in r["estimees"]] == ["2026-12-22"], r)
+r = F.arbitrer_impossible([{"date": "d", "qte": 256000, "ml": 58}], 28.6, 256000, 256000)
+check("9932713 : le compteur est faux, la quantité reste", r["qte"] == 256000 and r["compteur_faux"] and not r["estimees"], r)
+r = F.arbitrer_impossible(S, 48.8, 9582500, 0)
+check("sans OF, on ne tranche pas", r["qte"] == 9582500 and not r["compteur_faux"] and not r["estimees"], r)
+with get_db() as conn:
+    conn.execute("UPDATE production_data SET quantite_traitee=60000000 WHERE no_dossier='9932870' AND operation_code='89'")
+    conn.commit()
+    import app.services.rentabilite_reel as RR
+    vrai = RR._quantite_of
+    RR._quantite_of = lambda c, i: 600000.0 if i == 722 else vrai(c, i)
+    try:
+        f = fiche_rentabilite(conn, 722)
+    finally:
+        RR._quantite_of = vrai
+    p = f["production"]
+    check("la fiche ne calcule plus avec la quantité impossible", p["retenue"] < 1000000
+          and any("Quantité saisie impossible le" in x for x in f["raisons"]) and f["etat"] != "complet", (p["retenue"], f["raisons"]))
+    check("récap : opérateur, temps et passage signalé", len(p["passages"]) == 1 and p["passages"][0]["operateur"] == "A"
+          and p["passages"][0]["duree_mn"] == 480.0 and p["passages"][0]["estime"], p["passages"])
+
 print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
 sys.exit(1 if FAIL else 0)

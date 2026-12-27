@@ -449,8 +449,9 @@
     alertes:{page:'production',
       ouvrir:function(no){ if(no&&String(no).length<=80) openAlertesDossier(String(no)); },
       fermer:function(){ fermerAlertesDossier(true); }},
-    // Production d'un dossier (12/12/2026), ouverte depuis Scans d'OF.
-    production:{page:'scans',
+    // Production d'un dossier (12/12/2026), ouverte depuis Scans d'OF ou la
+    // Rentabilité : sur la page où l'on est (page:null).
+    production:{page:null,
       ouvrir:function(no){ if(no&&String(no).length<=120) openProductionDossier(String(no)); },
       fermer:function(){ fermerProductionDossier(true); }},
     synthese:{page:'production',
@@ -17690,7 +17691,13 @@ function fermerProductionDossier(sansAdresse){
   if(!m) return;
   if(m._clavier) document.removeEventListener('keydown', m._clavier, true);
   m.remove();
-  if(!sansAdresse && S.urlModale && S.urlModale.cle==='production'){ S.urlModale=null; prodSyncUrl(); }
+  if(!sansAdresse && S.urlModale && S.urlModale.cle==='production'){
+    // Ouverte depuis la fenêtre de rattachement (Rentabilité) : elle est
+    // toujours là-dessous, l'adresse revient à elle.
+    const lier=document.getElementById('rent-lier-modal');
+    S.urlModale = (lier && lier.dataset.entree) ? {cle:'rattachement', id:Number(lier.dataset.entree)} : null;
+    prodSyncUrl();
+  }
 }
 async function openProductionDossier(no){
   no = String(no||'').trim();
@@ -17708,7 +17715,11 @@ async function openProductionDossier(no){
   const modal = h('div',{className:'add-row-modal ps-production-modal',onClick:e=>{ if(e.target===modal) fermerProductionDossier(); }}, form);
   modal._clavier = e=>{ if(e.key==='Escape'){ e.stopPropagation(); fermerProductionDossier(); } };
   document.addEventListener('keydown', modal._clavier, true);
-  document.getElementById('root').appendChild(modal);
+  // Par-dessus la fenêtre de rattachement quand elle est ouverte : même
+  // conteneur et rang au-dessus, sinon elle s'ouvrirait derrière.
+  const surRattachement = document.getElementById('rent-lier-modal');
+  if(surRattachement) modal.style.zIndex = '9300';
+  (surRattachement ? document.body : document.getElementById('root')).appendChild(modal);
   S.urlModale = {cle:'production', id:no};
   prodSyncUrl();
   let d;

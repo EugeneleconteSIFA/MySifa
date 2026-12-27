@@ -254,3 +254,16 @@
 .rf-verif .rf-detail .rf-table th, .rf-verif .rf-detail .rf-table td { padding-left: 5px; padding-right: 5px; }
 .rf-detail-note { margin-top: 6px; font-size: 12px; color: var(--text2); }
 .rf-detail .rf-table th { white-space: normal; vertical-align: bottom; }
+
+/* Production en bref, sous les jauges. */
+.rf-prod { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.rf-prod-tete { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rf-prod-titre { font-size: 13px; font-weight: 600; margin-right: auto; }
+.rf-prod-chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 14px; margin: 0; }
+.rf-prod-chiffres dt { font-size: 12px; color: var(--text2); }
+.rf-prod-chiffres dd { margin: 0; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rf-prod-chiffres span { font-size: 12px; color: var(--text2); }
+.rf-prod-chiffres .rf-prod-faux dd { color: var(--danger); }
+.rf-prod .rf-table { font-size: 12px; }
+.rf-prod .rf-table th, .rf-prod .rf-table td { padding-left: 8px; padding-right: 8px; }
+.rf-prod .rf-detail-note { margin-top: 0; }
