@@ -53,7 +53,7 @@ POSTES = (
     ("surmarge_taux",        r"^surmarge\s+s\s*/?\s*dossier",         1, "",     "Taux de surmarge"),
     ("prix_vente",           r"^budget\s*$",                          1, "€",    "Prix de vente"),
     ("marge_brute",          r"^marge\s+brute\s+r[ée]elle",           1, "€",    "Marge brute"),
-    ("cout_horaire",         r"^co[uû]t\s+horaire",                   1, "€/h",  "Coût horaire (MB par heure)"),
+    ("cout_horaire",         r"^co[uû]t\s+horaire",                   1, "€/h",  "Marge par heure machine (« Coût horaire » de l'Excel)"),
     ("taux_horaire",         r"^co[uû]t\s+kdo",                       1, "€/h",  "Taux machine (KDO)"),
     ("temps_total_mn",       r"^s\s*/?\s*total$",                     1, "mn",   "Temps total devisé"),
     ("metrage_total_ml",     r"^s\s*/?\s*total$",                     3, "ml",   "Métrage total devisé"),

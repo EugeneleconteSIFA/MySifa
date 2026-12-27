@@ -7,7 +7,8 @@ POURQUOI CE MODULE EXISTE. Le dossier Evergreen 9931996 (25/12/2026) affichait
 1. LES LIGNES DE COMMANDE. « 9931996 LIGNE 2-3-4 » recevait la facture de la
    ligne 1, produite avant, et passait « complet » alors que les lignes 3 et 4
    n'étaient pas facturées. RVGI écrit la ligne de commande sur chaque facture
-   (`livlg`) : on s'en sert.
+   (`livlg`) : on s'en sert. Même chose pour une ligne facturée en partie :
+   9933024 affichait −39,7 %, 256 500 ex facturés contre les coûts de 608 000.
 2. LES QUANTITÉS SAISIES EN CUMUL. La dernière fin de production portait le
    total du dossier (2 262 400 ex pour 17 775 m) ; additionnée aux précédentes,
    elle donnait 3 692 800 ex pour 2 256 000 commandés.
@@ -23,6 +24,8 @@ from __future__ import annotations
 import math
 import re
 from typing import Optional
+
+from app.services.erp_tdb import POS_PARTIELLE
 
 # ── 1. Lignes de commande ─────────────────────────────────────────
 # « - L1 », « /L1 », « ligne 2 », « LIGNE 2-3-4 », « -L3&L4- ». Un nombre de
@@ -58,16 +61,38 @@ def lignes_du_dossier(racines: list[str], textes: list[str], commandees: list[di
     return citees
 
 
-def lignes_sans_facture(commandees: list[dict], facturees: list[dict], retenues: Optional[set[int]]) -> list[dict]:
-    """Les lignes de la commande encore sans aucune facture.
+# `cde_ligne.lpos` de RVGI : 0 = rien de livré, 1 = livrée en partie, 2 = soldée.
+# Une ligne soldée à 91 % est finie ; seul RVGI sait la distinguer d'une
+# première livraison (relevé du 28/12/2026 sur 1 881 lignes).
+
+
+def lignes_a_facturer(commandees: list[dict], facturees: list[dict], retenues: Optional[set[int]]) -> list[dict]:
+    """Les lignes de la commande qui attendent encore une facture, avec `facture`,
+    la quantité déjà facturée : 0 pour une ligne jamais facturée, 256 500 pour
+    9933024 (600 000 ex commandés, une seule ligne, première livraison).
 
     Une ligne à prix zéro n'en aura jamais : 9931353 porte deux relances
     gratuites après une non-conformité."""
-    payees = {int(f["livlg"]) for f in facturees if f.get("livlg")}
+    payees: dict[tuple, float] = {}
+    for f in facturees:
+        if f.get("livlg"):
+            cle = (str(f.get("livno") or ""), int(f["livlg"]))
+            payees[cle] = payees.get(cle, 0.0) + float(f.get("qte") or 0)
     if facturees and not payees:
         return []                                   # miroir sans le numéro de ligne
+    out = []
+    for c in lignes_vendues(commandees, retenues):
+        no, qte = (str(c.get("numero") or ""), int(c["ligne"])), float(c["qte"])
+        partielle = int(c.get("lpos") or 0) == POS_PARTIELLE and payees.get(no, 0.0) < qte
+        if no not in payees or partielle:
+            out.append({**c, "facture": payees.get(no, 0.0)})
+    return out
+
+
+def lignes_vendues(commandees: list[dict], retenues: Optional[set[int]]) -> list[dict]:
+    """Les lignes du dossier qui ont une quantité et un prix."""
     return [c for c in commandees if (retenues is None or int(c["ligne"]) in retenues)
-            and int(c["ligne"]) not in payees and float(c.get("qte") or 0) > 0 and float(c.get("pun") or 0) > 0]
+            and float(c.get("qte") or 0) > 0 and float(c.get("pun") or 0) > 0]
 
 
 # ── 2. Quantités saisies en cumul ─────────────────────────────────

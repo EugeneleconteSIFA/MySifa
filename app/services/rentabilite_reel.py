@@ -118,24 +118,47 @@ def dossiers_du_creneau(conn, entree) -> list[str]:
 
 
 # Une référence regroupe parfois plusieurs commandes, écrites en abrégé :
-# « 9932574-75-77-78 », « 9932729/730/731 », « 9932756 +9932758 ». Chaque
-# commande est facturée à part ; n'en lire qu'une donnait un prix de vente au
-# quart du vrai (constaté le 20/11/2026 sur v1).
-SUITE_RE = re.compile(r"(99\d{5})((?:\s*[-/]\s*\d{2,3}(?!\d))*)")
+# « 9932574-75-77-78 », « 9932729/730/731 », « 9932610+611+612 », « 9932913,
+# 914, 915 et 916 », « 9931685+86 +745/46 », « 9931835 à 837 ». Chaque commande
+# est facturée à part ; n'en lire qu'une donnait un prix de vente au quart du
+# vrai (constaté le 20/11/2026, puis le 28/12/2026 pour les « + » et les « , »).
+COMMANDE_RE = re.compile(r"99\d{5}(?!\d)")
+SUITE_RE = re.compile(r"\s*(-|/|\+|,|&|et\b|à)\s*(99\d{5}|\d{2,3})(?!\d)"
+                      r"(?!\s*(?:/\s*(?:\d{2}\s*/\s*)?20\d\d|cartons?\b|box\b|ex\b|mm\b|x\b|%|°))", re.IGNORECASE)
+PLAGE_MAX = 100
 
 
-def racines_commande(entree, dossiers: list[str]) -> list[str]:
-    """Tous les numéros de commande 99xxxxx portés par le créneau, abrégés compris."""
+def racines_commande(entree, dossiers: list[str], plages: bool = False) -> list[str]:
+    """Tous les numéros de commande 99xxxxx portés par le créneau, abrégés compris.
+
+    Un abrégé se lit sur le dernier numéro écrit : « +745/46 » → 9931745, 9931746.
+    `plages` : développe « 9932219 à 9932290 ». Ces numéros appartiennent en
+    partie à d'autres clients : à l'appelant de les filtrer sur l'article."""
     vus: list[str] = []
+
+    def ajouter(num):
+        if num not in vus:
+            vus.append(num)
+
     for txt in [entree["numero_of"], entree["reference"], *dossiers]:
-        for m in SUITE_RE.finditer(str(txt or "")):
-            base = m.group(1)
-            if base not in vus:
-                vus.append(base)
-            for fin in re.findall(r"\d{2,3}", m.group(2) or ""):
-                num = base[:len(base) - len(fin)] + fin
-                if num not in vus:
-                    vus.append(num)
+        txt = str(txt or "")
+        pos = 0
+        while True:
+            m = COMMANDE_RE.search(txt, pos)
+            if not m:
+                break
+            dernier, pos = m.group(0), m.end()
+            ajouter(dernier)
+            while True:
+                m = SUITE_RE.match(txt, pos)
+                if not m:
+                    break
+                num = dernier[:len(dernier) - len(m.group(2))] + m.group(2)
+                if plages and m.group(1).lower() == "à" and 0 < int(num) - int(dernier) <= PLAGE_MAX:
+                    for n in range(int(dernier) + 1, int(num)):
+                        ajouter(str(n))
+                ajouter(num)
+                dernier, pos = num, m.end()
     return vus
 
 
@@ -305,7 +328,7 @@ def factures_rvgi(racines, ref_produit: Optional[str], textes: Optional[list] = 
         ligne_cde = "l.livlg" if any(c[1] == "livlg" for c in erp.execute("PRAGMA table_info(vte_ligne)").fetchall()) else "NULL"
         try:
             commandees = [dict(r) for r in erp.execute(
-                f"""SELECT numero, ligne, code1, code2, qte, pun FROM cde_ligne
+                f"""SELECT * FROM cde_ligne
                      WHERE corbeille = 0 AND numero IN ({",".join("?" * len(racines))}) ORDER BY numero, ligne""",
                 [int(r) for r in racines]).fetchall()]
         except sqlite3.Error:
@@ -327,6 +350,12 @@ def factures_rvgi(racines, ref_produit: Optional[str], textes: Optional[list] = 
         commandees = [c for c in commandees if meme(c)]
         if article:
             lignes, par_article = article, True
+        if len(racines) > 1 and commandees:
+            # Plusieurs commandes citées : seules comptent celles de l'article.
+            numeros = {str(c["numero"]) for c in commandees}
+            racines = [x for x in racines if x in numeros]
+            if not article:
+                lignes = []                         # aucune n'est encore facturée
     else:
         commandees = []
     retenues = fiab.lignes_du_dossier(racines, textes or [], commandees)
@@ -341,13 +370,17 @@ def factures_rvgi(racines, ref_produit: Optional[str], textes: Optional[list] = 
         # elle ne se partage pas avec les autres lignes de la commande.
         "par_article": par_article,
         "lignes_retenues": sorted(retenues) if retenues else None,
-        "sans_facture": fiab.lignes_sans_facture(commandees, lignes, retenues) if len(racines) == 1 else [],
+        "a_facturer": fiab.lignes_a_facturer(commandees, lignes, retenues),
+        "racines": racines,
+        "commande_ex": sum(_f(c["qte"]) for c in fiab.lignes_vendues(commandees, retenues)
+                           if str(c.get("cuv") or "").strip() == "11"),
     }
 
 
 # Une production pour le stock n'a ni commande ni facture. Au-delà d'un an, un
 # prix facturé ne dit plus ce que valent les étiquettes d'aujourd'hui.
 PRIX_STOCK_JOURS_MAX = 365
+STOCK_RE = re.compile(r"\b(?:stock|stk)\b", re.IGNORECASE)
 
 
 def prix_facture_article(ref_produit, jour: Optional[str]) -> Optional[dict]:
@@ -426,29 +459,34 @@ def transport_myexpe(conn, entree_id: int, dossiers: list[str]) -> Optional[floa
     return round(sum(_f(r["prix"]) / max(1, int(r["nb"] or 0)) for r in rows), 2)
 
 
-def _part_de_commande(conn, entree, racine: Optional[str], qte_produite: float,
+def _part_de_commande(conn, entree, racines: list[str], qte_produite: float,
                       meme_article: bool = False, lignes_retenues=None, devis=None) -> float:
     """Part de la facture qui revient à ce créneau quand la commande en a plusieurs.
 
     `meme_article` : la facture a été isolée sur l'article du créneau ; seuls
     les créneaux du MÊME article la partagent (L1 et L2 d'une même commande
     sont souvent deux articles, chacun sa ligne de facture)."""
-    if not racine or qte_produite <= 0:
+    if not racines or qte_produite <= 0:
         return 1.0
+    commandes = {x["id"]: racines_commande(x, [], plages=True) for x in conn.execute(
+        """SELECT id, reference, numero_of FROM planning_entries
+            WHERE id != ? AND (reference LIKE '%99%' OR numero_of LIKE '%99%')
+              AND COALESCE(statut,'') != 'annule'""", (entree["id"],)).fetchall()}
+    ids = [i for i, rs in commandes.items() if set(rs) & set(racines)]
     soeurs = conn.execute(
-        """SELECT id, reference, numero_of, ref_produit FROM planning_entries
-            WHERE id != ? AND (reference LIKE ? OR numero_of LIKE ?)
-              AND COALESCE(statut,'') != 'annule'""",
-        (entree["id"], f"%{racine}%", f"%{racine}%"),
-    ).fetchall()
+        f"""SELECT id, reference, numero_of, ref_produit FROM planning_entries
+             WHERE id IN ({",".join("?" * len(ids))})""", ids).fetchall()
     if meme_article:
         art = _article(entree["ref_produit"])
         soeurs = [x for x in soeurs if _article(x["ref_produit"]) == art]
     if lignes_retenues:
-        # Un créneau qui produit d'AUTRES lignes a ses propres factures.
+        # Un créneau qui produit d'AUTRES lignes a ses propres factures. Un
+        # créneau qui regroupe plusieurs commandes sans dire lesquelles de
+        # leurs lignes ne prend rien à celui qui nomme les siennes :
+        # « 9931675+996 » a produit la ligne 1 de 9931996, pas les 2, 3 et 4.
         def autres(x):
             citees = fiab.lignes_citees(x["reference"], x["numero_of"])
-            return bool(citees) and not citees & set(lignes_retenues)
+            return not citees & set(lignes_retenues) if citees else len(commandes[x["id"]]) > 1
         soeurs = [x for x in soeurs if not autres(x)]
     if not soeurs:
         return 1.0
@@ -578,11 +616,13 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                 "message": "Ni métrage compteur ni déstockage MyStock : rien à mesurer pour l'instant."}
 
     # ── Prix de vente ─────────────────────────────────────────────
-    racines = racines_commande(entree, dossiers)
-    racine = racines[0] if racines else None
+    racines = racines_commande(entree, dossiers, plages=True)
     marche = bool(MARCHE_RE.search(str(entree["reference"] or "")))
     fact = factures_rvgi(racines, entree["ref_produit"], [entree["reference"], entree["numero_of"]])
-    part = _part_de_commande(conn, entree, racine, qte_prod,
+    if fact and fact.get("racines"):
+        racines = fact["racines"]
+    racine = racines[0] if racines else None
+    part = _part_de_commande(conn, entree, racines, qte_prod,
                              meme_article=bool(fact and fact.get("par_article")),
                              lignes_retenues=(fact or {}).get("lignes_retenues"), devis=devis)
     qte_devis = _f(devis["qte_etiquettes"])
@@ -595,8 +635,13 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         paliers_du_devis(conn, devis["id"]), qte_devis, _f(v["prix_vente"]) / qte_devis * 1000.0 if qte_devis else 0.0,
         vendu.get("prix") or [], max(qte_prod, _f((vendu.get("quantites") or {}).get("commande"))),
         _palier_confirme(conn, planning_entry_id))
-    # Lignes commandées, produites ici, pas encore facturées.
+    # Lignes commandées, produites ici, pas encore facturées ou en partie.
     en_attente = []
+    # « 9932869 + Stock » : ce qui dépasse la commande part en stock, il se
+    # vendra. Le compter en gâche donnait −401 % (405 000 ex commandés,
+    # 3 800 000 produits).
+    pour_stock = bool(STOCK_RE.search(f"{entree['reference'] or ''} {entree['numero_of'] or ''}"))
+    surplus = 0.0
     # Ni commande ni marché : produit pour le stock, aucune facture ne viendra.
     prix_estime = stock = None
     if not facture and not racines and qte_prod > 0 and not marche \
@@ -610,10 +655,30 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             alertes.append({"niveau": "info", "message":
                 f"{facturees:,.0f} ex facturés pour {qte_prod:,.0f} produits : le surplus vient du stock "
                 "ou d'un autre dossier, le prix de vente est ramené aux étiquettes produites.".replace(",", " ")})
-        if fact["qte_ex"] and qte_prod > fact["qte_ex"] * part * 1.02:
-            en_attente = fact.get("sans_facture") or []
+        commande_ex = _f(fact.get("commande_ex")) or _f((vendu.get("quantites") or {}).get("article"))
+        if pour_stock and commande_ex:
+            au_client = max(commande_ex, _f(fact["qte_ex"])) * part
+            prix_mille = (fact["montant"] / fact["qte_ex"] * 1000.0 if fact["qte_ex"]
+                          else (vendu.get("prix") or [0.0])[0])
+            if qte_prod > au_client * 1.02 and prix_mille > 0:
+                surplus = qte_prod - au_client
+        if fact["qte_ex"] and qte_prod - surplus > fact["qte_ex"] * part * 1.02:
+            en_attente = fact.get("a_facturer") or []
         if (marche or en_attente) and fact["qte_ex"] and qte_prod > 0:
-            prorata = min(1.0, fact["qte_ex"] * part / qte_prod)
+            # Ce qui sera produit au-delà de la commande ne sera jamais facturé :
+            # il reste compté en gâche, il ne baisse pas la part facturée.
+            vendable = (min(qte_prod, fact["commande_ex"] * part + surplus)
+                        if (en_attente and fact.get("commande_ex")) else qte_prod)
+            prorata = min(1.0, (fact["qte_ex"] * part + surplus) / vendable)
+        if surplus:
+            pv += surplus * prix_mille / 1000.0
+            jour = max((str(l.get("date_facture") or "") for l in fact["lignes"]), default="")
+            prix_estime = {"prix_mille": round(prix_mille, 2), "date": jour, "surplus": round(surplus)}
+            prix = f"{prix_mille:.2f}".replace(".", ",")
+            source_pv += f" + {_milliers(surplus)} ex en stock"
+            alertes.append({"niveau": "info", "message":
+                f"{_milliers(surplus)} ex produits pour le stock, au-delà des {_milliers(qte_prod - surplus)} de la commande : "
+                f"comptés au prix de la commande, {prix} €/mille. Pas encore vendus."})
     elif stock:
         prix_estime = stock
         pv = stock["prix_mille"] * qte_prod / 1000.0
@@ -624,7 +689,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             f"Dossier sans commande (production pour le stock) : prix de vente estimé à {prix} €/mille, le prix de la facture "
             f"{stock['facture']} du {le} pour le même article."})
     else:
-        base = min(qte_prod, qte_devis) if qte_devis else qte_prod
+        base = min(qte_prod, qte_devis) if (qte_devis and not pour_stock) else qte_prod
         pv = _f(v["prix_vente"]) / qte_devis * base if qte_devis else _f(v["prix_vente"])
         if palier and qte_prod > 0:
             pv = palier["prix_mille"] * qte_prod / 1000.0
@@ -670,7 +735,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     )
     reel = calcul_reel(entrees) if duree > 0 else None
     if reel is None:
-        alertes.append({"niveau": "avertissement", "message": "Aucun temps saisi : coût horaire non calculable."})
+        alertes.append({"niveau": "avertissement", "message": "Aucun temps saisi : marge par heure machine non calculable."})
     seuils = {"mb_pct": params["seuil_mb_pct"], "cout_horaire": params["seuil_cout_horaire"]}
     vd = verdict(reel["mb_pct"] if reel else None, reel["cout_horaire"] if reel else None,
                  seuils["mb_pct"], seuils["cout_horaire"])
@@ -682,16 +747,23 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     manque = [m for m, ok in (("production terminée", produit), ("matière déstockée", destocke),
                               ("facture", facture or bool(prix_estime))) if not ok]
     if en_attente:
-        nos = ", ".join(str(l["ligne"]) for l in en_attente)
-        manque.append(("facture de la ligne " if len(en_attente) == 1 else "facture des lignes ") + nos)
+        # Une seule commande : ses lignes. Plusieurs : leurs numéros.
+        quoi, cle = ("ligne", "ligne") if len(racines) == 1 else ("commande", "numero")
+        sans = list(dict.fromkeys(str(l[cle]) for l in en_attente if not l["facture"]))
+        detail = []
+        if sans:
+            manque.append((f"facture de la {quoi} " if len(sans) == 1 else f"facture des {quoi}s ") + ", ".join(sans))
+            detail.append(f"{quoi}{'s' if len(sans) > 1 else ''} {', '.join(sans)} sans facture")
+        if any(l["facture"] for l in en_attente):
+            manque.append("solde de la facture")
+            detail += [f"{_milliers(l['facture'])} ex facturés sur {_milliers(_f(l['qte']))}" for l in en_attente if l["facture"]]
         alertes.append({"niveau": "info", "message":
-            f"Commande facturée à {prorata * 100:.0f} % : ligne{'s' if len(en_attente) > 1 else ''} {nos} sans facture, "
-            "coûts et heures ramenés à cette part."})
+            f"Commande facturée à {prorata * 100:.0f} % : {', '.join(detail)}. Coûts et heures ramenés à cette part."})
     provisoire = bool(manque) or prorata < 0.999
     if marche and prorata < 0.999:
         alertes.append({"niveau": "info",
                         "message": f"Marché facturé en plusieurs appels : {prorata * 100:.0f} % facturé, verdict provisoire."})
-    if not marche and not en_attente and fact and fact["qte_ex"] and qte_prod > fact["qte_ex"] * part * 1.02:
+    if not marche and not en_attente and fact and fact["qte_ex"] and qte_prod - surplus > fact["qte_ex"] * part * 1.02:
         alertes.append({"niveau": "info",
                         "message": "Production supérieure à la quantité facturée : l'excédent est compté en gâche."})
 
@@ -707,7 +779,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         if p < config.RENT_PLAUSIBLE_MB_MIN or p > config.RENT_PLAUSIBLE_MB_MAX:
             hors_norme.append(f"marge brute de {_pct(p)}")
     if reel and reel.get("cout_horaire") and reel["cout_horaire"]["probable"] > config.RENT_PLAUSIBLE_COUT_HORAIRE_MAX:
-        hors_norme.append(f"coût horaire de {_milliers(reel['cout_horaire']['probable'])} €/h")
+        hors_norme.append(f"marge par heure machine de {_milliers(reel['cout_horaire']['probable'])} €/h")
     if hors_norme:
         alertes.insert(0, {"niveau": "avertissement",
                            "message": "Résultat hors norme (" + ", ".join(hors_norme) + ") : vérifier la facture "

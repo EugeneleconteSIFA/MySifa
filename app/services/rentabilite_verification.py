@@ -117,7 +117,7 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
               mb_r / prix_vente * 100 if prix_vente else None, dec=1),
         total("heures", "Heures machine", "h", h_d or None, h_r or None, sources.get("temps_total_mn") or "",
               dec=1, signe="÷", nature="mesure" if h_r else "", source="saisies MyProd" if h_r else "aucun temps saisi"),
-        total("cout_horaire", "Coût horaire (marge ÷ heures)", "€/h", mb_d / h_d if h_d else None,
+        total("cout_horaire", "Marge par heure machine", "€/h", mb_d / h_d if h_d else None,
               mb_r / h_r if h_r else None),
     ]
     notes = []

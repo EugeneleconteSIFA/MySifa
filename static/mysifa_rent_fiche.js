@@ -375,7 +375,7 @@
         {titre: 'Provisoire', note: raison.charAt(0).toUpperCase() + raison.slice(1)}));
     } else {
       tete.appendChild(infobulle(el('span', 'rf-etat rf-etat-ok', 'Complet'),
-        {titre: 'Complet', lignes: [['Production', 'terminée'], ['Matière', 'déstockée'], ['Facture', f.prix_estime ? 'aucune (stock), prix estimé' : 'RVGI']]}));
+        {titre: 'Complet', lignes: [['Production', 'terminée'], ['Matière', 'déstockée'], ['Facture', !f.prix_estime ? 'RVGI' : f.prix_estime.surplus ? 'RVGI, stock au prix de la commande' : 'aucune (stock), prix estimé']]}));
     }
     racine.appendChild(tete);
 
@@ -395,7 +395,7 @@
     var r = f.reel || {}, d = f.devis_calcul || {}, s = f.seuils || {};
     var jauges = el('div', 'rf-jauges');
     jauges.appendChild(jauge('Marge brute', r.mb_pct, d.mb_pct, s.mb_pct, '%', 1, 10));
-    jauges.appendChild(jauge('Coût horaire', r.cout_horaire, d.cout_horaire, s.cout_horaire, '€/h', 0, 100, 0));
+    jauges.appendChild(jauge('Marge par heure machine', r.cout_horaire, d.cout_horaire, s.cout_horaire, '€/h', 0, 100, 0));
     racine.appendChild(jauges);
 
     if (f.redevise && Math.abs(f.redevise.non_refacture) >= 1) {
@@ -409,7 +409,7 @@
 
     var cascades = el('div', 'rf-cascades');
     cascades.appendChild(cascade('Marge brute, du devis au réel', f.cascade_marge, '€', 0));
-    cascades.appendChild(cascade('Coût horaire, du devis au réel', f.cascade_cout_horaire, '€/h', 0));
+    cascades.appendChild(cascade('Marge par heure machine, du devis au réel', f.cascade_cout_horaire, '€/h', 0));
     racine.appendChild(cascades);
     var leg = el('div', 'rf-legende');
     [['decision', 'Décision (laize, matière)'], ['atelier', 'Atelier'],

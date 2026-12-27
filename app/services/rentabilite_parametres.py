@@ -12,7 +12,7 @@ import config
 # clé → (libellé, unité, défaut, minimum, maximum)
 PARAMETRES = {
     "seuil_mb_pct":            ("Seuil de marge brute", "%", config.RENT_SEUIL_MB_PCT, 0, 100),
-    "seuil_cout_horaire":      ("Seuil de coût horaire", "€/h", config.RENT_SEUIL_COUT_HORAIRE, 0, 10000),
+    "seuil_cout_horaire":      ("Seuil de marge par heure machine", "€/h", config.RENT_SEUIL_COUT_HORAIRE, 0, 10000),
     "fourchette_duree_pct":    ("Fourchette sur la durée totale", "%", config.RENT_FOURCHETTE_DUREE_PCT, 0, 50),
     "fourchette_frontiere_mn": ("Fourchette sur le passage calage → production", "mn", config.RENT_FOURCHETTE_FRONTIERE_MN, 0, 240),
     "fourchette_metrage_pct":  ("Fourchette sur le métrage compteur", "%", config.RENT_FOURCHETTE_METRAGE_PCT, 0, 50),
