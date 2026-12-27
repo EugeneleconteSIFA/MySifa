@@ -356,5 +356,21 @@ check("tolérance d'impression", F.surplus_prevu(102000, 100000, 105000) == 0)
 SS = [{"dossier": "x", "date": "d", "qte": 2520002, "ml": 4515}, {"dossier": "x", "date": "e", "qte": 963000, "ml": 15810}]
 check("fin de production impossible repérée une par une", F.session_aberrante(SS, 52.5) and not F.session_aberrante(SS[1:], 52.5))
 
+print("12. Trop peu d'étiquettes pour les mètres")
+TF = [{"dossier": "x", "date": "2026-12-22", "qte": 0.0, "ml": 0.0}, {"dossier": "x", "date": "2026-12-22", "qte": 1.8, "ml": 21100.0},
+      {"dossier": "x", "date": "2026-12-23", "qte": 1110000.0, "ml": 12456.0}]
+r = F.quantites_trop_faibles(TF, 81.65, 1110001.8, 2905000)
+check("Marché 798 - L2 : 1,8 lu en millions", r["qte"] == 2910000 and r["estimees"][0]["unite"] == "millions", r)
+check("même sans OF", F.quantites_trop_faibles(TF, 81.65, 1110001.8, 0)["qte"] == 2910000)
+T2 = [{"dossier": "x", "date": "d", "qte": 10000.0, "ml": 8956.0}]
+r = F.quantites_trop_faibles(T2, 13.18, 10000, 118000)
+check("estimée au compteur quand l'OF le confirme", r["qte"] == 118000 and "unite" not in r["estimees"][0], r)
+r = F.quantites_trop_faibles(T2, 13.18, 10000, 0)
+check("sans OF : signalée, pas corrigée", r["qte"] == 10000 and r["trop_faible"] and not r["estimees"], r)
+r = F.quantites_trop_faibles(T2, 13.18, 10000, 10000)
+check("l'OF demandait bien 10 000 : rien", r == {"qte": 10000, "estimees": [], "trop_faible": False}, r)
+r = F.quantites_trop_faibles([{"dossier": "x", "date": "d", "qte": 0, "ml": 9000.0}, {"dossier": "x", "date": "e", "qte": 240000.0, "ml": 9000.0}], 13.0, 240000, 0)
+check("saisie à zéro reprise par le poste suivant : rien", r["qte"] == 240000 and not r["trop_faible"], r)
+
 print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
 sys.exit(1 if FAIL else 0)

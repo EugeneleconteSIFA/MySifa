@@ -488,9 +488,9 @@
     var t = tableau([['Passage', ''], ['Opérateur', ''], ['Calage', 'rf-num'], ['Production', 'rf-num'], ['Arrêts', 'rf-num'],
       ['Métrage', 'rf-num'], ['Étiquettes', 'rf-num']], ps.map(function (x) {
         var quand = x.debut.slice(8, 10) + '/' + x.debut.slice(5, 7) + ' ' + x.debut.slice(11, 16) + ' – ' + x.fin.slice(11, 16);
-        var q = el('span', '', nb(x.qte));
+        var dit = nb(x.qte, x.qte % 1 ? 1 : 0), q = el('span', '', dit);
         if (x.estime != null) infobulle(q, {titre: 'Quantité impossible',
-          note: nb(x.qte) + ' ex saisis pour ' + nb(x.metrage_ml) + ' m. ' + nb(x.estime) + ' ex retenus. À corriger dans MyProd.'});
+          note: dit + ' ex saisis pour ' + nb(x.metrage_ml) + ' m. ' + nb(x.estime) + ' ex retenus. À corriger dans MyProd.'});
         return {cls: x.estime != null ? 'rf-modifie' : '', cases: [
           (plusieurs ? x.dossier + ' · ' : '') + quand, x.operateur, duree(x.calage_mn), duree(x.production_mn),
           duree(arret(x)), nb(x.metrage_ml) + ' m', q]};

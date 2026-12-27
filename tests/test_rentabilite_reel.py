@@ -503,6 +503,32 @@ with get_db() as conn:
                              dossier(2, 1500, 3000, 1.0, "2026-11-20", etat="provisoire")], seuils)
 check("un dossier non facturé : commande provisoire", cs[0]["etat"] == "provisoire" and cs[0]["manque"] == ["facture"], cs[0]["etat"])
 
+# ── Commande incomplète : un dossier sans devis validé ───────────
+from app.services.rentabilite_reel import dossiers_sans_devis, marquer_incompletes  # noqa: E402
+with get_db() as conn:
+    ids = []
+    for ref, statut in (("Marché 798 - L2", "termine"), ("Marché 798- L4", "termine"), ("Marché 798- L5", "attente"), ("Marché 799 - L1", "termine")):
+        ids.append(conn.execute("INSERT INTO planning_entries (machine_id, position, reference, client, duree_heures, statut, planned_end) "
+                                "VALUES (1, 900, ?, 'X', 8, ?, '2026-12-23T07:52:00')", (ref, statut)).lastrowid)
+    conn.execute("INSERT INTO rent_links (planning_entry_id, devis_id, updated_at, origine) VALUES (?, 10, '2026-12-23', 'auto')", (ids[0],))
+    sd = dossiers_sans_devis(conn, [{"commande": "marché 798"}])
+    conn.execute("UPDATE rent_links SET valide_at='2026-12-23' WHERE planning_entry_id=?", (ids[0],))
+    sd2 = dossiers_sans_devis(conn, [{"commande": "marché 798"}])
+    conn.rollback()
+check("devis proposé ou absent : dossiers manquants de la commande",
+      {m["reference"]: m["propose"] for m in sd.get("marché 798", [])} == {"Marché 798 - L2": True, "Marché 798- L4": False} and len(sd) == 1, sd)
+check("devis validé : plus manquant", [m["reference"] for m in sd2["marché 798"]] == ["Marché 798- L4"], sd2)
+cs = [{"commande": "marché 798", "etat": "complet", "manque": [], "date": "2026-12-23"},
+      {"commande": "marché 798", "etat": "a_verifier", "manque": [], "date": "2026-12-23"},
+      {"commande": "autre", "etat": "complet", "manque": []}]
+marquer_incompletes(cs, sd)
+check("commande incomplète : provisoire, et ce qui manque est dit",
+      cs[0]["etat"] == "provisoire" and "Marché 798 - L2" in cs[0]["manque"][0] and cs[1]["etat"] == "a_verifier", cs)
+vieux = [{"commande": "marché 798", "etat": "complet", "manque": [], "date": "2025-11-20"}]
+marquer_incompletes(vieux, sd)
+check("même nom un an plus tôt : autre lancement", vieux[0]["etat"] == "complet" and not vieux[0]["sans_devis"], vieux)
+check("commande entière : inchangée", cs[2]["etat"] == "complet" and cs[2]["sans_devis"] == [], cs[2])
+
 # ── Facturé plus que produit : le surplus vient du stock ─────────────
 # 9932659 (Kiabi) : 476 000 ex produits, facture 26110065 de 1 200 000 ex à
 # 10,86 €/mille = 13 032 €. La fiche doit garder 476 000 ex, soit 5 169 €.

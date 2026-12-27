@@ -218,16 +218,66 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
     corrigee = bool(cumuls) and 0 < total < qte_stats
     out = {"qte": total if corrigee else qte_stats, "saisie": qte_stats,
            "cumuls": cumuls if corrigee else [], "impossible": impossible,
-           "estimees": [], "compteur_faux": False}
+           "estimees": [], "compteur_faux": False, "trop_faible": False}
     if impossible and not corrigee:
         out.update(arbitrer_impossible(sessions, epm, qte_stats, qte_of))
     elif session_aberrante(sessions, epm) and qte_of > 0 and out["qte"] > SOMME_IMPOSSIBLE * qte_of:
         # Une fin de production impossible noyée dans un total qui passe :
-        # 7 474 000 ex pour 20 466 m, OF de 5 860 800 (SODEBO 9932467).
+        # 2 520 002 ex pour 4 515 m, OF de 2 196 000 (SOLUROAD « Rel 9932705 - L2 »).
         r = arbitrer_impossible(sessions, epm, out["qte"], qte_of)
         if r["estimees"] and abs(math.log(r["qte"] / qte_of)) <= CUMUL_NET * abs(math.log(out["qte"] / qte_of)):
             out.update({**r, "cumuls": []})
+    if not out["estimees"] and not out["cumuls"] and not out["impossible"]:
+        r = quantites_trop_faibles(sessions, epm, out["qte"], qte_of)
+        out.update({"qte": r["qte"], "estimees": r["estimees"], "trop_faible": r["trop_faible"]})
     return out
+
+
+# L'écran de saisie attend des étiquettes ; certains tapent des milliers ou des
+# millions. En dessous de ce nombre, une fin de production ne peut pas être vraie
+# dès qu'il y a du métrage.
+SAISIE_EN_UNITE = 10000
+METRES_MIN = 500
+
+
+def quantites_trop_faibles(sessions: list[dict], ex_par_metre: float, total: float, qte_of: float) -> dict:
+    """L'inverse de la quantité impossible : trop peu d'étiquettes pour les mètres.
+
+    Marché 798 - L2 : « 1,8 » ex pour 21 100 m, soit 1 800 000 tapés en millions.
+    Le dossier affichait −29 % de marge. Quand la saisie multipliée par mille ou
+    un million retombe sur le compteur, c'est elle ; sinon on estime au compteur,
+    seulement si l'OF le confirme. Une saisie à zéro n'est pas jugée : le poste
+    suivant porte souvent la quantité des deux.
+
+    Rend `{qte, estimees, trop_faible}` ; `trop_faible` : rien ne permet de corriger."""
+    neutre = {"qte": total, "estimees": [], "trop_faible": False}
+    if ex_par_metre <= 0 or total <= 0:
+        return neutre
+    ecart = lambda x: abs(math.log(x / qte_of)) if x > 0 and qte_of > 0 else math.inf
+    sures, douteuses = [], []
+    for s in sessions:
+        q, ml = float(s.get("qte") or 0), max(float(s.get("ml") or 0), 0.0)
+        attendu = ex_par_metre * ml
+        if q <= 0 or ml < METRES_MIN or q * QUANTITE_IMPOSSIBLE >= attendu:
+            continue
+        ligne = {"dossier": s.get("dossier"), "date": s.get("date"), "qte": q, "ml": s.get("ml"), "trop_faible": True}
+        unite = next((u for u in (1000.0, 1000000.0)
+                      if q < SAISIE_EN_UNITE and CUMUL_MIN <= q * u / attendu <= CUMUL_MAX), None)
+        if unite:
+            sures.append({**ligne, "estime": round(q * unite), "unite": "milliers" if unite == 1000.0 else "millions"})
+        else:
+            douteuses.append({**ligne, "estime": float(round(attendu, -3) if attendu >= 10000 else round(attendu))})
+    corrige = lambda ls: total + sum(e["estime"] - e["qte"] for e in ls)
+    if douteuses and ecart(corrige(sures + douteuses)) <= CUMUL_NET * ecart(corrige(sures)) < math.inf:
+        sures, douteuses = sures + douteuses, []
+    elif sures and qte_of > 0 and ecart(corrige(sures)) > ecart(total):
+        return neutre                               # l'OF confirme la saisie telle quelle
+    # Le poste suivant a pu tout reprendre : on ne s'inquiète que du total.
+    metres = sum(max(float(s.get("ml") or 0), 0.0) for s in sessions)
+    qte = corrige(sures)
+    return {"qte": qte, "estimees": sures,
+            "trop_faible": bool(douteuses) and qte * QUANTITE_IMPOSSIBLE < ex_par_metre * metres
+            and ecart(qte) > math.log(SOMME_IMPOSSIBLE)}
 
 
 def session_aberrante(sessions: list[dict], ex_par_metre: float) -> bool:

@@ -38,6 +38,7 @@ des appels restent à facturer.
 """
 import re
 import sqlite3
+from datetime import datetime
 from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
@@ -609,6 +610,13 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             f"Quantité saisie en cumul le {jours} : {_milliers(qte_prod)} ex retenus au lieu de "
             f"{_milliers(quantite['saisie'])}. À corriger dans MyProd."})
     for e in quantite["estimees"]:
+        if e.get("trop_faible"):
+            jour = "/".join(reversed(e["date"].split("-")))
+            pourquoi = f"sans doute saisis en {e['unite']}" if e.get("unite") else "estimés au compteur, comme l'OF le confirme"
+            alertes.append({"niveau": "avertissement", "message":
+                f"Quantité trop faible le {jour} : {_saisi(e['qte'])} ex pour {_milliers(_f(e['ml']))} m au compteur. "
+                f"{_milliers(e['estime'])} ex retenus, {pourquoi}. À corriger dans MyProd."})
+            continue
         alertes.append({"niveau": "avertissement", "message":
             f"Quantité saisie impossible le {'/'.join(reversed(e['date'].split('-')))} : {_milliers(e['qte'])} ex pour "
             f"{_milliers(_f(e['ml']))} m au compteur. {_milliers(e['estime'])} ex retenus à la place, estimés au compteur. "
@@ -621,6 +629,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         alertes.append({"niveau": "avertissement", "message":
             f"Quantité saisie impossible : {_milliers(qte_prod)} ex pour {_milliers(metrage)} m au compteur. "
             "À corriger dans MyProd."})
+    if quantite["trop_faible"]:
+        alertes.append({"niveau": "avertissement", "message":
+            f"Quantité trop faible : {_saisi(qte_prod)} ex pour {_milliers(metrage)} m au compteur. "
+            "À vérifier dans MyProd."})
     produit = (entree["statut"] == "termine") or _fin_saisie(conn, dossiers)
 
     # ── Matière ───────────────────────────────────────────────────
@@ -971,6 +983,11 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     }
 
 
+def _saisi(q: float) -> str:
+    """La quantité telle qu'elle a été tapée : « 1,8 », pas « 2 »."""
+    return _milliers(q) if float(q).is_integer() else f"{q:g}".replace(".", ",")
+
+
 def _milliers(n) -> str:
     try:
         return f"{float(n):,.0f}".replace(",", " ")
@@ -1172,6 +1189,63 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
         return None
     return {"prix_vente": pv, "marge_brute": mb, "mb_pct": mb / pv * 100.0,
             "cout_horaire": (mb / h) if h > 0 else None, "eloigne": eloigne}
+
+
+def dossiers_sans_devis(conn, commandes: list[dict], machine: str = "") -> dict[str, list[dict]]:
+    """{clé de commande: dossiers terminés dont le devis manque ou attend sa validation}.
+
+    Marché 798 : L1 et L3 validés, L2 seulement proposé. C'est L2 qui portait le
+    calage : sans lui, la commande affichait 928 €/h."""
+    voulues = {c["commande"] for c in commandes if c.get("commande")}
+    out: dict[str, list[dict]] = {}
+    for e in conn.execute(
+            """SELECT e.id, e.reference, e.numero_of, m.nom AS machine, l.devis_id,
+                      COALESCE(e.planned_end, e.updated_at) AS fin
+                 FROM planning_entries e
+                 LEFT JOIN rent_links l ON l.planning_entry_id = e.id
+                 LEFT JOIN machines m ON m.id = e.machine_id
+                WHERE e.statut = 'termine' AND COALESCE(m.rent_suivi_devis, 1) != 0
+                  AND COALESCE(e.pour_repiquage, 0) = 0 AND e.repiquage_source_id IS NULL
+                  AND (l.devis_id IS NULL OR (COALESCE(l.origine, 'manuel') = 'auto' AND l.valide_at IS NULL))"""):
+        if machine and e["machine"] != machine:
+            continue
+        cle = cle_commande({"racines": racines_commande(e, []), "reference": e["reference"],
+                            "planning_entry_id": e["id"]})
+        if cle in voulues:
+            out.setdefault(cle, []).append({
+                "planning_entry_id": e["id"], "reference": e["reference"], "machine": e["machine"],
+                "date": str(e["fin"] or "")[:10] or None, "fin": str(e["fin"] or "")[:19],
+                "propose": e["devis_id"] is not None})
+    return out
+
+
+# Sans numéro de commande, le nom seul ne suffit pas : « Stock 1153/0027 » est
+# relancé d'une année sur l'autre. Les dossiers d'une commande se suivent.
+MEME_LANCEMENT_JOURS = 30
+
+
+def _meme_lancement(commande: dict, m: dict) -> bool:
+    if COMMANDE_RE.match(str(commande.get("commande") or "")):
+        return True
+    try:
+        jours = [datetime.strptime(str(x.get("date") or ""), "%Y-%m-%d") for x in (*(commande.get("membres") or []), commande)]
+        d = datetime.strptime(str(m.get("date") or ""), "%Y-%m-%d")
+    except ValueError:
+        return False
+    return min(abs((d - j).days) for j in jours) <= MEME_LANCEMENT_JOURS
+
+
+def marquer_incompletes(commandes: list[dict], manquants: dict[str, list[dict]]) -> None:
+    """Une commande dont un dossier n'a pas de devis validé reste provisoire."""
+    for c in commandes:
+        ms = [m for m in manquants.get(c.get("commande")) or [] if _meme_lancement(c, m)]
+        c["sans_devis"] = sorted(ms, key=lambda m: m["fin"], reverse=True)
+        if not ms:
+            continue
+        c["manque"] = [*(c.get("manque") or []),
+                       "le devis validé de " + ", ".join(str(m["reference"]) for m in c["sans_devis"])]
+        if c["etat"] == "complet":
+            c["etat"] = "provisoire"
 
 
 def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
@@ -1442,6 +1516,7 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
     toutes = par_commande(conn, lignes, seuils)
     commandes = [c for c in toutes if not du or (c.get("date") and du <= c["date"] <= au)]
     commandes.sort(key=lambda c: c.get("date") or "", reverse=True)
+    marquer_incompletes(commandes, dossiers_sans_devis(conn, commandes, machine))
 
     complets = [c for c in commandes if c["etat"] == "complet" and c["mb_pct"] and c["cout_horaire"]]
     comptes = {"reussi": 0, "limite": 0, "sous_seuil": 0}

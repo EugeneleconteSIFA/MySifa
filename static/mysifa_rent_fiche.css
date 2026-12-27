@@ -403,3 +403,5 @@
 .rt-gain-val { font-size: 14px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-gain-reste { font-size: 12px; color: var(--text2); padding: 6px 4px 0; }
 .rt-temps > .rt-legende { margin: 2px 0 10px; }
+.rt-ligne-hors .rt-hors-note { grid-column: 2 / 4; font-size: 13px; color: var(--text2); }
+@media (max-width: 700px) { .rt-ligne-hors .rt-hors-note { grid-column: 1 / -1; } }
