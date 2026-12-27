@@ -162,36 +162,119 @@
     ts.textContent = nb(seuil, 0);
     s.appendChild(ts);
     bloc.appendChild(s);
+    // Chaque symbole avec son nom et sa valeur : la jauge se lit sans survol.
+    var cles = bloc.appendChild(el('div', 'rf-cles'));
+    [['reel', 'Réel', f.probable], ['devis', 'Devis', devis], ['seuil', 'Seuil', seuil]].forEach(function (c) {
+      if (c[2] == null) return;
+      var k = cles.appendChild(el('span', 'rf-cle'));
+      k.appendChild(el('i', 'rf-cle-' + c[0]));
+      k.appendChild(document.createTextNode(c[1] + ' '));
+      k.appendChild(el('b', '', nb(c[2], dec) + ' ' + unite));
+    });
+    if (devis != null) {
+      var e = Number(f.probable.toFixed(dec)) - Number(Number(devis).toFixed(dec));
+      cles.appendChild(el('span', 'rf-cle-ecart rf-' + (e >= 0 ? 'ok' : 'bad'),
+        e === 0 ? 'comme au devis' : signe(e, dec) + (unite === '%' ? ' pt' : ' ' + unite) + ' / devis'));
+    }
     return bloc;
   }
 
-  // ── Cascade : une barre par cause ──────────────────────────────────
-  function cascade(titre, etapes, unite, dec) {
-    var bloc = el('div', 'rf-cascade');
-    bloc.appendChild(el('div', 'rf-sous-titre', titre));
-    if (!etapes || !etapes.length) {
-      bloc.appendChild(el('div', 'rf-vide', 'Non calculable.'));
-      return bloc;
+  // ── Devis contre réel : bilan et tableau ───────────────────────────
+  // Chaque ligne porte ses deux valeurs et ce qu'elle a fait gagner ou
+  // perdre (service `rentabilite_comparaison.py`).
+  function duree(mn) {
+    var m = Math.round(Number(mn) || 0), h = Math.floor(m / 60);
+    return h ? h + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
+  }
+  function valeur(v, l) {
+    if (v == null) return l.unite === 'mn' ? 'non prévu' : '—';
+    return l.unite === 'mn' ? duree(v) : nb(v, l.decimales || 0) + ' ' + l.unite;
+  }
+
+  // « 1 998 € de marge en moins que prévu », puis les deux causes.
+  function bilan(f) {
+    var b = (f.comparaison || {}).bilan;
+    if (!b || (f.hors_norme && f.hors_norme.length)) return null;
+    var p = el('p', 'rf-bilan'), loin = f.comparaison.eloigne;
+    if (loin) {
+      p.appendChild(el('b', '', 'Comparaison au devis indicative'));
+      p.appendChild(document.createTextNode(' : il est fait pour ' + nb(loin.devis) + ' ex, '
+        + nb(loin.produit) + ' ex ont été produits. Les écarts ci-dessous sont à lire avec prudence.'));
+      return p;
     }
-    var maxi = Math.max.apply(null, etapes.filter(function (e) { return e.nature !== 'total'; })
-      .map(function (e) { return Math.abs(e.valeur); }).concat([1]));
-    etapes.forEach(function (e) {
-      var ligne = el('div', 'rf-casc-ligne' + (e.nature === 'total' ? ' rf-casc-total' : ''));
-      ligne.appendChild(el('span', 'rf-casc-cause', e.cause));
-      var piste = el('span', 'rf-casc-piste');
-      if (e.nature !== 'total') {
-        var barre = el('span', 'rf-casc-barre rf-nat-' + (e.valeur >= 0 ? 'gain' : e.nature));
-        barre.style.width = Math.max(2, Math.abs(e.valeur) / maxi * 100) + '%';
-        piste.appendChild(barre);
+    var phrase = function (t) { p.appendChild(document.createTextNode(t)); };
+    var effet = function (c) { p.appendChild(el('b', c.effet < 0 ? 'rf-perte' : 'rf-gain', signe(c.effet, 0) + ' €')); };
+    if (Math.abs(b.ecart) < Math.max(1, Math.abs(b.devis) * 0.02)) {
+      p.appendChild(el('b', '', 'Marge conforme au devis'));
+      phrase(' : ' + nb(b.reel) + ' € pour ' + nb(b.devis) + ' € prévus.');
+      return p;
+    }
+    p.appendChild(el('b', '', nb(Math.abs(b.ecart)) + ' € de marge en ' + (b.ecart < 0 ? 'moins' : 'plus') + ' que prévu'));
+    phrase(' (' + nb(b.reel) + ' € au lieu de ' + nb(b.devis) + ' €).');
+    var c = b.causes || [];
+    // Le prix n'est pas toujours facturé (stock, facture à venir).
+    var nom = function (x) { return x.cause === 'Prix facturé' ? 'le prix de vente' : x.cause === 'Laize' ? 'la laize'
+      : x.cause === 'Emballage, transport' ? 'l\'emballage et le transport'
+      : 'le ' + x.cause.toLowerCase(); };
+    if (c.length) {
+      phrase(' Surtout ' + nom(c[0]) + ' ');
+      effet(c[0]);
+      if (c[1]) {
+        phrase(c[1].effet * c[0].effet > 0 ? ', puis ' + nom(c[1]) + ' '
+          : (b.ecart < 0 ? ', en partie compensé par ' : ', malgré ') + nom(c[1]) + ' ');
+        effet(c[1]);
       }
-      ligne.appendChild(piste);
-      var txt = e.nature === 'total' ? nb(e.valeur, dec) + ' ' + unite : signe(e.valeur, dec);
-      ligne.appendChild(el('span', 'rf-casc-val', txt));
-      if (e.fourchette) infobulle(ligne, {titre: e.cause,
-        lignes: [['Fourchette', signe(e.fourchette[0], 0) + ' à ' + signe(e.fourchette[1], 0) + ' ' + unite]],
-        note: 'Dépend du moment où le passage calage → production a été saisi.'});
-      bloc.appendChild(ligne);
+      phrase('.');
+    }
+    return p;
+  }
+
+  function comparaison(f) {
+    var groupes = (f.comparaison || {}).groupes || [];
+    if (!groupes.length) return null;
+    var bloc = el('section', 'rf-comp'), a = f.agregat || {};
+    var tete = bloc.appendChild(el('div', 'rf-comp-tete'));
+    tete.appendChild(el('span', 'rf-prod-titre', 'Devis contre réel'));
+    if (f.ramene && f.ramene !== 1 && a.qte_devis) {
+      tete.appendChild(el('span', 'rf-comp-note', 'Devis de ' + nb(a.qte_devis) + ' ex, ramené aux ' + nb(a.qte) + ' ex du dossier'));
+    }
+    var t = el('table', 'rf-comp-table');
+    groupes.forEach(function (g, rang) {
+      var corps = t.appendChild(el('tbody'));
+      var tr = corps.appendChild(el('tr', 'rf-comp-groupe'));
+      [g.titre, 'Devis', 'Réel', 'Écart'].forEach(function (c, i) { tr.appendChild(el('th', i ? 'rf-num' : '', c)); });
+      var effetTh = tr.appendChild(el('th', 'rf-comp-effet', 'Effet sur ' + g.effet_sur));
+      effetTh.colSpan = 2;
+      var maxi = Math.max.apply(null, g.lignes.map(function (l) { return Math.abs(l.effet || 0); }).concat([1]));
+      g.lignes.forEach(function (l) {
+        var r = corps.appendChild(el('tr')), e = Math.round(l.effet || 0);
+        r.appendChild(el('td', '', l.libelle));
+        r.appendChild(el('td', 'rf-num rf-comp-devis', valeur(l.devis, l)));
+        r.appendChild(el('td', 'rf-num rf-reel', valeur(l.reel, l)));
+        r.appendChild(el('td', 'rf-num', l.ecart_pct == null ? '' : Math.abs(l.ecart_pct) < 0.5 ? '=' : signe(l.ecart_pct, 0) + ' %'));
+        var piste = r.appendChild(el('td', 'rf-comp-barre')).appendChild(el('div', 'rf-comp-piste'));
+        if (e) {
+          var barre = piste.appendChild(el('i', e < 0 ? 'rf-comp-perte' : 'rf-comp-gain'));
+          barre.style.width = Math.max(1, Math.abs(l.effet) / maxi * 50) + '%';
+        }
+        r.appendChild(el('td', 'rf-num ' + (e < 0 ? 'rf-perte' : e > 0 ? 'rf-gain' : 'rf-muted'), e ? signe(e, 0) + ' ' + g.unite : '0'));
+        infobulle(r, {titre: l.libelle, lignes: [['Source du réel', l.source], ['Précision', l.fourchette],
+          ['Effet, fourchette', l.effet_fourchette ? signe(l.effet_fourchette[0], 0) + ' à ' + signe(l.effet_fourchette[1], 0) + ' ' + g.unite : '']],
+          note: l.note});
+      });
+      var x = g.total, z = corps.appendChild(el('tr', 'rf-comp-total'));
+      z.appendChild(el('td', '', x.libelle));
+      z.appendChild(el('td', 'rf-num rf-comp-devis', nb(x.devis) + ' ' + g.unite));
+      z.appendChild(el('td', 'rf-num', nb(x.reel) + ' ' + g.unite));
+      z.appendChild(el('td', 'rf-num', x.devis ? signe((x.reel - x.devis) / Math.abs(x.devis) * 100, 0) + ' %' : ''));
+      z.appendChild(el('td', 'rf-comp-barre'));
+      z.appendChild(el('td', 'rf-num ' + (x.effet < 0 ? 'rf-perte' : 'rf-gain'), signe(x.effet, 0) + ' ' + g.unite));
     });
+    bloc.appendChild(el('div', 'rf-comp-defile')).appendChild(t);
+    if (f.redevise && Math.abs(f.redevise.non_refacture) >= 1) {
+      bloc.appendChild(el('div', 'rf-comp-note', 'Avec la laize réelle, le devis aurait chiffré ' + nb(f.redevise.prix_vente) + ' € : '
+        + nb(f.redevise.non_refacture) + ' € n\'ont pas été refacturés.'));
+    }
     return bloc;
   }
 
@@ -345,6 +428,7 @@
       blocTemps.appendChild(el('div', 'rf-detail-note',
         'L\'occupation machine va du début à la fin de production : elle comprend aussi les temps hors de ces quatre catégories. C\'est elle qui divise la marge.'));
     }
+    corps.appendChild(detail('Tous les paramètres', (f.parametres || []).length, tableParametres(f.parametres)));
     return bloc;
   }
 
@@ -354,10 +438,6 @@
   // dans la fenêtre Production de MyProd.
   var PASSAGES_VISIBLES = 5;
 
-  function duree(mn) {
-    var m = Math.round(Number(mn) || 0), h = Math.floor(m / 60);
-    return h ? h + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
-  }
   function somme(liste, cle) {
     return liste.reduce(function (t, x) { return t + (Number(x[cle]) || 0); }, 0);
   }
@@ -377,7 +457,9 @@
       });
     }
 
-    var d = p.devis || {}, prod = somme(ps, 'production_mn'), ml = somme(ps, 'metrage_ml');
+    // Calage, production et arrêts se comparent au devis dans le tableau du
+    // dessus ; ici, ce que ce tableau ne dit pas.
+    var prod = somme(ps, 'production_mn'), ml = somme(ps, 'metrage_ml');
     var chiffres = bloc.appendChild(el('dl', 'rf-prod-chiffres'));
     function chiffre(lib, val, note, faux) {
       var c = chiffres.appendChild(el('div', faux ? 'rf-prod-faux' : ''));
@@ -385,11 +467,13 @@
       c.appendChild(el('dd', '', val));
       if (note) c.appendChild(el('span', '', note));
     }
-    chiffre('Calage', duree(somme(ps, 'calage_mn')), d.calage_mn ? 'devis ' + duree(d.calage_mn) : '');
-    chiffre('Production', duree(prod), d.production_mn ? 'devis ' + duree(d.production_mn) : '');
-    chiffre('Arrêts', duree(somme(ps, 'arret_mn') + somme(ps, 'nettoyage_mn')), 'nettoyage compris');
+    // Comme dans le calcul : toute occupation hors calage et production
+    // (arrêts, nettoyage, interventions techniques, approvisionnement).
+    var arret = function (x) { return Math.max(0, x.duree_mn - x.calage_mn - x.production_mn); };
+    var arrets = ps.reduce(function (t, x) { return t + arret(x); }, 0);
     chiffre('Occupation machine', duree(somme(ps, 'duree_mn')), 'du début à la fin');
-    chiffre('Métrage', nb(ml) + ' m', prod > 0 && ml > 0 ? nb(ml / prod) + ' m/min' : '');
+    chiffre('Métrage', nb(ml) + ' m', 'au compteur');
+    chiffre('Vitesse', prod > 0 && ml > 0 ? nb(ml / prod) + ' m/min' : '—', 'hors calage et arrêts');
     var estime = ps.some(function (x) { return x.estime != null; });
     // La quantité du calcul ; les saisies additionnées quand elles diffèrent.
     var saisi = somme(ps, 'qte');
@@ -405,13 +489,19 @@
           note: nb(x.qte) + ' ex saisis pour ' + nb(x.metrage_ml) + ' m. ' + nb(x.estime) + ' ex retenus. À corriger dans MyProd.'});
         return {cls: x.estime != null ? 'rf-modifie' : '', cases: [
           (plusieurs ? x.dossier + ' · ' : '') + quand, x.operateur, duree(x.calage_mn), duree(x.production_mn),
-          duree(x.arret_mn + x.nettoyage_mn), nb(x.metrage_ml) + ' m', q]};
+          duree(arret(x)), nb(x.metrage_ml) + ' m', q]};
       }));
     bloc.appendChild(ps.length > PASSAGES_VISIBLES ? detail('Passages', ps.length, t) : t);
-    if ((p.arrets || []).length) {
-      bloc.appendChild(el('div', 'rf-detail-note', 'Arrêts : ' + p.arrets.map(function (a) {
-        return a.libelle + ' ' + duree(a.minutes) + (a.fois > 1 ? ' (' + a.fois + ' fois)' : '');
-      }).join(' · ')));
+    var causes = (p.arrets || []).slice(), reste = arrets - somme(causes, 'minutes');
+    if (reste >= 5) causes.push({libelle: 'Sans cause saisie', minutes: reste, fois: 1});
+    if (causes.length) {
+      var ul = bloc.appendChild(el('ul', 'rf-prod-causes'));
+      causes.forEach(function (a) {
+        var li = ul.appendChild(el('li', ''));
+        li.appendChild(el('b', '', a.libelle + ' ' + duree(a.minutes)));
+        var suite = (a.fois > 1 ? ' (' + a.fois + ' fois)' : '') + ((a.commentaires || []).length ? ' : ' + a.commentaires.join(' ; ') : '');
+        if (suite) li.appendChild(document.createTextNode(suite));
+      });
     }
     return bloc;
   }
@@ -450,62 +540,33 @@
     }
     racine.appendChild(tete);
 
-    var modifies = (f.parametres || []).filter(function (l) { return l.modifie; });
-    if (modifies.length) {
-      var chg = el('div', 'rf-changes');
-      modifies.forEach(function (l) {
-        var c = el('span', 'rf-chg');
-        c.appendChild(el('span', '', l.parametre + ' '));
-        c.appendChild(el('s', 'rf-muted', nb(l.devis, l.unite === '€/m²' ? 4 : 0)));
-        c.appendChild(el('b', '', ' → ' + nb(l.reel, l.unite === '€/m²' ? 4 : 0) + ' ' + l.unite));
-        chg.appendChild(c);
-      });
-      racine.appendChild(chg);
-    }
+    var b = bilan(f);
+    if (b) racine.appendChild(b);
+    // Ce qui rend le résultat douteux se lit AVANT le résultat.
+    var alertes = f.alertes || [], graves = alertes.filter(function (a) { return a.niveau === 'avertissement'; });
+    graves.forEach(function (a) { racine.appendChild(el('div', 'rf-alerte rf-alerte-avertissement', a.message)); });
 
     var r = f.reel || {}, d = f.devis_calcul || {}, s = f.seuils || {};
     var jauges = el('div', 'rf-jauges');
     jauges.appendChild(jauge('Marge brute', r.mb_pct, d.mb_pct, s.mb_pct, '%', 1, 10));
     jauges.appendChild(jauge('Marge par heure machine', r.cout_horaire, d.cout_horaire, s.cout_horaire, '€/h', 0, 100, 0));
     racine.appendChild(jauges);
-    var prod = production(f);
-    if (prod) racine.appendChild(prod);
+    [comparaison(f), production(f), verification(f)].forEach(function (x) { if (x) racine.appendChild(x); });
 
-    if (f.redevise && Math.abs(f.redevise.non_refacture) >= 1) {
-      racine.appendChild(el('div', 'rf-redevise',
-        'Avec la laize réelle, le devis aurait chiffré ' + nb(f.redevise.prix_vente) + ' € : '
-        + nb(f.redevise.non_refacture) + ' € n\'ont pas été refacturés.'));
+    var infos = alertes.filter(function (a) { return a.niveau !== 'avertissement'; });
+    if (infos.length) {
+      var ul = el('ul', 'rf-notes');
+      infos.forEach(function (a) { ul.appendChild(el('li', '', a.message)); });
+      var bloc = racine.appendChild(el('details', 'rf-verif'));
+      bloc.appendChild(el('summary', '', 'Comment ce résultat est établi (' + infos.length + ')'));
+      bloc.appendChild(el('div', 'rf-verif-corps')).appendChild(ul);
     }
-
-    var verif = verification(f);
-    if (verif) racine.appendChild(verif);
-
-    var cascades = el('div', 'rf-cascades');
-    cascades.appendChild(cascade('Marge brute, du devis au réel', f.cascade_marge, '€', 0));
-    cascades.appendChild(cascade('Marge par heure machine, du devis au réel', f.cascade_cout_horaire, '€/h', 0));
-    racine.appendChild(cascades);
-    var leg = el('div', 'rf-legende');
-    [['decision', 'Décision (laize, matière)'], ['atelier', 'Atelier'],
-     ['logistique', 'Logistique, prix'], ['gain', 'Gain']].forEach(function (x) {
-      var i = el('span', 'rf-leg');
-      i.appendChild(el('i', 'rf-nat-' + x[0]));
-      i.appendChild(document.createTextNode(x[1]));
-      leg.appendChild(i);
-    });
-    racine.appendChild(leg);
-
-    (f.alertes || []).forEach(function (a) {
-      racine.appendChild(el('div', 'rf-alerte rf-alerte-' + (a.niveau || 'info'), a.message));
-    });
-
-    racine.appendChild(tableParametres(f.parametres));
     return racine;
   }
 
   function monter(conteneur, entryId) {
     if (!conteneur) return;
     conteneur.textContent = '';
-    conteneur.appendChild(el('div', 'form-section-title', 'Rentabilité'));
     var corps = el('div', 'rf-attente', 'Calcul de la rentabilité…');
     conteneur.appendChild(corps);
     api('/api/rentabilite/planning/' + Number(entryId) + '/fiche').then(function (f) {

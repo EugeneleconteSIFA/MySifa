@@ -13,9 +13,6 @@
 .rf-etat { font-size: 12px; color: var(--text2); padding: 4px 10px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
 .rf-etat-ok { color: var(--success); }
 
-.rf-changes { display: flex; flex-wrap: wrap; gap: 8px; }
-.rf-chg { font-size: 13px; padding: 4px 10px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn); color: var(--text); }
-
 .rf-jauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .rf-jauge { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .rf-jauge-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -35,24 +32,6 @@
 .rf-axe { fill: var(--muted); font-size: 10px; }
 .rf-axe-seuil { fill: var(--text); font-weight: 600; }
 
-.rf-redevise { font-size: 13px; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--warn-bg); border-radius: 0 8px 8px 0; }
-
-.rf-cascades { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
-.rf-cascade { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.rf-sous-titre { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; }
-.rf-casc-ligne { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
-.rf-casc-total { font-weight: 700; }
-.rf-casc-cause { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rf-casc-piste { height: 10px; position: relative; }
-.rf-casc-barre { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
-.rf-casc-val { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-.rf-nat-decision { background: var(--danger); }
-.rf-nat-atelier { background: var(--warn); }
-.rf-nat-marge, .rf-nat-logistique, .rf-nat-commercial { background: var(--muted); }
-.rf-nat-gain { background: var(--success); }
-.rf-legende { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text2); }
-.rf-leg { display: inline-flex; align-items: center; gap: 5px; }
-.rf-leg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 
 .rf-alerte { font-size: 13px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
 .rf-alerte-avertissement { border-color: var(--warn); background: var(--warn-bg); }
@@ -66,7 +45,7 @@
 .rf-table tr.rf-modifie td { background: var(--warn-bg); }
 
 /* La fenêtre de rattachement fait 640 px : avec la fiche, deux jauges et
-   deux cascades côte à côte demandent plus large. */
+   le tableau devis contre réel demandent plus large. */
 .rent-lier-modal:has(.rent-fiche-zone) { max-width: 940px; }
 .rent-fiche-zone { margin-top: 14px; }
 
@@ -266,4 +245,77 @@
 .rf-prod-chiffres .rf-prod-faux dd { color: var(--danger); }
 .rf-prod .rf-table { font-size: 12px; }
 .rf-prod .rf-table th, .rf-prod .rf-table td { padding-left: 8px; padding-right: 8px; }
-.rf-prod .rf-detail-note { margin-top: 0; }
+.rf-prod-causes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text2); overflow-wrap: anywhere; }
+.rf-prod-causes b { color: var(--text); font-weight: 600; }
+
+/* Légende chiffrée des jauges : même dessin que les repères. */
+.rf-cles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12px; color: var(--text2); }
+.rf-cle { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.rf-cle b { color: var(--text); font-variant-numeric: tabular-nums; }
+.rf-cle i { flex-shrink: 0; box-sizing: border-box; }
+.rf-cle-reel { width: 3px; height: 13px; border-radius: 2px; background: var(--text); }
+.rf-cle-devis { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--muted); background: var(--card); }
+.rf-cle-seuil { width: 0; height: 13px; border-left: 2px dashed var(--text); }
+.rf-cle-ecart { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.rf-cle-ecart.rf-ok { color: var(--success); }
+.rf-cle-ecart.rf-bad { color: var(--danger); }
+
+/* ── Devis contre réel : bilan et tableau ─────────────────────────── */
+.rf-bilan { margin: 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+.rf-gain { color: var(--success); }
+.rf-perte { color: var(--danger); }
+.rf-comp { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.rf-comp-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.rf-comp-note { font-size: 12px; color: var(--text2); }
+.rf-comp-defile { overflow-x: auto; }
+.rf-comp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rf-comp-table th, .rf-comp-table td { padding: 7px 8px; text-align: left; font-family: inherit; white-space: nowrap; }
+.rf-comp-table .rf-num { text-align: right; font-variant-numeric: tabular-nums; }
+.rf-comp-table th { font-size: 12px; font-weight: 600; color: var(--text2); text-transform: none; letter-spacing: 0; background: none; }
+.rf-comp-table th:first-child { font-size: 13px; font-weight: 700; color: var(--text); }
+.rf-comp-table tbody + tbody .rf-comp-groupe th { padding-top: 18px; }
+.rf-comp-table .rf-comp-effet { text-align: right; }
+.rf-comp-table td { border-top: 1px solid var(--border); }
+.rf-comp-table tbody tr:not(.rf-comp-groupe):hover td { background: var(--bg); }
+.rf-comp-table .rf-comp-devis { color: var(--text2); }
+.rf-comp-table .rf-reel { font-weight: 700; }
+.rf-comp-table .rf-comp-total td { font-weight: 700; background: var(--bg); }
+.rf-comp-table .rf-comp-barre { width: 30%; min-width: 120px; }
+.rf-comp-piste { position: relative; height: 12px; }
+.rf-comp-piste::before { content: ''; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--border); }
+.rf-comp-piste i { position: absolute; top: 0; bottom: 0; }
+.rf-comp-gain { left: 50%; background: var(--success); border-radius: 0 3px 3px 0; }
+.rf-comp-perte { right: 50%; background: var(--danger); border-radius: 3px 0 0 3px; }
+/* Téléphone : devis, réel et effet restent visibles sans défiler ; la barre et
+   l'écart en % cèdent leur place. */
+@media (max-width: 700px) {
+  .rf-comp-table .rf-comp-barre, .rf-comp-table tr > :nth-child(4) { display: none; }
+  .rf-comp-table { font-size: 12px; }
+  .rf-comp-table th, .rf-comp-table td { padding: 7px 4px; }
+  .rf-comp-table td:first-child, .rf-comp-table .rf-comp-effet { white-space: normal; }
+}
+
+/* ── Devis rattaché, sur une ligne ────────────────────────────────── */
+.rent-devis-lie { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.rent-devis-lie > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 9px 14px; font-size: 13px; cursor: pointer; list-style: none; }
+.rent-devis-lie > summary::-webkit-details-marker { display: none; }
+.rent-devis-lie > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+.rent-devis-nom { min-width: 0; color: var(--text2); overflow-wrap: anywhere; }
+.rent-devis-nom b { color: var(--text); }
+.rent-devis-ecarts { font-size: 12px; font-weight: 600; color: var(--warn); }
+.rent-devis-action { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--text2); text-decoration: underline; }
+.rent-devis-corps { padding: 4px 14px 14px; border-top: 1px solid var(--border); }
+.rent-devis-corps .rent-lier-etat { margin-top: 10px; }
+
+/* ── Tableau de bord : du devis au réel ───────────────────────────── */
+.rt-mini-fleche { position: absolute; top: 4px; height: 3px; }
+.rt-mini-fleche::after { content: ''; position: absolute; top: -3.5px; border: 5px solid transparent; }
+.rt-mini-fleche-gauche::after { left: -4px; border-left-width: 0; }
+.rt-mini-fleche-droite::after { right: -4px; border-right-width: 0; }
+.rt-mini-fleche-gauche.rt-b-bad::after { border-right-color: var(--danger); }
+.rt-mini-fleche-droite.rt-b-ok::after { border-left-color: var(--success); }
+.rt-mini-lib { min-width: 78px; }
+.rt-mini-lib b { color: var(--text); font-weight: 600; }
+.rt-mini-ecart { display: inline-block; min-width: 38px; margin-left: 6px; }
+.rt-e-ok { color: var(--success); } .rt-e-bad { color: var(--danger); }
+.rt-tri-lib { font-size: 12px; color: var(--text2); align-self: center; }

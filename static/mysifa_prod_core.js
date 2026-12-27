@@ -404,6 +404,7 @@
         if(S.rentTdbGrain&&S.rentTdbGrain!=='jour') p.grain=S.rentTdbGrain;
         if(S.rentTdbCourbe&&S.rentTdbCourbe!=='marge') p.courbe=S.rentTdbCourbe;
         if(S.rentTdbProg&&S.rentTdbProg!=='combine') p.progression=S.rentTdbProg;
+        if(S.rentTdbTri&&S.rentTdbTri!=='statut') p.tri=S.rentTdbTri;
       }else if(rs==='dossiers'){
         if(S.rentFiltre&&S.rentFiltre!=='a_lier') p.filtre=S.rentFiltre;
         var rt=S.rentTri||{};
@@ -721,6 +722,7 @@
         S.rentTdbGrain=u.get('grain','jour',['jour','semaine','mois']);
         S.rentTdbCourbe=u.get('courbe','marge',['marge','horaire']);
         S.rentTdbProg=u.get('progression','combine',['combine','marge','horaire']);
+        S.rentTdbTri=u.get('tri','statut',['statut','ecart_marge','ecart_heure','date']);
       }else if(S.rentSubTab==='pilotage'){
         S.rentPilotMachine=u.get('machine',null);
         S.rentPilotSemaines=Number(u.get('semaines','2',['1','2','4']));
@@ -11027,6 +11029,7 @@ function renderRentTableau(){
     grain: S.rentTdbGrain || 'jour',
     courbe: S.rentTdbCourbe || 'marge',
     progression: S.rentTdbProg || 'combine',
+    tri: S.rentTdbTri || 'statut',
     surFiltre: patch => {
       const p = {};
       if(patch.periode !== undefined) p.rentTdbPeriode = patch.periode;
@@ -11034,6 +11037,7 @@ function renderRentTableau(){
       if(patch.grain !== undefined) p.rentTdbGrain = patch.grain;
       if(patch.courbe !== undefined) p.rentTdbCourbe = patch.courbe;
       if(patch.progression !== undefined) p.rentTdbProg = patch.progression;
+      if(patch.tri !== undefined) p.rentTdbTri = patch.tri;
       set(p);
     },
     ouvrir: async entryId => {
@@ -11756,6 +11760,34 @@ function rentCaracteristiquesDevis(devisId){
   return zone;
 }
 
+/* Rattachement validé : le devis tient sur une ligne. Le changer, le
+   détacher ou lire ses différences avec le dossier se déplie : on ouvre la
+   fenêtre pour la rentabilité, qui commençait sous la ligne de flottaison
+   (28/12/2026). */
+function rentDevisRattache(lien, selecteur, carac, bandeau){
+  const dv = (S.devisList || []).find(d => Number(d.id) === Number(lien.devis_id)) || {id:lien.devis_id};
+  const jour = String(dv.date_devis || '').slice(0,10).split('-').reverse().join('/');
+  const ecarts = h('span',{className:'rent-devis-ecarts'});
+  const bloc = h('details',{className:'rent-devis-lie'},
+    h('summary',{title:dv.filename || ''},
+      h('span',{className:'rent-point rent-point-vert'}),
+      h('span',{className:'rent-devis-nom'}, h('b',null,'Devis ' + (dv.client || ('#' + dv.id))),
+        [dv.format_h && dv.format_v ? dv.format_v + '×' + dv.format_h + ' mm' : null,
+         dv.qte_etiquettes ? Number(dv.qte_etiquettes).toLocaleString('fr-FR') + ' ex' : null, jour || null]
+          .filter(Boolean).map(t => ' · ' + t).join('')),
+      ecarts,
+      h('span',{className:'rent-devis-action'},'Voir ou changer')),
+    h('div',{className:'rent-devis-corps'}, bandeau, carac, selecteur));
+  // Les différences arrivent avec les caractéristiques, lues à part.
+  if(carac) new MutationObserver((_, o) => {
+    if(!carac.querySelector('.rent-carac')) return;
+    o.disconnect();
+    const n = carac.querySelectorAll('.is-ecart').length;
+    ecarts.textContent = n ? n + ' différence' + (n > 1 ? 's' : '') + ' avec le dossier' : '';
+  }).observe(carac, {childList:true, subtree:true});
+  return bloc;
+}
+
 // ── Fenêtre de rattachement ──────────────────────────────────────
 // `sansAdresse` : fermeture technique (relance, réouverture, Retour du
 // navigateur, passage à la fiche complète) — voir url-etat.md.
@@ -11836,7 +11868,8 @@ async function ouvrirRattachementModal(entryId, file){
       ),
       h('button',{className:'contact-close-btn',title:'Fermer',onClick:()=>fermerRattachementModal()},'✕')
     ),
-    bandeau,
+    // Validé : le bandeau descend dans le bloc du devis, avec « Détacher ».
+    etat === 'vert' && window.MySifaRentFiche ? null : bandeau,
     corps
   );
   boite.addEventListener('click', e => e.stopPropagation());
@@ -11855,9 +11888,15 @@ async function ouvrirRattachementModal(entryId, file){
   const selecteur = rentSelecteurDevis({entryId, devisId:lien.devis_id, onChange:choisir});
 
   corps.innerHTML = '';
-  corps.appendChild(h('div',{className:'form-section-title'},'Devis'));
-  corps.appendChild(selecteur);
-  if(lien.devis_id) corps.appendChild(rentCaracteristiques(entryId));
+  const carac = lien.devis_id ? rentCaracteristiques(entryId) : null;
+  if(etat === 'vert' && window.MySifaRentFiche){
+    corps.appendChild(rentDevisRattache(lien, selecteur, carac, bandeau));
+  }else{
+    // Rien de validé : choisir le devis est le travail à faire, il reste ouvert.
+    corps.appendChild(h('div',{className:'form-section-title'},'Devis'));
+    corps.appendChild(selecteur);
+    if(carac) corps.appendChild(carac);
+  }
   if(etat !== 'vert') requestAnimationFrame(() => selecteur.querySelector('input')?.focus());
   // Rattachement validé : la fiche rentabilité (devisé contre réel, en
   // fourchettes) se lit sous le devis. Calcul serveur, dessin dans

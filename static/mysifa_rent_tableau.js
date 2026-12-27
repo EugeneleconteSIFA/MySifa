@@ -14,7 +14,7 @@
  * où se lit la fiche détaillée.
  *
  * Données : textContent partout, jamais innerHTML.
- * API : MySifaRentTableau.monter(conteneur, {periode, machine, grain, courbe, progression, surFiltre, ouvrir})
+ * API : MySifaRentTableau.monter(conteneur, {periode, machine, grain, courbe, progression, tri, surFiltre, ouvrir})
  */
 (function () {
   'use strict';
@@ -267,7 +267,7 @@
                  ['Marge devisée', l.devis_mb_pct != null ? nb(l.devis_mb_pct, 1) + ' %' : ''],
                  ['Marge par heure', nb(l.cout_horaire.bas) + ' – ' + nb(l.cout_horaire.haut) + ' €/h'],
                  ['Marge par heure devisée', l.devis_cout_horaire != null ? nb(l.devis_cout_horaire) + ' €/h' : '']]});
-      if (l.devis_cout_horaire != null && l.devis_mb_pct != null) {
+      if (!l.devis_eloigne && l.devis_cout_horaire != null && l.devis_mb_pct != null) {
         var dx = X(l.devis_cout_horaire), dy = Y(l.devis_mb_pct);
         g.appendChild(svg('line', {x1: dx, y1: dy, x2: cx, y2: cy, 'class': 'rt-lien-devis'}));
         g.appendChild(svg('circle', {cx: dx, cy: dy, r: 3.5, 'class': 'rt-devis'}));
@@ -544,24 +544,73 @@
     var x = el('div', 'rt-mini-seuil');
     x.style.left = p(seuil) + '%';
     t.appendChild(x);
+    var e = devis != null ? Number(f.probable.toFixed(dec)) - Number(Number(devis).toFixed(dec)) : null, sens = e == null ? '' : e < 0 ? 'bad' : 'ok';
     if (devis != null) {
+      // Du devis (rond) au réel (pointe) : la longueur est l'écart.
+      var a1 = p(devis), a2 = p(f.probable);
+      if (Math.abs(a2 - a1) > 2) {
+        var fl = el('div', 'rt-mini-fleche rt-mini-fleche-' + (a2 < a1 ? 'gauche' : 'droite') + ' rt-b-' + sens);
+        fl.style.left = Math.min(a1, a2) + '%';
+        fl.style.width = Math.abs(a2 - a1) + '%';
+        t.appendChild(fl);
+      }
       var g = el('div', 'rt-mini-devis');
-      g.style.left = p(devis) + '%';
+      g.style.left = a1 + '%';
       t.appendChild(g);
     }
     w.appendChild(t);
-    w.appendChild(el('span', 'rt-mini-lib', nb(f.probable, dec)));
+    var lib = w.appendChild(el('span', 'rt-mini-lib'));
+    lib.appendChild(el('b', '', nb(f.probable, dec)));
+    if (e != null) {
+      lib.appendChild(el('span', 'rt-mini-ecart rt-e-' + sens, (e < 0 ? '−' : '+') + nb(Math.abs(e), dec)));
+    }
     bulle(w, {lignes: [['Fourchette', nb(f.bas, dec) + ' – ' + nb(f.haut, dec) + ' ' + unite],
-                       ['Devisé', devis != null ? nb(devis, dec) + ' ' + unite : ''],
+                       ['Devis', devis != null ? nb(devis, dec) + ' ' + unite : ''],
+                       ['Écart au devis', e != null ? (e < 0 ? '−' : '+') + nb(Math.abs(e), dec) + (unite === '%' ? ' pt' : ' ' + unite) : ''],
                        ['Seuil', nb(seuil, dec) + ' ' + unite]]});
     return w;
   }
 
+  // Tri de la liste. Par écart : les pires dérapages d'abord ; un résultat à
+  // vérifier passe après, son écart ne veut encore rien dire.
+  var TRIS = [['statut', 'À traiter'], ['ecart_marge', 'Écart de marge'], ['ecart_heure', 'Écart par heure'], ['date', 'Date']];
+  function ecartDevis(l, cle, cleDevis) {
+    // Devis fait pour une tout autre quantité : son écart ne se classe pas.
+    return !l.devis_eloigne && l[cle] && l[cleDevis] != null ? l[cle].probable - l[cleDevis] : null;
+  }
+  function trier(lignes, tri) {
+    if (tri === 'date') return lignes.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    var c = tri === 'ecart_marge' ? ['mb_pct', 'devis_mb_pct'] : ['cout_horaire', 'devis_cout_horaire'];
+    return lignes.sort(function (a, b) {
+      var va = a.etat === 'a_verifier' ? 1 : 0, vb = b.etat === 'a_verifier' ? 1 : 0;
+      if (va !== vb) return va - vb;
+      var ea = ecartDevis(a, c[0], c[1]), eb = ecartDevis(b, c[0], c[1]);
+      return (ea == null ? Infinity : ea) === (eb == null ? Infinity : eb) ? 0
+        : (ea == null ? Infinity : ea) - (eb == null ? Infinity : eb);
+    });
+  }
+
   function liste(d, o) {
     var carte = el('div', 'rt-carte');
+    var tri = o.tri || 'statut';
+    var barre = carte.appendChild(el('div', 'rt-carte-tete'));
+    bulle(barre.appendChild(el('b', '', 'Commandes')), {titre: 'Lire une ligne',
+      note: 'Rond : le devis. Pointe de la flèche : le réel. Verte, la commande fait mieux que prévu ; rouge, moins bien. Trait vertical : le seuil.'});
+    var choix = barre.appendChild(el('div', 'rt-chips'));
+    choix.setAttribute('role', 'group');
+    choix.setAttribute('aria-label', 'Trier les commandes');
+    choix.appendChild(el('span', 'rt-tri-lib', 'Trier par'));
+    TRIS.forEach(function (x) {
+      var c = el('button', 'rt-chip rt-chip-petit', x[1]);
+      c.type = 'button';
+      c.setAttribute('aria-pressed', String(tri === x[0]));
+      c.addEventListener('click', function () { o.surFiltre({tri: x[0]}); });
+      choix.appendChild(c);
+    });
     var lignes = (d.dossiers || []).slice();
     var rang = {sous_seuil: 0, limite: 1, reussi: 2};
-    lignes.sort(function (a, b) {
+    if (tri !== 'statut') trier(lignes, tri);
+    else lignes.sort(function (a, b) {
       var ordre = {a_verifier: 0, complet: 1, provisoire: 2};
       var ca = ordre[a.etat] == null ? 3 : ordre[a.etat], cb = ordre[b.etat] == null ? 3 : ordre[b.etat];
       if (ca !== cb) return ca - cb;
@@ -578,9 +627,10 @@
       carte.appendChild(el('div', 'rt-vide', 'Aucune commande terminée avec un devis validé sur cette période.'));
       return carte;
     }
-    var ehMax = Math.max.apply(null, lignes.map(function (l) {
-      return Math.max((l.cout_horaire || {}).haut || 0, l.devis_cout_horaire || 0);
-    }).concat([S.cout_horaire * 1.5]));
+    // Le gros des commandes fixe l'échelle : un devis à 2 400 €/h écrasait
+    // toutes les autres flèches. Au-delà, le repère reste au bord droit.
+    var ehVals = lignes.map(function (l) { return Math.max((l.cout_horaire || {}).haut || 0, l.devis_eloigne ? 0 : l.devis_cout_horaire || 0); });
+    var ehMax = Math.max((quantile(ehVals, 0.9) || 0) * 1.1, S.cout_horaire * 2);
     function tag(l) {
       if (l.etat === 'complet') {
         var v = VERDICT[(l.verdict || {}).global];
@@ -611,6 +661,12 @@
         bulle(qui.appendChild(el('span', 'rt-modifie', 'modifié')),
           {titre: 'Changé par rapport au devis', note: l.modifies.join(', ')});
       }
+      var sansDevis = enfant || l.devis_eloigne;
+      if (!enfant && l.devis_eloigne) {
+        bulle(qui.appendChild(el('span', 'rt-modifie', 'devis d\'une autre quantité')),
+          {titre: 'Pas d\'écart au devis', note: 'Devis fait pour ' + nb(l.devis_eloigne.devis) + ' ex, '
+            + nb(l.devis_eloigne.produit) + ' ex produits : trop éloigné pour comparer.'});
+      }
       if (l.prix_estime) {
         bulle(qui.appendChild(el('span', 'rt-modifie', 'prix estimé')),
           {titre: 'Prix de vente estimé', note: l.prix_estime.surplus
@@ -621,8 +677,8 @@
               + l.prix_estime.date.split('-').reverse().join('/') + ' pour le même article.'});
       }
       r.appendChild(qui);
-      r.appendChild(mini(l.mb_pct, enfant ? null : l.devis_mb_pct, S.mb_pct, Math.min(0, S.mb_pct - 30), S.mb_pct + 30, '%', 1));
-      r.appendChild(mini(l.cout_horaire, enfant ? null : l.devis_cout_horaire, S.cout_horaire, 0, ehMax, '€/h', 0));
+      r.appendChild(mini(l.mb_pct, sansDevis ? null : l.devis_mb_pct, S.mb_pct, Math.min(0, S.mb_pct - 30), S.mb_pct + 30, '%', 1));
+      r.appendChild(mini(l.cout_horaire, sansDevis ? null : l.devis_cout_horaire, S.cout_horaire, 0, ehMax, '€/h', 0));
       r.appendChild(enfant ? el('span', 'rt-enfant-note', '') : tag(l));
       return r;
     }

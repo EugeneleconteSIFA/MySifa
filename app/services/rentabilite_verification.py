@@ -99,9 +99,14 @@ def recap_production(conn, dossiers: list[str], estimees: list[dict]) -> dict:
                 "metrage_ml": round(_f(t.get("metrage_m"))), "qte": round(qte),
                 "estime": faux["estime"] if faux else None})
         for o in dossier_stats._by_operation(lignes):
-            if o["category"] in ("arret", "nettoyage") and _f(o["minutes"]) >= 1:
+            # Tout ce qui n'est ni calage, ni production, ni pointage : une
+            # intervention technique immobilise la machine autant qu'un arrêt.
+            if o["category"] not in ("calage", "production", "personnel") and _f(o["minutes"]) >= 1:
                 nom = str(o["label"]).split(" - ", 1)[-1]
-                a = arrets.setdefault(nom, {"libelle": nom, "minutes": 0.0, "fois": 0})
+                a = arrets.setdefault(nom, {"libelle": nom, "minutes": 0.0, "fois": 0, "commentaires": []})
+                a["commentaires"] += [c for c in dict.fromkeys(
+                    str(l.get("commentaire") or "").strip() for l in lignes
+                    if str(l.get("operation_code") or "").strip() == o["code"]) if c and c not in a["commentaires"]]
                 a["minutes"] += _f(o["minutes"])
                 a["fois"] += int(o["count"])
     passages.sort(key=lambda p: p["debut"])

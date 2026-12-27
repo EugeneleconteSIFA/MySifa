@@ -301,5 +301,41 @@ with get_db() as conn:
     check("récap : opérateur, temps et passage signalé", len(p["passages"]) == 1 and p["passages"][0]["operateur"] == "A"
           and p["passages"][0]["duree_mn"] == 480.0 and p["passages"][0]["estime"], p["passages"])
 
+print("9. Le devis affiché est celui de la quantité du dossier")
+with get_db() as conn:
+    dossier(conn, 724, "9932610 - L1", "965/0001", 60000, 1715)
+    f = fiche_rentabilite(conn, 724)
+    dev = [x for x in f["cascade_cout_horaire"] if x["nature"] == "total"][0]["valeur"]
+    check("jauge et cascade partent du même devis", f["ramene"] != 1.0
+          and abs(f["devis_calcul"]["cout_horaire"] - dev) < 1, (f["ramene"], f["devis_calcul"]["cout_horaire"], dev))
+
+with get_db() as conn:
+    conn.execute("""INSERT INTO production_data (operateur, date_operation, operation, operation_code, no_dossier, machine, commentaire, data)
+                    VALUES ('A', '2026-12-05T10:00:00', '64 - Intervention technique', '64', '9932610 - L1', 'Cohésio 1', 'changement de lame', '{}')""")
+    conn.commit()
+    a = fiche_rentabilite(conn, 724)["production"]["arrets"]
+    check("une intervention technique est une cause d'arrêt, avec son commentaire", len(a) == 1
+          and a[0]["libelle"] == "Intervention technique" and a[0]["minutes"] == 360 and a[0]["commentaires"] == ["changement de lame"], a)
+
+print("10. Devis contre réel : chaque ligne, son effet, et le bilan")
+with get_db() as conn:
+    for pid in (796, 292, 598, 721, 723, 724):
+        f = fiche_rentabilite(conn, pid)
+        for g in f["comparaison"]["groupes"]:
+            somme = sum(l["effet"] or 0 for l in g["lignes"])
+            check(f"{pid} {g['cle']} : les effets font l'écart", abs(somme - g["total"]["effet"]) <= 2.5, (somme, g["total"]))
+    f = fiche_rentabilite(conn, 723)
+    g = f["comparaison"]["groupes"][0]
+    pv = g["lignes"][0]
+    check("facture partielle : comparée comme si tout était facturé", pv["reel"] > f["reel"]["prix_vente"] and "Facturé à" in pv["note"], pv)
+    b = f["comparaison"]["bilan"]
+    check("bilan : la première cause va dans le sens de l'écart", not b["causes"] or b["causes"][0]["effet"] * b["ecart"] > 0, b)
+
+from app.services.rentabilite_comparaison import quantite_eloignee
+check("devis de 72 000 ex pour 1,2 million : éloigné", quantite_eloignee(72000, 1200000) == {"devis": 72000, "produit": 1200000})
+check("devis de 4 millions pour 200 000 : éloigné", quantite_eloignee(4000000, 200000) is not None)
+check("du simple au double : comparable", quantite_eloignee(100000, 200000) is None)
+check("quantité inconnue : pas de signalement", quantite_eloignee(0, 200000) is None)
+
 print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
 sys.exit(1 if FAIL else 0)
