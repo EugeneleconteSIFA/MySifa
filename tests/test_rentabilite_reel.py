@@ -458,8 +458,8 @@ with get_db() as conn:
 check("résultat hors norme : à vérifier", f["etat"] == "a_verifier" and f["hors_norme"], (f["etat"], f.get("hors_norme")))
 check("hors norme : hors des compteurs", t["comptes"]["complets"] == 0 and t["comptes"]["a_verifier"] == 1, t["comptes"])
 
-print("7. Une commande en plusieurs dossiers, progression au m²")
-from app.services.rentabilite_reel import cle_commande, par_commande, progression  # noqa: E402
+print("7. Une commande en plusieurs dossiers")
+from app.services.rentabilite_reel import cle_commande, par_commande  # noqa: E402
 check("lignes d'une commande : même clé", cle_commande({"racines": ["9932856"], "reference": "9932856 - L2"})
       == cle_commande({"racines": ["9932856"], "reference": "9932856 - L6"}) == "9932856")
 check("marché sans numéro : suffixe de ligne retiré",
@@ -502,20 +502,6 @@ with get_db() as conn:
     cs = par_commande(conn, [dossier(1, 1200, 3000, 4.0, "2026-11-19"),
                              dossier(2, 1500, 3000, 1.0, "2026-11-20", etat="provisoire")], seuils)
 check("un dossier non facturé : commande provisoire", cs[0]["etat"] == "provisoire" and cs[0]["manque"] == ["facture"], cs[0]["etat"])
-
-# Progression : trois commandes de plus en plus rentables.
-cmd = []
-for i, (mb, h) in enumerate([(1000, 5.0), (1500, 4.5), (2000, 4.0), (2200, 3.8)]):
-    cmd.append({"etat": "complet", "commande": f"99300{i}", "reference": f"99300{i}", "client": "X",
-                "date": f"2026-10-0{i + 1}", "mb_pct": {"probable": mb / 40}, "cout_horaire": {"probable": mb / h},
-                "marge_brute": mb, "prix_vente": 4000, "heures": h, "surface_m2": 10000})
-pr = progression(cmd, seuils)
-check("progression : un point par commande, m² cumulés", [p["m2"] for p in pr["points"]] == [10000, 20000, 30000, 40000], pr["points"])
-check("progression : la tendance monte", pr["tendance"]["mb_pct"]["fin"] > pr["tendance"]["mb_pct"]["debut"]
-      and pr["tendance"]["combine"]["fin"] > pr["tendance"]["combine"]["debut"], pr["tendance"])
-check("indice combiné = 100 sur les seuils", abs(progression(
-    [{**x, "marge_brute": 1600, "heures": 1600 / 325, "prix_vente": 4000} for x in cmd], seuils)["points"][-1]["combine"] - 100) < 0.1)
-check("progression : moins de trois commandes, rien", progression(cmd[:2], seuils)["points"] == [])
 
 # ── Facturé plus que produit : le surplus vient du stock ─────────────
 # 9932659 (Kiabi) : 476 000 ex produits, facture 26110065 de 1 200 000 ex à

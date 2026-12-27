@@ -225,7 +225,10 @@
     rentTdbMachine: '',
     rentTdbGrain: 'jour',
     rentTdbCourbe: 'marge',
-    rentTdbProg: 'combine',
+    rentTdbGains: 'commande',
+    rentTdbVerdict: '',
+    rentTdbClient: '',
+    rentTdbEcart: '',
     // Filtre de la file de travail : a_lier | comparables | tous.
     rentFiltre: 'a_lier',
     // Tri de la liste des dossiers : colonne + sens, poses par l'en-tete.
@@ -403,7 +406,10 @@
         if(S.rentTdbMachine) p.machine=S.rentTdbMachine;
         if(S.rentTdbGrain&&S.rentTdbGrain!=='jour') p.grain=S.rentTdbGrain;
         if(S.rentTdbCourbe&&S.rentTdbCourbe!=='marge') p.courbe=S.rentTdbCourbe;
-        if(S.rentTdbProg&&S.rentTdbProg!=='combine') p.progression=S.rentTdbProg;
+        if(S.rentTdbGains&&S.rentTdbGains!=='commande') p.gains=S.rentTdbGains;
+        if(S.rentTdbVerdict) p.verdict=S.rentTdbVerdict;
+        if(S.rentTdbClient) p.client=S.rentTdbClient;
+        if(S.rentTdbEcart) p.ecart=S.rentTdbEcart;
         if(S.rentTdbTri&&S.rentTdbTri!=='date') p.tri=S.rentTdbTri;
       }else if(rs==='dossiers'){
         if(S.rentFiltre&&S.rentFiltre!=='a_lier') p.filtre=S.rentFiltre;
@@ -721,7 +727,11 @@
         S.rentTdbMachine=(tm.length<=80&&!/[\u0000-\u001f<>]/.test(tm))?tm:'';
         S.rentTdbGrain=u.get('grain','jour',['jour','semaine','mois']);
         S.rentTdbCourbe=u.get('courbe','marge',['marge','horaire']);
-        S.rentTdbProg=u.get('progression','combine',['combine','marge','horaire']);
+        S.rentTdbGains=u.get('gains','commande',['commande','client']);
+        S.rentTdbVerdict=u.get('verdict','',['','reussi','limite','sous_seuil','a_verifier','provisoire']);
+        var tc=u.get('client','');
+        S.rentTdbClient=(tc.length<=120&&!/[\u0000-\u001f<>]/.test(tc))?tc:'';
+        S.rentTdbEcart=u.get('ecart','',['','moins','plus']);
         S.rentTdbTri=u.get('tri','date',['statut','ecart_marge','ecart_heure','date']);
       }else if(S.rentSubTab==='pilotage'){
         S.rentPilotMachine=u.get('machine',null);
@@ -11028,7 +11038,10 @@ function renderRentTableau(){
     machine: S.rentTdbMachine || '',
     grain: S.rentTdbGrain || 'jour',
     courbe: S.rentTdbCourbe || 'marge',
-    progression: S.rentTdbProg || 'combine',
+    gains: S.rentTdbGains || 'commande',
+    verdict: S.rentTdbVerdict || '',
+    client: S.rentTdbClient || '',
+    ecart: S.rentTdbEcart || '',
     tri: S.rentTdbTri || 'date',
     surFiltre: patch => {
       const p = {};
@@ -11036,7 +11049,10 @@ function renderRentTableau(){
       if(patch.machine !== undefined) p.rentTdbMachine = patch.machine;
       if(patch.grain !== undefined) p.rentTdbGrain = patch.grain;
       if(patch.courbe !== undefined) p.rentTdbCourbe = patch.courbe;
-      if(patch.progression !== undefined) p.rentTdbProg = patch.progression;
+      if(patch.gains !== undefined) p.rentTdbGains = patch.gains;
+      if(patch.verdict !== undefined) p.rentTdbVerdict = patch.verdict;
+      if(patch.client !== undefined) p.rentTdbClient = patch.client;
+      if(patch.ecart !== undefined) p.rentTdbEcart = patch.ecart;
       if(patch.tri !== undefined) p.rentTdbTri = patch.tri;
       set(p);
     },
