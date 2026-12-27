@@ -1,6 +1,7 @@
 /* MySifa — Rentabilité › Tableau de bord.
  *
- * Chaque COMMANDE terminée et rattachée à un devis validé est placée selon
+ * Chaque COMMANDE terminée est placée selon son résultat réel, avec ou sans
+ * devis ; elle ne se compare au devis que s'il est fiable. Elle porte
  * ses deux indicateurs : marge brute (MB %) et coût horaire (MB par heure
  * machine). Une commande produite en plusieurs dossiers (une ligne par
  * article, un changement de cliché entre chaque) est jugée d'un bloc : sinon
@@ -82,7 +83,7 @@
     return cible;
   }
   function nbDossiers(l) {
-    var hors = (l.sans_devis || []).length;
+    var hors = (l.hors_calcul || []).length;
     if (hors) return l.nb_dossiers + ' dossier' + (l.nb_dossiers > 1 ? 's' : '') + ' sur ' + (l.nb_dossiers + hors);
     return l.nb_dossiers > 1 ? l.nb_dossiers + ' dossiers' : '';
   }
@@ -90,13 +91,25 @@
   function vide(d) {
     var c = d.comptes || {};
     var n = (d.dossiers || []).length;
-    if (!n) return 'Aucune commande terminée avec un devis validé sur cette période.';
+    if (!n) return 'Aucune commande terminée à mesurer sur cette période.' + nonMesures(d);
     var morceaux = [];
     if (c.attente) morceaux.push(nb(c.attente) + ' en attente de facture, de déstockage ou de fin de production');
     if (c.a_verifier) morceaux.push(nb(c.a_verifier) + ' à vérifier');
     return nb(n) + ' commande' + (n > 1 ? 's' : '') + ' sur la période, aucune complète'
       + (morceaux.length ? ' : ' + morceaux.join(', ') + '.' : '.');
   }
+  // Terminés, mais sans devis fiable ni de quoi calculer le réel : dits, pas listés.
+  function nonMesures(d) {
+    var n = (d.comptes || {}).non_mesures || 0;
+    return n ? ' ' + nb(n) + ' dossier' + (n > 1 ? 's terminés ne sont pas affichés' : ' terminé n\'est pas affiché')
+      + ' : ni devis fiable, ni matière déstockée ou prix de vente pour calculer le réel.' : '';
+  }
+  var SANS_DEVIS = {
+    aucun: ['sans devis', 'Aucun devis rattaché.'],
+    propose: ['devis à valider', 'Un devis est proposé, il reste à le valider.'],
+    illisible: ['devis illisible', 'Les montants du devis ne sont pas lus.'],
+    prix: ['devis à revoir', 'Le prix vendu n\'est pas celui du devis. À corriger dans « Devis à revoir ».']
+  };
   function cle(o) { return (o.periode || 'ouvres7') + '|' + (o.machine || ''); }
   function position(f, seuil) {
     if (!f) return 'neutre';
@@ -155,7 +168,7 @@
     row.setAttribute('data-bloc-valeur-limite', String(c.limite || 0));
     row.setAttribute('data-bloc-valeur-sous-seuil', String(c.sous_seuil || 0));
     row.setAttribute('data-bloc-valeur-attente', String(c.attente || 0));
-    function tuile(k, v, unite, seuil, devis, dec, uniteEcart, note) {
+    function tuile(k, v, unite, seuil, devis, e, dec, uniteEcart, note) {
       var etat = v == null ? '' : (v >= seuil ? 'rt-ok' : 'rt-bad');
       var t = el('div', 'rt-kpi rt-kpi-fort ' + etat);
       t.appendChild(el('span', 'rt-kpi-k', k));
@@ -163,20 +176,20 @@
       var val = el('span', 'rt-kpi-v', v == null ? '—' : nb(v, dec));
       if (v != null) val.appendChild(el('small', 'rt-kpi-u', unite));
       ligne.appendChild(val);
-      if (v != null && devis != null) {
-        var e = v - devis;
+      // L'écart porte sur les seules commandes qui ont un devis fiable.
+      if (v != null && e != null) {
         ligne.appendChild(el('span', 'rt-kpi-ecart ' + (e >= 0 ? 'rt-ecart-ok' : 'rt-ecart-bad'),
           signe(e, dec) + ' ' + uniteEcart + ' vs devis'));
       }
       t.appendChild(ligne);
       bulle(t, {titre: k, note: note,
         lignes: [['Seuil', nb(seuil) + ' ' + unite], ['Devisé', devis != null ? nb(devis, dec) + ' ' + unite : ''],
-                 ['Commandes complètes', nb(c.complets)]]});
+                 ['Commandes complètes', nb(c.complets)], ['Comparées à leur devis', nb(c.compares)]]});
       row.appendChild(t);
     }
-    tuile('Marge brute', d.mb_pct_pondere, '%', S.mb_pct, d.devis_mb_pct_pondere, 1, 'pt',
+    tuile('Marge brute', d.mb_pct_pondere, '%', S.mb_pct, d.devis_mb_pct_pondere, d.ecart_mb_pondere, 1, 'pt',
       'Somme des marges ÷ somme des prix de vente des commandes complètes : une grosse commande pèse plus.');
-    tuile('Marge par heure machine (médiane)', d.cout_horaire_median, '€/h', S.cout_horaire, d.devis_cout_horaire_median, 0, '€/h',
+    tuile('Marge par heure machine (médiane)', d.cout_horaire_median, '€/h', S.cout_horaire, d.devis_cout_horaire_median, d.ecart_cout_horaire_median, 0, '€/h',
       'Marge brute par heure machine de la commande complète du milieu.');
     return row;
   }
@@ -296,9 +309,9 @@
     var carte = el('div', 'rt-carte rt-causes');
     function bloc(titre, liste, unite, dec) {
       carte.appendChild(bulle(el('b', '', titre),
-        {titre: titre, note: 'Moyenne par commande complète des cascades de ses dossiers.'}));
+        {titre: titre, note: 'Moyenne par commande complète qui a un devis fiable.'}));
       if (!liste || !liste.length) {
-        carte.appendChild(el('div', 'rt-vide', 'Aucune commande complète.'));
+        carte.appendChild(el('div', 'rt-vide', 'Aucune commande complète à comparer à son devis.'));
         return;
       }
       var maxi = Math.max.apply(null, liste.map(function (c) { return Math.abs(c.valeur); }).concat([0.01]));
@@ -642,7 +655,7 @@
   function correspond(l, q) {
     q = plat(q).trim();
     if (!q) return true;
-    var texte = plat([l.client, l.reference, l.machine, l.format].concat((l.membres || []).concat(l.sans_devis || []).map(function (m) { return m.reference; })).join(' '));
+    var texte = plat([l.client, l.reference, l.machine, l.format].concat((l.membres || []).concat(l.hors_calcul || []).map(function (m) { return m.reference; })).join(' '));
     return q.split(/\s+/).every(function (mot) { return texte.indexOf(mot) >= 0; });
   }
   function filtresListe(toutes, F, o, surRecherche) {
@@ -726,7 +739,7 @@
     carte.appendChild(tete);
     if (!lignes.length) {
       carte.appendChild(el('div', 'rt-vide', toutes.length ? 'Aucune commande ne correspond à ces filtres.'
-        : 'Aucune commande terminée avec un devis validé sur cette période.'));
+        : 'Aucune commande terminée à mesurer sur cette période.' + nonMesures(d)));
       if (!toutes.length) zoneFiltres.remove();
       return carte;
     }
@@ -774,11 +787,17 @@
           {titre: 'Pas d\'écart au devis', note: 'Devis fait pour ' + nb(l.devis_eloigne.devis) + ' ex, '
             + nb(l.devis_eloigne.produit) + ' ex produits : trop éloigné pour comparer.'});
       }
-      if ((l.sans_devis || []).length) {
-        var ns = l.sans_devis.length;
+      var sd = !enfant && SANS_DEVIS[l.devis_etat];
+      if (sd) {
+        bulle(qui.appendChild(el('span', 'rt-modifie', sd[0])), {titre: 'Résultat réel seul',
+          note: ((l.membres || []).length ? 'Un dossier au moins est concerné. ' : '') + sd[1]
+            + ' Le réel ne se compare pas ; les postes non mesurés sont estimés à leur part habituelle du prix.'});
+      }
+      if ((l.hors_calcul || []).length) {
+        var ns = l.hors_calcul.length;
         bulle(qui.appendChild(el('span', 'rt-modifie', 'commande incomplète')),
-          {titre: 'Commande incomplète', note: ns + ' dossier' + (ns > 1 ? 's' : '') + ' sans devis validé : '
-            + l.sans_devis.map(function (m) { return m.reference; }).join(', ') + '. Leurs coûts, calage compris, ne sont pas comptés.'});
+          {titre: 'Commande incomplète', note: ns + ' dossier' + (ns > 1 ? 's' : '') + ' impossible' + (ns > 1 ? 's' : '') + ' à mesurer : '
+            + l.hors_calcul.map(function (m) { return m.reference; }).join(', ') + '. Leurs coûts, calage compris, ne sont pas comptés.'});
       }
       if (l.prix_estime) {
         bulle(qui.appendChild(el('span', 'rt-modifie', 'prix estimé')),
@@ -797,15 +816,15 @@
     }
     // Un dossier de la commande qui n'entre pas dans le calcul : un clic ouvre
     // la fenêtre où son devis se valide.
-    function ligneSansDevis(m) {
+    function ligneHorsCalcul(m) {
       var r = el('button', 'rt-ligne rt-ligne-enfant rt-ligne-hors');
       r.type = 'button';
       r.addEventListener('click', function () { o.ouvrir(m.planning_entry_id); });
       var qui = r.appendChild(el('span', 'rt-qui'));
       qui.appendChild(el('b', '', m.reference || ''));
       qui.appendChild(el('span', '', [m.machine, jour(m.date)].filter(Boolean).join(' · ')));
-      r.appendChild(el('span', 'rt-hors-note', 'Non compté : ' + (m.propose ? 'un devis est proposé, il reste à le valider.' : 'aucun devis rattaché.')));
-      r.appendChild(el('span', 'rt-tag rt-tag-warn', m.propose ? 'À valider' : 'Sans devis'));
+      r.appendChild(el('span', 'rt-hors-note', 'Non compté : ni devis fiable, ni ' + ((m.manque || []).indexOf('facture') >= 0 ? 'prix de vente.' : 'matière déstockée.')));
+      r.appendChild(el('span', 'rt-tag rt-tag-neutre', 'Non mesurable'));
       return r;
     }
     // Seules les lignes se redessinent pendant la frappe : le champ garde le curseur.
@@ -819,10 +838,11 @@
         corps.appendChild(ligne(l, false));
         // Les dossiers d'une commande, dessous : on y voit lequel a porté le calage.
         (l.membres || []).slice().sort(plusRecent).forEach(function (m) { corps.appendChild(ligne(m, true)); });
-        (l.sans_devis || []).forEach(function (m) { corps.appendChild(ligneSansDevis(m)); });
+        (l.hors_calcul || []).forEach(function (m) { corps.appendChild(ligneHorsCalcul(m)); });
       });
     }
     peindre();
+    if (nonMesures(d)) carte.appendChild(el('div', 'rt-note-liste', nonMesures(d).trim()));
     return carte;
   }
 

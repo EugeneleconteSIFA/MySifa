@@ -91,7 +91,7 @@
     zone.textContent = '';
     var filtre = FILTRES.some(function (f) { return f[0] === o.filtre; }) ? o.filtre : 'tous';
     zone.appendChild(el('p', 'rv-intro', 'Dossiers rattachés à un devis validé, mais vendus à plus de ' + d.seuil_pct
-      + ' % d\'écart de son prix. Tant qu\'ils sont ici, leur résultat n\'est pas compté comme sûr.'));
+      + ' % d\'écart de son prix. Tant qu\'ils sont ici, leur résultat réel est calculé, sans comparaison au devis.'));
     var barre = zone.appendChild(el('div', 'rt-filtres rv-filtres'));
     FILTRES.forEach(function (f) {
       var n = d.lignes.filter(function (l) { return garder(l, f[0]); }).length;

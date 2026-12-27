@@ -119,8 +119,11 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
                surface_m2: float, prix_m2: float, source_matiere: str, matiere_mesuree: bool,
                matiere_stock: float, surface_stock, surface_compteur, annexes: dict, mesures: set,
                prorata: float, duree_mn: float, palier: Optional[dict] = None,
-               quantite: Optional[dict] = None) -> dict:
-    """Les lignes « prix de vente − coûts = marge ÷ heures », devis et réel."""
+               quantite: Optional[dict] = None, poids: Optional[dict] = None) -> dict:
+    """Les lignes « prix de vente − coûts = marge ÷ heures », devis et réel.
+
+    `poids` : pas de devis fiable, les postes non mesurés sont estimés à leur
+    part habituelle du prix de vente (`rentabilite_sans_devis`)."""
     def cote_devis(cle):
         lu = valeurs.get(cle)
         return {"devis": None if ramene.get(cle) is None else round(_f(ramene[cle]), 2),
@@ -139,6 +142,9 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
             nature = "mesure" if court in mesures else "devis"
             source = {"emballage": "sorties MyStock", "transport": "prix retenu MyExpé"}.get(court, "") \
                 if nature == "mesure" else "non mesuré"
+            if poids is not None and nature == "devis":
+                nature = "estime"
+                source = f"non mesuré · {_n((poids.get(court) or (0, 0, 0))[1] * 100, 1)} % du prix, la moyenne des devis"
         ligne = {"cle": cle, "libelle": libelle, "signe": "−", **cote_devis(cle), "devis_detail": "",
                  "reel": round(brut * prorata, 2), "nature": nature, "source": source}
         if court == "matiere" and laize_devis and prix_m2_devis and valeurs.get("metrage_total_ml"):
@@ -158,7 +164,7 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
                 "devis_detail": "", "reel": None if r is None else round(r, 2), "nature": "", "source": "", **plus}
 
     lignes += [
-        total("marge_brute", "Marge brute", "€", mb_d, mb_r, sources.get("marge_brute") or ""),
+        total("marge_brute", "Marge brute", "€", mb_d if poids is None else None, mb_r, sources.get("marge_brute") or ""),
         total("mb_pct", "Marge brute en % du prix", "%", mb_d / pv_d * 100 if pv_d else None,
               mb_r / prix_vente * 100 if prix_vente else None, dec=1),
         total("heures", "Heures machine", "h", h_d or None, h_r or None, sources.get("temps_total_mn") or "",

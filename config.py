@@ -1754,6 +1754,9 @@ RENT_ECART_PRIX_DEVIS_PCT = float(os.getenv("RENT_ECART_PRIX_DEVIS_PCT", "10"))
 # Production au-delà de la quantité vendue sans que l'OF l'ait prévue : au-dessus
 # de ce pourcentage, ce n'est plus de la tolérance d'impression.
 RENT_EXCEDENT_INEXPLIQUE_PCT = float(os.getenv("RENT_EXCEDENT_INEXPLIQUE_PCT", "25"))
+# Sans devis, rien ne relie le compteur aux étiquettes : au-delà de ce facteur
+# entre la quantité saisie et celle de l'OF, le dossier est « à vérifier ».
+RENT_ECART_QTE_OF = float(os.getenv("RENT_ECART_QTE_OF", "3"))
 
 # ─── MyPrint — étiquettes spécifiques ─────────────────────────────
 # Tous les rôles qui ont la tuile MyPrint créent, modifient et impriment

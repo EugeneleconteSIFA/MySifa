@@ -43,6 +43,7 @@ from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
 from app.services import rentabilite_parametres, rentabilite_prix, rentabilite_verification
+from app.services import rentabilite_sans_devis as seul
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_paliers import paliers_du_devis
 from app.services.devis_prix_commande import marches
@@ -50,6 +51,7 @@ from app.services.rentabilite_calcul import (
     POSTES_DIRECTS, EntreesReelles, Fourchette, calcul_devis, calcul_reel, cascade_cout_horaire,
     cascade_marge, controler_devis, croiser_surfaces, redevise_laize, verdict,
 )
+from app.services.rentabilite_sans_devis import FIABLE, pire
 
 RACINE_RE = re.compile(r"\b(99\d{5})\b")
 
@@ -535,8 +537,12 @@ def _part_de_commande(conn, entree, racines: list[str], qte_produite: float,
 # Fiche
 # ══════════════════════════════════════════════════════════════════
 
-def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict:
+def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais_prix: Optional[dict] = None) -> dict:
     """Tout ce que la fiche d'un dossier affiche. Lève LookupError si absent.
+
+    Le réel se calcule toujours ; la comparaison au devis (`devis_etat == "ok"`)
+    seulement s'il est validé, lisible et au bon prix. `mauvais_prix` : le
+    contrôle de prix d'un premier passage, qui écarte ce devis.
 
     `relire=False` : ne JAMAIS ouvrir le classeur d'un devis dont les montants
     n'ont pas été lus (le tableau de bord, qui juge des dizaines de dossiers
@@ -549,7 +555,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     if not entree:
         raise LookupError("Créneau du planning introuvable.")
     lien = conn.execute(
-        "SELECT devis_id FROM rent_links WHERE planning_entry_id=?", (planning_entry_id,)
+        "SELECT * FROM rent_links WHERE planning_entry_id=?", (planning_entry_id,)
     ).fetchone()
     devis = conn.execute("SELECT * FROM devis WHERE id=?", (lien["devis_id"],)).fetchone() \
         if lien and lien["devis_id"] else None
@@ -561,24 +567,30 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "format": f"{_f(entree['format_l']):g} × {_f(entree['format_h']):g} mm"
                   if entree["format_l"] else "",
     }
-    if not devis:
-        return {**tete, "etat": "sans_devis", "message": "Aucun devis rattaché à ce dossier."}
-
-    ch = devis_chiffrage.chiffrage_du_devis(conn, devis["id"])
-    if ch is None and relire and devis_chiffrage.relire_depuis_fichier(conn, devis["id"]) is not None:
-        conn.commit()
+    ch, present = None, False
+    if devis:
         ch = devis_chiffrage.chiffrage_du_devis(conn, devis["id"])
-    present = devis_chiffrage.chemin_fichier(devis["fichier_chemin"]) is not None
-    tete["devis"] = {"id": devis["id"], "fichier": devis["filename"], "date": devis["date_devis"],
-                     "present": present}
-    if ch is None or ch["valeurs"].get("prix_vente") is None:
-        return {**tete, "etat": "sans_chiffrage", "devis_id": devis["id"],
-                "message": devis_chiffrage.pourquoi_sans_montants(ch, present)}
+        if ch is None and relire and devis_chiffrage.relire_depuis_fichier(conn, devis["id"]) is not None:
+            conn.commit()
+            ch = devis_chiffrage.chiffrage_du_devis(conn, devis["id"])
+        present = devis_chiffrage.chemin_fichier(devis["fichier_chemin"]) is not None
+        tete["devis"] = {"id": devis["id"], "fichier": devis["filename"], "date": devis["date_devis"],
+                         "present": present}
+    lisible = bool(ch) and ch["valeurs"].get("prix_vente") is not None
+    devis_etat = seul.PRIX if mauvais_prix else seul.etat_du_devis(lien, devis, lisible)
+    fiable = devis_etat == seul.FIABLE
+    tete.update(devis_etat=devis_etat, a_lire=bool(devis) and ch is None and present)
+    if not fiable:
+        tete["devis_raison"] = seul.RAISONS[devis_etat] + (
+            " : " + devis_chiffrage.pourquoi_sans_montants(ch, present) if devis_etat == seul.ILLISIBLE else ".")
+    # Même format, même nombre d'étiquettes au mètre : un devis écarté pour son
+    # prix sert encore à repérer une quantité mal saisie, à rien d'autre.
+    devis_metre = devis
 
     params = rentabilite_parametres.lire(conn)
-    v = ch["valeurs"]
-    laize_d = _f(devis["laize"]) or None
-    calc_d = calcul_devis(v)
+    v = ch["valeurs"] if fiable else {}
+    laize_d = (_f(devis["laize"]) or None) if fiable else None
+    calc_d = calcul_devis(v) if fiable else {}
     alertes: list[dict] = []
 
     # ── Saisies ───────────────────────────────────────────────────
@@ -596,7 +608,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     qte_of = _quantite_of(conn, planning_entry_id)
     # Les saisies se vérifient entières ; ce qui revient à l'article s'en déduit.
     ma_part, nb_articles, of_commun = _part_des_saisies(conn, entree, dossiers, _f(s["qte_etiquettes"]))
-    quantite = fiab.quantite_produite(conn, dossiers, _f(s["qte_etiquettes"]), devis, of_commun or qte_of)
+    quantite = fiab.quantite_produite(conn, dossiers, _f(s["qte_etiquettes"]), devis_metre, of_commun or qte_of)
     if ma_part < 1.0:
         alertes.append({"niveau": "info", "message":
             f"{nb_articles} articles produits sous le même numéro de dossier : {ma_part * 100:.0f} % des quantités, des temps et "
@@ -663,6 +675,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     if surface_stock and matiere_eur > 0:
         prix_m2_r = matiere_eur / surface_stock
         source_matiere = "MyStock"
+    elif not fiable:
+        return {**tete, "etat": "sans_mesure", "dossiers": dossiers, "manque": ["matière déstockée"],
+                "message": tete["devis_raison"] + " Matière pas encore déstockée non plus : son coût est inconnu, "
+                           "le résultat ne peut pas être calculé."}
     else:
         prix_m2_r = prix_m2_retenu(v) or 0.0
         source_matiere = "estimé : compteur × prix du devis"
@@ -682,17 +698,17 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     racine = racines[0] if racines else None
     part = _part_de_commande(conn, entree, racines, qte_prod,
                              meme_article=bool(fact and fact.get("par_article")),
-                             lignes_retenues=(fact or {}).get("lignes_retenues"), devis=devis)
-    qte_devis = _f(devis["qte_etiquettes"])
+                             lignes_retenues=(fact or {}).get("lignes_retenues"), devis=devis_metre)
+    qte_devis = _f(devis["qte_etiquettes"]) if fiable else 0.0
     facture = bool(fact and fact["montant"] > 0)
     prorata = 1.0
     # Le devis chiffre souvent plusieurs quantités : celle du classeur n'est
     # pas forcément celle de la commande.
     vendu = _commande(entree)
     palier = fiab.palier_retenu(
-        paliers_du_devis(conn, devis["id"]), qte_devis, _f(v["prix_vente"]) / qte_devis * 1000.0 if qte_devis else 0.0,
+        paliers_du_devis(conn, devis["id"]) if fiable else [], qte_devis, _f(v["prix_vente"]) / qte_devis * 1000.0 if qte_devis else 0.0,
         vendu.get("prix") or [], max(qte_prod, _f((vendu.get("quantites") or {}).get("commande"))),
-        _palier_confirme(conn, planning_entry_id))
+        _palier_confirme(conn, planning_entry_id)) if fiable else None
     # Lignes commandées, produites ici, pas encore facturées ou en partie.
     en_attente = []
     # « 9932869 + Stock » : ce qui dépasse la commande part en stock, il se
@@ -753,6 +769,14 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         alertes.append({"niveau": "info", "message":
             f"Dossier sans commande (production pour le stock) : prix de vente estimé à {prix} €/mille, le prix de la facture "
             f"{stock['facture']} du {le} pour le même article."})
+    elif not fiable:
+        prix_cde = vendu.get("prix") or []
+        if len(prix_cde) != 1 or qte_prod <= 0:
+            return {**tete, "etat": "sans_mesure", "dossiers": dossiers, "manque": ["facture"],
+                    "message": tete["devis_raison"] + " Ni facture ni prix de commande dans RVGI : le prix de vente est inconnu, "
+                               "le résultat ne peut pas être calculé."}
+        pv = prix_cde[0] * qte_prod / 1000.0
+        source_pv = "estimé : prix de la commande × quantité produite"
     else:
         base = min(qte_prod, qte_devis) if (qte_devis and not pour_stock) else qte_prod
         pv = _f(v["prix_vente"]) / qte_devis * base if qte_devis else _f(v["prix_vente"])
@@ -763,7 +787,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             alertes.append({"niveau": "info", "message": "Miroir RVGI absent : prix de vente estimé depuis le devis."})
 
     # ── Devis ramené à la quantité du dossier ─────────────────────
-    calage_d = _f(devis["temps_calage_mn"]) + _f(devis["temps_calage_impression_mn"])
+    calage_d = (_f(devis["temps_calage_mn"]) + _f(devis["temps_calage_impression_mn"])) if fiable else 0.0
     k = (qte_prod / qte_devis) if (qte_devis > 0 and qte_prod > 0) else 1.0
     if 0.9 <= k <= 1.1:
         k = 1.0
@@ -794,6 +818,18 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "emballage": Fourchette.exacte(emballage_eur if emballage_eur > 0 else _f(vr.get("cout_emballage"))),
         "transport": Fourchette.exacte(transport if transport is not None else _f(vr.get("cout_transport"))),
     }
+    poids = {}
+    if not fiable:
+        poids = seul.poids_habituels(conn)
+        annexes = seul.postes_estimes(poids, pv / prorata if prorata else pv, {
+            "emballage": emballage_eur if emballage_eur > 0 else None, "transport": transport})
+        if not poids:
+            alertes.append({"niveau": "info", "message": "Outil, encre, clichés et autres postes non mesurés comptés à zéro : "
+                                                         "trop peu de devis lus pour les estimer."})
+        import config
+        if devis is None and seul.quantite_douteuse(qte_prod, of_commun or qte_of, config.RENT_ECART_QTE_OF):
+            alertes.append({"niveau": "avertissement", "message":
+                f"{_milliers(qte_prod)} ex saisis pour un OF de {_milliers(of_commun or qte_of)} : quantité à vérifier dans MyProd."})
 
     entrees = EntreesReelles(
         prix_vente=pv, surface_m2=surface, prix_m2=prix_m2_r, couts_annexes=annexes,
@@ -807,7 +843,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     seuils = {"mb_pct": params["seuil_mb_pct"], "cout_horaire": params["seuil_cout_horaire"]}
     vd = verdict(reel["mb_pct"] if reel else None, reel["cout_horaire"] if reel else None,
                  seuils["mb_pct"], seuils["cout_horaire"])
-    vd_devis = verdict(
+    vd_devis = {} if not fiable else verdict(
         {"bas": calc_d["mb_pct"], "probable": calc_d["mb_pct"], "haut": calc_d["mb_pct"]} if calc_d["mb_pct"] is not None else None,
         {"bas": calc_d["cout_horaire"], "probable": calc_d["cout_horaire"], "haut": calc_d["cout_horaire"]} if calc_d["cout_horaire"] is not None else None,
         seuils["mb_pct"], seuils["cout_horaire"])
@@ -846,15 +882,17 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     # ── Le bon devis ? ────────────────────────────────────────────
     # `relire` : fiche ouverte à l'écran. Le tableau de bord n'a pas besoin du
     # devis de remplacement, seulement de l'alerte.
-    prix_devis = rentabilite_prix.controle(
+    prix_devis = mauvais_prix or (rentabilite_prix.controle(
         conn, planning_entry_id, devis, rentabilite_prix.prix_vendu(entree, dossiers, fact, stock, vendu), chercher=relire)
-    if prix_devis and prix_devis["alerte"]:
-        alertes.insert(0, {"niveau": "avertissement", "cle": "prix_devis", "message": prix_devis["message"]})
-    elif prix_devis and prix_devis["confirme"]:
+        if fiable else None)
+    if fiable and prix_devis and prix_devis["alerte"]:
+        # Ce n'est pas le devis de ce dossier : le réel se refait sans lui.
+        return fiche_rentabilite(conn, planning_entry_id, relire, mauvais_prix=prix_devis)
+    if fiable and prix_devis and prix_devis["confirme"]:
         alertes.append({"niveau": "info", "message": prix_devis["message"]})
 
-    cascade_mb = cascade_marge(vr, laize_d or laize_ref, entrees, laize_ref) if reel else []
-    cascade_eh = cascade_cout_horaire(vr, calage_d, entrees) if reel else []
+    cascade_mb = cascade_marge(vr, laize_d or laize_ref, entrees, laize_ref) if (reel and fiable) else []
+    cascade_eh = cascade_cout_horaire(vr, calage_d, entrees) if (reel and fiable) else []
     pv_redevise = redevise_laize(vr, laize_d, laize_r) if (laize_d and laize_r and abs(laize_r - laize_d) > 0.5) else None
 
     # Un résultat hors norme dit un rattachement faux, pas une rentabilité.
@@ -887,7 +925,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         etat = "complet"
 
     verification = rentabilite_verification.construire(
-        valeurs=v, ramene=vr, sources=ch["sources"], k=k, qte_devis=qte_devis, qte_prod=qte_prod,
+        valeurs=v, ramene=vr, sources=ch["sources"] if fiable else {}, k=k, qte_devis=qte_devis, qte_prod=qte_prod,
         laize_devis=laize_d, prix_m2_devis=prix_m2_retenu(v), prix_vente=pv, source_pv=source_pv,
         nature_pv="mesure" if facture else "estime", surface_m2=surface.probable, prix_m2=prix_m2_r,
         source_matiere=source_matiere, matiere_mesuree=source_matiere == "MyStock",
@@ -896,7 +934,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         palier=palier, quantite=quantite,
         annexes={n: f.probable for n, f in annexes.items()},
         mesures={n for n, ok in (("emballage", emballage_eur > 0), ("transport", transport is not None)) if ok},
-        prorata=prorata, duree_mn=duree)
+        prorata=prorata, duree_mn=duree, poids=None if fiable else poids)
     # Le détail à déplier. Le tableau de bord juge des dizaines de dossiers
     # d'un coup et n'en montre rien : il s'en passe.
     if relire:
@@ -905,13 +943,14 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             dossiers, lambda d: s if len(dossiers) == 1 else _saisies(conn, d))
         production = rentabilite_verification.recap_production(conn, dossiers, quantite["estimees"])
         production["devis"] = {"calage_mn": round(calage_d, 1),
-                               "production_mn": round(max(0.0, _f(vr.get("temps_total_mn")) - calage_d), 1)}
+                               "production_mn": round(max(0.0, _f(vr.get("temps_total_mn")) - calage_d), 1)} if fiable else None
         production["of"] = qte_of or None
         production["retenue"] = round(qte_prod)
     else:
         production = None
 
-    lignes = [
+    # Sans devis fiable, les colonnes « devisé » restent vides et rien ne se compare.
+    lignes = [] if not fiable else [
         _ligne("Laize", laize_d, laize_r, "mm", "exacte", "bobines sorties MyStock" if laize_r else "non mesurée"),
         _ligne("Prix matière", prix_m2_retenu(v), prix_m2_r, "€/m²", "exact", source_matiere, 4),
         _ligne("Métrage", _f(vr.get("metrage_total_ml")), metrage, "ml",
@@ -939,11 +978,12 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                sum(annexes[k].probable for k in ("outil", "encre", "cliche")), "€", "exact",
                "repris du devis · non mesuré"),
     ]
-    comparaison = rentabilite_comparaison.construire(
+    comparaison = {} if not fiable else rentabilite_comparaison.construire(
         lignes, cascade_mb, cascade_eh, prorata=prorata, prix_vente=(_f(vr.get("prix_vente")), pv / prorata),
         annexes=(sum(_f(vr.get(c)) for c in POSTES_DIRECTS if c != "cout_matiere"),
                  sum(a.probable for a in annexes.values())))
-    comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(qte_devis, qte_prod)
+    if fiable:
+        comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(qte_devis, qte_prod)
 
     return {
         **tete,
@@ -960,14 +1000,14 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "racines": racines,
         "quantite": quantite,
         "palier": palier,
-        "devis_ramene": {"prix_vente": round(_f(vr.get("prix_vente")), 2)},
-        "agregat": {"palier": palier, "prix_vente": round(pv, 2), "qte": qte_prod, "devis_id": devis["id"],
+        "devis_ramene": {"prix_vente": round(_f(vr.get("prix_vente")), 2)} if fiable else None,
+        "agregat": {"palier": palier, "prix_vente": round(pv, 2), "qte": qte_prod, "devis_id": devis["id"] if fiable else None,
                     "qte_devis": qte_devis, "calage_devis_mn": calage_d,
                     "surface_m2": round(surface.probable, 1)},
         "seuils": seuils,
         "devis_calcul": calc_d,
         "devis_verdict": vd_devis,
-        "controle_devis_ok": _controle_ok(controler_devis(v, laize_d, params["tolerance_controle_pct"])),
+        "controle_devis_ok": _controle_ok(controler_devis(v, laize_d, params["tolerance_controle_pct"])) if fiable else None,
         "reel": reel,
         "verdict": vd,
         "cascade_marge": cascade_mb,
@@ -1116,6 +1156,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "reference": f.get("reference"), "client": f.get("client"),
         "machine": f.get("machine"), "format": f.get("format"),
         "etat": f.get("etat"), "manque": f.get("manque") or [],
+        "devis_etat": f.get("devis_etat"), "message": f.get("message"),
         "prix_estime": f.get("prix_estime"),
         "verdict": f.get("verdict") or {},
         "mb_pct": reel.get("mb_pct"), "cout_horaire": reel.get("cout_horaire"),
@@ -1193,80 +1234,69 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
             "cout_horaire": (mb / h) if h > 0 else None, "eloigne": eloigne}
 
 
-def dossiers_sans_devis(conn, commandes: list[dict], machine: str = "") -> dict[str, list[dict]]:
-    """{clé de commande: dossiers terminés dont le devis manque ou attend sa validation}.
-
-    Marché 798 : L1 et L3 validés, L2 seulement proposé. C'est L2 qui portait le
-    calage : sans lui, la commande affichait 928 €/h."""
-    voulues = {c["commande"] for c in commandes if c.get("commande")}
-    out: dict[str, list[dict]] = {}
-    for e in conn.execute(
-            """SELECT e.id, e.reference, e.numero_of, m.nom AS machine, l.devis_id,
-                      COALESCE(e.planned_end, e.updated_at) AS fin
-                 FROM planning_entries e
-                 LEFT JOIN rent_links l ON l.planning_entry_id = e.id
-                 LEFT JOIN machines m ON m.id = e.machine_id
-                WHERE e.statut = 'termine' AND COALESCE(m.rent_suivi_devis, 1) != 0
-                  AND COALESCE(e.pour_repiquage, 0) = 0 AND e.repiquage_source_id IS NULL
-                  AND (l.devis_id IS NULL OR (COALESCE(l.origine, 'manuel') = 'auto' AND l.valide_at IS NULL))"""):
-        if machine and e["machine"] != machine:
-            continue
-        cle = cle_commande({"racines": racines_commande(e, []), "reference": e["reference"],
-                            "planning_entry_id": e["id"]})
-        if cle in voulues:
-            out.setdefault(cle, []).append({
-                "planning_entry_id": e["id"], "reference": e["reference"], "machine": e["machine"],
-                "date": str(e["fin"] or "")[:10] or None, "fin": str(e["fin"] or "")[:19],
-                "propose": e["devis_id"] is not None})
-    return out
-
-
 # Sans numéro de commande, le nom seul ne suffit pas : « Stock 1153/0027 » est
 # relancé d'une année sur l'autre. Les dossiers d'une commande se suivent.
 MEME_LANCEMENT_JOURS = 30
 
 
-def _meme_lancement(commande: dict, m: dict) -> bool:
-    if COMMANDE_RE.match(str(commande.get("commande") or "")):
-        return True
-    try:
-        jours = [datetime.strptime(str(x.get("date") or ""), "%Y-%m-%d") for x in (*(commande.get("membres") or []), commande)]
-        d = datetime.strptime(str(m.get("date") or ""), "%Y-%m-%d")
-    except ValueError:
-        return False
-    return min(abs((d - j).days) for j in jours) <= MEME_LANCEMENT_JOURS
+def lancements(cle: str, dossiers: list[dict]) -> list[list[dict]]:
+    """Les dossiers d'une même clé, séparés quand le nom a resservi plus tard."""
+    if COMMANDE_RE.match(str(cle or "")):
+        return [dossiers]
+    groupes: list[list[dict]] = []
+    precedent = None
+    for d in sorted(dossiers, key=lambda x: x.get("date") or ""):
+        try:
+            jour = datetime.strptime(str(d.get("date") or ""), "%Y-%m-%d")
+        except ValueError:
+            jour = None
+        if groupes and (jour is None or precedent is None or (jour - precedent).days <= MEME_LANCEMENT_JOURS):
+            groupes[-1].append(d)
+        else:
+            groupes.append([d])
+        precedent = jour or precedent
+    return groupes
 
 
-def marquer_incompletes(commandes: list[dict], manquants: dict[str, list[dict]]) -> None:
-    """Une commande dont un dossier n'a pas de devis validé reste provisoire."""
-    for c in commandes:
-        ms = [m for m in manquants.get(c.get("commande")) or [] if _meme_lancement(c, m)]
-        c["sans_devis"] = sorted(ms, key=lambda m: m["fin"], reverse=True)
-        if not ms:
-            continue
-        c["manque"] = [*(c.get("manque") or []),
-                       "le devis validé de " + ", ".join(str(m["reference"]) for m in c["sans_devis"])]
-        if c["etat"] == "complet":
-            c["etat"] = "provisoire"
+def _hors_calcul(m: dict) -> bool:
+    """Ni devis fiable, ni de quoi mesurer le réel : rien à afficher."""
+    return m.get("etat") == "sans_mesure" and m.get("devis_etat") not in (None, FIABLE)
 
 
 def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
     """Les résumés de dossiers regroupés par commande, au même format.
 
     Complète si TOUS ses dossiers le sont ; à vérifier dès qu'un l'est ;
-    provisoire sinon, avec la liste de ce qui manque."""
+    provisoire sinon, avec la liste de ce qui manque. Un dossier impossible à
+    mesurer (`hors_calcul`) la laisse provisoire : Marché 798 - L2 portait le
+    calage, sans lui la commande affichait 928 €/h. Elle ne se compare au devis
+    que si TOUS ses dossiers ont le leur."""
     groupes: dict[str, list[dict]] = {}
     for l in lignes:
         groupes.setdefault(l.get("commande") or f"creneau-{l['planning_entry_id']}", []).append(l)
     out = []
-    for cle, ms in groupes.items():
-        ms = sorted(ms, key=lambda x: (x.get("date") or "", x.get("reference") or ""))
+    for cle, tous in [(c, g) for c, d in groupes.items() for g in lancements(c, d)]:
+        hors = sorted((m for m in tous if _hors_calcul(m)), key=lambda m: m.get("fin") or "", reverse=True)
+        ms = sorted((m for m in tous if not _hors_calcul(m)), key=lambda x: (x.get("date") or "", x.get("reference") or ""))
+        if not ms:
+            continue
+        hors_calcul = [{"planning_entry_id": m["planning_entry_id"], "reference": m["reference"], "machine": m.get("machine"),
+                        "date": m.get("date"), "manque": m.get("manque") or []} for m in hors]
+        a_mesurer = ["de quoi mesurer " + ", ".join(str(m["reference"]) for m in hors)] if hors else []
+        devis_etat = pire({m.get("devis_etat") for m in tous})
         if len(ms) == 1:
-            out.append({**ms[0], "nb_dossiers": 1, "membres": []})
+            seul_dossier = {**ms[0], "nb_dossiers": 1, "membres": [], "hors_calcul": hors_calcul}
+            if hors:
+                seul_dossier["manque"] = [*(ms[0].get("manque") or []), *a_mesurer]
+                if ms[0]["etat"] == "complet":
+                    seul_dossier["etat"] = "provisoire"
+            out.append(seul_dossier)
             continue
         etats = {m["etat"] for m in ms}
         etat = "a_verifier" if "a_verifier" in etats else ("complet" if etats == {"complet"} else "provisoire")
-        manque = sorted({x for m in ms for x in (m.get("manque") or [])})
+        if hors and etat == "complet":
+            etat = "provisoire"
+        manque = sorted({x for m in ms for x in (m.get("manque") or [])}) + a_mesurer
         if etat == "provisoire" and not manque:
             manque = ["un dossier de la commande à juger"]
         mesurables = [m for m in ms if m.get("marge_brute_f") and m.get("heures_f") and m.get("agregat")]
@@ -1281,11 +1311,11 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             heures = hf.probable
         else:
             heures = None
-        dv = _devis_commande(conn, ms)
+        dv = _devis_commande(conn, ms) if devis_etat is None else None
         tot_h = sum(_f(m.get("heures")) for m in ms) or 1.0
         cascade_eh: dict[str, dict] = {}
         cascade_mb: dict[str, dict] = {}
-        for m in ms:
+        for m in ms if dv else []:
             for e in m.get("cascade_marge") or []:
                 c = cascade_mb.setdefault(e["cause"], {**e, "valeur": 0.0})
                 c["valeur"] += _f(e.get("valeur"))
@@ -1303,6 +1333,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "reference": cle.replace("+", " · ") if cle[:2] == "99" else tete.get("reference"),
             "client": tete.get("client"), "machine": " · ".join(machines), "format": tete.get("format"),
             "etat": etat, "manque": manque,
+            "devis_etat": devis_etat or FIABLE, "hors_calcul": hors_calcul,
             "prix_estime": next((m["prix_estime"] for m in ms if m.get("prix_estime")), None),
             "verdict": verdict(mb_pct, eh, seuils["mb_pct"], seuils["cout_horaire"]) if (mb_pct and eh) else {},
             "mb_pct": mb_pct, "cout_horaire": eh,
@@ -1465,7 +1496,7 @@ def rattraper_montants(devis_ids: list[int]) -> bool:
 
 
 def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", force: bool = False) -> dict:
-    """Les COMMANDES terminées et rattachées à un devis validé, jugées une par une.
+    """Les COMMANDES terminées, jugées une par une, avec ou sans devis fiable.
 
     Tout l'historique est jugé (cache de dix minutes par dossier), regroupé par
     commande, puis la période retient les commandes dont le DERNIER dossier y
@@ -1483,11 +1514,12 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
                   substr(COALESCE(e.planned_end, e.updated_at), 1, 10) AS date_fin,
                   COALESCE(e.planned_end, e.updated_at) AS fin
              FROM planning_entries e
-             JOIN rent_links l ON l.planning_entry_id = e.id AND l.devis_id IS NOT NULL
+             LEFT JOIN rent_links l ON l.planning_entry_id = e.id
              LEFT JOIN machines m ON m.id = e.machine_id
             WHERE e.statut = 'termine'
-              AND NOT (COALESCE(l.origine, 'manuel') = 'auto' AND l.valide_at IS NULL)
               AND COALESCE(m.rent_suivi_devis, 1) != 0
+              AND (l.devis_id IS NOT NULL
+                   OR (COALESCE(e.pour_repiquage, 0) = 0 AND e.repiquage_source_id IS NULL))
             ORDER BY COALESCE(e.planned_end, e.updated_at) DESC""").fetchall()
     machines = sorted({r["machine"] for r in lignes_sql if r["machine"]})
 
@@ -1508,22 +1540,21 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
             except Exception:
                 erreurs += 1
                 continue
-            if f.get("etat") == "sans_chiffrage" and f.get("devis_id"):
-                a_lire.append(int(f["devis_id"]))
-            resume = None if f.get("etat") == "sans_devis" else {**resume_fiche(f, r["date_fin"]), "fin": str(r["fin"] or "")[:19]}
+            if f.get("a_lire"):
+                a_lire.append(int(f["devis"]["id"]))
+            resume = {**resume_fiche(f, r["date_fin"]), "fin": str(r["fin"] or "")[:19]}
             # Une fiche en attente de lecture ne se met pas en cache : elle
             # doit réapparaître dès que ses montants sont lus.
-            if f.get("etat") != "sans_chiffrage":
+            if not f.get("a_lire"):
                 _cache_fiches[eid] = (maintenant, resume)
-        if resume:
-            lignes.append(resume)
+        lignes.append(resume)
     if a_lire:
         _relire_en_fond(sorted(set(a_lire)))
 
     toutes = par_commande(conn, lignes, seuils)
     commandes = [c for c in toutes if not du or (c.get("date") and du <= c["date"] <= au)]
     commandes.sort(key=lambda c: c.get("date") or "", reverse=True)
-    marquer_incompletes(commandes, dossiers_sans_devis(conn, commandes, machine))
+    dans_periode = [l for l in lignes if not du or (l.get("date") and du <= l["date"] <= au)]
 
     complets = [c for c in commandes if c["etat"] == "complet" and c["mb_pct"] and c["cout_horaire"]]
     comptes = {"reussi": 0, "limite": 0, "sous_seuil": 0}
@@ -1539,7 +1570,13 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
     avec_devis = [c for c in complets if c["devis_mb_pct"] is not None and _f(c.get("devis_prix_vente")) > 0]
     pv_dv = sum(_f(c["devis_prix_vente"]) for c in avec_devis)
     mb_dv = sum(_f(c["devis_mb_pct"]) * _f(c["devis_prix_vente"]) / 100.0 for c in avec_devis)
-    ehs_dv = sorted(_f(c["devis_cout_horaire"]) for c in complets if c.get("devis_cout_horaire") is not None)
+    # L'écart au devis se lit sur les MÊMES commandes des deux côtés : celles
+    # qui n'ont pas de devis fiable comptent dans le réel, pas dans l'écart.
+    pv_cmp = sum(_f(c.get("prix_vente")) for c in avec_devis)
+    mb_cmp = sum(_f(c.get("marge_brute")) for c in avec_devis)
+    avec_eh = [c for c in complets if c.get("devis_cout_horaire") is not None]
+    ehs_dv = sorted(_f(c["devis_cout_horaire"]) for c in avec_eh)
+    eh_cmp = _mediane(sorted(c["cout_horaire"]["probable"] for c in avec_eh))
     mediane = _mediane(sorted(c["cout_horaire"]["probable"] for c in complets))
     return {
         "periode": periode, "du": du, "au": au, "machine": machine or None,
@@ -1550,14 +1587,19 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
                     "non_calculables": sum(1 for c in commandes if c["etat"] not in
                                            ("complet", "provisoire", "a_verifier")),
                     "dossiers": sum(c["nb_dossiers"] for c in commandes),
+                    "compares": len(avec_devis),
+                    # Terminés, mais ni devis fiable ni de quoi mesurer : absents de la liste.
+                    "non_mesures": sum(1 for l in dans_periode if _hors_calcul(l)),
                     "erreurs": erreurs},
         "ecart_mb_pts": round(sum(ecarts) / len(ecarts), 2) if ecarts else None,
         "cout_horaire_median": round(mediane, 1) if mediane is not None else None,
         "mb_pct_pondere": round(mb_tot / pv_tot * 100.0, 2) if pv_tot > 0 else None,
         "devis_mb_pct_pondere": round(mb_dv / pv_dv * 100.0, 2) if pv_dv > 0 else None,
         "devis_cout_horaire_median": round(_mediane(ehs_dv), 1) if ehs_dv else None,
-        "causes_marge": _causes(complets, "cascade_marge", True),
-        "causes_cout_horaire": _causes(complets, "cascade_cout_horaire", False),
+        "ecart_mb_pondere": round((mb_cmp / pv_cmp - mb_dv / pv_dv) * 100.0, 2) if pv_cmp > 0 and pv_dv > 0 else None,
+        "ecart_cout_horaire_median": round(eh_cmp - _mediane(ehs_dv), 1) if ehs_dv else None,
+        "causes_marge": _causes([c for c in complets if c["devis_mb_pct"] is not None], "cascade_marge", True),
+        "causes_cout_horaire": _causes(avec_eh, "cascade_cout_horaire", False),
         "dossiers": commandes,
         "lecture_devis": {"en_cours": _lecture["en_cours"] or bool(a_lire),
                           "restants": _lecture["restants"] or len(set(a_lire))},
