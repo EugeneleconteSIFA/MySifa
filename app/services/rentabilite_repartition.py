@@ -66,3 +66,26 @@ def lignes(part: Optional[dict], prix: float, marge: float) -> dict:
     return {"prix": couts,
             "temps": [{"cle": t, "libelle": nom, "valeur": round(part["temps"][t], 2),
                        "pct": round(part["temps"][t] / total * 100, 1)} for t, nom in TEMPS] if total > 0 else []}
+
+
+def du_devis(valeurs: dict, calage_mn) -> dict:
+    """Les mêmes postes et temps, tels que le devis (ramené à la quantité
+    produite) les prévoit. Un devis ne prévoit pas d'arrêts."""
+    total = _f(valeurs.get("temps_total_mn")) / 60.0
+    calage = min(_f(calage_mn) / 60.0, total)
+    return {"couts": {c: round(_f(valeurs.get(c)), 2) for c, _ in POSTES}, "estimes": [],
+            "temps": {"calage": round(calage, 4), "production": round(total - calage, 4), "arrets": 0.0} if total > 0 else {}}
+
+
+def comparee(commandes: list) -> dict:
+    """Prévu et réel sur les MÊMES commandes : celles qui ont les deux."""
+    cs = [c for c in commandes if c.get("repartition") and c.get("devis_repartition")]
+    chrono = [c for c in cs if c["repartition"]["temps"] and c["devis_repartition"]["temps"]]
+    pv, mb = (sum(_f(c.get(k)) for c in cs) for k in ("prix_vente", "marge_brute"))
+    pv_d = sum(_f(c.get("devis_prix_vente")) for c in cs)
+    mb_d = sum(_f(c.get("devis_mb_pct")) * _f(c.get("devis_prix_vente")) / 100.0 for c in cs)
+
+    def cote(cle, prix, marge):
+        return {"prix": lignes(somme([c[cle] for c in cs]), prix, marge)["prix"],
+                "temps": lignes(somme([c[cle] for c in chrono]), prix, marge)["temps"]}
+    return {"commandes": len(cs), "reel": cote("repartition", pv, mb), "devis": cote("devis_repartition", pv_d, mb_d)}

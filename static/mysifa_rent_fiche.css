@@ -99,13 +99,6 @@
 .rt-pt-svg { stroke: var(--card); stroke-width: 1.5; }
 .rt-f-ok { fill: var(--success); } .rt-f-warn { fill: var(--warn); } .rt-f-bad { fill: var(--danger); } .rt-f-neutre { fill: var(--muted); }
 
-.rt-causes { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-.rt-cause-liste { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
-.rt-cause { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; }
-.rt-cause-lib { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rt-cause-piste { height: 10px; position: relative; }
-.rt-cause-barre { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
-.rt-cause-val { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 
 .rt-ligne { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr) 104px; gap: 20px;
   align-items: center; width: 100%; padding: 10px 4px; border: 0; border-top: 1px solid var(--border);
@@ -314,18 +307,14 @@
 .rt-mes { display: grid; grid-template-columns: 62px 72px minmax(0, 1fr) 68px; gap: 8px; align-items: center; min-width: 0;
   font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-mes-nom { display: none; font-size: 12px; color: var(--text2); }
-.rt-mes-prevu, .rt-mes-reel, .rt-mes-ecart { text-align: right; }
-.rt-mes-prevu { color: var(--text2); }
+.rt-mes-reel, .rt-mes-ecart { text-align: right; }
 .rt-mes-reel b { display: block; font-weight: 700; }
 .rt-mes-reel small { display: block; font-size: 11px; color: var(--text2); }
 .rt-mes-ecart { font-weight: 600; }
 .rt-v-ok b { color: var(--success); } .rt-v-warn b { color: var(--warn); } .rt-v-bad b { color: var(--danger); }
 .rt-mes-piste { position: relative; height: 12px; }
 .rt-mes-piste::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--border); }
-.rt-mes-vide::before { display: none; }
 .rt-mes-piste i { position: absolute; top: 0; bottom: 0; }
-.rt-mes-plus { left: 50%; background: var(--success); border-radius: 0 3px 3px 0; }
-.rt-mes-moins { right: 50%; background: var(--danger); border-radius: 3px 0 0 3px; }
 .rt-ligne-tete { align-items: end; }
 .rt-mes-tete { min-width: 0; }
 .rt-mes-titre { display: flex; flex-wrap: wrap; gap: 0 8px; margin-bottom: 4px; }
@@ -336,8 +325,6 @@
 /* Sans en-tête sur téléphone, le chiffre prévu se nomme lui-même. */
 @media (max-width: 700px) {
   .rt-ligne .rt-mes { grid-template-columns: 96px 72px minmax(0, 1fr) 68px; }
-  .rt-ligne .rt-mes-prevu:not(:empty)::before { content: 'prévu '; font-size: 11px; }
-  .rt-ligne .rt-mes-prevu { text-align: left; }
 }
 
 /* ── Contrastes du tableau de bord (28/12/2026) ───────────────────────
@@ -367,8 +354,6 @@
 .rt-mes { font-size: 14px; }
 .rt-mes-piste { height: 18px; background: color-mix(in srgb, var(--text) 6%, var(--card)); border-radius: 3px; }
 .rt-mes-piste::before { width: 2px; margin-left: -1px; background: var(--text); z-index: 1; }
-.rt-mes-vide { background: none; }
-.rt-cause-piste { height: 14px; }
 .rt-nb { fill: var(--card); font-size: 14px; font-weight: 700; pointer-events: none; }
 .rt-nb-prov { fill: var(--text); }
 .rt-valeur { fill: var(--text); font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
@@ -475,4 +460,31 @@
   .rt-ligne-reel > .rt-tag, .rt-ligne-reel > .rt-enfant-note { grid-column: 2; }
   .rt-ligne-reel .rt-mes { grid-column: 1 / -1; }
   .rr-ligne { grid-template-columns: minmax(0, 92px) minmax(30px, 1fr) 52px 72px; gap: 8px; }
+}
+
+/* ── Comparaison : prévu (gris) au-dessus du réel (27/12/2026) ─────── */
+.rent-tableau, .rent-fiche-zone, .rf-fiche { --rt-prevu: color-mix(in srgb, var(--text) 38%, var(--card)); }
+.rt-ligne-cmp .rt-mes { grid-template-columns: 74px minmax(0, 1fr) 72px; }
+.rt-duo-val { display: grid; gap: 3px; text-align: right; font-size: 13px; line-height: 14px; white-space: nowrap; color: var(--text2); }
+.rt-duo { position: relative; display: grid; gap: 3px; }
+.rt-duo::before { content: ''; position: absolute; left: var(--rt-seuil); top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); z-index: 1; }
+.rt-duo-piste { height: 14px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, var(--card)); }
+.rt-duo-piste i { display: block; height: 100%; border-radius: 3px; }
+.rt-n-prevu, .rt-cle-prevu { background: var(--rt-prevu); }
+.rt-duo .rt-n-ok { background: var(--success); } .rt-duo .rt-n-warn { background: var(--warn); } .rt-duo .rt-n-bad { background: var(--danger); }
+.rt-cle-duo { display: inline-flex; align-items: center; gap: 5px; }
+.rt-cle-duo i { width: 12px; height: 8px; border-radius: 2px; } .rt-cle-reel { background: var(--success); }
+.rr-ligne-cmp { grid-template-columns: minmax(0, 88px) minmax(30px, 1fr) 58px 58px 62px; gap: 8px; }
+.rr-tete .rr-val { font-size: 11px; } .rr-tete .rr-titre { grid-column: span 1; white-space: nowrap; }
+.rr-duo { display: grid; gap: 2px; }
+.rr-duo .rr-piste, .rr-prevu { height: 9px; }
+.rr-prevu { border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, var(--card)); }
+.rr-prevu i { display: block; height: 100%; border-radius: 3px; background: var(--rt-prevu); }
+.rr-neutre .rr-piste i { background: color-mix(in srgb, var(--text) 62%, var(--card)); }
+.rr-ecart { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rr-ok .rr-ecart { color: color-mix(in srgb, var(--success) 78%, var(--text)); }
+.rr-bad .rr-ecart { color: color-mix(in srgb, var(--danger) 85%, var(--text)); }
+@media (max-width: 700px) {
+  .rt-ligne-cmp .rt-mes { grid-column: 1 / -1; }
+  .rr-ligne-cmp { grid-template-columns: minmax(0, 74px) minmax(24px, 1fr) 50px 50px 54px; gap: 6px; font-size: 12px; }
 }
