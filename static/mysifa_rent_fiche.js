@@ -229,15 +229,6 @@
     return p;
   }
 
-  // Le réel se lit seul : la phrase dit pourquoi rien ne se compare.
-  function sansComparaison(f) {
-    if (!f.devis_raison) return null;
-    var p = el('p', 'rf-bilan');
-    p.appendChild(el('b', '', 'Résultat réel, sans comparaison au devis'));
-    p.appendChild(document.createTextNode('.' + (f.devis_etat === 'prix' ? '' : ' ' + f.devis_raison)));
-    return p;
-  }
-
   function comparaison(f) {
     var groupes = (f.comparaison || {}).groupes || [];
     if (!groupes.length) return null;
@@ -382,7 +373,7 @@
     return d;
   }
 
-  function verification(f) {
+  function verification(f, comparer) {
     var v = f.verification;
     if (!v) return null;
     var bloc = el('details', 'rf-verif');
@@ -398,7 +389,7 @@
     var lien = lienExcel(f.devis);
     if (lien) entete.appendChild(lien);
     corps.appendChild(entete);
-    corps.appendChild(calculPose(v, f.devis_etat === 'ok'));
+    corps.appendChild(calculPose(v, comparer));
     if ((v.notes || []).length) {
       var ul = el('ul', 'rf-notes');
       v.notes.forEach(function (n) { ul.appendChild(el('li', '', n)); });
@@ -439,7 +430,7 @@
       blocTemps.appendChild(el('div', 'rf-detail-note',
         'L\'occupation machine va du début à la fin de production : elle comprend aussi les temps hors de ces quatre catégories. C\'est elle qui divise la marge.'));
     }
-    corps.appendChild(detail('Tous les paramètres', (f.parametres || []).length, tableParametres(f.parametres)));
+    if (comparer) corps.appendChild(detail('Tous les paramètres', (f.parametres || []).length, tableParametres(f.parametres)));
     return bloc;
   }
 
@@ -522,7 +513,36 @@
   }
 
   // ── Fiche ──────────────────────────────────────────────────────────
-  function dessiner(f, choisirDevis) {
+  /* Réel (par défaut) : le résultat du dossier, sans parler du devis.
+     Comparaison : offerte seulement si le devis est fiable. */
+  function choixMode(f, mode, changer) {
+    var z = el('div', 'rf-mode');
+    if (f.devis_etat !== 'ok') {
+      z.appendChild(infobulle(el('span', '', 'Pas de comparaison au devis'), {titre: 'Résultat réel seul', note: f.devis_raison}));
+      return z;
+    }
+    z.setAttribute('role', 'group');
+    z.setAttribute('aria-label', 'Lecture du dossier');
+    [['reel', 'Réel'], ['comparaison', 'Comparaison au devis']].forEach(function (x) {
+      var b = z.appendChild(el('button', 'rt-chip rt-chip-petit', x[1]));
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(mode === x[0]));
+      b.addEventListener('click', function () { if (mode !== x[0]) changer(x[0]); });
+    });
+    return z;
+  }
+  function repartition(f) {
+    var R = window.MySifaRentRepartition, d = R && R.dessiner(f.repartition, {seuil: (f.seuils || {}).mb_pct});
+    if (!d) return null;
+    var bloc = el('section', 'rf-repartition');
+    bloc.appendChild(d);
+    return bloc;
+  }
+
+  // `o` : {mode, surMode} — le mode vit dans l'adresse de la page.
+  function dessiner(f, choisirDevis, o) {
+    o = o || {};
+    var comparer = o.mode === 'comparaison' && f && f.devis_etat === 'ok';
     var racine = el('div', 'rf-fiche');
     if (!f || f.etat === 'sans_mesure') {
       racine.appendChild(el('div', 'rf-vide', (f && f.message) || 'Rentabilité non disponible.'));
@@ -553,11 +573,15 @@
       tete.appendChild(infobulle(el('span', 'rf-etat rf-etat-ok', 'Complet'),
         {titre: 'Complet', lignes: [['Production', 'terminée'], ['Matière', 'déstockée'], ['Facture', !f.prix_estime ? 'RVGI' : f.prix_estime.surplus ? 'RVGI, stock au prix de la commande' : 'aucune (stock), prix estimé']]}));
     }
+    tete.appendChild(choixMode(f, comparer ? 'comparaison' : 'reel', function (m) {
+      if (o.surMode) o.surMode(m);
+      racine.replaceWith(dessiner(f, choisirDevis, {mode: m, surMode: o.surMode}));
+    }));
     racine.appendChild(tete);
 
-    var b = bilan(f) || sansComparaison(f);
+    var b = comparer ? bilan(f) : null, alerteDevis = f.prix_devis && f.prix_devis.alerte;
     // Un autre devis que le bon fausse tout ce qui suit : cela se lit d'abord.
-    if (f.prix_devis && f.prix_devis.alerte) racine.appendChild(alertePrix(f.prix_devis, choisirDevis));
+    if (comparer && alerteDevis) racine.appendChild(alertePrix(f.prix_devis, choisirDevis));
     if (b) racine.appendChild(b);
     // Ce qui rend le résultat douteux se lit AVANT le résultat.
     var alertes = f.alertes || [], graves = alertes.filter(function (a) { return a.niveau === 'avertissement'; });
@@ -565,12 +589,12 @@
       if (a.cle !== 'prix_devis') racine.appendChild(el('div', 'rf-alerte rf-alerte-avertissement', a.message));
     });
 
-    var r = f.reel || {}, d = f.devis_calcul || {}, s = f.seuils || {};
+    var r = f.reel || {}, d = comparer ? f.devis_calcul || {} : {}, s = f.seuils || {};
     var jauges = el('div', 'rf-jauges');
     jauges.appendChild(jauge('Marge brute', r.mb_pct, d.mb_pct, s.mb_pct, '%', 1, 10));
     jauges.appendChild(jauge('Marge par heure machine', r.cout_horaire, d.cout_horaire, s.cout_horaire, '€/h', 0, 100, 0));
     racine.appendChild(jauges);
-    [comparaison(f), production(f), verification(f)].forEach(function (x) { if (x) racine.appendChild(x); });
+    [comparer ? comparaison(f) : repartition(f), production(f), verification(f, comparer)].forEach(function (x) { if (x) racine.appendChild(x); });
 
     var infos = alertes.filter(function (a) { return a.niveau !== 'avertissement'; });
     if (infos.length) {
@@ -580,6 +604,8 @@
       bloc.appendChild(el('summary', '', 'Comment ce résultat est établi (' + infos.length + ')'));
       bloc.appendChild(el('div', 'rf-verif-corps')).appendChild(ul);
     }
+    // En réel, un mauvais devis ne change rien au résultat : il se signale à la fin.
+    if (!comparer && alerteDevis) racine.appendChild(alertePrix(f.prix_devis, choisirDevis));
     return racine;
   }
 
@@ -604,14 +630,14 @@
   }
 
   // `choisirDevis(id)` : rattache un autre devis (bouton de l'alerte de prix).
-  function monter(conteneur, entryId, choisirDevis) {
+  function monter(conteneur, entryId, choisirDevis, o) {
     if (!conteneur) return;
     conteneur.textContent = '';
     var corps = el('div', 'rf-attente', 'Calcul de la rentabilité…');
     conteneur.appendChild(corps);
     api('/api/rentabilite/planning/' + Number(entryId) + '/fiche').then(function (f) {
       if (!conteneur.isConnected) return;
-      corps.replaceWith(dessiner(f, choisirDevis));
+      corps.replaceWith(dessiner(f, choisirDevis, o));
     }).catch(function () {
       if (!conteneur.isConnected) return;
       corps.className = 'rf-vide';

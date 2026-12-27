@@ -42,7 +42,7 @@ from datetime import datetime
 from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
-from app.services import rentabilite_parametres, rentabilite_prix, rentabilite_verification
+from app.services import rentabilite_parametres, rentabilite_prix, rentabilite_repartition, rentabilite_verification
 from app.services import rentabilite_sans_devis as seul
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_paliers import paliers_du_devis
@@ -985,7 +985,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     if fiable:
         comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(qte_devis, qte_prod)
 
-    return {
+    fiche = {
         **tete,
         "etat": etat,
         "hors_norme": hors_norme,
@@ -1023,6 +1023,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         "factures": (fact or {}).get("lignes", []),
         "alertes": alertes,
     }
+    fiche["temps_mn"] = {"calage": _f(getattr(calage, "probable", calage)), "production": _f(getattr(prod, "probable", prod))}
+    fiche["repartition"] = rentabilite_repartition.lignes(
+        rentabilite_repartition.du_dossier(fiche), pv, _f(((reel or {}).get("marge_brute") or {}).get("probable")))
+    return fiche
 
 
 def _saisi(q: float) -> str:
@@ -1177,6 +1181,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "heures_f": (reel.get("heures") or None),
         "marge_brute_f": (reel.get("marge_brute") or None),
         "devis_id": (f.get("devis") or {}).get("id") or f.get("devis_id"),
+        "repartition": rentabilite_repartition.du_dossier(f),
     }
 
 
@@ -1352,6 +1357,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "raisons": [x for m in ms for x in (m.get("raisons") or [])],
             "surface_m2": sum(_f((m.get("agregat") or {}).get("surface_m2")) for m in ms),
             "nb_dossiers": len(ms),
+            "repartition": rentabilite_repartition.somme([m.get("repartition") for m in mesurables]),
             "membres": ms,
         })
     return out
@@ -1578,6 +1584,10 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
     ehs_dv = sorted(_f(c["devis_cout_horaire"]) for c in avec_eh)
     eh_cmp = _mediane(sorted(c["cout_horaire"]["probable"] for c in avec_eh))
     mediane = _mediane(sorted(c["cout_horaire"]["probable"] for c in complets))
+    # Même périmètre que la marge de tête : les postes et la marge font le prix.
+    ventiles = [c for c in complets if c.get("repartition")]
+    chrono = [c for c in ventiles if c["repartition"]["temps"]]
+    pv_v, mb_v = (sum(_f(c.get(k)) for c in ventiles) for k in ("prix_vente", "marge_brute"))
     return {
         "periode": periode, "du": du, "au": au, "machine": machine or None,
         "machines": machines, "seuils": seuils,
@@ -1600,6 +1610,11 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
         "ecart_cout_horaire_median": round(eh_cmp - _mediane(ehs_dv), 1) if ehs_dv else None,
         "causes_marge": _causes([c for c in complets if c["devis_mb_pct"] is not None], "cascade_marge", True),
         "causes_cout_horaire": _causes(avec_eh, "cascade_cout_horaire", False),
+        "totaux": {"prix_vente": round(pv_tot, 2), "marge_brute": round(mb_tot, 2),
+                   "heures": round(sum(_f(c.get("heures")) for c in complets), 2)},
+        "repartition": {
+            "prix": rentabilite_repartition.lignes(rentabilite_repartition.somme([c["repartition"] for c in ventiles]), pv_v, mb_v)["prix"],
+            "temps": rentabilite_repartition.lignes(rentabilite_repartition.somme([c["repartition"] for c in chrono]), pv_v, mb_v)["temps"]},
         "dossiers": commandes,
         "lecture_devis": {"en_cours": _lecture["en_cours"] or bool(a_lire),
                           "restants": _lecture["restants"] or len(set(a_lire))},
