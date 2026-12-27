@@ -532,54 +532,62 @@
   }
 
   // ── Liste des dossiers ─────────────────────────────────────────────
-  function mini(f, devis, seuil, a, b, unite, dec) {
-    var w = el('div', 'rt-mini');
-    if (!f) { w.appendChild(el('span', 'rt-mini-lib', '—')); return w; }
-    var p = function (v) { return Math.max(0, Math.min(100, (v - a) / (b - a) * 100)); };
-    var t = el('div', 'rt-mini-piste');
-    var band = el('div', 'rt-mini-bande rt-b-' + position(f, seuil));
-    band.style.left = p(f.bas) + '%';
-    band.style.width = Math.max(1.5, p(f.haut) - p(f.bas)) + '%';
-    t.appendChild(band);
-    var x = el('div', 'rt-mini-seuil');
-    x.style.left = p(seuil) + '%';
-    t.appendChild(x);
-    var e = devis != null ? Number(f.probable.toFixed(dec)) - Number(Number(devis).toFixed(dec)) : null, sens = e == null ? '' : e < 0 ? 'bad' : 'ok';
-    if (devis != null) {
-      // Du devis (rond) au réel (pointe) : la longueur est l'écart.
-      var a1 = p(devis), a2 = p(f.probable);
-      if (Math.abs(a2 - a1) > 2) {
-        var fl = el('div', 'rt-mini-fleche rt-mini-fleche-' + (a2 < a1 ? 'gauche' : 'droite') + ' rt-b-' + sens);
-        fl.style.left = Math.min(a1, a2) + '%';
-        fl.style.width = Math.abs(a2 - a1) + '%';
-        t.appendChild(fl);
-      }
-      var g = el('div', 'rt-mini-devis');
-      g.style.left = a1 + '%';
-      t.appendChild(g);
+  /* Une mesure se lit en trois nombres : ce que le devis prévoyait, le réel,
+     l'écart. La barre part du centre, comme dans la fenêtre du dossier : à
+     gauche en rouge on a perdu, à droite en vert on a gagné. L'ancienne jauge
+     (rond, flèche, trait du seuil) demandait une légende (28/12/2026). */
+  function mesure(nom, f, devis, seuil, maxi, unite, dec) {
+    var w = el('div', 'rt-mes');
+    w.appendChild(el('span', 'rt-mes-nom', nom));
+    w.appendChild(el('span', 'rt-mes-prevu', f && devis != null ? nb(devis, dec) + ' ' + unite : ''));
+    if (!f) { w.appendChild(el('span', 'rt-mes-reel rt-v-neutre', '—')); return w; }
+    var reel = w.appendChild(el('span', 'rt-mes-reel rt-v-' + position(f, seuil)));
+    reel.appendChild(el('b', '', nb(f.probable, dec) + ' ' + unite));
+    // Une mesure très incertaine le dit : son chiffre seul tromperait.
+    if (f.haut - f.bas > 0.25 * Math.max(Math.abs(f.probable), seuil / 2)) {
+      reel.appendChild(el('small', '', nb(f.bas) + ' à ' + nb(f.haut)));
     }
-    w.appendChild(t);
-    var lib = w.appendChild(el('span', 'rt-mini-lib'));
-    lib.appendChild(el('b', '', nb(f.probable, dec)));
-    if (e != null) {
-      lib.appendChild(el('span', 'rt-mini-ecart rt-e-' + sens, (e < 0 ? '−' : '+') + nb(Math.abs(e), dec)));
+    var e = devis != null ? Number(f.probable.toFixed(dec)) - Number(Number(devis).toFixed(dec)) : null;
+    var ue = unite === '%' ? 'pt' : unite, dit = e == null ? '' : (e < 0 ? '−' : e > 0 ? '+' : '') + nb(Math.abs(e), dec) + ' ' + ue;
+    var piste = w.appendChild(el('span', 'rt-mes-piste'));
+    if (e == null) piste.classList.add('rt-mes-vide');
+    else if (e) {
+      var barre = piste.appendChild(el('i', e < 0 ? 'rt-mes-moins' : 'rt-mes-plus'));
+      barre.style.width = Math.max(1.5, Math.min(1, Math.abs(e) / maxi) * 50) + '%';
     }
-    bulle(w, {lignes: [['Fourchette', nb(f.bas, dec) + ' – ' + nb(f.haut, dec) + ' ' + unite],
-                       ['Devis', devis != null ? nb(devis, dec) + ' ' + unite : ''],
-                       ['Écart au devis', e != null ? (e < 0 ? '−' : '+') + nb(Math.abs(e), dec) + (unite === '%' ? ' pt' : ' ' + unite) : ''],
+    w.appendChild(el('span', 'rt-mes-ecart' + (e ? ' rt-e-' + (e < 0 ? 'bad' : 'ok') : ''), dit));
+    bulle(w, {titre: nom, lignes: [['Devis', devis != null ? nb(devis, dec) + ' ' + unite : ''],
+                       ['Réel', nb(f.probable, dec) + ' ' + unite],
+                       ['Fourchette', nb(f.bas, dec) + ' à ' + nb(f.haut, dec) + ' ' + unite],
+                       ['Écart au devis', dit],
                        ['Seuil', nb(seuil, dec) + ' ' + unite]]});
+    return w;
+  }
+  function enteteMesure(nom, seuil) {
+    var w = el('div', 'rt-mes-tete');
+    var t = w.appendChild(el('div', 'rt-mes-titre'));
+    t.appendChild(el('b', '', nom));
+    t.appendChild(el('span', '', 'seuil ' + seuil));
+    var g = w.appendChild(el('div', 'rt-mes'));
+    [['rt-mes-prevu', 'Prévu'], ['rt-mes-reel', 'Réel'], ['', ''], ['rt-mes-ecart', 'Écart']].forEach(function (x) { g.appendChild(el('span', x[0], x[1])); });
     return w;
   }
 
   // Tri de la liste. Par écart : les pires dérapages d'abord ; un résultat à
   // vérifier passe après, son écart ne veut encore rien dire.
-  var TRIS = [['statut', 'À traiter'], ['ecart_marge', 'Écart de marge'], ['ecart_heure', 'Écart par heure'], ['date', 'Date']];
+  var TRIS = [['date', 'Plus récentes'], ['statut', 'À traiter'], ['ecart_marge', 'Écart de marge'], ['ecart_heure', 'Écart par heure']];
+  // La fin au planning la plus récente d'abord ; à la même heure, le dernier
+  // créneau créé.
+  function plusRecent(a, b) {
+    return String(b.fin || b.date || '').localeCompare(String(a.fin || a.date || '')) || b.planning_entry_id - a.planning_entry_id;
+  }
+  function jour(d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(2, 4) : ''; }
   function ecartDevis(l, cle, cleDevis) {
     // Devis fait pour une tout autre quantité : son écart ne se classe pas.
     return !l.devis_eloigne && l[cle] && l[cleDevis] != null ? l[cle].probable - l[cleDevis] : null;
   }
   function trier(lignes, tri) {
-    if (tri === 'date') return lignes.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+    if (tri === 'date') return lignes.sort(plusRecent);
     var c = tri === 'ecart_marge' ? ['mb_pct', 'devis_mb_pct'] : ['cout_horaire', 'devis_cout_horaire'];
     return lignes.sort(function (a, b) {
       var va = a.etat === 'a_verifier' ? 1 : 0, vb = b.etat === 'a_verifier' ? 1 : 0;
@@ -592,10 +600,10 @@
 
   function liste(d, o) {
     var carte = el('div', 'rt-carte');
-    var tri = o.tri || 'statut';
+    var tri = o.tri || 'date';
     var barre = carte.appendChild(el('div', 'rt-carte-tete'));
     bulle(barre.appendChild(el('b', '', 'Commandes')), {titre: 'Lire une ligne',
-      note: 'Rond : le devis. Pointe de la flèche : le réel. Verte, la commande fait mieux que prévu ; rouge, moins bien. Trait vertical : le seuil.'});
+      note: 'Prévu : le devis, ramené à la quantité produite. Réel en vert : au-dessus du seuil ; en rouge : dessous. La barre montre l\'écart entre les deux : à droite, mieux que prévu ; à gauche, moins bien.'});
     var choix = barre.appendChild(el('div', 'rt-chips'));
     choix.setAttribute('role', 'group');
     choix.setAttribute('aria-label', 'Trier les commandes');
@@ -621,16 +629,23 @@
     });
     var S = d.seuils || {mb_pct: 40, cout_horaire: 325};
     var tete = el('div', 'rt-ligne rt-ligne-tete');
-    ['Commande', 'Marge brute', 'Marge par heure', 'Verdict'].forEach(function (c) { tete.appendChild(el('span', '', c)); });
+    tete.appendChild(el('span', '', 'Commande'));
+    tete.appendChild(enteteMesure('Marge brute', nb(S.mb_pct) + ' %'));
+    tete.appendChild(enteteMesure('Marge par heure', nb(S.cout_horaire) + ' €/h'));
+    tete.appendChild(el('span', '', 'Verdict'));
     carte.appendChild(tete);
     if (!lignes.length) {
       carte.appendChild(el('div', 'rt-vide', 'Aucune commande terminée avec un devis validé sur cette période.'));
       return carte;
     }
-    // Le gros des commandes fixe l'échelle : un devis à 2 400 €/h écrasait
-    // toutes les autres flèches. Au-delà, le repère reste au bord droit.
-    var ehVals = lignes.map(function (l) { return Math.max((l.cout_horaire || {}).haut || 0, l.devis_eloigne ? 0 : l.devis_cout_horaire || 0); });
-    var ehMax = Math.max((quantile(ehVals, 0.9) || 0) * 1.1, S.cout_horaire * 2);
+    // Le gros des écarts fixe l'échelle des barres : un cas extrême ne doit
+    // pas réduire toutes les autres à un trait.
+    function echelle(cle, cleDevis, mini) {
+      var v = lignes.map(function (l) { return ecartDevis(l, cle, cleDevis); })
+        .filter(function (x) { return x != null; }).map(Math.abs);
+      return Math.max(quantile(v, 0.9) || 0, mini);
+    }
+    var maxMb = echelle('mb_pct', 'devis_mb_pct', S.mb_pct / 4), maxEh = echelle('cout_horaire', 'devis_cout_horaire', S.cout_horaire / 4);
     function tag(l) {
       if (l.etat === 'complet') {
         var v = VERDICT[(l.verdict || {}).global];
@@ -655,8 +670,8 @@
       r.addEventListener('click', function () { o.ouvrir(l.planning_entry_id); });
       var qui = el('span', 'rt-qui');
       qui.appendChild(el('b', '', enfant ? (l.reference || '') : (l.client || '(client non renseigné)')));
-      qui.appendChild(el('span', '', enfant ? [l.machine, l.date ? l.date.slice(8, 10) + '/' + l.date.slice(5, 7) : '']
-        .filter(Boolean).join(' · ') : [l.reference, nbDossiers(l), l.machine].filter(Boolean).join(' · ')));
+      qui.appendChild(el('span', '', (enfant ? [l.machine, jour(l.date)] : [l.reference, nbDossiers(l), l.machine, jour(l.date)])
+        .filter(Boolean).join(' · ')));
       if (!enfant && l.modifies && l.modifies.length) {
         bulle(qui.appendChild(el('span', 'rt-modifie', 'modifié')),
           {titre: 'Changé par rapport au devis', note: l.modifies.join(', ')});
@@ -677,15 +692,15 @@
               + l.prix_estime.date.split('-').reverse().join('/') + ' pour le même article.'});
       }
       r.appendChild(qui);
-      r.appendChild(mini(l.mb_pct, sansDevis ? null : l.devis_mb_pct, S.mb_pct, Math.min(0, S.mb_pct - 30), S.mb_pct + 30, '%', 1));
-      r.appendChild(mini(l.cout_horaire, sansDevis ? null : l.devis_cout_horaire, S.cout_horaire, 0, ehMax, '€/h', 0));
+      r.appendChild(mesure('Marge brute', l.mb_pct, sansDevis ? null : l.devis_mb_pct, S.mb_pct, maxMb, '%', 1));
+      r.appendChild(mesure('Marge par heure', l.cout_horaire, sansDevis ? null : l.devis_cout_horaire, S.cout_horaire, maxEh, '€/h', 0));
       r.appendChild(enfant ? el('span', 'rt-enfant-note', '') : tag(l));
       return r;
     }
     lignes.forEach(function (l) {
       carte.appendChild(ligne(l, false));
       // Les dossiers d'une commande, dessous : on y voit lequel a porté le calage.
-      (l.membres || []).forEach(function (m) { carte.appendChild(ligne(m, true)); });
+      (l.membres || []).slice().sort(plusRecent).forEach(function (m) { carte.appendChild(ligne(m, true)); });
     });
     return carte;
   }

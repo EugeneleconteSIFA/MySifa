@@ -404,7 +404,7 @@
         if(S.rentTdbGrain&&S.rentTdbGrain!=='jour') p.grain=S.rentTdbGrain;
         if(S.rentTdbCourbe&&S.rentTdbCourbe!=='marge') p.courbe=S.rentTdbCourbe;
         if(S.rentTdbProg&&S.rentTdbProg!=='combine') p.progression=S.rentTdbProg;
-        if(S.rentTdbTri&&S.rentTdbTri!=='statut') p.tri=S.rentTdbTri;
+        if(S.rentTdbTri&&S.rentTdbTri!=='date') p.tri=S.rentTdbTri;
       }else if(rs==='dossiers'){
         if(S.rentFiltre&&S.rentFiltre!=='a_lier') p.filtre=S.rentFiltre;
         var rt=S.rentTri||{};
@@ -722,7 +722,7 @@
         S.rentTdbGrain=u.get('grain','jour',['jour','semaine','mois']);
         S.rentTdbCourbe=u.get('courbe','marge',['marge','horaire']);
         S.rentTdbProg=u.get('progression','combine',['combine','marge','horaire']);
-        S.rentTdbTri=u.get('tri','statut',['statut','ecart_marge','ecart_heure','date']);
+        S.rentTdbTri=u.get('tri','date',['statut','ecart_marge','ecart_heure','date']);
       }else if(S.rentSubTab==='pilotage'){
         S.rentPilotMachine=u.get('machine',null);
         S.rentPilotSemaines=Number(u.get('semaines','2',['1','2','4']));
@@ -11029,7 +11029,7 @@ function renderRentTableau(){
     grain: S.rentTdbGrain || 'jour',
     courbe: S.rentTdbCourbe || 'marge',
     progression: S.rentTdbProg || 'combine',
-    tri: S.rentTdbTri || 'statut',
+    tri: S.rentTdbTri || 'date',
     surFiltre: patch => {
       const p = {};
       if(patch.periode !== undefined) p.rentTdbPeriode = patch.periode;

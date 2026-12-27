@@ -1222,6 +1222,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "planning_entry_id": tete["planning_entry_id"],
             "commande": cle,
             "date": max((m.get("date") or "") for m in ms) or None,
+            "fin": max((m.get("fin") or "") for m in ms) or None,
             "heures": heures,
             "reference": cle.replace("+", " · ") if cle[:2] == "99" else tete.get("reference"),
             "client": tete.get("client"), "machine": " · ".join(machines), "format": tete.get("format"),
@@ -1462,7 +1463,8 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
     seuils = {"mb_pct": params["seuil_mb_pct"], "cout_horaire": params["seuil_cout_horaire"]}
     lignes_sql = conn.execute(
         """SELECT e.id, m.nom AS machine,
-                  substr(COALESCE(e.planned_end, e.updated_at), 1, 10) AS date_fin
+                  substr(COALESCE(e.planned_end, e.updated_at), 1, 10) AS date_fin,
+                  COALESCE(e.planned_end, e.updated_at) AS fin
              FROM planning_entries e
              JOIN rent_links l ON l.planning_entry_id = e.id AND l.devis_id IS NOT NULL
              LEFT JOIN machines m ON m.id = e.machine_id
@@ -1491,7 +1493,7 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
                 continue
             if f.get("etat") == "sans_chiffrage" and f.get("devis_id"):
                 a_lire.append(int(f["devis_id"]))
-            resume = None if f.get("etat") == "sans_devis" else resume_fiche(f, r["date_fin"])
+            resume = None if f.get("etat") == "sans_devis" else {**resume_fiche(f, r["date_fin"]), "fin": str(r["fin"] or "")[:19]}
             # Une fiche en attente de lecture ne se met pas en cache : elle
             # doit réapparaître dès que ses montants sont lus.
             if f.get("etat") != "sans_chiffrage":
