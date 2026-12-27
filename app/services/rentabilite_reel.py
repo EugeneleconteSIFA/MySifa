@@ -1250,69 +1250,6 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
     return out
 
 
-def progression(commandes: list[dict], seuils: dict) -> dict:
-    """Marge brute, coût horaire et indice combiné au fil des m² produits.
-
-    Les m² cumulés servent d'axe : ils avancent avec le travail fait, pas
-    avec le calendrier, si bien qu'une semaine creuse ne tasse rien. Chaque
-    point est une moyenne PONDÉRÉE glissante sur la dernière tranche de m²
-    (un sixième du total), sinon une commande isolée ferait la courbe.
-    L'indice combiné vaut 100 quand marge et coût horaire sont pile sur leurs
-    seuils : moyenne de MB % ÷ seuil MB et €/h ÷ seuil €/h.
-    """
-    cs = sorted((c for c in commandes if c["etat"] == "complet" and c.get("mb_pct") and c.get("cout_horaire")
-                 and _f(c.get("prix_vente")) > 0 and _f(c.get("heures")) > 0),
-                key=lambda c: (c.get("date") or "", c.get("commande") or ""))
-    surf = []
-    for c in cs:
-        s_ = _f(c.get("surface_m2")) or _f((c.get("agregat") or {}).get("surface_m2"))
-        surf.append(max(s_, 0.0))
-    total = sum(surf)
-    if len(cs) < 3 or total <= 0:
-        return {"points": [], "m2_total": round(total), "commandes": len(cs), "tendance": None}
-    fenetre = total / 6.0
-    points, cumul, debut, cum_debut = [], 0.0, 0, 0.0
-    for i, c in enumerate(cs):
-        cumul += surf[i]
-        while debut < i and cumul - (cum_debut + surf[debut]) >= fenetre:
-            cum_debut += surf[debut]
-            debut += 1
-        # Avant que la première tranche soit pleine, un point ne s'appuie que
-        # sur une poignée de commandes : il ferait un pic sans signification.
-        if cumul < fenetre:
-            continue
-        bloc = cs[debut:i + 1]
-        mb = sum(_f(x["marge_brute"]) for x in bloc)
-        pv = sum(_f(x["prix_vente"]) for x in bloc)
-        h = sum(_f(x["heures"]) for x in bloc)
-        mbp = mb / pv * 100.0 if pv else None
-        eh = mb / h if h else None
-        comb = (50.0 * (mbp / seuils["mb_pct"] + eh / seuils["cout_horaire"])
-                if (mbp is not None and eh is not None and seuils["mb_pct"] and seuils["cout_horaire"]) else None)
-        points.append({"m2": round(cumul), "date": c.get("date"), "commande": c.get("reference"),
-                       "client": c.get("client"), "n": len(bloc),
-                       "mb_pct": round(mbp, 2) if mbp is not None else None,
-                       "cout_horaire": round(eh, 1) if eh is not None else None,
-                       "combine": round(comb, 1) if comb is not None else None})
-
-    def tendance(cle):
-        xy = [(p["m2"], p[cle]) for p in points if p[cle] is not None]
-        if len(xy) < 3:
-            return None
-        n = len(xy)
-        mx = sum(x for x, _ in xy) / n
-        my = sum(y for _, y in xy) / n
-        sxx = sum((x - mx) ** 2 for x, _ in xy)
-        if sxx <= 0:
-            return None
-        pente = sum((x - mx) * (y - my) for x, y in xy) / sxx
-        x0, x1 = xy[0][0], xy[-1][0]
-        return {"debut": round(my + pente * (x0 - mx), 2), "fin": round(my + pente * (x1 - mx), 2),
-                "m2_debut": x0, "m2_fin": x1}
-    return {"points": points, "m2_total": round(total), "commandes": len(cs),
-            "tendance": {k: tendance(k) for k in ("mb_pct", "cout_horaire", "combine")}}
-
-
 def _mediane(v: list[float]) -> Optional[float]:
     if not v:
         return None
@@ -1452,8 +1389,7 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
     Tout l'historique est jugé (cache de dix minutes par dossier), regroupé par
     commande, puis la période retient les commandes dont le DERNIER dossier y
     finit : une commande à cheval sur deux périodes reste entière. Compteurs,
-    chiffres de tête et causes ne portent que sur les commandes COMPLÈTES ; la
-    progression au m² couvre tout l'historique, quelle que soit la période.
+    chiffres de tête et causes ne portent que sur les commandes COMPLÈTES.
     Machines retirées du suivi des devis exclues, comme dans le Pilotage.
     """
     if periode not in PERIODES:
@@ -1541,7 +1477,6 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
         "causes_marge": _causes(complets, "cascade_marge", True),
         "causes_cout_horaire": _causes(complets, "cascade_cout_horaire", False),
         "dossiers": commandes,
-        "progression": progression(toutes, seuils),
         "lecture_devis": {"en_cours": _lecture["en_cours"] or bool(a_lire),
                           "restants": _lecture["restants"] or len(set(a_lire))},
     }

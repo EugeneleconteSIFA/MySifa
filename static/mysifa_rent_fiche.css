@@ -78,20 +78,21 @@
 .rt-pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .rt-pt-ok { background: var(--success); } .rt-pt-warn { background: var(--warn); } .rt-pt-bad { background: var(--danger); }
 .rt-pt-devis { background: var(--card); border: 1.5px solid var(--muted); }
-.rt-pt-prov { background: var(--muted); opacity: .45; }
+.rt-pt-prov { background: var(--rt-prov); }
+.rt-pt-carre { border-radius: 3px; }
 
 .rt-nuage { width: 100%; height: auto; display: block; }
 .rt-zone-ok { fill: var(--success-bg); opacity: .55; }
 .rt-zone-lib { fill: var(--success); font-size: 12px; font-weight: 700; }
 .rt-grille { stroke: var(--border); stroke-width: 1; }
-.rt-axe { fill: var(--muted); font-size: 11px; }
-.rt-axe-titre { fill: var(--text2); font-size: 12px; }
+.rt-axe { fill: var(--text2); font-size: 13px; font-weight: 500; }
+.rt-axe-titre { fill: var(--text); font-size: 13px; font-weight: 600; }
 .rt-seuil { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.rt-seuil-lib { fill: var(--text); font-size: 11px; font-weight: 700; }
+.rt-seuil-lib { fill: var(--text); font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
 .rt-point { cursor: pointer; outline: none; }
 .rt-point:hover .rt-pt-svg, .rt-point:focus .rt-pt-svg { stroke: var(--text); stroke-width: 2; }
-.rt-provisoire { opacity: .45; }
-.rt-lien-devis { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.rt-provisoire { fill: var(--rt-prov); }
+.rt-lien-devis { stroke: var(--text2); stroke-width: 1.5; stroke-dasharray: 3 3; }
 .rt-devis { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
 .rt-err { stroke-width: 2; }
 .rt-c-ok { stroke: var(--success); } .rt-c-warn { stroke: var(--warn); } .rt-c-bad { stroke: var(--danger); } .rt-c-neutre { stroke: var(--muted); }
@@ -180,7 +181,7 @@
 .rt-temps-outils { display: flex; flex-wrap: wrap; gap: 10px; }
 .rt-chip-petit { font-size: 12px; padding: 4px 10px; }
 .rt-temps-svg { width: 100%; height: auto; display: block; }
-.rt-courbe { stroke: var(--accent); stroke-width: 2; fill: none; }
+.rt-courbe { stroke: var(--text); stroke-width: 3; fill: none; }
 .rt-temps-zone { fill: transparent; pointer-events: all; }
 .rt-temps-zone:hover { fill: var(--accent-bg); }
 .rt-hors-axe { stroke: var(--text); stroke-width: 2; stroke-dasharray: 2 2; }
@@ -203,8 +204,6 @@
 .rt-ligne-enfant { padding-left: 28px; border-top-style: dashed; }
 .rt-ligne-enfant .rt-qui b { font-size: 12px; font-weight: 600; color: var(--text2); }
 /* Progression au fil des m² */
-.rt-prog-tendance { font-size: 13px; font-weight: 600; margin: 2px 0 6px; align-self: flex-start; display: inline-block; }
-.rt-tendance { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
 
 /* Vérifier le calcul */
 .rf-verif { border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
@@ -340,3 +339,67 @@
   .rt-ligne .rt-mes-prevu:not(:empty)::before { content: 'prévu '; font-size: 11px; }
   .rt-ligne .rt-mes-prevu { text-align: left; }
 }
+
+/* ── Contrastes du tableau de bord (28/12/2026) ───────────────────────
+   Les gris du thème se perdaient sur fond blanc. Les fonds d'étiquette
+   partent de leur propre couleur : certaines palettes changent --warn (bleu
+   dans Ambre) sans changer --warn-bg, d'où un texte bleu sur fond pêche. */
+.rent-tableau, .rent-fiche-zone, .rt-carte {
+  --muted: var(--text2);
+  --rt-prov: color-mix(in srgb, var(--text2) 45%, var(--card));
+  --rt-trait: color-mix(in srgb, var(--text) 20%, var(--card));
+  --warn-bg: color-mix(in srgb, var(--warn) 15%, var(--card));
+  --success-bg: color-mix(in srgb, var(--success) 16%, var(--card));
+  --danger-bg: color-mix(in srgb, var(--danger) 14%, var(--card));
+}
+.rt-carte, .rt-kpi { border-color: var(--rt-trait); }
+.rt-kpi.rt-ok { border-top-color: var(--success); } .rt-kpi.rt-bad { border-top-color: var(--danger); }
+.rt-ligne { border-top-color: var(--rt-trait); }
+.rt-ligne-tete { color: var(--text); }
+.rt-tag { font-weight: 700; border: 1px solid transparent; }
+.rt-tag-ok { border-color: var(--success); color: color-mix(in srgb, var(--success) 75%, var(--text)); }
+.rt-tag-warn { border-color: var(--warn); color: color-mix(in srgb, var(--warn) 75%, var(--text)); }
+.rt-tag-bad { border-color: var(--danger); color: color-mix(in srgb, var(--danger) 75%, var(--text)); }
+.rt-tag-neutre { border-color: var(--rt-trait); color: var(--text); }
+.rt-qui .rt-modifie { color: color-mix(in srgb, var(--warn) 70%, var(--text)); }
+.rt-v-ok b, .rt-e-ok { color: color-mix(in srgb, var(--success) 78%, var(--text)); }
+.rt-v-bad b, .rt-e-bad { color: color-mix(in srgb, var(--danger) 85%, var(--text)); }
+.rt-mes { font-size: 14px; }
+.rt-mes-piste { height: 18px; background: color-mix(in srgb, var(--text) 6%, var(--card)); border-radius: 3px; }
+.rt-mes-piste::before { width: 2px; margin-left: -1px; background: var(--text); z-index: 1; }
+.rt-mes-vide { background: none; }
+.rt-cause-piste { height: 14px; }
+.rt-nb { fill: var(--card); font-size: 14px; font-weight: 700; pointer-events: none; }
+.rt-nb-prov { fill: var(--text); }
+.rt-valeur { fill: var(--text); font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
+
+/* Filtres de la liste */
+.rt-filtres { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 14px; }
+.rt-champ { font: 500 13px 'Segoe UI', system-ui, sans-serif; height: 34px; padding: 0 10px; border-radius: 8px; max-width: 100%;
+  border: 1px solid var(--rt-trait); background: var(--card); color: var(--text); }
+.rt-champ::placeholder { color: var(--text2); }
+.rt-champ:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rt-champ-actif { border-color: var(--accent); background: var(--accent-bg); font-weight: 600; }
+.rt-recherche { flex: 1 1 220px; max-width: 320px; }
+.rt-filtres .rt-chip, .rt-outils .rt-chip, .rt-carte-tete .rt-chip { border-color: var(--rt-trait); color: var(--text); }
+.rent-tableau .rt-chip[aria-pressed="true"], .rt-carte .rt-chip[aria-pressed="true"] { background: var(--accent-bg); border-color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+.rt-filtres .rt-effacer { border-style: dashed; }
+
+/* Gagné ou perdu par rapport aux devis */
+.rt-gain-resume { font-size: 14px; margin: 2px 0 12px; }
+.rt-gain-resume b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.rt-gains { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px 32px; }
+.rt-gain-titre { font-size: 13px; font-weight: 700; padding-bottom: 6px; border-bottom: 1px solid var(--rt-trait); }
+.rt-gain { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 84px; gap: 12px; align-items: center; width: 100%;
+  padding: 7px 4px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.rt-gain:hover { background: var(--bg); }
+.rt-gain:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rt-gain-qui { min-width: 0; display: flex; flex-direction: column; }
+.rt-gain-qui b, .rt-gain-qui span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-gain-qui b { font-size: 13px; } .rt-gain-qui span { font-size: 12px; color: var(--text2); }
+.rt-gain-piste { height: 18px; background: color-mix(in srgb, var(--text) 6%, var(--card)); border-radius: 3px; overflow: hidden; }
+.rt-gain-piste i { display: block; height: 100%; border-radius: 3px; }
+.rt-gain-val { font-size: 14px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-gain-reste { font-size: 12px; color: var(--text2); padding: 6px 4px 0; }
+.rt-temps > .rt-legende { margin: 2px 0 10px; }

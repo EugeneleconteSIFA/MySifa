@@ -14,7 +14,7 @@
  * où se lit la fiche détaillée.
  *
  * Données : textContent partout, jamais innerHTML.
- * API : MySifaRentTableau.monter(conteneur, {periode, machine, grain, courbe, progression, tri, surFiltre, ouvrir})
+ * API : MySifaRentTableau.monter(conteneur, {periode, machine, grain, courbe, gains, tri, verdict, client, ecart, surFiltre, ouvrir})
  */
 (function () {
   'use strict';
@@ -215,7 +215,7 @@
     var pasX = pasNet(x1 - x0, 6), pasY = pasNet(y1 - y0, 6);
     x0 = Math.floor(x0 / pasX) * pasX; x1 = Math.ceil(x1 / pasX) * pasX;
     y0 = Math.floor(y0 / pasY) * pasY; y1 = Math.ceil(y1 / pasY) * pasY;
-    var L = 56, R = 624, T = 16, B = 352;
+    var L = 72, R = 624, T = 16, B = 352;
     var X = function (v) { return L + (Math.max(x0, Math.min(x1, v)) - x0) / (x1 - x0) * (R - L); };
     var Y = function (v) { return B - (Math.max(y0, Math.min(y1, v)) - y0) / (y1 - y0) * (B - T); };
     var s = svg('svg', {viewBox: '0 0 640 396', 'class': 'rt-nuage', role: 'img',
@@ -248,8 +248,8 @@
     var ax = svg('text', {x: (L + R) / 2, y: B + 38, 'text-anchor': 'middle', 'class': 'rt-axe-titre'});
     ax.textContent = 'Marge par heure machine, réelle (€/h)';
     s.appendChild(ax);
-    var ay = svg('text', {x: 14, y: (T + B) / 2, 'text-anchor': 'middle', 'class': 'rt-axe-titre',
-      transform: 'rotate(-90 14 ' + ((T + B) / 2) + ')'});
+    var ay = svg('text', {x: 13, y: (T + B) / 2, 'text-anchor': 'middle', 'class': 'rt-axe-titre',
+      transform: 'rotate(-90 13 ' + ((T + B) / 2) + ')'});
     ay.textContent = 'Marge brute réelle';
     s.appendChild(ay);
 
@@ -270,7 +270,7 @@
       if (!l.devis_eloigne && l.devis_cout_horaire != null && l.devis_mb_pct != null) {
         var dx = X(l.devis_cout_horaire), dy = Y(l.devis_mb_pct);
         g.appendChild(svg('line', {x1: dx, y1: dy, x2: cx, y2: cy, 'class': 'rt-lien-devis'}));
-        g.appendChild(svg('circle', {cx: dx, cy: dy, r: 3.5, 'class': 'rt-devis'}));
+        g.appendChild(svg('circle', {cx: dx, cy: dy, r: 4.5, 'class': 'rt-devis'}));
       }
       g.appendChild(svg('line', {x1: X(l.cout_horaire.bas), x2: X(l.cout_horaire.haut), y1: cy, y2: cy,
         'class': 'rt-err rt-c-' + cls}));
@@ -278,7 +278,7 @@
         'class': 'rt-err rt-c-' + cls}));
       var dehors = l.cout_horaire.probable > x1 || l.cout_horaire.probable < x0
         || l.mb_pct.probable > y1 || l.mb_pct.probable < y0;
-      g.appendChild(svg('circle', {cx: cx, cy: cy, r: 5.5,
+      g.appendChild(svg('circle', {cx: cx, cy: cy, r: 7,
         'class': 'rt-pt-svg rt-f-' + cls + (dehors ? ' rt-hors-axe' : '')}));
       var go = function () { o.ouvrir(l.planning_entry_id); };
       g.addEventListener('click', go);
@@ -305,7 +305,7 @@
         var r = el('div', 'rt-cause');
         r.appendChild(el('span', 'rt-cause-lib', c.cause));
         var piste = el('span', 'rt-cause-piste');
-        var b = el('span', 'rt-cause-barre rf-nat-' + (c.valeur >= 0 ? 'gain' : c.nature));
+        var b = el('span', 'rt-cause-barre rt-b-' + (c.valeur >= 0 ? 'ok' : 'bad'));
         b.style.width = Math.max(2, Math.abs(c.valeur) / maxi * 100) + '%';
         piste.appendChild(b);
         r.appendChild(piste);
@@ -412,7 +412,7 @@
     var grain = o.grain || 'jour', courbe = o.courbe || 'marge';
     var carte = el('div', 'rt-carte rt-temps');
     var tete = el('div', 'rt-carte-tete');
-    tete.appendChild(el('b', '', 'Dans le temps'));
+    tete.appendChild(el('b', '', 'Commandes et ' + (courbe === 'horaire' ? 'marge par heure' : 'marge brute') + ' dans le temps'));
     var outils = el('div', 'rt-temps-outils');
     [[GRAINS, 'grain', grain, 'Regrouper par'], [COURBES, 'courbe', courbe, 'Courbe']].forEach(function (g) {
       var grp = el('div', 'rt-chips');
@@ -430,6 +430,12 @@
     tete.appendChild(outils);
     carte.appendChild(tete);
 
+    var leg = carte.appendChild(el('div', 'rt-legende'));
+    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil'], ['prov', 'Provisoire']].forEach(function (x) {
+      var sp = leg.appendChild(el('span', 'rt-leg'));
+      sp.appendChild(el('i', 'rt-pt rt-pt-carre rt-pt-' + x[0]));
+      sp.appendChild(document.createTextNode(x[1]));
+    });
     var ps = periodes(d.dossiers || [], grain);
     if (!ps.length) {
       carte.appendChild(el('div', 'rt-vide', 'Aucune commande datée sur cette période.'));
@@ -438,8 +444,8 @@
     var S = d.seuils || {mb_pct: 40, cout_horaire: 325};
     // Dessinée pour la pleine largeur de l'onglet : un viewBox étroit étiré
     // sur 1 200 px grossissait le texte d'autant.
-    var W = 1200, L = 56, R = 1186, T1 = 10, B1 = 130, T2 = 158, B2 = 290, H = 314;
-    var n = ps.length, pas = (R - L) / n, bw = Math.max(2, Math.min(28, pas * 0.68));
+    var W = 1200, L = 56, R = 1186, T1 = 26, B1 = 150, T2 = 200, B2 = 350, H = 380;
+    var n = ps.length, pas = (R - L) / n, bw = Math.max(2, Math.min(56, pas * 0.68));
     var X = function (i) { return L + pas * i + pas / 2; };
     var maxN = Math.max.apply(null, ps.map(function (p) { return p.reussi + p.limite + p.sous_seuil + p.attente; }).concat([1]));
     var Yn = function (v) { return B1 - v / maxN * (B1 - T1); };
@@ -460,6 +466,11 @@
     var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, 'class': 'rt-temps-svg', role: 'img',
       'aria-label': 'Commandes par verdict et ' + (courbe === 'horaire' ? 'marge par heure machine' : 'marge brute')
         + ' par ' + grain});
+    [[T1 - 12, 'Nombre de commandes'], [T2 - 14, courbe === 'horaire' ? 'Marge par heure machine (€/h)' : 'Marge brute (%)']].forEach(function (x) {
+      var t = svg('text', {x: L, y: x[0], 'class': 'rt-axe-titre'});
+      t.textContent = x[1];
+      s.appendChild(t);
+    });
     // Repères : compte de dossiers en haut, valeur de la courbe en bas.
     [[T1, maxN], [B1, 0]].forEach(function (r) {
       s.appendChild(svg('line', {x1: L, x2: R, y1: r[0], y2: r[0], 'class': 'rt-grille'}));
@@ -485,7 +496,12 @@
         if (!p[k[0]]) return;
         var h = p[k[0]] / maxN * (B1 - T1);
         s.appendChild(svg('rect', {x: X(i) - bw / 2, y: y - h, width: bw, height: Math.max(1, h - 1),
-          rx: 2, 'class': 'rt-f-' + k[1] + (k[0] === 'attente' ? ' rt-provisoire' : '')}));
+          rx: 2, 'class': k[0] === 'attente' ? 'rt-provisoire' : 'rt-f-' + k[1]}));
+        if (bw >= 22 && h >= 20) {
+          var tn = svg('text', {x: X(i), y: y - h / 2 + 5, 'text-anchor': 'middle', 'class': k[0] === 'attente' ? 'rt-nb rt-nb-prov' : 'rt-nb'});
+          tn.textContent = p[k[0]];
+          s.appendChild(tn);
+        }
         y -= h;
       });
     });
@@ -501,8 +517,15 @@
     ps.forEach(function (p, i) {
       var v = p[cleV];
       if (v == null) return;
-      s.appendChild(svg('circle', {cx: X(i), cy: Yv(v), r: n > 60 ? 2.5 : 4,
+      s.appendChild(svg('circle', {cx: X(i), cy: Yv(v), r: n > 60 ? 3 : 6,
         'class': 'rt-pt-svg rt-f-' + (v >= seuil ? 'ok' : 'bad')}));
+      // La valeur s'écrit près du point dès qu'il y a la place.
+      if (pas >= 62) {
+        var bas = Yv(v) - 12 < T2;
+        var tv = svg('text', {x: X(i), y: Yv(v) + (bas ? 22 : -12), 'text-anchor': 'middle', 'class': 'rt-valeur'});
+        tv.textContent = nb(v, courbe === 'horaire' ? 0 : 1) + ' ' + unite;
+        s.appendChild(tv);
+      }
     });
 
     // Étiquettes d'axe, éclaircies pour ne jamais se chevaucher.
@@ -598,6 +621,68 @@
     });
   }
 
+  // ── Filtres de la liste ────────────────────────────────────────────
+  // Texte cherché : gardé entre deux rendus, jamais dans l'adresse.
+  var recherche = '';
+  var ETATS = [['', 'Toutes'], ['reussi', 'Réussi'], ['limite', 'À la limite'], ['sous_seuil', 'Sous un seuil'],
+               ['a_verifier', 'À vérifier'], ['provisoire', 'Provisoire']];
+  function etatDe(l) { return l.etat === 'complet' ? (l.verdict || {}).global || '' : l.etat; }
+  function garde(l, F, sauf) {
+    if (sauf !== 'verdict' && F.verdict && etatDe(l) !== F.verdict) return false;
+    if (F.client && (l.client || '') !== F.client) return false;
+    if (F.ecart) {
+      var e = ecartDevis(l, 'mb_pct', 'devis_mb_pct');
+      if (e == null || (F.ecart === 'moins' ? e >= 0 : e < 0)) return false;
+    }
+    return true;
+  }
+  function plat(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function correspond(l, q) {
+    q = plat(q).trim();
+    if (!q) return true;
+    var texte = plat([l.client, l.reference, l.machine, l.format].concat((l.membres || []).map(function (m) { return m.reference; })).join(' '));
+    return q.split(/\s+/).every(function (mot) { return texte.indexOf(mot) >= 0; });
+  }
+  function filtresListe(toutes, F, o, surRecherche) {
+    var z = el('div', 'rt-filtres');
+    var q = z.appendChild(el('input', 'rt-champ rt-recherche'));
+    q.type = 'search'; q.id = 'rt-recherche'; q.value = recherche;
+    q.placeholder = 'Rechercher (client, dossier, machine…)';
+    q.setAttribute('aria-label', 'Rechercher une commande');
+    q.addEventListener('input', function () { recherche = q.value; surRecherche(); });
+    q.addEventListener('keydown', function (e) { if (e.key === 'Escape') { q.value = recherche = ''; surRecherche(); } });
+    function menu(nom, options, valeur, cleF) {
+      var m = z.appendChild(el('select', 'rt-champ' + (valeur ? ' rt-champ-actif' : '')));
+      m.setAttribute('aria-label', nom);
+      options.forEach(function (x) { var op = m.appendChild(el('option', '', x[1])); op.value = x[0]; });
+      m.value = valeur;
+      m.addEventListener('change', function () { var p = {}; p[cleF] = m.value; o.surFiltre(p); });
+    }
+    var noms = {};
+    toutes.forEach(function (l) { if (l.client) noms[l.client] = (noms[l.client] || 0) + 1; });
+    if (F.client && !noms[F.client]) noms[F.client] = 0;
+    menu('Client', [['', 'Tous les clients']].concat(Object.keys(noms).sort(function (a, b) { return a.localeCompare(b, 'fr'); })
+      .map(function (n) { return [n, n + ' (' + noms[n] + ')']; })), F.client, 'client');
+    menu('Écart au devis', [['', 'Tous les écarts'], ['moins', 'Moins de marge que prévu'], ['plus', 'Marge prévue ou mieux']], F.ecart, 'ecart');
+    var g = z.appendChild(el('div', 'rt-chips'));
+    g.setAttribute('role', 'group');
+    g.setAttribute('aria-label', 'Verdict');
+    ETATS.forEach(function (x) {
+      var n = toutes.filter(function (l) { return garde(l, F, 'verdict') && (!x[0] || etatDe(l) === x[0]); }).length;
+      if (!n && x[0] && F.verdict !== x[0]) return;
+      var c = g.appendChild(el('button', 'rt-chip rt-chip-petit', x[1] + ' (' + n + ')'));
+      c.type = 'button';
+      c.setAttribute('aria-pressed', String(F.verdict === x[0]));
+      c.addEventListener('click', function () { o.surFiltre({verdict: x[0]}); });
+    });
+    if (F.verdict || F.client || F.ecart) {
+      var rz = z.appendChild(el('button', 'rt-chip rt-chip-petit rt-effacer', 'Effacer les filtres'));
+      rz.type = 'button';
+      rz.addEventListener('click', function () { recherche = ''; o.surFiltre({verdict: '', client: '', ecart: ''}); });
+    }
+    return z;
+  }
+
   function liste(d, o) {
     var carte = el('div', 'rt-carte');
     var tri = o.tri || 'date';
@@ -615,7 +700,10 @@
       c.addEventListener('click', function () { o.surFiltre({tri: x[0]}); });
       choix.appendChild(c);
     });
-    var lignes = (d.dossiers || []).slice();
+    var toutes = d.dossiers || [];
+    var F = {verdict: o.verdict || '', client: o.client || '', ecart: o.ecart || ''};
+    var zoneFiltres = carte.appendChild(filtresListe(toutes, F, o, function () { peindre(); }));
+    var lignes = toutes.filter(function (l) { return garde(l, F); });
     var rang = {sous_seuil: 0, limite: 1, reussi: 2};
     if (tri !== 'statut') trier(lignes, tri);
     else lignes.sort(function (a, b) {
@@ -635,7 +723,9 @@
     tete.appendChild(el('span', '', 'Verdict'));
     carte.appendChild(tete);
     if (!lignes.length) {
-      carte.appendChild(el('div', 'rt-vide', 'Aucune commande terminée avec un devis validé sur cette période.'));
+      carte.appendChild(el('div', 'rt-vide', toutes.length ? 'Aucune commande ne correspond à ces filtres.'
+        : 'Aucune commande terminée avec un devis validé sur cette période.'));
+      if (!toutes.length) zoneFiltres.remove();
       return carte;
     }
     // Le gros des écarts fixe l'échelle des barres : un cas extrême ne doit
@@ -697,117 +787,107 @@
       r.appendChild(enfant ? el('span', 'rt-enfant-note', '') : tag(l));
       return r;
     }
-    lignes.forEach(function (l) {
-      carte.appendChild(ligne(l, false));
-      // Les dossiers d'une commande, dessous : on y voit lequel a porté le calage.
-      (l.membres || []).slice().sort(plusRecent).forEach(function (m) { carte.appendChild(ligne(m, true)); });
-    });
+    // Seules les lignes se redessinent pendant la frappe : le champ garde le curseur.
+    var corps = carte.appendChild(el('div', ''));
+    function peindre() {
+      if (!corps) return;
+      corps.textContent = '';
+      var vues = lignes.filter(function (l) { return correspond(l, recherche); });
+      if (!vues.length) corps.appendChild(el('div', 'rt-vide', 'Aucun résultat pour « ' + recherche.trim() + ' ».'));
+      vues.forEach(function (l) {
+        corps.appendChild(ligne(l, false));
+        // Les dossiers d'une commande, dessous : on y voit lequel a porté le calage.
+        (l.membres || []).slice().sort(plusRecent).forEach(function (m) { corps.appendChild(ligne(m, true)); });
+      });
+    }
+    peindre();
     return carte;
   }
 
-  // ── Progression au fil des m² produits ─────────────────────────────
-  /* Axe horizontal : les m² cumulés depuis le début de l'historique, pas le
-     calendrier ; ils avancent avec le travail fait. Chaque point est une
-     moyenne pondérée glissante (calcul serveur), le tireté est la tendance. */
-  var SERIES = [['combine', 'Combiné'], ['marge', 'Marge brute'], ['horaire', 'Marge par heure']];
-  function m2(v) {
-    v = Number(v) || 0;
-    if (v >= 1e6) return nb(v / 1e6, 1) + ' M m²';
-    if (v >= 1e4) return nb(Math.round(v / 1000)) + ' k m²';
-    return nb(v) + ' m²';
+  // ── Gagné ou perdu par rapport aux devis ───────────────────────────
+  /* Remplace « Progression » (28/12/2026) : une moyenne au fil des m² cumulés,
+     lue comme « les gros volumes rapportent plus », et tracée sur une quinzaine
+     de commandes. Ici, en euros : marge réelle moins marge du devis RAMENÉ à la
+     quantité produite. La taille de la commande n'explique donc pas l'écart. */
+  var GAINS = [['commande', 'Par commande'], ['client', 'Par client']];
+  var GAINS_MAX = 6;
+  function ecartEuros(l) {
+    if (l.etat !== 'complet' || l.devis_eloigne || l.marge_brute == null
+        || l.devis_mb_pct == null || !(Number(l.devis_prix_vente) > 0)) return null;
+    return Number(l.marge_brute) - Number(l.devis_mb_pct) * Number(l.devis_prix_vente) / 100;
   }
-  function progressionCarte(d, o) {
-    var choix = o.progression || 'combine';
-    var P = d.progression || {};
-    var S = d.seuils || {mb_pct: 40, cout_horaire: 325};
-    var cleV = {combine: 'combine', marge: 'mb_pct', horaire: 'cout_horaire'}[choix];
-    var seuil = {combine: 100, marge: S.mb_pct, horaire: S.cout_horaire}[choix];
-    var unite = {combine: '', marge: ' %', horaire: ' €/h'}[choix];
-    var dec = choix === 'marge' ? 1 : 0;
-    var carte = el('div', 'rt-carte rt-temps rt-progression');
-    var tete = el('div', 'rt-carte-tete');
-    tete.appendChild(bulle(el('b', '', 'Progression'), {titre: 'Progression au fil des m² produits',
-      note: 'Toutes les commandes complètes depuis le début, quelle que soit la période choisie. '
-        + 'Moyenne pondérée sur le dernier sixième des m². Indice combiné : 100 = marge brute et marge par heure machine pile sur leurs seuils.'}));
-    var grp = el('div', 'rt-chips');
+  function gainsCarte(d, o) {
+    var par = o.gains || 'commande';
+    var carte = el('div', 'rt-carte rt-temps');
+    var tete = carte.appendChild(el('div', 'rt-carte-tete'));
+    tete.appendChild(bulle(el('b', '', 'Gagné ou perdu par rapport aux devis'), {titre: 'Écart de marge en euros',
+      note: 'Marge réelle moins marge prévue par le devis, ramené à la quantité produite. Commandes complètes de la période seulement.'}));
+    var grp = tete.appendChild(el('div', 'rt-chips'));
     grp.setAttribute('role', 'group');
-    grp.setAttribute('aria-label', 'Indicateur');
-    SERIES.forEach(function (x) {
-      var c = el('button', 'rt-chip rt-chip-petit', x[1]);
+    grp.setAttribute('aria-label', 'Regrouper les écarts');
+    GAINS.forEach(function (x) {
+      var c = grp.appendChild(el('button', 'rt-chip rt-chip-petit', x[1]));
       c.type = 'button';
-      c.setAttribute('aria-pressed', String(choix === x[0]));
-      c.addEventListener('click', function () { o.surFiltre({progression: x[0]}); });
-      grp.appendChild(c);
+      c.setAttribute('aria-pressed', String(par === x[0]));
+      c.addEventListener('click', function () { o.surFiltre({gains: x[0]}); });
     });
-    tete.appendChild(grp);
-    carte.appendChild(tete);
-    var pts = (P.points || []).filter(function (p) { return p[cleV] != null; });
-    if (pts.length < 2) {
-      carte.appendChild(el('div', 'rt-vide', 'Pas encore assez de commandes complètes pour tracer une progression.'));
+    var cs = (d.dossiers || []).map(function (l) { return {l: l, e: ecartEuros(l)}; }).filter(function (x) { return x.e != null; });
+    if (!cs.length) {
+      carte.appendChild(el('div', 'rt-vide', 'Aucune commande complète à comparer à son devis sur cette période.'));
       return carte;
     }
-    var tend = (P.tendance || {})[cleV];
-    if (tend) {
-      var delta = tend.fin - tend.debut;
-      var ecart = el('div', 'rt-prog-tendance ' + (delta >= 0 ? 'rt-ecart-ok' : 'rt-ecart-bad'),
-        (delta >= 0 ? 'En progrès : ' : 'En recul : ') + signe(delta, dec) + ({marge: ' pt', horaire: ' €/h', combine: ' points d\'indice'}[choix])
-        + ' sur ' + m2(tend.m2_fin - tend.m2_debut));
-      bulle(ecart, {titre: 'Tendance', lignes: [['Au début', nb(tend.debut, dec) + unite], ['Aujourd\'hui', nb(tend.fin, dec) + unite],
-        ['Commandes', nb(P.commandes)], ['Surface', m2(P.m2_total)]]});
-      carte.appendChild(ecart);
+    var total = cs.reduce(function (t, x) { return t + x.e; }, 0);
+    var moins = cs.filter(function (x) { return x.e < 0; }).length;
+    var resume = carte.appendChild(el('div', 'rt-gain-resume'));
+    resume.appendChild(el('b', total >= 0 ? 'rt-e-ok' : 'rt-e-bad', signe(total) + ' €'));
+    resume.appendChild(el('span', '', ' de marge par rapport aux devis, sur ' + nb(cs.length) + ' commande' + (cs.length > 1 ? 's' : '')
+      + ' : ' + nb(cs.length - moins) + ' au niveau du devis ou mieux, ' + nb(moins) + ' en dessous.'));
+    var lignes;
+    if (par === 'client') {
+      var parClient = {};
+      cs.forEach(function (x) {
+        var nom = x.l.client || '(client non renseigné)', g = parClient[nom];
+        if (!g) g = parClient[nom] = {nom: nom, e: 0, n: 0};
+        g.e += x.e; g.n += 1;
+      });
+      lignes = Object.keys(parClient).map(function (k) {
+        var g = parClient[k];
+        return {nom: g.nom, sous: g.n + ' commande' + (g.n > 1 ? 's' : ''), e: g.e,
+          aller: function () { o.surFiltre({client: g.nom}); }, geste: 'Filtrer les commandes sur ce client'};
+      });
+    } else {
+      lignes = cs.map(function (x) {
+        return {nom: x.l.client || '(client non renseigné)', sous: [x.l.reference, jour(x.l.date)].filter(Boolean).join(' · '), e: x.e,
+          aller: function () { o.ouvrir(x.l.planning_entry_id); }, geste: 'Ouvrir la commande'};
+      });
     }
-    var W = 1200, L = 56, R = 1186, T = 12, B = 250, H = 280;
-    var xs = pts.map(function (p) { return p.m2; });
-    var ys = pts.map(function (p) { return p[cleV]; }).concat([seuil]);
-    var x0 = 0, x1 = Math.max.apply(null, xs) || 1;
-    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys);
-    var pasY = pasNet(hi - lo || 1, 5);
-    lo = Math.floor(lo / pasY) * pasY - pasY; hi = Math.ceil(hi / pasY) * pasY + pasY;
-    if (choix !== 'marge') lo = Math.max(0, lo);
-    var X = function (v) { return L + (v - x0) / (x1 - x0) * (R - L); };
-    var Y = function (v) { return B - (v - lo) / (hi - lo) * (B - T); };
-    var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, 'class': 'rt-temps-svg', role: 'img',
-      'aria-label': 'Progression de l\'indicateur au fil des m² produits'});
-    for (var vy = lo; vy <= hi + 1e-9; vy += pasY) {
-      s.appendChild(svg('line', {x1: L, x2: R, y1: Y(vy), y2: Y(vy), 'class': 'rt-grille'}));
-      var ty = svg('text', {x: L - 8, y: Y(vy) + 4, 'text-anchor': 'end', 'class': 'rt-axe'});
-      ty.textContent = nb(vy) + (choix === 'marge' ? ' %' : '');
-      s.appendChild(ty);
+    lignes.sort(function (a, b) { return a.e - b.e; });
+    var maxi = Math.max.apply(null, lignes.map(function (x) { return Math.abs(x.e); }).concat([1]));
+    var cote = carte.appendChild(el('div', 'rt-gains'));
+    function colonne(titre, cls, toutes) {
+      var col = cote.appendChild(el('div', ''));
+      col.appendChild(el('div', 'rt-gain-titre rt-e-' + cls, titre));
+      if (!toutes.length) { col.appendChild(el('div', 'rt-vide', 'Aucune.')); return; }
+      toutes.slice(0, GAINS_MAX).forEach(function (x) {
+        var b = col.appendChild(el('button', 'rt-gain'));
+        b.type = 'button';
+        var qui = b.appendChild(el('span', 'rt-gain-qui'));
+        qui.appendChild(el('b', '', x.nom));
+        qui.appendChild(el('span', '', x.sous));
+        var piste = b.appendChild(el('span', 'rt-gain-piste'));
+        piste.appendChild(el('i', 'rt-b-' + cls)).style.width = Math.max(1.5, Math.abs(x.e) / maxi * 100) + '%';
+        b.appendChild(el('span', 'rt-gain-val rt-e-' + cls, signe(x.e) + ' €'));
+        b.setAttribute('aria-label', x.nom + ', ' + x.sous + ', ' + signe(x.e) + ' €. ' + x.geste);
+        b.addEventListener('click', x.aller);
+      });
+      if (toutes.length > GAINS_MAX) {
+        var reste = toutes.slice(GAINS_MAX);
+        col.appendChild(el('div', 'rt-gain-reste', 'et ' + nb(reste.length) + ' autre' + (reste.length > 1 ? 's' : '') + ' : '
+          + signe(reste.reduce(function (t, x) { return t + x.e; }, 0)) + ' €'));
+      }
     }
-    var pasX = pasNet(x1 - x0, 8);
-    for (var vx = pasX; vx <= x1 + 1e-9; vx += pasX) {
-      var tx = svg('text', {x: X(vx), y: H - 6, 'text-anchor': 'middle', 'class': 'rt-axe'});
-      tx.textContent = m2(vx);
-      s.appendChild(tx);
-    }
-    s.appendChild(svg('line', {x1: L, x2: R, y1: Y(seuil), y2: Y(seuil), 'class': 'rt-seuil'}));
-    var ls = svg('text', {x: R, y: Y(seuil) - 5, 'text-anchor': 'end', 'class': 'rt-seuil-lib'});
-    ls.textContent = choix === 'combine' ? 'Seuils' : nb(seuil) + unite;
-    s.appendChild(ls);
-    if (tend) s.appendChild(svg('line', {x1: X(tend.m2_debut), y1: Y(tend.debut), x2: X(tend.m2_fin), y2: Y(tend.fin),
-      'class': 'rt-tendance'}));
-    for (var i = 1; i < pts.length; i++) {
-      s.appendChild(svg('line', {x1: X(pts[i - 1].m2), y1: Y(pts[i - 1][cleV]), x2: X(pts[i].m2), y2: Y(pts[i][cleV]),
-        'class': 'rt-courbe'}));
-    }
-    pts.forEach(function (p, i) {
-      var v = p[cleV];
-      s.appendChild(svg('circle', {cx: X(p.m2), cy: Y(v), r: pts.length > 80 ? 2.5 : 3.5,
-        'class': 'rt-pt-svg rt-f-' + (v >= seuil ? 'ok' : 'bad')}));
-      // Zone de survol : de la moitié du segment précédent à la moitié du suivant.
-      var g = i ? (X(pts[i - 1].m2) + X(p.m2)) / 2 : L;
-      var dr = i < pts.length - 1 ? (X(p.m2) + X(pts[i + 1].m2)) / 2 : R;
-      var zone = svg('rect', {x: g, y: T, width: Math.max(1, dr - g), height: B - T, 'class': 'rt-temps-zone'});
-      bulle(zone, {titre: m2(p.m2) + ' produits',
-        sous: [p.client, p.commande, p.date ? p.date.slice(8, 10) + '/' + p.date.slice(5, 7) + '/' + p.date.slice(0, 4) : '']
-          .filter(Boolean).join(' · '),
-        lignes: [['Marge brute', p.mb_pct != null ? nb(p.mb_pct, 1) + ' %' : ''],
-                 ['Marge par heure', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
-                 ['Indice combiné', p.combine != null ? nb(p.combine) : ''],
-                 ['Moyenne sur', nb(p.n) + ' commande' + (p.n > 1 ? 's' : '')]]});
-      s.appendChild(zone);
-    });
-    carte.appendChild(s);
+    colonne('Moins que prévu', 'bad', lignes.filter(function (x) { return x.e < 0; }));
+    colonne('Plus que prévu', 'ok', lignes.filter(function (x) { return x.e >= 0; }).reverse());
     return carte;
   }
 
@@ -834,7 +914,7 @@
     grille.appendChild(causes(d));
     conteneur.appendChild(grille);
     conteneur.appendChild(temporel(d, o));
-    conteneur.appendChild(progressionCarte(d, o));
+    conteneur.appendChild(gainsCarte(d, o));
     conteneur.appendChild(liste(d, o));
   }
 
