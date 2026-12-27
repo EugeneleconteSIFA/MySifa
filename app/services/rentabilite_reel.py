@@ -41,7 +41,7 @@ import sqlite3
 from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
-from app.services import rentabilite_parametres, rentabilite_verification
+from app.services import rentabilite_parametres, rentabilite_prix, rentabilite_verification
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_paliers import paliers_du_devis
 from app.services.devis_prix_commande import marches
@@ -460,6 +460,29 @@ def transport_myexpe(conn, entree_id: int, dossiers: list[str]) -> Optional[floa
     return round(sum(_f(r["prix"]) / max(1, int(r["nb"] or 0)) for r in rows), 2)
 
 
+def _part_des_saisies(conn, entree, dossiers: list[str], produit: float) -> tuple[float, int, float]:
+    """(part, nombre d'articles, OF cumulés) quand d'autres créneaux, d'autres
+    articles, portent exactement les mêmes saisies. (1.0, 1, 0) sinon."""
+    seul = (1.0, 1, 0.0)
+    moi, cle = _article(entree["ref_produit"]), tuple(sorted(dossiers))
+    if not moi[0] or not cle:
+        return seul
+    voisins = conn.execute(
+        f"""SELECT id, reference, numero_of, ref_produit FROM planning_entries
+             WHERE id != ? AND COALESCE(statut,'') != 'annule'
+               AND (TRIM(COALESCE(reference,'')) IN ({",".join("?" * len(cle))})
+                    OR id IN (SELECT planning_entry_id FROM rent_prod_links
+                               WHERE no_dossier IN ({",".join("?" * len(cle))})))""",
+        (entree["id"], *cle, *cle)).fetchall()
+    poids = {moi: _quantite_of(conn, entree["id"])}
+    for x in voisins:
+        art = _article(x["ref_produit"])
+        if art[0] and art not in poids and tuple(sorted(dossiers_du_creneau(conn, x))) == cle:
+            poids[art] = _quantite_of(conn, x["id"])
+    part = fiab.part_des_saisies(poids, moi, produit)
+    return (part, len(poids), sum(poids.values())) if part < 1.0 else seul
+
+
 def _part_de_commande(conn, entree, racines: list[str], qte_produite: float,
                       meme_article: bool = False, lignes_retenues=None, devis=None) -> float:
     """Part de la facture qui revient à ce créneau quand la commande en a plusieurs.
@@ -570,7 +593,15 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     arret = max(0.0, duree - calage - prod)
     metrage = _f(s["metrage_ml"])
     qte_of = _quantite_of(conn, planning_entry_id)
-    quantite = fiab.quantite_produite(conn, dossiers, _f(s["qte_etiquettes"]), devis, qte_of)
+    # Les saisies se vérifient entières ; ce qui revient à l'article s'en déduit.
+    ma_part, nb_articles, of_commun = _part_des_saisies(conn, entree, dossiers, _f(s["qte_etiquettes"]))
+    quantite = fiab.quantite_produite(conn, dossiers, _f(s["qte_etiquettes"]), devis, of_commun or qte_of)
+    if ma_part < 1.0:
+        alertes.append({"niveau": "info", "message":
+            f"{nb_articles} articles produits sous le même numéro de dossier : {ma_part * 100:.0f} % des quantités, des temps et "
+            "de la matière reviennent à celui-ci, d'après les quantités des OF."})
+        quantite = {**quantite, "qte": round(quantite["qte"] * ma_part)}
+        calage, prod, arret, duree, metrage = (x * ma_part for x in (calage, prod, arret, duree, metrage))
     qte_prod = quantite["qte"]
     if quantite["cumuls"]:
         jours = ", ".join("/".join(reversed(c["date"].split("-"))) for c in quantite["cumuls"])
@@ -594,6 +625,9 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
 
     # ── Matière ───────────────────────────────────────────────────
     conso = consommations_mystock(conn, planning_entry_id, dossiers)
+    if ma_part < 1.0:
+        conso = [{**c, **{x: round(c[x] * ma_part, 6) for x in ("quantite", "surface_m2", "valeur") if c[x] is not None}}
+                 for c in conso]
     laize_r, surface_stock = _laize_et_surface(conso)
     matiere_eur = sum(c["valeur"] for c in conso if c["categorie"] in CATEGORIES_MATIERE)
     emballage_eur = sum(c["valeur"] for c in conso if c["categorie"] in CATEGORIES_EMBALLAGE)
@@ -668,6 +702,12 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                 f"{facturees:,.0f} ex facturés pour {qte_prod:,.0f} produits : le surplus vient du stock "
                 "ou d'un autre dossier, le prix de vente est ramené aux étiquettes produites.".replace(",", " ")})
         commande_ex = _f(fact.get("commande_ex")) or _f((vendu.get("quantites") or {}).get("article"))
+        prevu = 0.0
+        if commande_ex and not pour_stock and not marche:
+            prevu = fiab.surplus_prevu(qte_prod, max(commande_ex, _f(fact["qte_ex"])) * part, qte_of)
+            if prevu and fact["qte_ex"]:
+                prix_mille = fact["montant"] / fact["qte_ex"] * 1000.0
+                surplus = prevu
         if pour_stock and commande_ex:
             au_client = max(commande_ex, _f(fact["qte_ex"])) * part
             prix_mille = (fact["montant"] / fact["qte_ex"] * 1000.0 if fact["qte_ex"]
@@ -688,8 +728,9 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             prix_estime = {"prix_mille": round(prix_mille, 2), "date": jour, "surplus": round(surplus)}
             prix = f"{prix_mille:.2f}".replace(".", ",")
             source_pv += f" + {_milliers(surplus)} ex en stock"
+            pourquoi = f"prévus par l'OF ({_milliers(qte_of)} ex)" if prevu else "produits pour le stock"
             alertes.append({"niveau": "info", "message":
-                f"{_milliers(surplus)} ex produits pour le stock, au-delà des {_milliers(qte_prod - surplus)} de la commande : "
+                f"{_milliers(surplus)} ex {pourquoi}, au-delà des {_milliers(qte_prod - surplus)} de la commande : "
                 f"comptés au prix de la commande, {prix} €/mille. Pas encore vendus."})
     elif stock:
         prix_estime = stock
@@ -779,8 +820,24 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         alertes.append({"niveau": "info",
                         "message": f"Marché facturé en plusieurs appels : {prorata * 100:.0f} % facturé, verdict provisoire."})
     if not marche and not en_attente and fact and fact["qte_ex"] and qte_prod - surplus > fact["qte_ex"] * part * 1.02:
-        alertes.append({"niveau": "info",
-                        "message": "Production supérieure à la quantité facturée : l'excédent est compté en gâche."})
+        import config
+        trop = (qte_prod - surplus) / max(fact["qte_ex"] * part, _f(fact.get("commande_ex")) * part) - 1.0
+        if trop * 100.0 > config.RENT_EXCEDENT_INEXPLIQUE_PCT:
+            alertes.append({"niveau": "avertissement", "message":
+                f"{_milliers(qte_prod - surplus)} ex produits pour {_milliers(fact['qte_ex'] * part)} facturés, sans que l'OF "
+                f"({_milliers(qte_of) + ' ex' if qte_of else 'quantité inconnue'}) l'explique : l'excédent est compté en gâche. "
+                "Quantité à vérifier dans MyProd, ou étiquettes parties en stock."})
+        else:
+            alertes.append({"niveau": "info",
+                            "message": "Production supérieure à la quantité facturée : l'excédent est compté en gâche."})
+
+    # ── Le bon devis ? ────────────────────────────────────────────
+    # `relire` : fiche ouverte à l'écran. Le tableau de bord n'a pas besoin du
+    # devis de remplacement, seulement de l'alerte.
+    prix_devis = rentabilite_prix.controle(
+        conn, planning_entry_id, devis, rentabilite_prix.prix_vendu(entree, dossiers, fact, stock, vendu), chercher=relire)
+    if prix_devis and prix_devis["alerte"]:
+        alertes.insert(0, {"niveau": "avertissement", "cle": "prix_devis", "message": prix_devis["message"]})
 
     cascade_mb = cascade_marge(vr, laize_d or laize_ref, entrees, laize_ref) if reel else []
     cascade_eh = cascade_cout_horaire(vr, calage_d, entrees) if reel else []
@@ -905,6 +962,8 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                      "non_refacture": round(pv_redevise - _f(vr["prix_vente"]), 2)} if pv_redevise else None,
         "parametres": lignes,
         "comparaison": comparaison,
+        "prix_devis": prix_devis,
+        "partage": {"articles": nb_articles, "part": round(ma_part, 4)} if ma_part < 1.0 else None,
         "consommations": conso,
         "verification": verification,
         "factures": (fact or {}).get("lignes", []),

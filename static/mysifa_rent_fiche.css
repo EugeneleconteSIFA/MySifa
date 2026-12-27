@@ -319,3 +319,8 @@
 .rt-mini-ecart { display: inline-block; min-width: 38px; margin-left: 6px; }
 .rt-e-ok { color: var(--success); } .rt-e-bad { color: var(--danger); }
 .rt-tri-lib { font-size: 12px; color: var(--text2); align-self: center; }
+.rf-alerte-prix { display: flex; flex-direction: column; gap: 8px; }
+.rf-prix-autre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.rf-prix-autre > span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.rf-prix-autre .btn-sec { background: var(--card); color: var(--text); }
+.contact-modal-body > div > .rf-alerte-prix { margin-bottom: 16px; }

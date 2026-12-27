@@ -474,6 +474,10 @@
     chiffre('Occupation machine', duree(somme(ps, 'duree_mn')), 'du début à la fin');
     chiffre('Métrage', nb(ml) + ' m', 'au compteur');
     chiffre('Vitesse', prod > 0 && ml > 0 ? nb(ml / prod) + ' m/min' : '—', 'hors calage et arrêts');
+    if (f.partage) {
+      bloc.appendChild(el('div', 'rf-comp-note', 'Saisies communes à ' + f.partage.articles + ' articles. '
+        + nb(f.partage.part * 100) + ' % des temps, des mètres et de la matière sont comptés pour celui-ci.'));
+    }
     var estime = ps.some(function (x) { return x.estime != null; });
     // La quantité du calcul ; les saisies additionnées quand elles diffèrent.
     var saisi = somme(ps, 'qte');
@@ -507,7 +511,7 @@
   }
 
   // ── Fiche ──────────────────────────────────────────────────────────
-  function dessiner(f) {
+  function dessiner(f, choisirDevis) {
     var racine = el('div', 'rf-fiche');
     if (!f || f.etat === 'sans_devis' || f.etat === 'sans_chiffrage' || f.etat === 'sans_mesure') {
       racine.appendChild(el('div', 'rf-vide', (f && f.message) || 'Rentabilité non disponible.'));
@@ -541,10 +545,14 @@
     racine.appendChild(tete);
 
     var b = bilan(f);
+    // Un autre devis que le bon fausse tout ce qui suit : cela se lit d'abord.
+    if (f.prix_devis && f.prix_devis.alerte) racine.appendChild(alertePrix(f.prix_devis, choisirDevis));
     if (b) racine.appendChild(b);
     // Ce qui rend le résultat douteux se lit AVANT le résultat.
     var alertes = f.alertes || [], graves = alertes.filter(function (a) { return a.niveau === 'avertissement'; });
-    graves.forEach(function (a) { racine.appendChild(el('div', 'rf-alerte rf-alerte-avertissement', a.message)); });
+    graves.forEach(function (a) {
+      if (a.cle !== 'prix_devis') racine.appendChild(el('div', 'rf-alerte rf-alerte-avertissement', a.message));
+    });
 
     var r = f.reel || {}, d = f.devis_calcul || {}, s = f.seuils || {};
     var jauges = el('div', 'rf-jauges');
@@ -564,14 +572,35 @@
     return racine;
   }
 
-  function monter(conteneur, entryId) {
+  // « Le prix n'est pas celui du devis » et, s'il existe, le devis au bon prix.
+  // Servi aussi à la fenêtre, avant la validation.
+  function alertePrix(p, choisir) {
+    var bloc = el('div', 'rf-alerte rf-alerte-avertissement rf-alerte-prix');
+    bloc.appendChild(el('div', '', p.message));
+    var a = p.autre;
+    if (!a) return bloc;
+    var jour = String(a.date || '').slice(0, 10).split('-').reverse().join('/');
+    var ligne = bloc.appendChild(el('div', 'rf-prix-autre'));
+    var texte = ligne.appendChild(el('span'));
+    texte.appendChild(el('b', '', nb(a.prix, 2) + ' €/mille'));
+    texte.appendChild(document.createTextNode(' : ' + [String(a.fichier || '').replace(/\.xlsx?$/i, ''), a.client, jour].filter(Boolean).join(' · ')));
+    if (choisir) {
+      var b = ligne.appendChild(el('button', 'btn-sec', 'Prendre ce devis'));
+      b.type = 'button';
+      b.addEventListener('click', function () { b.disabled = true; choisir(a.id); });
+    }
+    return bloc;
+  }
+
+  // `choisirDevis(id)` : rattache un autre devis (bouton de l'alerte de prix).
+  function monter(conteneur, entryId, choisirDevis) {
     if (!conteneur) return;
     conteneur.textContent = '';
     var corps = el('div', 'rf-attente', 'Calcul de la rentabilité…');
     conteneur.appendChild(corps);
     api('/api/rentabilite/planning/' + Number(entryId) + '/fiche').then(function (f) {
       if (!conteneur.isConnected) return;
-      corps.replaceWith(dessiner(f));
+      corps.replaceWith(dessiner(f, choisirDevis));
     }).catch(function () {
       if (!conteneur.isConnected) return;
       corps.className = 'rf-vide';
@@ -579,5 +608,5 @@
     });
   }
 
-  window.MySifaRentFiche = {monter: monter, dessiner: dessiner, infobulle: infobulle, lienExcel: lienExcel};
+  window.MySifaRentFiche = {monter: monter, dessiner: dessiner, alertePrix: alertePrix, infobulle: infobulle, lienExcel: lienExcel};
 })();

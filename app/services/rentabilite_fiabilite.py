@@ -221,7 +221,51 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
            "estimees": [], "compteur_faux": False}
     if impossible and not corrigee:
         out.update(arbitrer_impossible(sessions, epm, qte_stats, qte_of))
+    elif session_aberrante(sessions, epm) and qte_of > 0 and out["qte"] > SOMME_IMPOSSIBLE * qte_of:
+        # Une fin de production impossible noyée dans un total qui passe :
+        # 7 474 000 ex pour 20 466 m, OF de 5 860 800 (SODEBO 9932467).
+        r = arbitrer_impossible(sessions, epm, out["qte"], qte_of)
+        if r["estimees"] and abs(math.log(r["qte"] / qte_of)) <= CUMUL_NET * abs(math.log(out["qte"] / qte_of)):
+            out.update({**r, "cumuls": []})
     return out
+
+
+def session_aberrante(sessions: list[dict], ex_par_metre: float) -> bool:
+    return any(float(s.get("qte") or 0) > QUANTITE_IMPOSSIBLE * ex_par_metre * max(float(s.get("ml") or 0), 0.0) > 0
+               for s in sessions)
+
+
+# ── 2 bis. Ce qui dépasse la commande ─────────────────────────────
+# L'OF en prévoyait nettement plus que la commande : c'était voulu.
+OF_AU_DELA = 1.10
+
+
+def surplus_prevu(qte_prod: float, vendu: float, qte_of: float) -> float:
+    """Étiquettes produites en plus de la commande parce que l'OF les demandait.
+
+    SODEBO 9932781 : 4 224 000 ex commandés, OF et production de 8 448 000. La
+    moitié part en stock ; comptée en gâche, elle donnait −39 % de marge."""
+    if vendu <= 0 or qte_of <= OF_AU_DELA * vendu or qte_prod <= vendu * 1.02:
+        return 0.0
+    return min(qte_prod, qte_of) - vendu
+
+
+def part_des_saisies(poids: dict, moi, produit: float) -> float:
+    """Part d'un article quand plusieurs créneaux portent les MÊMES saisies.
+
+    PROSOL 9932957 : trois couleurs, trois créneaux, un seul numéro de dossier.
+    Chacun comptait les 1 222 800 ex, les 9 heures et la matière des trois
+    contre sa seule facture (−104 %). `poids` : {article: quantité de l'OF}.
+
+    On ne partage que si les OF RÉUNIS expliquent mieux la production que le
+    sien seul : 9932366, 126 000 ex saisis pour un OF de 126 000, n'est pas la
+    production de deux articles."""
+    mien, total = poids.get(moi, 0.0), sum(poids.values())
+    if len(poids) < 2 or produit <= 0 or any(q <= 0 for q in poids.values()):
+        return 1.0
+    if abs(math.log(produit / total)) >= abs(math.log(produit / mien)):
+        return 1.0
+    return mien / total
 
 
 # ── 3. Palier de prix ─────────────────────────────────────────────
