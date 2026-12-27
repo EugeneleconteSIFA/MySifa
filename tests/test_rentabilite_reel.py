@@ -352,6 +352,12 @@ with get_db() as conn:
           and all(l["devis"] is None for l in f["verification"]["lignes"]) and f["agregat"]["devis_id"] is None, f["verification"])
     check("prix − postes = marge", abs(V["prix_vente"]["reel"] - sum(l["reel"] for c, l in V.items() if c.startswith("cout_") and c != "cout_horaire")
                                       - V["marge_brute"]["reel"]) < 0.02, V["marge_brute"])
+    rp = f["repartition"]
+    check("mode réel : postes + marge = prix, en euros et en %", abs(sum(l["valeur"] for l in rp["prix"]) - 6756) < 0.05
+          and abs(sum(l["pct"] for l in rp["prix"]) - 100) < 0.5 and rp["prix"][-1]["cle"] == "marge", rp["prix"])
+    check("mode réel : postes non mesurés signalés", {l["cle"] for l in rp["prix"] if l["estime"]} >= {"cout_transport"}, rp["prix"])
+    check("mode réel : les temps font les heures machine", rp["temps"]
+          and abs(sum(l["valeur"] for l in rp["temps"]) - f["reel"]["heures"]["probable"]) < 0.03, rp["temps"])
     f = sans("UPDATE rent_links SET origine='auto', valide_at=NULL WHERE planning_entry_id=707")
     check("devis proposé, pas validé : le réel seul", (f["etat"], f["devis_etat"]) == ("complet", "propose"), f["etat"])
     f = sans("UPDATE devis_chiffrage SET prix_vente = prix_vente * 2 WHERE devis_id=10")
@@ -472,6 +478,8 @@ check("dossier daté et pondérable", t["dossiers"][0]["date"] == "2026-11-09"
       and t["dossiers"][0]["heures"] > 0 and t["dossiers"][0]["marge_brute"] is not None, t["dossiers"][0])
 check("filtre machine", t_machine["dossiers"] == [] and t["machines"] == ["Cohésio 1"])
 check("causes en points de marge", t["causes_marge"] and all("valeur" in c for c in t["causes_marge"]), t["causes_marge"])
+check("mode réel : totaux et répartition de la période", t["totaux"]["prix_vente"] > 0
+      and abs(sum(l["valeur"] for l in t["repartition"]["prix"]) - t["totaux"]["prix_vente"]) < 0.05, t["repartition"])
 check("écart MB calculé", t["ecart_mb_pts"] is not None and t["cout_horaire_median"] is not None)
 d1 = t["dossiers"][0]
 check("marge pondérée = MB ÷ PV des complets", t["mb_pct_pondere"] is not None
@@ -569,6 +577,14 @@ check("un dossier sans devis fiable : commande complète, sans comparaison", mix
 check("un dossier impossible à mesurer : provisoire, et dit", trou["etat"] == "provisoire"
       and [m["reference"] for m in trou["hors_calcul"]] == ["9932856 - L2"] and "9932856 - L2" in trou["manque"][0], trou)
 check("rien de mesurable : pas de ligne", rien == [])
+from app.services import rentabilite_repartition as rep  # noqa: E402
+un = {"couts": {c: 10.0 for c, _ in rep.POSTES}, "estimes": ["cout_encre"], "temps": {"calage": 1.0, "production": 2.0, "arrets": 0.5}}
+deux_l = rep.somme([un, un, None])
+check("commande : postes et temps additionnés", deux_l["couts"]["cout_matiere"] == 20.0 and deux_l["temps"]["production"] == 4.0
+      and deux_l["estimes"] == ["cout_encre"], deux_l)
+check("un temps manquant ne se devine pas", rep.somme([un, {**un, "temps": {}}])["temps"] == {})
+check("sans prix ni mesure : rien à dessiner", rep.lignes(un, 0, 0) == {"prix": [], "temps": []} and rep.somme([]) is None
+      and rep.du_dossier({"etat": "sans_mesure"}) is None)
 check("même nom un an plus tôt : autre lancement", [len(g) for g in lancements("stock 1153/0027", [
     {"date": "2026-12-23"}, {"date": "2025-11-20"}, {"date": "2026-12-10"}])] == [1, 2])
 check("un numéro de commande reste un seul lancement", len(lancements("9932856", [{"date": "2025-11-20"}, {"date": "2026-12-10"}])) == 1)

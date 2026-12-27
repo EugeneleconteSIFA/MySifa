@@ -222,6 +222,7 @@
     // principal de la page est de relier les devis, pas de lire des chiffres.
     rentSubTab: 'tableau',
     rentTdbPeriode: 'ouvres7',
+    rentMode: 'reel',
     rentTdbMachine: '',
     rentTdbGrain: 'jour',
     rentTdbCourbe: 'marge',
@@ -402,6 +403,8 @@
     }
     if(S.page==='rentabilite'){
       var rs=S.rentSubTab||'tableau';
+      // Réel ou comparaison au devis : tableau de bord et fiche d'un dossier.
+      if(S.rentMode==='comparaison') p.mode=S.rentMode;
       if(rs==='tableau'){
         if(S.rentTdbPeriode&&S.rentTdbPeriode!=='ouvres7') p.periode=S.rentTdbPeriode;
         if(S.rentTdbMachine) p.machine=S.rentTdbMachine;
@@ -724,6 +727,7 @@
       // adresse ancienne sans `sous` mais avec un filtre ou une entrée de la
       // liste Dossiers (notification « à venir sans devis ») y mène encore.
       if(!u.a('sous')&&(u.a('filtre')||u.a('entree'))) S.rentSubTab='dossiers';
+      S.rentMode=u.get('mode','reel',['reel','comparaison']);
       if(S.rentSubTab==='tableau'){
         S.rentTdbPeriode=u.get('periode','ouvres7',['ouvres7','last30','last90','thisYear','all']);
         var tm=u.get('machine','');
@@ -735,7 +739,7 @@
         var tc=u.get('client','');
         S.rentTdbClient=(tc.length<=120&&!/[\u0000-\u001f<>]/.test(tc))?tc:'';
         S.rentTdbEcart=u.get('ecart','',['','moins','plus']);
-        S.rentTdbTri=u.get('tri','date',['statut','ecart_marge','ecart_heure','date']);
+        S.rentTdbTri=u.get('tri','date',['statut','ecart_marge','ecart_heure','marge','heure','date']);
       }else if(S.rentSubTab==='revoir'){
         S.rentRevoirFiltre=u.get('filtre','tous',['tous','trouve','chercher','confirmes']);
       }else if(S.rentSubTab==='pilotage'){
@@ -11081,6 +11085,7 @@ function renderRentTableau(){
     return zone;
   }
   window.MySifaRentTableau.monter(zone, {
+    mode: S.rentMode || 'reel',
     periode: S.rentTdbPeriode || 'ouvres7',
     machine: S.rentTdbMachine || '',
     grain: S.rentTdbGrain || 'jour',
@@ -11092,6 +11097,7 @@ function renderRentTableau(){
     tri: S.rentTdbTri || 'date',
     surFiltre: patch => {
       const p = {};
+      if(patch.mode !== undefined) p.rentMode = patch.mode;
       if(patch.periode !== undefined) p.rentTdbPeriode = patch.periode;
       if(patch.machine !== undefined) p.rentTdbMachine = patch.machine;
       if(patch.grain !== undefined) p.rentTdbGrain = patch.grain;
@@ -11957,6 +11963,7 @@ async function ouvrirRattachementModal(entryId, file){
   const selecteur = rentSelecteurDevis({entryId, devisId:lien.devis_id, onChange:choisir});
 
   corps.innerHTML = '';
+  const resultatDabord = entree.statut === 'termine' && S.rentSubTab === 'tableau';
   // Avant de confirmer : un prix qui n'est pas celui du devis se dit, et le
   // devis au bon prix se prend d'un clic. Rien n'est bloqué.
   const zonePrix = h('div',null);
@@ -11970,20 +11977,25 @@ async function ouvrirRattachementModal(entryId, file){
     corps.appendChild(rentDevisRattache(lien, selecteur, carac, bandeau));
   }else{
     // Rien de validé : choisir le devis est le travail à faire, il reste ouvert.
+    if(resultatDabord) corps.appendChild(bandeau);
     corps.appendChild(zonePrix);
     corps.appendChild(h('div',{className:'form-section-title'},'Devis'));
     corps.appendChild(selecteur);
     if(carac) corps.appendChild(carac);
   }
-  if(etat !== 'vert') requestAnimationFrame(() => selecteur.querySelector('input')?.focus());
+  if(etat !== 'vert' && !resultatDabord) requestAnimationFrame(() => selecteur.querySelector('input')?.focus());
   // Rattachement validé : la fiche rentabilité (devisé contre réel, en
   // fourchettes) se lit sous le devis. Calcul serveur, dessin dans
   // mysifa_rent_fiche.js — la fenêtre garde son adresse `rattachement`.
   // Sans devis validé, un dossier terminé montre quand même son résultat réel.
   if((etat === 'vert' || entree.statut === 'termine') && window.MySifaRentFiche){
     const zoneFiche = h('div',{className:'rent-fiche-zone'});
-    corps.appendChild(zoneFiche);
-    window.MySifaRentFiche.monter(zoneFiche, entryId, choisir);
+    // Ouvert depuis le tableau de bord, on vient lire un résultat : il passe
+    // avant le choix du devis. Ailleurs, relier au devis reste le travail.
+    if(resultatDabord) corps.prepend(zoneFiche); else corps.appendChild(zoneFiche);
+    window.MySifaRentFiche.monter(zoneFiche, entryId, choisir, {mode: S.rentMode || 'reel', surMode: m => {
+      set({rentMode:m});
+    }});
   }
   corps.appendChild(h('div',{className:'rent-lier-pied'},
     precedentId !== undefined
