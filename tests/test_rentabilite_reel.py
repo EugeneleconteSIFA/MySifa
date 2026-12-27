@@ -480,6 +480,12 @@ check("filtre machine", t_machine["dossiers"] == [] and t["machines"] == ["Cohé
 check("causes en points de marge", t["causes_marge"] and all("valeur" in c for c in t["causes_marge"]), t["causes_marge"])
 check("mode réel : totaux et répartition de la période", t["totaux"]["prix_vente"] > 0
       and abs(sum(l["valeur"] for l in t["repartition"]["prix"]) - t["totaux"]["prix_vente"]) < 0.05, t["repartition"])
+cmp_ = t["comparaison"]
+check("comparaison : prévu et réel retombent chacun sur leur prix", cmp_["commandes"] == t["comptes"]["compares"] == 1
+      and abs(sum(l["valeur"] for l in cmp_["devis"]["prix"]) - cmp_["devis_prix_vente"]) < 0.1
+      and abs(sum(l["valeur"] for l in cmp_["reel"]["prix"]) - cmp_["prix_vente"]) < 0.1, cmp_)
+check("comparaison : les temps prévus font les heures du devis",
+      abs(sum(l["valeur"] for l in cmp_["devis"]["temps"]) - cmp_["devis_heures"]) < 0.03, cmp_)
 check("écart MB calculé", t["ecart_mb_pts"] is not None and t["cout_horaire_median"] is not None)
 d1 = t["dossiers"][0]
 check("marge pondérée = MB ÷ PV des complets", t["mb_pct_pondere"] is not None
@@ -582,6 +588,10 @@ un = {"couts": {c: 10.0 for c, _ in rep.POSTES}, "estimes": ["cout_encre"], "tem
 deux_l = rep.somme([un, un, None])
 check("commande : postes et temps additionnés", deux_l["couts"]["cout_matiere"] == 20.0 and deux_l["temps"]["production"] == 4.0
       and deux_l["estimes"] == ["cout_encre"], deux_l)
+prevu = rep.du_devis({"cout_matiere": 100, "temps_total_mn": 90}, 120)
+check("devis : le calage ne dépasse pas le temps prévu", prevu["temps"] == {"calage": 1.5, "production": 0.0, "arrets": 0.0}
+      and prevu["couts"]["cout_matiere"] == 100 and prevu["couts"]["cout_encre"] == 0, prevu)
+check("devis sans temps : rien à comparer en temps", rep.du_devis({"cout_matiere": 100}, 10)["temps"] == {})
 check("un temps manquant ne se devine pas", rep.somme([un, {**un, "temps": {}}])["temps"] == {})
 check("sans prix ni mesure : rien à dessiner", rep.lignes(un, 0, 0) == {"prix": [], "temps": []} and rep.somme([]) is None
       and rep.du_dossier({"etat": "sans_mesure"}) is None)

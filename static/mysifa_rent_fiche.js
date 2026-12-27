@@ -531,8 +531,10 @@
     });
     return z;
   }
-  function repartition(f) {
-    var R = window.MySifaRentRepartition, d = R && R.dessiner(f.repartition, {seuil: (f.seuils || {}).mb_pct});
+  function repartition(f, comparer) {
+    if (comparer && (f.comparaison || {}).eloigne) return null;
+    var R = window.MySifaRentRepartition, d = R && R.dessiner(f.repartition, {seuil: (f.seuils || {}).mb_pct,
+      devis: comparer ? f.repartition_devis || {} : null});
     if (!d) return null;
     var bloc = el('section', 'rf-repartition');
     bloc.appendChild(d);
@@ -594,7 +596,7 @@
     jauges.appendChild(jauge('Marge brute', r.mb_pct, d.mb_pct, s.mb_pct, '%', 1, 10));
     jauges.appendChild(jauge('Marge par heure machine', r.cout_horaire, d.cout_horaire, s.cout_horaire, '€/h', 0, 100, 0));
     racine.appendChild(jauges);
-    [comparer ? comparaison(f) : repartition(f), production(f), verification(f, comparer)].forEach(function (x) { if (x) racine.appendChild(x); });
+    [repartition(f, comparer), comparer ? comparaison(f) : null, production(f), verification(f, comparer)].forEach(function (x) { if (x) racine.appendChild(x); });
 
     var infos = alertes.filter(function (a) { return a.niveau !== 'avertissement'; });
     if (infos.length) {

@@ -1026,6 +1026,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     fiche["temps_mn"] = {"calage": _f(getattr(calage, "probable", calage)), "production": _f(getattr(prod, "probable", prod))}
     fiche["repartition"] = rentabilite_repartition.lignes(
         rentabilite_repartition.du_dossier(fiche), pv, _f(((reel or {}).get("marge_brute") or {}).get("probable")))
+    if fiable:
+        fiche["devis_repartition"] = rentabilite_repartition.du_devis(vr, calage_d)
+        fiche["repartition_devis"] = rentabilite_repartition.lignes(
+            fiche["devis_repartition"], _f((calc_d or {}).get("prix_vente")), _f((calc_d or {}).get("marge_brute")))
     return fiche
 
 
@@ -1182,6 +1186,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "marge_brute_f": (reel.get("marge_brute") or None),
         "devis_id": (f.get("devis") or {}).get("id") or f.get("devis_id"),
         "repartition": rentabilite_repartition.du_dossier(f),
+        "devis_repartition": f.get("devis_repartition"), "devis_heures": d.get("heures"),
     }
 
 
@@ -1216,6 +1221,7 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
             par_devis.setdefault(int(a["devis_id"]), []).append(a)
     pv = mb = h = 0.0
     eloigne = None
+    parts = []
     for did, lignes in par_devis.items():
         ch = devis_chiffrage.chiffrage_du_devis(conn, did)
         if not ch or ch["valeurs"].get("prix_vente") is None:
@@ -1232,11 +1238,13 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
             vr["prix_vente"] = sum(_f(a["qte"]) * _f((a.get("palier") or {}).get("prix_mille") or mille)
                                    for a in lignes) / 1000.0 * (qd * k / qte)
         c = calcul_devis(vr)
+        parts.append(rentabilite_repartition.du_devis(vr, lignes[0]["calage_devis_mn"]))
         pv += c["prix_vente"]; mb += c["marge_brute"]; h += c["heures"]
     if pv <= 0:
         return None
     return {"prix_vente": pv, "marge_brute": mb, "mb_pct": mb / pv * 100.0,
-            "cout_horaire": (mb / h) if h > 0 else None, "eloigne": eloigne}
+            "cout_horaire": (mb / h) if h > 0 else None, "eloigne": eloigne,
+            "heures": h, "repartition": rentabilite_repartition.somme(parts)}
 
 
 # Sans numéro de commande, le nom seul ne suffit pas : « Stock 1153/0027 » est
@@ -1348,6 +1356,8 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "devis_cout_horaire": round(dv["cout_horaire"], 1) if dv and dv["cout_horaire"] is not None else None,
             "devis_prix_vente": round(dv["prix_vente"], 2) if dv else None,
             "devis_eloigne": dv["eloigne"] if dv else None,
+            "devis_repartition": dv["repartition"] if dv else None,
+            "devis_heures": round(dv["heures"], 3) if dv else None,
             "modifies": sorted({x for m in ms for x in (m.get("modifies") or [])}),
             "cascade_marge": list(cascade_mb.values()),
             "cascade_pv": sum(_f(m.get("cascade_pv")) for m in ms) or None,
@@ -1568,19 +1578,22 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
         g = (c["verdict"] or {}).get("global")
         if g in comptes:
             comptes[g] += 1
-    ecarts = [c["mb_pct"]["probable"] - c["devis_mb_pct"] for c in complets if c["devis_mb_pct"] is not None]
+    # Un devis fait pour une tout autre quantité est ramené trop loin pour servir
+    # de repère : la commande compte dans le réel, pas dans la comparaison.
+    a_comparer = [c for c in complets if c["devis_mb_pct"] is not None and not c.get("devis_eloigne")]
+    ecarts = [c["mb_pct"]["probable"] - c["devis_mb_pct"] for c in a_comparer]
     # Marge de la période PONDÉRÉE (Σ MB ÷ Σ PV) : la commande de 80 000 €
     # pèse plus que celle de 2 000 €. Le devisé se pondère de la même façon.
     pv_tot = sum(_f(c.get("prix_vente")) for c in complets)
     mb_tot = sum(_f(c.get("marge_brute")) for c in complets)
-    avec_devis = [c for c in complets if c["devis_mb_pct"] is not None and _f(c.get("devis_prix_vente")) > 0]
+    avec_devis = [c for c in a_comparer if _f(c.get("devis_prix_vente")) > 0]
     pv_dv = sum(_f(c["devis_prix_vente"]) for c in avec_devis)
     mb_dv = sum(_f(c["devis_mb_pct"]) * _f(c["devis_prix_vente"]) / 100.0 for c in avec_devis)
     # L'écart au devis se lit sur les MÊMES commandes des deux côtés : celles
     # qui n'ont pas de devis fiable comptent dans le réel, pas dans l'écart.
     pv_cmp = sum(_f(c.get("prix_vente")) for c in avec_devis)
     mb_cmp = sum(_f(c.get("marge_brute")) for c in avec_devis)
-    avec_eh = [c for c in complets if c.get("devis_cout_horaire") is not None]
+    avec_eh = [c for c in a_comparer if c.get("devis_cout_horaire") is not None]
     ehs_dv = sorted(_f(c["devis_cout_horaire"]) for c in avec_eh)
     eh_cmp = _mediane(sorted(c["cout_horaire"]["probable"] for c in avec_eh))
     mediane = _mediane(sorted(c["cout_horaire"]["probable"] for c in complets))
@@ -1608,13 +1621,18 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
         "devis_cout_horaire_median": round(_mediane(ehs_dv), 1) if ehs_dv else None,
         "ecart_mb_pondere": round((mb_cmp / pv_cmp - mb_dv / pv_dv) * 100.0, 2) if pv_cmp > 0 and pv_dv > 0 else None,
         "ecart_cout_horaire_median": round(eh_cmp - _mediane(ehs_dv), 1) if ehs_dv else None,
-        "causes_marge": _causes([c for c in complets if c["devis_mb_pct"] is not None], "cascade_marge", True),
+        "causes_marge": _causes(a_comparer, "cascade_marge", True),
         "causes_cout_horaire": _causes(avec_eh, "cascade_cout_horaire", False),
         "totaux": {"prix_vente": round(pv_tot, 2), "marge_brute": round(mb_tot, 2),
                    "heures": round(sum(_f(c.get("heures")) for c in complets), 2)},
         "repartition": {
             "prix": rentabilite_repartition.lignes(rentabilite_repartition.somme([c["repartition"] for c in ventiles]), pv_v, mb_v)["prix"],
             "temps": rentabilite_repartition.lignes(rentabilite_repartition.somme([c["repartition"] for c in chrono]), pv_v, mb_v)["temps"]},
+        "comparaison": {**rentabilite_repartition.comparee(avec_devis),
+                        "prix_vente": round(pv_cmp, 2), "marge_brute": round(mb_cmp, 2),
+                        "heures": round(sum(_f(c.get("heures")) for c in avec_devis), 2),
+                        "devis_prix_vente": round(pv_dv, 2), "devis_marge_brute": round(mb_dv, 2),
+                        "devis_heures": round(sum(_f(c.get("devis_heures")) for c in avec_devis), 2)},
         "dossiers": commandes,
         "lecture_devis": {"en_cours": _lecture["en_cours"] or bool(a_lire),
                           "restants": _lecture["restants"] or len(set(a_lire))},
