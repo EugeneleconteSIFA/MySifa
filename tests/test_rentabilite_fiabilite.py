@@ -56,10 +56,17 @@ check("aucune ligne citée : toutes", F.lignes_du_dossier(["9931996"], ["9931996
 check("ligne inconnue de RVGI : on ne filtre pas", F.lignes_du_dossier(["9932681"], ["L7"], L) is None)
 check("article sur une seule ligne : on ne filtre pas", F.lignes_du_dossier(["1"], ["L1"], L[1:2]) is None)
 check("deux commandes : on ne filtre pas", F.lignes_du_dossier(["1", "2"], ["L1"], L) is None)
-sf = lambda c, f, r=None: [x["ligne"] for x in F.lignes_sans_facture(c, f, r)]
+sf = lambda c, f, r=None: [x["ligne"] for x in F.lignes_a_facturer(c, f, r)]
 check("lignes 3 et 4 en attente", sf(L, [{"livlg": 2}], {2, 3, 4}) == [3, 4])
 check("ligne gratuite : aucune facture attendue", sf([L[0], {**L[1], "pun": 0}], [{"livlg": 1}]) == [])
 check("miroir sans numéro de ligne : rien d'affirmé", sf(L, [{"livlg": None}]) == [])
+
+P1 = [{"ligne": 1, "qte": 600000, "pun": 17.03, "lpos": 1}]
+check("ligne livrée en partie : solde attendu", [(x["ligne"], x["facture"]) for x in
+      F.lignes_a_facturer(P1, [{"livlg": 1, "qte": 256500}], None)] == [(1, 256500.0)])
+check("ligne soldée à 91 % : finie", sf([{**P1[0], "lpos": 2}], [{"livlg": 1, "qte": 546000}]) == [])
+check("ligne partielle déjà toute facturée : finie", sf(P1, [{"livlg": 1, "qte": 600000}]) == [])
+check("position inconnue du miroir : rien d'affirmé", sf([{"ligne": 1, "qte": 600000, "pun": 17}], [{"livlg": 1, "qte": 256500}]) == [])
 
 print("2. Quantités saisies en cumul (attendu au compteur, 1 ex par mètre)")
 Q = lambda sessions, of=0.0: F.quantite_retenue([{"date": "2026-12-07", "qte": q, "ml": m} for q, m in sessions], 1.0, of)
@@ -104,16 +111,16 @@ CREATE TABLE vte_ligne (numero INTEGER, corbeille INTEGER, livno INTEGER, livlg 
                         code1 TEXT, code2 TEXT, des1 TEXT, qte REAL, pun REAL, htn REAL, cuv TEXT);
 CREATE TABLE cde_entete (numero INTEGER, corbeille INTEGER, amjc TEXT);
 CREATE TABLE cde_ligne (numero INTEGER, corbeille INTEGER, ligne INTEGER, code1 TEXT, code2 TEXT,
-                        qte REAL, pun REAL, cuv TEXT, des1 TEXT);
+                        qte REAL, pun REAL, cuv TEXT, des1 TEXT, lpos INTEGER);
 INSERT INTO cde_entete VALUES (9931996, 0, '2026-09-01');
 INSERT INTO vte_entete VALUES (1, 0, '2026-10-23'), (2, 0, '2026-12-11');
 INSERT INTO vte_ligne VALUES (1, 0, 9931996, 1, 1, '470', '0011', 'x', 752000, 15.07, 11332.64, '11'),
                              (2, 0, 9931996, 2, 1, '470', '0011', 'x', 752000, 15.07, 11332.64, '11');
 """)
-e.executemany("INSERT INTO cde_ligne VALUES (9931996, 0, ?, '470', '0011', 752000, 15.07, '11', 'x')", [(i,) for i in (1, 2, 3, 4)])
+e.executemany("INSERT INTO cde_ligne VALUES (9931996, 0, ?, '470', '0011', 752000, 15.07, '11', 'x', 0)", [(i,) for i in (1, 2, 3, 4)])
 e.commit()
 f = factures_rvgi(["9931996"], "470/0011", ["9931996 LIGNE 2-3-4"])
-check("seule la facture de la ligne 2", f["montant"] == 11332.64 and [x["ligne"] for x in f["sans_facture"]] == [3, 4], f)
+check("seule la facture de la ligne 2", f["montant"] == 11332.64 and [x["ligne"] for x in f["a_facturer"]] == [3, 4], f)
 f = factures_rvgi(["9931996"], "470/0011", ["9931996"])
 check("sans ligne citée, les deux factures", f["montant"] == 22665.28 and f["lignes_retenues"] is None, f)
 
@@ -160,6 +167,114 @@ check("chaque correction est dite", all(any(m in a["message"] for a in fi["alert
       ("saisie en cumul le 07/12/2026", "15,07 €/mille retenu", "lignes 3, 4 sans facture")), fi["alertes"])
 check("et reprise dans « Vérifier le calcul »", any("15,07" in n for n in fi["verification"]["notes"])
       and any("total du dossier" in n for n in fi["verification"]["notes"]), fi["verification"]["notes"])
+
+print("5. Une seule ligne, facturée en partie (9933024)")
+e.execute("INSERT INTO cde_entete VALUES (9933024, 0, '2026-12-01')")
+e.execute("INSERT INTO cde_ligne VALUES (9933024, 0, 1, '332', '0022', 600000, 17.03, '11', 'x', 1)")
+e.execute("INSERT INTO vte_entete VALUES (3, 0, '2026-12-24')")
+e.execute("INSERT INTO vte_ligne VALUES (3, 0, 9933024, 1, 1, '332', '0022', 'x', 256500, 17.03, 4368.20, '11')")
+e.commit()
+with get_db() as conn:
+    conn.execute("""INSERT INTO planning_entries (id, machine_id, position, reference, client, statut, numero_of, ref_produit, laize)
+                    VALUES (796, 1, 3, '9933024', 'TEMPOLOG', 'termine', '9933024', '332/0022', 470)""")
+    for h, code, lib, q, deb, fin in (("08:00:00", "01", "01 - Démarrer un dossier", 0, 0, None),
+                                      ("08:10:00", "03", "03 - Production", 0, None, None),
+                                      ("16:00:00", "89", "89 - Fin de production", 608000, None, 22115)):
+        conn.execute("""INSERT INTO production_data (operateur, date_operation, operation, operation_code, no_dossier, machine,
+                            quantite_traitee, metrage_total_debut, metrage_total_fin, fin_dossier, data)
+                        VALUES ('A', ?, ?, ?, '9933024', 'Cohésio 1', ?, ?, ?, 0, '{}')""", (f"2026-12-22T{h}", lib, code, q, deb, fin))
+    conn.execute("""INSERT INTO devis (id, filename, client, qte_etiquettes, metrage_production_ml, imported_at)
+                    VALUES (903, 'y.xlsx', 'TEMPOLOG', 600000, 17145, '2026-11-27')""")
+    conn.execute("INSERT INTO rent_links (planning_entry_id, devis_id, updated_at) VALUES (796, 903, '2026-12-22')")
+    devis_chiffrage.enregistrer(conn, 903, {"valeurs": {**valeurs, "prix_vente": 9922.36, "cout_matiere": 4682.74, "marge_brute": 4571.14},
+                                            "sources": {}, "erreurs": []})
+    conn.commit()
+    partiel = fiche_rentabilite(conn, 796)
+    e.execute("UPDATE vte_ligne SET qte=600000, htn=10218 WHERE livno=9933024")
+    e.execute("UPDATE cde_ligne SET lpos=2 WHERE numero=9933024")
+    e.commit()
+    solde = fiche_rentabilite(conn, 796)
+m = lambda f, k: f["reel"][k]["probable"]
+check("provisoire, solde attendu", "solde de la facture" in partiel["manque"] and partiel["etat"] != "complet", partiel["manque"])
+check("message chiffré", any("facturée à 43 % : 256 500 ex facturés sur 600 000" in a["message"].replace("\u202f", " ").replace("\xa0", " ")
+                             for a in partiel["alertes"]), partiel["alertes"])
+check("marge positive, la même qu'une fois tout facturé", m(partiel, "mb_pct") > 0
+      and abs(m(partiel, "mb_pct") - m(solde, "mb_pct")) < 0.2, (m(partiel, "mb_pct"), m(solde, "mb_pct")))
+check("marge par heure aussi", abs(m(partiel, "cout_horaire") - m(solde, "cout_horaire")) < 3,
+      (m(partiel, "cout_horaire"), m(solde, "cout_horaire")))
+check("soldé : plus rien n'est attendu", "solde de la facture" not in solde["manque"], solde["manque"])
+
+print("6. Commandes regroupées dans une référence")
+from app.services.rentabilite_reel import racines_commande  # noqa: E402
+rac = lambda t, plages=False: [int(x) - 9900000 for x in racines_commande({"numero_of": t, "reference": t}, [], plages)]
+for t, attendu in (("9932610+611+612+613", [32610, 32611, 32612, 32613]), ("9932913, 914, 915 et 916", [32913, 32914, 32915, 32916]),
+                   ("9932449+ 652", [32449, 32652]), ("9932858, 860 & 861", [32858, 32860, 32861]),
+                   ("9931685+86+87 +745/46", [31685, 31686, 31687, 31745, 31746]), ("9932756 +9932758", [32756, 32758]),
+                   ("9931848 - 849 - L1", [31848, 31849]), ("9932980 - L12", [32980]), ("9932162 (marché 749)", [32162]),
+                   ("9932982 + Marché 781", [32982]), ("9932494 + Stock", [32494]), ("9932339 - 08/07/2026", [32339]),
+                   ("9932339 + 10 cartons", [32339]), ("Reliquat M.736 + solde M.719", [])):
+    check(repr(t), rac(t) == attendu, rac(t))
+check("plage : bornes seules par défaut", rac("9931835 à 837") == [31835, 31837])
+check("plage développée sur demande", rac("9931835 à 837", True) == [31835, 31836, 31837], rac("9931835 à 837", True))
+
+
+def commande(numero, code1, code2, qte, prix, lpos=2, facture=None):
+    e.execute("INSERT INTO cde_entete VALUES (?, 0, '2026-11-01')", (numero,))
+    e.execute("INSERT INTO cde_ligne VALUES (?, 0, 1, ?, ?, ?, ?, '11', 'x', ?)", (numero, code1, code2, qte, prix, lpos))
+    if facture:
+        e.execute("INSERT INTO vte_entete VALUES (?, 0, '2026-12-10')", (numero,))
+        e.execute("INSERT INTO vte_ligne VALUES (?, 0, ?, 1, 1, ?, ?, 'x', ?, ?, ?, '11')",
+                  (numero, numero, code1, code2, facture, prix, round(facture * prix / 1000, 2)))
+    e.commit()
+
+
+def dossier(conn, pid, ref, art, qte, ml, devis_id=903):
+    conn.execute("""INSERT INTO planning_entries (id, machine_id, position, reference, client, statut, numero_of, ref_produit, laize)
+                    VALUES (?, 1, ?, ?, 'X', 'termine', ?, ?, 470)""", (pid, pid, ref, ref, art))
+    for h, code, lib, q, deb, fin in (("08:00:00", "01", "01 - Démarrer un dossier", 0, 0, None),
+                                      ("08:10:00", "03", "03 - Production", 0, None, None),
+                                      ("16:00:00", "89", "89 - Fin de production", qte, None, ml)):
+        conn.execute("""INSERT INTO production_data (operateur, date_operation, operation, operation_code, no_dossier, machine,
+                            quantite_traitee, metrage_total_debut, metrage_total_fin, fin_dossier, data)
+                        VALUES ('A', ?, ?, ?, ?, 'Cohésio 1', ?, ?, ?, 0, '{}')""", (f"2026-12-05T{h}", lib, code, ref, q, deb, fin))
+    conn.execute("INSERT INTO rent_links (planning_entry_id, devis_id, updated_at) VALUES (?, ?, '2026-12-05')", (pid, devis_id))
+    conn.commit()
+
+
+for n, q in ((9932610, 200000), (9932611, 200000), (9932612, 200000)):
+    commande(n, "965", "0001", q, 17.0, facture=q)
+commande(9932613, "777", "0001", 50000, 99.0, facture=50000)          # autre article
+with get_db() as conn:
+    dossier(conn, 598, "9932610+611+612+613", "965/0001", 600000, 17145)
+    f = fiche_rentabilite(conn, 598)
+    check("les trois factures de l'article, pas la quatrième", f["reel"]["prix_vente"] == 10200.0
+          and f["racines"] == ["9932610", "9932611", "9932612"], (f["reel"]["prix_vente"], f["racines"]))
+    e.execute("DELETE FROM vte_ligne WHERE livno=9932612"); e.execute("UPDATE cde_ligne SET lpos=0 WHERE numero=9932612"); e.commit()
+    p = fiche_rentabilite(conn, 598)
+    check("une commande sans facture : provisoire, même marge", "facture de la commande 9932612" in p["manque"]
+          and abs(m(p, "mb_pct") - m(f, "mb_pct")) < 0.2, (p["manque"], m(p, "mb_pct"), m(f, "mb_pct")))
+    # « 9931675+996 » cite la commande Evergreen sans nommer de ligne.
+    dossier(conn, 93, "9931675+996", "470/0011", 1500000, 12000, 286)
+    ev = fiche_rentabilite(conn, 292)
+    check("un regroupement ne prend rien à qui nomme ses lignes", ev["reel"]["prix_vente"] == 11332.64, ev["reel"]["prix_vente"])
+
+    print("7. Production « + Stock »")
+    commande(9932869, "690", "0034", 100000, 17.0, facture=100000)
+    dossier(conn, 721, "9932869 + Stock", "690/0034", 600000, 17145)
+    s = fiche_rentabilite(conn, 721)
+    check("le stock est compté au prix de la commande", s["reel"]["prix_vente"] == 10200.0
+          and s["prix_estime"]["surplus"] == 500000, (s["reel"]["prix_vente"], s["prix_estime"]))
+    check("la fiche le dit", any("produits pour le stock" in a["message"] for a in s["alertes"])
+          and not any("gâche" in a["message"] for a in s["alertes"]), s["alertes"])
+    commande(9932870, "690", "0035", 100000, 17.0, facture=100000)
+    dossier(conn, 722, "9932870", "690/0035", 600000, 17145)
+    g = fiche_rentabilite(conn, 722)
+    check("sans la mention Stock : l'excédent reste de la gâche", g["reel"]["prix_vente"] == 1700.0 and not g["prix_estime"], g["reel"]["prix_vente"])
+    commande(9932871, "690", "0036", 200000, 17.0, lpos=1, facture=100000)
+    dossier(conn, 723, "9932871 + Stock", "690/0036", 600000, 17145)
+    h = fiche_rentabilite(conn, 723)
+    check("stock et facture partielle ensemble : même marge", "solde de la facture" in h["manque"]
+          and abs(m(h, "mb_pct") - m(s, "mb_pct")) < 0.2 and h["reel"]["prix_vente"] == 8500.0, (m(h, "mb_pct"), m(s, "mb_pct"), h["reel"]["prix_vente"]))
 
 print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
 sys.exit(1 if FAIL else 0)

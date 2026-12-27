@@ -85,12 +85,12 @@
       ['Cellule', src(d, 'marge_brute')]],
       note: 'Prix de vente moins matière, encre, cliché, outil, emballage et transport.'});
     var ehTon = c.cout_horaire == null ? '' : (c.cout_horaire >= s.cout_horaire ? 'ok' : 'bad');
-    tuile('Coût horaire', nb(c.cout_horaire) + ' €/h', ehTon, {titre: 'Coût horaire', lignes: [
+    tuile('Marge par heure', nb(c.cout_horaire) + ' €/h', ehTon, {titre: 'Marge par heure machine', lignes: [
       ['Heures machine', nb(c.heures, 1) + ' h'],
       ['Taux machine du devis', nb(v.taux_horaire) + ' €/h'],
       ['Seuil', nb(s.cout_horaire) + ' €/h'],
       ['Cellule', src(d, 'cout_horaire')]],
-      note: 'Marge brute par heure machine.'});
+      note: 'Marge brute ÷ heures machine : la case « Coût horaire » de l’Excel.'});
     return w;
   }
 
@@ -200,7 +200,7 @@
     tete.appendChild(bulle(el('span', '', 'Si en production'), {note:
       'Un paramètre à la fois, à prix de vente constant : le devis est signé.'}));
     tete.appendChild(el('span', '', 'Marge brute'));
-    tete.appendChild(el('span', '', 'Coût horaire'));
+    tete.appendChild(el('span', '', 'Marge par heure'));
     w.appendChild(tete);
     liste.forEach(function (l) {
       var r = el('div', 'rd-sens-l');

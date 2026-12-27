@@ -159,7 +159,7 @@ def controler_devis(valeurs: dict, laize_mm: Optional[float],
         calc = calcul_devis(v)
         ajouter("Marge brute = PV − coûts directs", v.get("marge_brute"), calc["marge_brute"])
         if calc["cout_horaire"] is not None:
-            ajouter("Coût horaire = MB ÷ heures", v.get("cout_horaire"), calc["cout_horaire"])
+            ajouter("Marge par heure machine = MB ÷ heures", v.get("cout_horaire"), calc["cout_horaire"])
 
     couts = [k for k in v if k.startswith("cout_") and k != "cout_horaire"]
     if v.get("prix_revient") is not None and any(v.get(k) is not None for k in couts):

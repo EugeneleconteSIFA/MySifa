@@ -174,7 +174,7 @@
     }
     tuile('Marge brute', d.mb_pct_pondere, '%', S.mb_pct, d.devis_mb_pct_pondere, 1, 'pt',
       'Somme des marges ÷ somme des prix de vente des commandes complètes : une grosse commande pèse plus.');
-    tuile('Coût horaire médian', d.cout_horaire_median, '€/h', S.cout_horaire, d.devis_cout_horaire_median, 0, '€/h',
+    tuile('Marge par heure machine (médiane)', d.cout_horaire_median, '€/h', S.cout_horaire, d.devis_cout_horaire_median, 0, '€/h',
       'Marge brute par heure machine de la commande complète du milieu.');
     return row;
   }
@@ -183,7 +183,7 @@
   function nuage(d, o) {
     var carte = el('div', 'rt-carte');
     var tete = el('div', 'rt-carte-tete');
-    tete.appendChild(el('b', '', 'Marge brute et coût horaire par commande'));
+    tete.appendChild(el('b', '', 'Marge brute et marge par heure machine, par commande'));
     var leg = el('div', 'rt-legende');
     [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil'], ['devis', 'Devis']]
       .forEach(function (x) {
@@ -219,7 +219,7 @@
     var X = function (v) { return L + (Math.max(x0, Math.min(x1, v)) - x0) / (x1 - x0) * (R - L); };
     var Y = function (v) { return B - (Math.max(y0, Math.min(y1, v)) - y0) / (y1 - y0) * (B - T); };
     var s = svg('svg', {viewBox: '0 0 640 396', 'class': 'rt-nuage', role: 'img',
-      'aria-label': pts.length + ' commandes placées selon leur marge brute et leur coût horaire'});
+      'aria-label': pts.length + ' commandes placées selon leur marge brute et leur marge par heure machine'});
     s.appendChild(svg('rect', {x: X(S.cout_horaire), y: T, width: R - X(S.cout_horaire),
       height: Math.max(0, Y(S.mb_pct) - T), 'class': 'rt-zone-ok'}));
     var tz = svg('text', {x: R - 6, y: T + 16, 'text-anchor': 'end', 'class': 'rt-zone-lib'});
@@ -246,7 +246,7 @@
     lm.textContent = nb(S.mb_pct) + ' %';
     s.appendChild(lm);
     var ax = svg('text', {x: (L + R) / 2, y: B + 38, 'text-anchor': 'middle', 'class': 'rt-axe-titre'});
-    ax.textContent = 'Coût horaire réel (€/h)';
+    ax.textContent = 'Marge par heure machine, réelle (€/h)';
     s.appendChild(ax);
     var ay = svg('text', {x: 14, y: (T + B) / 2, 'text-anchor': 'middle', 'class': 'rt-axe-titre',
       transform: 'rotate(-90 14 ' + ((T + B) / 2) + ')'});
@@ -265,8 +265,8 @@
         ton: {ok: 'vert', warn: 'orange', bad: 'rouge'}[cls] || 'inconnu',
         lignes: [['Marge brute', nb(l.mb_pct.bas, 1) + ' – ' + nb(l.mb_pct.haut, 1) + ' %'],
                  ['Marge devisée', l.devis_mb_pct != null ? nb(l.devis_mb_pct, 1) + ' %' : ''],
-                 ['Coût horaire', nb(l.cout_horaire.bas) + ' – ' + nb(l.cout_horaire.haut) + ' €/h'],
-                 ['Coût horaire devisé', l.devis_cout_horaire != null ? nb(l.devis_cout_horaire) + ' €/h' : '']]});
+                 ['Marge par heure', nb(l.cout_horaire.bas) + ' – ' + nb(l.cout_horaire.haut) + ' €/h'],
+                 ['Marge par heure devisée', l.devis_cout_horaire != null ? nb(l.devis_cout_horaire) + ' €/h' : '']]});
       if (l.devis_cout_horaire != null && l.devis_mb_pct != null) {
         var dx = X(l.devis_cout_horaire), dy = Y(l.devis_mb_pct);
         g.appendChild(svg('line', {x1: dx, y1: dy, x2: cx, y2: cy, 'class': 'rt-lien-devis'}));
@@ -315,7 +315,7 @@
       carte.appendChild(g);
     }
     bloc('Écart de marge', d.causes_marge, 'pt', 1);
-    bloc('Écart de coût horaire', d.causes_cout_horaire, '€/h', 0);
+    bloc('Écart de marge par heure machine', d.causes_cout_horaire, '€/h', 0);
     return carte;
   }
 
@@ -326,7 +326,7 @@
      Σ MB ÷ Σ heures) sur les seuls dossiers complets. Les périodes vides
      restent à leur place : un creux de production se voit. */
   var GRAINS = [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']];
-  var COURBES = [['marge', 'Marge brute'], ['horaire', 'Coût horaire']];
+  var COURBES = [['marge', 'Marge brute'], ['horaire', 'Marge par heure']];
   var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
   function jourUTC(iso) { var p = iso.split('-'); return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
@@ -458,7 +458,7 @@
     var Yv = function (v) { return B2 - (v - lo) / (hi - lo) * (B2 - T2); };
 
     var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, 'class': 'rt-temps-svg', role: 'img',
-      'aria-label': 'Commandes par verdict et ' + (courbe === 'horaire' ? 'coût horaire' : 'marge brute')
+      'aria-label': 'Commandes par verdict et ' + (courbe === 'horaire' ? 'marge par heure machine' : 'marge brute')
         + ' par ' + grain});
     // Repères : compte de dossiers en haut, valeur de la courbe en bas.
     [[T1, maxN], [B1, 0]].forEach(function (r) {
@@ -523,7 +523,7 @@
         lignes: [['Réussis', p.reussi ? nb(p.reussi) : ''], ['À la limite', p.limite ? nb(p.limite) : ''],
                  ['Sous un seuil', p.sous_seuil ? nb(p.sous_seuil) : ''], ['En attente', p.attente ? nb(p.attente) : ''],
                  ['Marge brute', p.mb_pct != null ? nb(p.mb_pct, 1) + ' %' : ''],
-                 ['Coût horaire', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
+                 ['Marge par heure', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
                  ['Marge dégagée', p.complets ? nb(p.mb) + ' €' : '']]});
       s.appendChild(zone);
     });
@@ -572,7 +572,7 @@
     });
     var S = d.seuils || {mb_pct: 40, cout_horaire: 325};
     var tete = el('div', 'rt-ligne rt-ligne-tete');
-    ['Commande', 'Marge brute', 'Coût horaire', 'Verdict'].forEach(function (c) { tete.appendChild(el('span', '', c)); });
+    ['Commande', 'Marge brute', 'Marge par heure', 'Verdict'].forEach(function (c) { tete.appendChild(el('span', '', c)); });
     carte.appendChild(tete);
     if (!lignes.length) {
       carte.appendChild(el('div', 'rt-vide', 'Aucune commande terminée avec un devis validé sur cette période.'));
@@ -613,9 +613,12 @@
       }
       if (l.prix_estime) {
         bulle(qui.appendChild(el('span', 'rt-modifie', 'prix estimé')),
-          {titre: 'Prix de vente estimé', note: 'Production pour le stock, sans facture à elle. '
-            + String(l.prix_estime.prix_mille).replace('.', ',') + ' €/mille, prix facturé le '
-            + l.prix_estime.date.split('-').reverse().join('/') + ' pour le même article.'});
+          {titre: 'Prix de vente estimé', note: l.prix_estime.surplus
+            ? nb(l.prix_estime.surplus) + ' ex produits pour le stock, pas encore vendus, comptés au prix de la commande : '
+              + String(l.prix_estime.prix_mille).replace('.', ',') + ' €/mille.'
+            : 'Production pour le stock, sans facture à elle. '
+              + String(l.prix_estime.prix_mille).replace('.', ',') + ' €/mille, prix facturé le '
+              + l.prix_estime.date.split('-').reverse().join('/') + ' pour le même article.'});
       }
       r.appendChild(qui);
       r.appendChild(mini(l.mb_pct, enfant ? null : l.devis_mb_pct, S.mb_pct, Math.min(0, S.mb_pct - 30), S.mb_pct + 30, '%', 1));
@@ -635,7 +638,7 @@
   /* Axe horizontal : les m² cumulés depuis le début de l'historique, pas le
      calendrier ; ils avancent avec le travail fait. Chaque point est une
      moyenne pondérée glissante (calcul serveur), le tireté est la tendance. */
-  var SERIES = [['combine', 'Combiné'], ['marge', 'Marge brute'], ['horaire', 'Coût horaire']];
+  var SERIES = [['combine', 'Combiné'], ['marge', 'Marge brute'], ['horaire', 'Marge par heure']];
   function m2(v) {
     v = Number(v) || 0;
     if (v >= 1e6) return nb(v / 1e6, 1) + ' M m²';
@@ -654,7 +657,7 @@
     var tete = el('div', 'rt-carte-tete');
     tete.appendChild(bulle(el('b', '', 'Progression'), {titre: 'Progression au fil des m² produits',
       note: 'Toutes les commandes complètes depuis le début, quelle que soit la période choisie. '
-        + 'Moyenne pondérée sur le dernier sixième des m². Indice combiné : 100 = marge et coût horaire pile sur leurs seuils.'}));
+        + 'Moyenne pondérée sur le dernier sixième des m². Indice combiné : 100 = marge brute et marge par heure machine pile sur leurs seuils.'}));
     var grp = el('div', 'rt-chips');
     grp.setAttribute('role', 'group');
     grp.setAttribute('aria-label', 'Indicateur');
@@ -728,7 +731,7 @@
         sous: [p.client, p.commande, p.date ? p.date.slice(8, 10) + '/' + p.date.slice(5, 7) + '/' + p.date.slice(0, 4) : '']
           .filter(Boolean).join(' · '),
         lignes: [['Marge brute', p.mb_pct != null ? nb(p.mb_pct, 1) + ' %' : ''],
-                 ['Coût horaire', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
+                 ['Marge par heure', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
                  ['Indice combiné', p.combine != null ? nb(p.combine) : ''],
                  ['Moyenne sur', nb(p.n) + ' commande' + (p.n > 1 ? 's' : '')]]});
       s.appendChild(zone);

@@ -340,7 +340,7 @@ BLOCS: dict[str, Bloc] = {
         type="chiffre",
         # Clé conservée (widgets déjà posés) ; les comptes de verdicts restent
         # lus sur le bloc même s'ils ne sont plus affichés en tuiles.
-        valeurs=(("marge", "Marge brute %"), ("cout-horaire", "Coût horaire médian €/h"),
+        valeurs=(("marge", "Marge brute %"), ("cout-horaire", "Marge par heure machine €/h"),
                  ("reussis", "Réussis"), ("limite", "À la limite"),
                  ("sous-seuil", "Sous un seuil"), ("attente", "En attente")),
         acces="rentabilite",
