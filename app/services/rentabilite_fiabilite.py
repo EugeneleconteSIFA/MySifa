@@ -1,0 +1,212 @@
+"""
+SIFA — Ce qu'il faut vérifier AVANT de calculer une marge.
+
+POURQUOI CE MODULE EXISTE. Le dossier Evergreen 9931996 (25/12/2026) affichait
+13,4 % de marge pour 44 % réels. Le calcul était juste, ses entrées fausses :
+
+1. LES LIGNES DE COMMANDE. « 9931996 LIGNE 2-3-4 » recevait la facture de la
+   ligne 1, produite avant, et passait « complet » alors que les lignes 3 et 4
+   n'étaient pas facturées. RVGI écrit la ligne de commande sur chaque facture
+   (`livlg`) : on s'en sert.
+2. LES QUANTITÉS SAISIES EN CUMUL. La dernière fin de production portait le
+   total du dossier (2 262 400 ex pour 17 775 m) ; additionnée aux précédentes,
+   elle donnait 3 692 800 ex pour 2 256 000 commandés.
+3. LE PALIER DE PRIX. Le devis chiffrait 200 000 ex à 18,83 €/mille et 3 000 000
+   à 15,07 ; le premier servait de référence pour une commande passée au second.
+
+Rien ici n'écrit en base : une saisie fausse se corrige dans MyProd, un palier
+se confirme dans le Pilotage. Dans le doute, chaque fonction laisse le calcul
+tel qu'il était.
+"""
+from __future__ import annotations
+
+import math
+import re
+from typing import Optional
+
+# ── 1. Lignes de commande ─────────────────────────────────────────
+# « - L1 », « /L1 », « ligne 2 », « LIGNE 2-3-4 », « -L3&L4- ». Un nombre de
+# plus de deux chiffres n'est pas une ligne : « L2 + 9932662 » en cite une.
+LIGNES_RE = re.compile(
+    r"\bl(?:ignes?)?\.?\s*(\d{1,2}(?!\d)(?:\s*(?:-|,|/|\+|&|et|à|a)\s*(?:l(?:ignes?)?\.?\s*)?\d{1,2}(?!\d))*)",
+    re.IGNORECASE)
+
+
+def lignes_citees(*textes) -> set[int]:
+    """Les numéros de ligne écrits dans une référence. « L1 à L3 » → {1, 2, 3}."""
+    out: set[int] = set()
+    for txt in textes:
+        for m in LIGNES_RE.finditer(str(txt or "")):
+            nombres = [int(n) for n in re.findall(r"\d+", m.group(1))]
+            if len(nombres) == 2 and re.search(r"\d\s*(?:à|a)\s*", m.group(1), re.IGNORECASE):
+                nombres = list(range(min(nombres), max(nombres) + 1))
+            out.update(nombres)
+    return out
+
+
+def lignes_du_dossier(racines: list[str], textes: list[str], commandees: list[dict]) -> Optional[set[int]]:
+    """Les lignes de commande que ce dossier produit, ou None s'il les couvre toutes.
+
+    `commandees` : lignes RVGI de l'article du dossier, `{ligne, qte}`. Le numéro
+    écrit au planning ne suit pas toujours celui de RVGI (9932170 : L1 au
+    planning, ligne 2 dans l'ERP). Il ne sert donc que s'il désigne, parmi
+    PLUSIEURS lignes du même article, des lignes qui existent toutes."""
+    connues = {int(c["ligne"]) for c in commandees}
+    citees = lignes_citees(*textes)
+    if len(racines) != 1 or len(connues) < 2 or not citees or not citees < connues:
+        return None
+    return citees
+
+
+def lignes_sans_facture(commandees: list[dict], facturees: list[dict], retenues: Optional[set[int]]) -> list[dict]:
+    """Les lignes de la commande encore sans aucune facture.
+
+    Une ligne à prix zéro n'en aura jamais : 9931353 porte deux relances
+    gratuites après une non-conformité."""
+    payees = {int(f["livlg"]) for f in facturees if f.get("livlg")}
+    if facturees and not payees:
+        return []                                   # miroir sans le numéro de ligne
+    return [c for c in commandees if (retenues is None or int(c["ligne"]) in retenues)
+            and int(c["ligne"]) not in payees and float(c.get("qte") or 0) > 0 and float(c.get("pun") or 0) > 0]
+
+
+# ── 2. Quantités saisies en cumul ─────────────────────────────────
+# Une session peut finir un peu au-dessus de ce que ses mètres permettent
+# (oubli de la veille) ; au-delà, elle ne parle pas que d'elle.
+SESSION_IMPOSSIBLE = 1.3
+CUMUL_MIN, CUMUL_MAX = 0.6, 1.4
+SOMME_IMPOSSIBLE = 1.3
+# Le cumul doit tomber deux fois plus près du compteur que la somme. Marché 783 :
+# 330 000 ou 598 000 ex pour 433 000 attendus, rien ne tranche, on ne touche pas.
+CUMUL_NET = 0.5
+QUANTITE_IMPOSSIBLE = 3.0
+TOLERANCE_OF = 0.02
+
+
+def _proche(a: float, b: float) -> bool:
+    return b > 0 and abs(a - b) <= TOLERANCE_OF * b
+
+
+def quantite_retenue(sessions: list[dict], ex_par_metre: float, qte_of: float = 0.0) -> dict:
+    """La quantité produite, une fin de production saisie en cumul comptée une fois.
+
+    `sessions` : `{date, qte, ml}` dans l'ordre. `ex_par_metre` vient du devis
+    (quantité ÷ métrage de production). Une saisie est un cumul quand ses mètres
+    ne peuvent pas la produire, que ceux de TOUT le dossier l'expliquent mieux,
+    et que l'additionner donnerait un total impossible et nettement plus loin du
+    compteur — ou qu'elle vaut justement la quantité de l'OF.
+
+    Rend `{qte, somme, cumuls: [{date, qte}], impossible}`."""
+    somme = sum(float(s.get("qte") or 0) for s in sessions)
+    sans = {"qte": somme, "somme": somme, "cumuls": [], "impossible": False}
+    if ex_par_metre <= 0 or not sessions or any(s.get("ml") is None for s in sessions if s.get("qte")):
+        return sans
+    total = ml = ml_depuis = 0.0
+    cumuls = []
+    for s in sessions:
+        q, m = float(s.get("qte") or 0), max(float(s.get("ml") or 0), 0.0)
+        ml += m
+        ml_depuis += m
+        if q <= 0:
+            continue
+        tout, seul = ex_par_metre * ml, ex_par_metre * ml_depuis
+        cumul = False
+        if total > 0 and q >= total * (1 - TOLERANCE_OF) and tout > 0 and q > SESSION_IMPOSSIBLE * seul \
+                and CUMUL_MIN <= q / tout <= CUMUL_MAX and not _proche(total + q, qte_of):
+            mieux = seul <= 0 or abs(math.log(q / tout)) < abs(math.log(q / seul))
+            net = abs(math.log(q / tout)) <= CUMUL_NET * abs(math.log((total + q) / tout))
+            cumul = mieux and (_proche(q, qte_of) or (net and total + q >= SOMME_IMPOSSIBLE * tout))
+        if cumul:
+            cumuls.append({"date": s.get("date"), "qte": q})
+            total = q
+        else:
+            total += q
+        ml_depuis = 0.0
+    return {"qte": total, "somme": somme, "cumuls": cumuls,
+            "impossible": ml > 0 and total > QUANTITE_IMPOSSIBLE * ex_par_metre * ml}
+
+
+def sessions_saisies(conn, dossiers: list[str]) -> list[dict]:
+    """Une ligne par fin de production : étiquettes saisies, mètres au compteur.
+
+    Mêmes bornes que `dossier_stats` : le compteur de début est le dernier 01
+    posé avant la fin, quel que soit l'opérateur."""
+    out = []
+    for no in dossiers:
+        debut = None
+        for r in conn.execute(
+                """SELECT operation_code AS code, date_operation AS d, quantite_traitee AS q,
+                          COALESCE(metrage_total_debut, metrage_prevu) AS deb,
+                          COALESCE(metrage_total_fin, metrage_reel) AS fin
+                     FROM production_data
+                    WHERE no_dossier = ? AND COALESCE(est_annule, 0) = 0 AND operation_code IN ('01', '89')
+                    ORDER BY date_operation, id""", (no,)).fetchall():
+            if r["code"] == "01":
+                debut = r["deb"] if r["deb"] is not None else debut
+                continue
+            ml = None if (debut is None or r["fin"] is None) else max(0.0, float(r["fin"]) - float(debut))
+            out.append({"dossier": no, "date": str(r["d"] or "")[:10], "qte": float(r["q"] or 0), "ml": ml})
+    return out
+
+
+def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of: float = 0.0) -> dict:
+    """`qte_stats` (le chiffre de MyProd), corrigée des saisies en cumul."""
+    try:
+        epm = float(devis["qte_etiquettes"] or 0) / float(devis["metrage_production_ml"] or 0)
+    except (TypeError, ValueError, ZeroDivisionError, KeyError, IndexError):
+        epm = 0.0
+    sessions = sessions_saisies(conn, dossiers) if epm > 0 else []
+    total, cumuls, impossible = 0.0, [], False
+    for no in dossiers:
+        r = quantite_retenue([s for s in sessions if s["dossier"] == no], epm,
+                             qte_of if len(dossiers) == 1 else 0.0)
+        total += r["qte"]
+        cumuls += r["cumuls"]
+        impossible = impossible or r["impossible"]
+    corrigee = bool(cumuls) and 0 < total < qte_stats
+    return {"qte": total if corrigee else qte_stats, "saisie": qte_stats,
+            "cumuls": cumuls if corrigee else [], "impossible": impossible}
+
+
+# ── 3. Palier de prix ─────────────────────────────────────────────
+TOLERANCE_PRIX = 0.01
+PALIER_IDENTIQUE = 0.02
+
+
+def palier_retenu(paliers: list[dict], qte_devis: float, prix_devis: float, prix_commande: list[float],
+                  qte: float, rang_confirme: Optional[int] = None) -> Optional[dict]:
+    """Le palier du devis qui vaut pour ce dossier, None pour garder celui des calculs.
+
+    Dans l'ordre : celui qu'une personne a confirmé, celui dont le prix est
+    exactement celui de la commande RVGI, sinon celui dont la quantité est la
+    plus proche de `qte`. Rend `{rang, quantite, prix_mille, raison}`."""
+    from app.services.devis_paliers import palier_le_plus_proche
+    utiles = [p for p in paliers if p.get("prix_mille") and p.get("quantite")]
+    if len(utiles) < 2 or qte_devis <= 0 or prix_devis <= 0:
+        return None
+
+    def rendu(p, raison):
+        if abs(p["prix_mille"] - prix_devis) <= PALIER_IDENTIQUE * prix_devis:
+            return None                             # le devis est déjà calculé à ce prix
+        return {**p, "raison": raison}
+
+    for p in utiles:
+        if rang_confirme and p["rang"] == rang_confirme:
+            return rendu(p, "palier confirmé")
+    meme = lambda a: any(c > 0 and abs(a - c) <= TOLERANCE_PRIX * c for c in prix_commande)
+    if meme(prix_devis):
+        return None
+    au_prix = [p for p in utiles if meme(p["prix_mille"])]
+    if au_prix:
+        return rendu(palier_le_plus_proche(au_prix, qte or qte_devis), "prix de la commande")
+    p = palier_le_plus_proche(utiles, qte)
+    return rendu(p, "quantité la plus proche") if p else None
+
+
+def au_palier(valeurs: dict, palier: Optional[dict], qte: float) -> dict:
+    """Le devis (déjà ramené à `qte`) vendu au prix du palier. Les coûts ne bougent pas."""
+    if not palier or qte <= 0:
+        return valeurs
+    v = dict(valeurs)
+    v["prix_vente"] = float(palier["prix_mille"]) * qte / 1000.0
+    return v

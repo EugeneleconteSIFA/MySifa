@@ -217,7 +217,7 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
 def commande_du_dossier(entree: dict) -> dict:
     """Ce que RVGI sait d'un dossier dont l'OF n'est pas encore lié.
 
-    {"source": « commande 9933168 », "quantites": {...}, "ex_rouleau": 250} ;
+    {"source": « commande 9933168 », "quantites": {...}, "prix": [15.07], "ex_rouleau": 250} ;
     vide si rien n'est trouvé. Ne lit que les pièces citées par le dossier."""
     art, pieces = article(entree.get("ref_produit")), _pieces(entree)
     if not art or not pieces:
@@ -237,6 +237,7 @@ def commande_du_dossier(entree: dict) -> dict:
     rouleaux = {t["ex_rouleau"] for t in trouves}
     return {"source": "%s %s" % (trouves[0]["origine"], trouves[0]["numero"]),
             "quantites": _quantites(trouves, lignes),
+            "prix": sorted({t["prix"] for t in trouves if t.get("prix")}),
             "ex_rouleau": rouleaux.pop() if len(rouleaux) == 1 else None}
 
 

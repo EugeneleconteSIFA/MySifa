@@ -37,10 +37,12 @@ au prorata facturé (arbitrage du 20/11/2026), et reste « provisoire » tant qu
 des appels restent à facturer.
 """
 import re
+import sqlite3
 from typing import Optional
 
-from app.services import devis_chiffrage, rentabilite_parametres, rentabilite_verification
+from app.services import devis_chiffrage, rentabilite_fiabilite as fiab, rentabilite_parametres, rentabilite_verification
 from app.services.devis_chiffrage import prix_m2_retenu
+from app.services.devis_paliers import paliers_du_devis
 from app.services.devis_prix_commande import marches
 from app.services.rentabilite_calcul import (
     EntreesReelles, Fourchette, calcul_devis, calcul_reel, cascade_cout_horaire,
@@ -153,6 +155,29 @@ def _saisies(conn, dossiers: list[str]) -> dict:
     return _reel_depuis_saisies(conn, dossiers)
 
 
+def _quantite_of(conn, planning_entry_id: int) -> float:
+    from app.routers.rentabilite import _qte_of
+    try:
+        return _qte_of(conn, planning_entry_id)
+    except sqlite3.Error:
+        return 0.0
+
+
+def _commande(entree) -> dict:
+    """Prix et quantités de la commande (ou du marché) RVGI du dossier."""
+    from app.services.devis_prix_commande import commande_du_dossier
+    return commande_du_dossier({c: entree[c] for c in ("reference", "numero_of", "ref_produit")})
+
+
+def _palier_confirme(conn, planning_entry_id: int) -> Optional[int]:
+    """Le palier validé par une personne dans le Pilotage."""
+    r = conn.execute("SELECT * FROM rent_links WHERE planning_entry_id=?", (planning_entry_id,)).fetchone()
+    try:
+        return int(r["palier_rang"]) if (r and r["palier_valide_at"] and r["palier_rang"]) else None
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
+
+
 def _fin_saisie(conn, dossiers: list[str]) -> bool:
     if not dossiers:
         return False
@@ -257,13 +282,14 @@ def _laize_et_surface(conso: list[dict]) -> tuple[Optional[float], Optional[floa
 # RVGI et MyExpé
 # ══════════════════════════════════════════════════════════════════
 
-def factures_rvgi(racines, ref_produit: Optional[str]) -> Optional[dict]:
+def factures_rvgi(racines, ref_produit: Optional[str], textes: Optional[list] = None) -> Optional[dict]:
     """Les lignes facturées de la commande. None si le miroir est absent.
 
     Filtrées sur l'article du créneau quand il est connu (`890/0112` →
     code1 = 890, code2 = 0112) : une commande peut porter plusieurs articles.
     `qte_ex` n'est sommée que sur les lignes facturées au mille (cuv = 11),
-    les seules dont la quantité est en étiquettes.
+    les seules dont la quantité est en étiquettes. `textes` : la référence du
+    dossier, où se lisent les lignes de commande qu'il produit.
     """
     if isinstance(racines, str):
         racines = [racines]
@@ -274,9 +300,18 @@ def factures_rvgi(racines, ref_produit: Optional[str]) -> Optional[dict]:
     if not erp_mirror.miroir_present():
         return None
     code1, code2 = _article(ref_produit)
+    commandees: list[dict] = []
     with erp_mirror.get_erp_db() as erp:
+        ligne_cde = "l.livlg" if any(c[1] == "livlg" for c in erp.execute("PRAGMA table_info(vte_ligne)").fetchall()) else "NULL"
+        try:
+            commandees = [dict(r) for r in erp.execute(
+                f"""SELECT numero, ligne, code1, code2, qte, pun FROM cde_ligne
+                     WHERE corbeille = 0 AND numero IN ({",".join("?" * len(racines))}) ORDER BY numero, ligne""",
+                [int(r) for r in racines]).fetchall()]
+        except sqlite3.Error:
+            pass                                    # miroir sans les commandes
         rows = erp.execute(
-            f"""SELECT l.livno, l.numero, substr(e.amjf,1,10) AS date_facture, l.code1, l.code2,
+            f"""SELECT l.livno, {ligne_cde} AS livlg, l.numero, substr(e.amjf,1,10) AS date_facture, l.code1, l.code2,
                        l.des1, l.qte, l.pun, l.htn, l.cuv
                   FROM vte_ligne l
                   JOIN vte_entete e ON e.numero = l.numero AND e.corbeille = 0
@@ -286,11 +321,17 @@ def factures_rvgi(racines, ref_produit: Optional[str]) -> Optional[dict]:
         ).fetchall()
     lignes = [dict(r) for r in rows]
     par_article = False
+    meme = lambda l: str(l["code1"]).strip() == code1 and str(l["code2"]).strip().lstrip("0") == code2.lstrip("0")
     if code1:
-        article = [l for l in lignes if str(l["code1"]).strip() == code1
-                   and str(l["code2"]).strip().lstrip("0") == code2.lstrip("0")]
+        article = [l for l in lignes if meme(l)]
+        commandees = [c for c in commandees if meme(c)]
         if article:
             lignes, par_article = article, True
+    else:
+        commandees = []
+    retenues = fiab.lignes_du_dossier(racines, textes or [], commandees)
+    if retenues:
+        lignes = [l for l in lignes if not l.get("livlg") or int(l["livlg"]) in retenues]
     au_mille = [l for l in lignes if str(l.get("cuv") or "").strip() == "11"]
     return {
         "lignes": lignes,
@@ -299,6 +340,8 @@ def factures_rvgi(racines, ref_produit: Optional[str]) -> Optional[dict]:
         # Facture isolée sur l'article du créneau : elle est déjà la sienne,
         # elle ne se partage pas avec les autres lignes de la commande.
         "par_article": par_article,
+        "lignes_retenues": sorted(retenues) if retenues else None,
+        "sans_facture": fiab.lignes_sans_facture(commandees, lignes, retenues) if len(racines) == 1 else [],
     }
 
 
@@ -384,7 +427,7 @@ def transport_myexpe(conn, entree_id: int, dossiers: list[str]) -> Optional[floa
 
 
 def _part_de_commande(conn, entree, racine: Optional[str], qte_produite: float,
-                      meme_article: bool = False) -> float:
+                      meme_article: bool = False, lignes_retenues=None, devis=None) -> float:
     """Part de la facture qui revient à ce créneau quand la commande en a plusieurs.
 
     `meme_article` : la facture a été isolée sur l'article du créneau ; seuls
@@ -401,6 +444,12 @@ def _part_de_commande(conn, entree, racine: Optional[str], qte_produite: float,
     if meme_article:
         art = _article(entree["ref_produit"])
         soeurs = [x for x in soeurs if _article(x["ref_produit"]) == art]
+    if lignes_retenues:
+        # Un créneau qui produit d'AUTRES lignes a ses propres factures.
+        def autres(x):
+            citees = fiab.lignes_citees(x["reference"], x["numero_of"])
+            return bool(citees) and not citees & set(lignes_retenues)
+        soeurs = [x for x in soeurs if not autres(x)]
     if not soeurs:
         return 1.0
     # Un créneau scindé porte la même référence que son parent : mêmes
@@ -412,7 +461,10 @@ def _part_de_commande(conn, entree, racine: Optional[str], qte_produite: float,
         if not cle or cle in vus:
             continue
         vus.add(cle)
-        total += _f(_saisies(conn, list(cle))["qte_etiquettes"])
+        q = _f(_saisies(conn, list(cle))["qte_etiquettes"])
+        if devis and meme_article:
+            q = fiab.quantite_produite(conn, list(cle), q, devis, _quantite_of(conn, s["id"]))["qte"]
+        total += q
     return qte_produite / total if total > 0 else 1.0
 
 
@@ -477,7 +529,19 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     duree = max(_f(s.get("duree_totale_mn")), calage + prod + _f(s["temps_arret_mn"])
                 + _f(s.get("temps_nettoyage_mn")))
     arret = max(0.0, duree - calage - prod)
-    metrage, qte_prod = _f(s["metrage_ml"]), _f(s["qte_etiquettes"])
+    metrage = _f(s["metrage_ml"])
+    qte_of = _quantite_of(conn, planning_entry_id)
+    quantite = fiab.quantite_produite(conn, dossiers, _f(s["qte_etiquettes"]), devis, qte_of)
+    qte_prod = quantite["qte"]
+    if quantite["cumuls"]:
+        jours = ", ".join("/".join(reversed(c["date"].split("-"))) for c in quantite["cumuls"])
+        alertes.append({"niveau": "info", "message":
+            f"Quantité saisie en cumul le {jours} : {_milliers(qte_prod)} ex retenus au lieu de "
+            f"{_milliers(quantite['saisie'])}. À corriger dans MyProd."})
+    if quantite["impossible"]:
+        alertes.append({"niveau": "avertissement", "message":
+            f"Quantité saisie impossible : {_milliers(qte_prod)} ex pour {_milliers(metrage)} m au compteur. "
+            "À corriger dans MyProd."})
     produit = (entree["statut"] == "termine") or _fin_saisie(conn, dossiers)
 
     # ── Matière ───────────────────────────────────────────────────
@@ -517,12 +581,22 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     racines = racines_commande(entree, dossiers)
     racine = racines[0] if racines else None
     marche = bool(MARCHE_RE.search(str(entree["reference"] or "")))
-    fact = factures_rvgi(racines, entree["ref_produit"])
+    fact = factures_rvgi(racines, entree["ref_produit"], [entree["reference"], entree["numero_of"]])
     part = _part_de_commande(conn, entree, racine, qte_prod,
-                             meme_article=bool(fact and fact.get("par_article")))
+                             meme_article=bool(fact and fact.get("par_article")),
+                             lignes_retenues=(fact or {}).get("lignes_retenues"), devis=devis)
     qte_devis = _f(devis["qte_etiquettes"])
     facture = bool(fact and fact["montant"] > 0)
     prorata = 1.0
+    # Le devis chiffre souvent plusieurs quantités : celle du classeur n'est
+    # pas forcément celle de la commande.
+    vendu = _commande(entree)
+    palier = fiab.palier_retenu(
+        paliers_du_devis(conn, devis["id"]), qte_devis, _f(v["prix_vente"]) / qte_devis * 1000.0 if qte_devis else 0.0,
+        vendu.get("prix") or [], max(qte_prod, _f((vendu.get("quantites") or {}).get("commande"))),
+        _palier_confirme(conn, planning_entry_id))
+    # Lignes commandées, produites ici, pas encore facturées.
+    en_attente = []
     # Ni commande ni marché : produit pour le stock, aucune facture ne viendra.
     prix_estime = stock = None
     if not facture and not racines and qte_prod > 0 and not marche \
@@ -536,7 +610,9 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             alertes.append({"niveau": "info", "message":
                 f"{facturees:,.0f} ex facturés pour {qte_prod:,.0f} produits : le surplus vient du stock "
                 "ou d'un autre dossier, le prix de vente est ramené aux étiquettes produites.".replace(",", " ")})
-        if marche and fact["qte_ex"] and qte_prod > 0:
+        if fact["qte_ex"] and qte_prod > fact["qte_ex"] * part * 1.02:
+            en_attente = fact.get("sans_facture") or []
+        if (marche or en_attente) and fact["qte_ex"] and qte_prod > 0:
             prorata = min(1.0, fact["qte_ex"] * part / qte_prod)
     elif stock:
         prix_estime = stock
@@ -550,6 +626,8 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     else:
         base = min(qte_prod, qte_devis) if qte_devis else qte_prod
         pv = _f(v["prix_vente"]) / qte_devis * base if qte_devis else _f(v["prix_vente"])
+        if palier and qte_prod > 0:
+            pv = palier["prix_mille"] * qte_prod / 1000.0
         source_pv = "estimé : prix du devis × quantité produite"
         if fact is None:
             alertes.append({"niveau": "info", "message": "Miroir RVGI absent : prix de vente estimé depuis le devis."})
@@ -560,6 +638,13 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
     if 0.9 <= k <= 1.1:
         k = 1.0
     vr = devis_ramene(v, k, calage_d)
+    if palier:
+        vr = fiab.au_palier(vr, palier, qte_prod if k != 1.0 else qte_devis)
+        calc_d = calcul_devis(vr)
+        prix = f"{palier['prix_mille']:.2f}".replace(".", ",")
+        alertes.append({"niveau": "info", "message":
+            f"Devis à plusieurs prix : {prix} €/mille retenu, celui de {_milliers(palier['quantite'])} ex "
+            f"({palier['raison']})."})
     if k != 1.0:
         alertes.append({"niveau": "info",
                         "message": f"Devis chiffré pour {_milliers(qte_devis)} ex, dossier de "
@@ -596,11 +681,17 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
 
     manque = [m for m, ok in (("production terminée", produit), ("matière déstockée", destocke),
                               ("facture", facture or bool(prix_estime))) if not ok]
+    if en_attente:
+        nos = ", ".join(str(l["ligne"]) for l in en_attente)
+        manque.append(("facture de la ligne " if len(en_attente) == 1 else "facture des lignes ") + nos)
+        alertes.append({"niveau": "info", "message":
+            f"Commande facturée à {prorata * 100:.0f} % : ligne{'s' if len(en_attente) > 1 else ''} {nos} sans facture, "
+            "coûts et heures ramenés à cette part."})
     provisoire = bool(manque) or prorata < 0.999
     if marche and prorata < 0.999:
         alertes.append({"niveau": "info",
                         "message": f"Marché facturé en plusieurs appels : {prorata * 100:.0f} % facturé, verdict provisoire."})
-    if not marche and fact and fact["qte_ex"] and qte_prod > fact["qte_ex"] * part * 1.02:
+    if not marche and not en_attente and fact and fact["qte_ex"] and qte_prod > fact["qte_ex"] * part * 1.02:
         alertes.append({"niveau": "info",
                         "message": "Production supérieure à la quantité facturée : l'excédent est compté en gâche."})
 
@@ -644,6 +735,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         source_matiere=source_matiere, matiere_mesuree=source_matiere == "MyStock",
         matiere_stock=matiere_eur, surface_stock=surface_stock,
         surface_compteur=surf_compteur.probable if surf_compteur else None,
+        palier=palier, quantite=quantite,
         annexes={n: f.probable for n, f in annexes.items()},
         mesures={n for n, ok in (("emballage", emballage_eur > 0), ("transport", transport is not None)) if ok},
         prorata=prorata, duree_mn=duree)
@@ -695,7 +787,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "dossiers": dossiers,
         "racine": racine,
         "racines": racines,
-        "agregat": {"prix_vente": round(pv, 2), "qte": qte_prod, "devis_id": devis["id"],
+        "quantite": quantite,
+        "palier": palier,
+        "devis_ramene": {"prix_vente": round(_f(vr.get("prix_vente")), 2)},
+        "agregat": {"palier": palier, "prix_vente": round(pv, 2), "qte": qte_prod, "devis_id": devis["id"],
                     "qte_devis": qte_devis, "calage_devis_mn": calage_d,
                     "surface_m2": round(surface.probable, 1)},
         "seuils": seuils,
@@ -849,6 +944,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "prix_vente": reel.get("prix_vente"),
         "devis_mb_pct": d.get("mb_pct"), "devis_cout_horaire": d.get("cout_horaire"),
         "devis_prix_vente": d.get("prix_vente"),
+        "cascade_pv": (f.get("devis_ramene") or {}).get("prix_vente"),
         "modifies": [l["parametre"] for l in (f.get("parametres") or []) if l.get("modifie")],
         "cascade_marge": f.get("cascade_marge") or [],
         "cascade_cout_horaire": f.get("cascade_cout_horaire") or [],
@@ -902,7 +998,12 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
         k = (qte / qd) if (qd > 0 and qte > 0) else 1.0
         if 0.9 <= k <= 1.1:
             k = 1.0
-        c = calcul_devis(devis_ramene(ch["valeurs"], k, _f(lignes[0]["calage_devis_mn"])))
+        vr = devis_ramene(ch["valeurs"], k, _f(lignes[0]["calage_devis_mn"]))
+        if any(a.get("palier") for a in lignes) and qd > 0 and qte > 0:
+            mille = _f(ch["valeurs"]["prix_vente"]) / qd * 1000.0
+            vr["prix_vente"] = sum(_f(a["qte"]) * _f((a.get("palier") or {}).get("prix_mille") or mille)
+                                   for a in lignes) / 1000.0 * (qd * k / qte)
+        c = calcul_devis(vr)
         pv += c["prix_vente"]; mb += c["marge_brute"]; h += c["heures"]
     if pv <= 0:
         return None
@@ -972,6 +1073,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "devis_prix_vente": round(dv["prix_vente"], 2) if dv else None,
             "modifies": sorted({x for m in ms for x in (m.get("modifies") or [])}),
             "cascade_marge": list(cascade_mb.values()),
+            "cascade_pv": sum(_f(m.get("cascade_pv")) for m in ms) or None,
             "cascade_cout_horaire": list(cascade_eh.values()),
             "alertes": sum(m.get("alertes") or 0 for m in ms),
             "hors_norme": [x for m in ms for x in (m.get("hors_norme") or [])],
@@ -1056,7 +1158,7 @@ def _mediane(v: list[float]) -> Optional[float]:
 def _causes(lignes: list[dict], cle: str, en_points: bool) -> list[dict]:
     """Moyenne par cause des marches de cascade, sur les dossiers retenus.
 
-    En points de marge pour la MB (marche ÷ PV devisé), en €/h pour le coût
+    En points de marge pour la MB (marche ÷ PV devisé ramené au dossier), en €/h pour le coût
     horaire. Un dossier sans une cause compte zéro pour elle : c'est une
     moyenne PAR DOSSIER, comparable d'une période à l'autre.
     """
@@ -1065,7 +1167,10 @@ def _causes(lignes: list[dict], cle: str, en_points: bool) -> list[dict]:
     cumul: dict[str, float] = {}
     nature: dict[str, str] = {}
     for l in lignes:
-        pv = _f(l.get("devis_prix_vente"))
+        # Les marches sont à la quantité du dossier : le prix qui les divise
+        # aussi. Au prix du devis d'origine, un devis de 200 000 ex pour 2,2
+        # millions produits affichait −93 points à lui seul (25/12/2026).
+        pv = _f(l.get("cascade_pv")) or _f(l.get("devis_prix_vente"))
         for e in l.get(cle) or []:
             if e.get("nature") == "total":
                 continue

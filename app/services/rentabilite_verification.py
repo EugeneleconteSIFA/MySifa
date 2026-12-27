@@ -20,6 +20,8 @@ NATURE D'UN CHIFFRE RÉEL :
 """
 from __future__ import annotations
 
+from typing import Optional
+
 # (clé du chiffrage, clé du réel, libellé) dans l'ordre de la soustraction.
 POSTES = (
     ("cout_matiere", "matiere", "Matière"),
@@ -70,7 +72,8 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
                laize_devis, prix_m2_devis, prix_vente: float, source_pv: str, nature_pv: str,
                surface_m2: float, prix_m2: float, source_matiere: str, matiere_mesuree: bool,
                matiere_stock: float, surface_stock, surface_compteur, annexes: dict, mesures: set,
-               prorata: float, duree_mn: float) -> dict:
+               prorata: float, duree_mn: float, palier: Optional[dict] = None,
+               quantite: Optional[dict] = None) -> dict:
     """Les lignes « prix de vente − coûts = marge ÷ heures », devis et réel."""
     def cote_devis(cle):
         lu = valeurs.get(cle)
@@ -118,11 +121,20 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
               mb_r / h_r if h_r else None),
     ]
     notes = []
+    if palier:
+        au_mille = _f(valeurs.get("prix_vente")) / qte_devis * 1000.0 if qte_devis else 0.0
+        lignes[0]["devis_detail"] = f"{_n(palier['prix_mille'], 2)} €/mille au lieu de {_n(au_mille, 2)}"
+        notes.append(f"Prix du devis : {_n(palier['prix_mille'], 2)} €/mille, celui de {_n(palier['quantite'])} ex "
+                     f"({palier['raison']}). Les calculs de l'Excel sont faits à {_n(au_mille, 2)} €/mille pour "
+                     f"{_n(qte_devis)} ex.")
+    if (quantite or {}).get("cumuls"):
+        notes.append(f"Quantité : {_n(quantite['qte'])} ex retenus. Les saisies additionnées donnent "
+                     f"{_n(quantite['saisie'])} ex, une fin de production portant le total du dossier.")
     if k != 1.0:
         notes.append(f"Devis chiffré pour {_n(qte_devis)} ex, dossier de {_n(qte_prod)} ex : les montants du devis "
                      f"sont multipliés par {_n(k, 3)}. Le montant lu dans l'Excel est au survol.")
     if prorata < 0.999:
-        notes.append(f"Marché facturé à {_n(prorata * 100)} % : coûts et heures réels ramenés à cette part.")
+        notes.append(f"Commande facturée à {_n(prorata * 100)} % : coûts et heures réels ramenés à cette part.")
     if surface_stock and surface_compteur:
         notes.append(f"Surface : {_n(surface_stock)} m² sortis de MyStock, {_n(surface_compteur)} m² au compteur ; "
                      f"le calcul retient {_n(surface_m2)} m².")
