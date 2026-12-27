@@ -1748,6 +1748,12 @@ CONTROLE_BADGE_ROUGE_MINUTES = int(os.getenv("CONTROLE_BADGE_ROUGE_MINUTES", "45
 RENT_PLAUSIBLE_MB_MIN = float(os.getenv("RENT_PLAUSIBLE_MB_MIN", "-30"))
 RENT_PLAUSIBLE_MB_MAX = float(os.getenv("RENT_PLAUSIBLE_MB_MAX", "90"))
 RENT_PLAUSIBLE_COUT_HORAIRE_MAX = float(os.getenv("RENT_PLAUSIBLE_COUT_HORAIRE_MAX", "5000"))
+# Écart entre prix facturé et prix du devis au-delà duquel le rattachement est
+# à vérifier : un tarif se renégocie de quelques pour cent, pas du double.
+RENT_ECART_PRIX_DEVIS_PCT = float(os.getenv("RENT_ECART_PRIX_DEVIS_PCT", "10"))
+# Production au-delà de la quantité vendue sans que l'OF l'ait prévue : au-dessus
+# de ce pourcentage, ce n'est plus de la tolérance d'impression.
+RENT_EXCEDENT_INEXPLIQUE_PCT = float(os.getenv("RENT_EXCEDENT_INEXPLIQUE_PCT", "25"))
 
 # ─── MyPrint — étiquettes spécifiques ─────────────────────────────
 # Tous les rôles qui ont la tuile MyPrint créent, modifient et impriment

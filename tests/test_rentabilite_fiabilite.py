@@ -337,5 +337,24 @@ check("devis de 4 millions pour 200 000 : éloigné", quantite_eloignee(4000000,
 check("du simple au double : comparable", quantite_eloignee(100000, 200000) is None)
 check("quantité inconnue : pas de signalement", quantite_eloignee(0, 200000) is None)
 
+print("11. Prix du devis contre prix vendu, production au-delà de la commande")
+from app.services import rentabilite_prix as RP
+check("SNV : 5,29 facturé, 9,92 au devis", RP.comparer([9.92], 5.29) == {"devis": 9.92, "ecart_pct": -46.7})
+check("le palier le plus proche est comparé", RP.comparer([18.83, 15.07], 15.07)["ecart_pct"] == 0)
+check("sans prix, rien à dire", RP.comparer([], 5.0) is None and RP.comparer([5.0], 0) is None)
+v = RP.prix_vendu(None, [], {"qte_ex": 1000, "lignes": [{"cuv": "11", "htn": 5.0}, {"cuv": "26", "htn": 300.0}]})
+check("un forfait (outil, cliché) n'entre pas dans le prix au mille", v == {"prix": 5.0, "source": "facturé"}, v)
+check("la facture passe avant la commande", RP.prix_vendu(None, [], None, None, {"prix": [4.0]}) == {"prix": 4.0, "source": "commandé"})
+check("deux prix de commande : on ne choisit pas", RP.prix_vendu(None, [], None, None, {"prix": [4.0, 6.0]}) is None)
+check("PROSOL : trois articles, un numéro de dossier",
+      abs(F.part_des_saisies({"a": 522000, "b": 348000, "c": 348000}, "a", 1222800) - 0.4286) < 0.001)
+check("la production d'un seul OF ne se partage pas", F.part_des_saisies({"a": 126000, "b": 126000}, "a", 126000) == 1.0)
+check("OF manquant : pas de partage", F.part_des_saisies({"a": 126000, "b": 0}, "a", 250000) == 1.0)
+check("SODEBO : l'OF demandait le double", F.surplus_prevu(8448000, 4224000, 8448000) == 4224000)
+check("surproduction que l'OF n'explique pas", F.surplus_prevu(302400, 90000, 91800) == 0)
+check("tolérance d'impression", F.surplus_prevu(102000, 100000, 105000) == 0)
+SS = [{"dossier": "x", "date": "d", "qte": 2520002, "ml": 4515}, {"dossier": "x", "date": "e", "qte": 963000, "ml": 15810}]
+check("fin de production impossible repérée une par une", F.session_aberrante(SS, 52.5) and not F.session_aberrante(SS[1:], 52.5))
+
 print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
 sys.exit(1 if FAIL else 0)

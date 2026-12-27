@@ -11715,11 +11715,11 @@ function rentCaracTableau(r, avecDossier){
   return zone;
 }
 
-function rentCaracteristiques(entryId, devisId){
+function rentCaracteristiques(entryId, devisId, surLu){
   const zone = h('div',null, h('div',{className:'rent-carac-attente'},'Lecture du dossier et du devis…'));
   api('/api/rentabilite/planning/' + entryId + '/caracteristiques'
       + (devisId ? '?devis_id=' + encodeURIComponent(devisId) : ''))
-    .then(r => { zone.textContent = ''; zone.append(rentCaracTableau(r, true)); })
+    .then(r => { zone.textContent = ''; zone.append(rentCaracTableau(r, true)); if(surLu) surLu(r); })
     .catch(() => {
       zone.textContent = '';
       zone.append(h('div',{className:'rent-carac-attente'},'Caractéristiques indisponibles.'));
@@ -11888,11 +11888,20 @@ async function ouvrirRattachementModal(entryId, file){
   const selecteur = rentSelecteurDevis({entryId, devisId:lien.devis_id, onChange:choisir});
 
   corps.innerHTML = '';
-  const carac = lien.devis_id ? rentCaracteristiques(entryId) : null;
+  // Avant de confirmer : un prix qui n'est pas celui du devis se dit, et le
+  // devis au bon prix se prend d'un clic. Rien n'est bloqué.
+  const zonePrix = h('div',null);
+  const carac = lien.devis_id ? rentCaracteristiques(entryId, null, r => {
+    if(etat === 'vert' || !(r.prix || {}).alerte || !window.MySifaRentFiche) return;
+    zonePrix.append(window.MySifaRentFiche.alertePrix(r.prix, choisir));
+    const ok = bandeau.querySelector('.rent-lier-actions .btn-sm');
+    if(ok) ok.lastChild.textContent = ' Confirmer quand même';
+  }) : null;
   if(etat === 'vert' && window.MySifaRentFiche){
     corps.appendChild(rentDevisRattache(lien, selecteur, carac, bandeau));
   }else{
     // Rien de validé : choisir le devis est le travail à faire, il reste ouvert.
+    corps.appendChild(zonePrix);
     corps.appendChild(h('div',{className:'form-section-title'},'Devis'));
     corps.appendChild(selecteur);
     if(carac) corps.appendChild(carac);
@@ -11904,7 +11913,7 @@ async function ouvrirRattachementModal(entryId, file){
   if(etat === 'vert' && window.MySifaRentFiche){
     const zoneFiche = h('div',{className:'rent-fiche-zone'});
     corps.appendChild(zoneFiche);
-    window.MySifaRentFiche.monter(zoneFiche, entryId);
+    window.MySifaRentFiche.monter(zoneFiche, entryId, choisir);
   }
   corps.appendChild(h('div',{className:'rent-lier-pied'},
     precedentId !== undefined

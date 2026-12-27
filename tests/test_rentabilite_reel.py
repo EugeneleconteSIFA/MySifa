@@ -232,7 +232,7 @@ with get_db() as conn:
     from app.routers.rentabilite import caracteristiques_dossier_devis   # noqa: E402
     ca = caracteristiques_dossier_devis(conn, 707)
     ca_sans = caracteristiques_dossier_devis(conn, 708)
-check("caractéristiques : devis lié par défaut, cinq lignes", ca["devis_id"] == 10 and len(ca["lignes"]) == 5, ca)
+check("caractéristiques : devis lié par défaut, cinq lignes et le prix", ca["devis_id"] == 10 and [l["cle"] for l in ca["lignes"]][5:] == ["prix"], ca)
 check("caractéristiques : format du planning faute d'OF, quantité du devis",
       ca["lignes"][0]["dossier"] == "148 × 105.125 mm" and ca["lignes"][1]["devis"] == 600000, ca["lignes"][:2])
 check("caractéristiques sans devis : colonne devis vide, aucun écart",
@@ -242,7 +242,7 @@ with get_db() as conn:
     from app.routers.rentabilite import caracteristiques_devis_seul   # noqa: E402
     cs = caracteristiques_devis_seul(conn, 10)
 check("devis seul : ses caractéristiques et son dossier rattaché",
-      len(cs["lignes"]) == 5 and cs["lignes"][1]["devis"] == 600000
+      len(cs["lignes"]) == 6 and cs["lignes"][1]["devis"] == 600000
       and [d["planning_entry_id"] for d in cs["dossiers"]] == [707] and cs["dossiers"][0]["valide"], cs)
 try:
     with get_db() as conn:

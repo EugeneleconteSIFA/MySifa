@@ -2001,6 +2001,22 @@ def caracteristiques_dossier_devis(conn, planning_entry_id: int, devis_id: Optio
     res = comparer(dict(entree), dict(devis) if devis is not None else {}, ex_classeur,
                    _vocabulaire(conn), commande)
     res["devis_id"] = int(devis["id"]) if devis is not None else None
+    # Le prix, dernier contrôle avant de valider : un devis au double du prix
+    # facturé est celui d'un autre produit.
+    res["prix"] = None
+    if devis is not None:
+        try:
+            from app.services import rentabilite_prix as rp
+            from app.services.rentabilite_reel import dossiers_du_creneau
+            c = rp.controle(conn, planning_entry_id, devis, rp.lire_prix_vendu(entree, dossiers_du_creneau(conn, entree)))
+        except Exception:                           # miroir RVGI absent ou en cours de copie
+            logger.warning("rentabilite : prix du devis non compare (dossier %s)", planning_entry_id, exc_info=True)
+            c = None
+        if c:
+            res["prix"] = c
+            res["lignes"].append({"cle": "prix", "libelle": "Prix au mille", "unite": "€", "dossier": c["prix"],
+                                  "devis": c["devis"], "source": c["source"], "ecart": c["alerte"]})
+            res["ecarts"] += 1 if c["alerte"] else 0
     if devis is None:
         for l in res["lignes"]:
             l["devis"], l["ecart"] = None, False
