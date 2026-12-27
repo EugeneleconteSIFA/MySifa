@@ -17,7 +17,8 @@ Ce que le test garde :
 - la fenêtre « 7 derniers jours ouvrés » lue dans le calendrier du planning ;
 - le croisement compteur / MyStock qui SIGNALE l'écart réel de ce dossier
   (29 395 m au compteur, 23 885 m déstockés après relecture) ;
-- un créneau sans devis, ou sans montants lus, rend un état explicite.
+- sans devis fiable (absent, à valider, illisible, au mauvais prix), le réel se
+  calcule quand même et rien ne se compare ; sans mesure, un état explicite.
 
 Lancer : python3 tests/test_rentabilite_reel.py
 """
@@ -312,7 +313,7 @@ for _ in range(200):
 with get_db() as conn:
     check("un classeur illisible n'est pas relu sans fin", rr.montants_a_lire(conn) == [])
     ill = fiche_rentabilite(conn, 708)
-    check("et la fiche dit pourquoi", ill["etat"] == "sans_chiffrage" and ill["message"].startswith("Montants du devis illisibles."), ill)
+    check("et la fiche dit pourquoi", ill["devis_etat"] == "illisible" and "Montants du devis illisibles." in ill["devis_raison"] and not ill["a_lire"], ill)
     conn.execute("DELETE FROM rent_links WHERE planning_entry_id=708")
     for t in ("devis_chiffrage WHERE devis_id", "devis WHERE id"):
         conn.execute(f"DELETE FROM {t} IN (20,21,22,23)")
@@ -320,10 +321,56 @@ with get_db() as conn:
 
 print("3. États explicites")
 with get_db() as conn:
-    check("créneau sans devis", fiche_rentabilite(conn, 708)["etat"] == "sans_devis")
+    vide = fiche_rentabilite(conn, 708)
+    check("ni devis ni mesure : rien à calculer", (vide["etat"], vide["devis_etat"]) == ("sans_mesure", "aucun"), vide)
+
+    # ── Le réel sans devis fiable ────────────────────────────────
+    ref = fiche_rentabilite(conn, 707)
+    CH = devis_chiffrage.CHAMPS_CHIFFRAGE
+    for i in range(20):
+        conn.execute("INSERT INTO devis (id, filename, imported_at) VALUES (?, 'x.xlsx', '2026-01-01')", (900 + i,))
+        devis_chiffrage.enregistrer(conn, 900 + i, {"valeurs": {**{c: None for c in CH}, "prix_vente": 1000.0, "cout_outil": 5.0,
+                                    "cout_emballage": 20.0, "cout_transport": 30.0}, "sources": {}, "erreurs": []})
+
+    def sans(sql, *args):
+        conn.execute("SAVEPOINT essai")
+        conn.execute(sql, args)
+        fiche = fiche_rentabilite(conn, 707)
+        conn.execute("ROLLBACK TO essai")
+        return fiche
+    f = sans("DELETE FROM rent_links WHERE planning_entry_id=707")
+    V = {l["cle"]: l for l in f["verification"]["lignes"]}
+    check("sans devis : complet, jugé sur le réel", (f["etat"], f["devis_etat"]) == ("complet", "aucun") and f["verdict"]["global"], (f["etat"], f["raisons"]))
+    check("même prix, même matière, mêmes heures qu'avec le devis",
+          V["prix_vente"]["reel"] == 6756 and f["reel"]["cout_matiere"]["probable"] == ref["reel"]["cout_matiere"]["probable"]
+          and f["reel"]["heures"] == ref["reel"]["heures"], f["reel"])
+    check("poste non mesuré : sa part habituelle du prix", V["cout_transport"]["reel"] == round(6756 * 20 * 30 / 20746, 2)
+          or abs(V["cout_transport"]["reel"] - 6756 * (20 * 30 + 180) / (20 * 1000 + 6756)) < 0.01, V["cout_transport"])
+    check("… et dit estimé ; l'emballage mesuré le reste", V["cout_transport"]["nature"] == "estime"
+          and V["cout_emballage"]["nature"] == "mesure" and V["cout_emballage"]["reel"] == ref["verification"]["lignes"][5]["reel"], V)
+    check("rien ne se compare", not f["comparaison"] and not f["parametres"] and not f["cascade_marge"] and not f["devis_calcul"]
+          and all(l["devis"] is None for l in f["verification"]["lignes"]) and f["agregat"]["devis_id"] is None, f["verification"])
+    check("prix − postes = marge", abs(V["prix_vente"]["reel"] - sum(l["reel"] for c, l in V.items() if c.startswith("cout_") and c != "cout_horaire")
+                                      - V["marge_brute"]["reel"]) < 0.02, V["marge_brute"])
+    f = sans("UPDATE rent_links SET origine='auto', valide_at=NULL WHERE planning_entry_id=707")
+    check("devis proposé, pas validé : le réel seul", (f["etat"], f["devis_etat"]) == ("complet", "propose"), f["etat"])
+    f = sans("UPDATE devis_chiffrage SET prix_vente = prix_vente * 2 WHERE devis_id=10")
+    check("devis au mauvais prix : écarté, le dossier reste complet",
+          (f["etat"], f["devis_etat"]) == ("complet", "prix") and f["prix_devis"]["alerte"] and not f["raisons"], (f["etat"], f["raisons"]))
+    check("… et sa marge ne vient pas de lui", abs(f["reel"]["mb_pct"]["probable"] - ref["reel"]["mb_pct"]["probable"]) < 3, f["reel"]["mb_pct"])
+    f = sans("DELETE FROM devis_chiffrage WHERE devis_id=10")
+    check("devis sans montants lus : le réel seul", (f["etat"], f["devis_etat"]) == ("complet", "illisible"), f["etat"])
+    conn.execute("SAVEPOINT essai")
+    conn.execute("DELETE FROM rent_links WHERE planning_entry_id=707")
+    conn.execute("DELETE FROM mp_mouvements WHERE planning_entry_id=707")
+    f = fiche_rentabilite(conn, 707)
+    check("sans devis ni matière déstockée : pas de résultat inventé", f["etat"] == "sans_mesure" and f["manque"] == ["matière déstockée"], f)
+    conn.execute("ROLLBACK TO essai")
+    conn.rollback()
     conn.execute("DELETE FROM devis_chiffrage WHERE devis_id=10")
     conn.commit()
-    check("devis sans montants lus", fiche_rentabilite(conn, 707)["etat"] == "sans_chiffrage")
+    from app.services.rentabilite_sans_devis import quantite_douteuse   # noqa: E402
+    check("quantité loin de l'OF", quantite_douteuse(1.8, 1800000, 3) and not quantite_douteuse(900000, 1800000, 3) and not quantite_douteuse(5, 0, 3))
     try:
         fiche_rentabilite(conn, 99999)
         check("créneau inconnu : LookupError", False)
@@ -503,31 +550,28 @@ with get_db() as conn:
                              dossier(2, 1500, 3000, 1.0, "2026-11-20", etat="provisoire")], seuils)
 check("un dossier non facturé : commande provisoire", cs[0]["etat"] == "provisoire" and cs[0]["manque"] == ["facture"], cs[0]["etat"])
 
-# ── Commande incomplète : un dossier sans devis validé ───────────
-from app.services.rentabilite_reel import dossiers_sans_devis, marquer_incompletes  # noqa: E402
+# ── Commande dont un dossier n'a pas de devis, ou rien de mesurable ──
+from app.services.rentabilite_reel import lancements  # noqa: E402
+
+
+def hors(ref, date, cle="9932856"):
+    return {"planning_entry_id": 99, "commande": cle, "reference": ref, "date": date, "etat": "sans_mesure",
+            "devis_etat": "aucun", "manque": ["matière déstockée"]}
+
+
+deux = lambda e: [dossier(1, 1200, 3000, 4.0, "2026-11-19"), {**dossier(2, 1500, 3000, 1.0, "2026-11-20"), "devis_etat": e}]  # noqa: E731
 with get_db() as conn:
-    ids = []
-    for ref, statut in (("Marché 798 - L2", "termine"), ("Marché 798- L4", "termine"), ("Marché 798- L5", "attente"), ("Marché 799 - L1", "termine")):
-        ids.append(conn.execute("INSERT INTO planning_entries (machine_id, position, reference, client, duree_heures, statut, planned_end) "
-                                "VALUES (1, 900, ?, 'X', 8, ?, '2026-12-23T07:52:00')", (ref, statut)).lastrowid)
-    conn.execute("INSERT INTO rent_links (planning_entry_id, devis_id, updated_at, origine) VALUES (?, 10, '2026-12-23', 'auto')", (ids[0],))
-    sd = dossiers_sans_devis(conn, [{"commande": "marché 798"}])
-    conn.execute("UPDATE rent_links SET valide_at='2026-12-23' WHERE planning_entry_id=?", (ids[0],))
-    sd2 = dossiers_sans_devis(conn, [{"commande": "marché 798"}])
-    conn.rollback()
-check("devis proposé ou absent : dossiers manquants de la commande",
-      {m["reference"]: m["propose"] for m in sd.get("marché 798", [])} == {"Marché 798 - L2": True, "Marché 798- L4": False} and len(sd) == 1, sd)
-check("devis validé : plus manquant", [m["reference"] for m in sd2["marché 798"]] == ["Marché 798- L4"], sd2)
-cs = [{"commande": "marché 798", "etat": "complet", "manque": [], "date": "2026-12-23"},
-      {"commande": "marché 798", "etat": "a_verifier", "manque": [], "date": "2026-12-23"},
-      {"commande": "autre", "etat": "complet", "manque": []}]
-marquer_incompletes(cs, sd)
-check("commande incomplète : provisoire, et ce qui manque est dit",
-      cs[0]["etat"] == "provisoire" and "Marché 798 - L2" in cs[0]["manque"][0] and cs[1]["etat"] == "a_verifier", cs)
-vieux = [{"commande": "marché 798", "etat": "complet", "manque": [], "date": "2025-11-20"}]
-marquer_incompletes(vieux, sd)
-check("même nom un an plus tôt : autre lancement", vieux[0]["etat"] == "complet" and not vieux[0]["sans_devis"], vieux)
-check("commande entière : inchangée", cs[2]["etat"] == "complet" and cs[2]["sans_devis"] == [], cs[2])
+    mixte = par_commande(conn, deux("propose"), seuils)[0]
+    trou = par_commande(conn, [dossier(1, 1200, 3000, 4.0, "2026-11-19"), hors("9932856 - L2", "2026-11-20")], seuils)[0]
+    rien = par_commande(conn, [hors("9932856 - L2", "2026-11-20")], seuils)
+check("un dossier sans devis fiable : commande complète, sans comparaison", mixte["etat"] == "complet" and mixte["devis_etat"] == "propose"
+      and mixte["devis_mb_pct"] is None and not mixte["cascade_marge"] and abs(mixte["mb_pct"]["probable"] - 45) < 0.01, mixte)
+check("un dossier impossible à mesurer : provisoire, et dit", trou["etat"] == "provisoire"
+      and [m["reference"] for m in trou["hors_calcul"]] == ["9932856 - L2"] and "9932856 - L2" in trou["manque"][0], trou)
+check("rien de mesurable : pas de ligne", rien == [])
+check("même nom un an plus tôt : autre lancement", [len(g) for g in lancements("stock 1153/0027", [
+    {"date": "2026-12-23"}, {"date": "2025-11-20"}, {"date": "2026-12-10"}])] == [1, 2])
+check("un numéro de commande reste un seul lancement", len(lancements("9932856", [{"date": "2025-11-20"}, {"date": "2026-12-10"}])) == 1)
 
 # ── Facturé plus que produit : le surplus vient du stock ─────────────
 # 9932659 (Kiabi) : 476 000 ex produits, facture 26110065 de 1 200 000 ex à

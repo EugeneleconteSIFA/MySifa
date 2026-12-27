@@ -11979,7 +11979,8 @@ async function ouvrirRattachementModal(entryId, file){
   // Rattachement validé : la fiche rentabilité (devisé contre réel, en
   // fourchettes) se lit sous le devis. Calcul serveur, dessin dans
   // mysifa_rent_fiche.js — la fenêtre garde son adresse `rattachement`.
-  if(etat === 'vert' && window.MySifaRentFiche){
+  // Sans devis validé, un dossier terminé montre quand même son résultat réel.
+  if((etat === 'vert' || entree.statut === 'termine') && window.MySifaRentFiche){
     const zoneFiche = h('div',{className:'rent-fiche-zone'});
     corps.appendChild(zoneFiche);
     window.MySifaRentFiche.monter(zoneFiche, entryId, choisir);

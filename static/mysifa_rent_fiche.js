@@ -229,6 +229,15 @@
     return p;
   }
 
+  // Le réel se lit seul : la phrase dit pourquoi rien ne se compare.
+  function sansComparaison(f) {
+    if (!f.devis_raison) return null;
+    var p = el('p', 'rf-bilan');
+    p.appendChild(el('b', '', 'Résultat réel, sans comparaison au devis'));
+    p.appendChild(document.createTextNode('.' + (f.devis_etat === 'prix' ? '' : ' ' + f.devis_raison)));
+    return p;
+  }
+
   function comparaison(f) {
     var groupes = (f.comparaison || {}).groupes || [];
     if (!groupes.length) return null;
@@ -343,8 +352,9 @@
     return wrap;
   }
 
-  function calculPose(v) {
-    return tableau([['', ''], ['Devis', 'rf-num'], ['Réel', 'rf-num rf-reel'], ['D\'où vient le réel', 'rf-muted']],
+  function calculPose(v, avecDevis) {
+    var sauf = function (t) { return avecDevis ? t : t.filter(function (_, i) { return i !== 1; }); };
+    return tableau(sauf([['', ''], ['Devis', 'rf-num'], ['Réel', 'rf-num rf-reel'], ['D\'où vient le réel', 'rf-muted']]),
       (v.lignes || []).map(function (l) {
         var nom = el('span', '', (l.signe ? l.signe + ' ' : '') + l.libelle);
         var devis = el('span', '', euros(l.devis, l));
@@ -356,7 +366,7 @@
         var source = el('span', '');
         if (NATURES[l.nature]) source.appendChild(el('span', 'rf-nature rf-' + NATURES[l.nature].cls, NATURES[l.nature].lib));
         source.appendChild(document.createTextNode(l.source || ''));
-        return {cls: l.signe === '=' ? 'rf-total' : '', cases: [nom, devis, euros(l.reel, l), source]};
+        return {cls: l.signe === '=' ? 'rf-total' : '', cases: sauf([nom, devis, euros(l.reel, l), source])};
       }), 'rf-pose');
   }
 
@@ -383,11 +393,12 @@
     bloc.appendChild(corps);
 
     var entete = el('div', 'rf-verif-devis');
-    entete.appendChild(el('span', 'rf-verif-fichier', (f.devis || {}).fichier || 'Devis'));
+    entete.appendChild(el('span', 'rf-verif-fichier', f.devis_etat === 'ok' ? f.devis.fichier || 'Devis'
+      : f.devis ? 'Devis écarté du calcul : ' + (f.devis.fichier || '') : 'Aucun devis'));
     var lien = lienExcel(f.devis);
     if (lien) entete.appendChild(lien);
     corps.appendChild(entete);
-    corps.appendChild(calculPose(v));
+    corps.appendChild(calculPose(v, f.devis_etat === 'ok'));
     if ((v.notes || []).length) {
       var ul = el('ul', 'rf-notes');
       v.notes.forEach(function (n) { ul.appendChild(el('li', '', n)); });
@@ -513,7 +524,7 @@
   // ── Fiche ──────────────────────────────────────────────────────────
   function dessiner(f, choisirDevis) {
     var racine = el('div', 'rf-fiche');
-    if (!f || f.etat === 'sans_devis' || f.etat === 'sans_chiffrage' || f.etat === 'sans_mesure') {
+    if (!f || f.etat === 'sans_mesure') {
       racine.appendChild(el('div', 'rf-vide', (f && f.message) || 'Rentabilité non disponible.'));
       var seul = f && lienExcel(f.devis);
       if (seul) racine.appendChild(el('div', 'rf-verif-devis')).appendChild(seul);
@@ -544,7 +555,7 @@
     }
     racine.appendChild(tete);
 
-    var b = bilan(f);
+    var b = bilan(f) || sansComparaison(f);
     // Un autre devis que le bon fausse tout ce qui suit : cela se lit d'abord.
     if (f.prix_devis && f.prix_devis.alerte) racine.appendChild(alertePrix(f.prix_devis, choisirDevis));
     if (b) racine.appendChild(b);

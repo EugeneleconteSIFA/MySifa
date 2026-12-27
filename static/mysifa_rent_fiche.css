@@ -425,3 +425,5 @@
 .rv-devis button { align-self: flex-start; margin-top: auto; }
 .rv-rien { padding: 24px; text-align: center; color: var(--text2); border: 1px dashed var(--border); border-radius: 12px; margin-bottom: 12px; }
 @media (max-width: 700px) { .rv-choix { grid-template-columns: minmax(0, 1fr); } .rv-prix { text-align: left; } }
+/* Dossiers terminés que rien ne permet de mesurer : dits sous la liste. */
+.rt-note-liste { padding: 12px 16px; font-size: 13px; line-height: 1.5; color: var(--text2); border-top: 1px solid var(--border); }
