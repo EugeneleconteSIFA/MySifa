@@ -405,3 +405,23 @@
 .rt-temps > .rt-legende { margin: 2px 0 10px; }
 .rt-ligne-hors .rt-hors-note { grid-column: 2 / 4; font-size: 13px; color: var(--text2); }
 @media (max-width: 700px) { .rt-ligne-hors .rt-hors-note { grid-column: 1 / -1; } }
+/* Rentabilité › Devis à revoir */
+.rv-intro { margin: 0 0 12px; font-size: 13px; color: var(--text2); }
+.rv-filtres { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.rv-carte { background: var(--card); border: 1px solid var(--rt-trait, var(--border)); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+.rv-tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin-bottom: 12px; }
+.rv-qui { display: grid; gap: 2px; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--text); cursor: pointer; min-width: 0; }
+.rv-qui:hover b { color: var(--accent); }
+.rv-qui:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rv-qui span { font-size: 13px; color: var(--text2); }
+.rv-prix { display: grid; gap: 2px; text-align: right; font-size: 14px; color: var(--text); font-variant-numeric: tabular-nums; }
+.rv-ecart { font-size: 13px; font-weight: 700; color: var(--danger); }
+.rv-choix { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rv-devis { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--rt-trait, var(--border)); border-radius: 10px; min-width: 0; }
+.rv-devis.is-trouve { border-color: var(--success); background: var(--success-bg); }
+.rv-devis.is-vide { border-style: dashed; }
+.rv-devis-tete { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; color: var(--text); }
+.rv-devis-nom { font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.rv-devis button { align-self: flex-start; margin-top: auto; }
+.rv-rien { padding: 24px; text-align: center; color: var(--text2); border: 1px dashed var(--border); border-radius: 12px; margin-bottom: 12px; }
+@media (max-width: 700px) { .rv-choix { grid-template-columns: minmax(0, 1fr); } .rv-prix { text-align: left; } }

@@ -231,6 +231,7 @@
     rentTdbEcart: '',
     // Filtre de la file de travail : a_lier | comparables | tous.
     rentFiltre: 'a_lier',
+    rentRevoirFiltre: 'tous',
     // Tri de la liste des dossiers : colonne + sens, poses par l'en-tete.
     // Par defaut le debut de production le plus recent — l'ordre dans lequel
     // on rattache les devis.
@@ -297,7 +298,7 @@
     of:['of','pending','sansof'],
     fiches:['liste','orphelines'],
     traceabilite:['dossiers','traceur'],
-    rentabilite:['tableau','dossiers','pilotage','devis'],
+    rentabilite:['tableau','dossiers','pilotage','devis','revoir'],
     scans:['scannes','attendus','rattacher']
   };
   var _SOUS_CHAMP={production:'subPage',of:'ofSubTab',fiches:'fichesSubTab',traceabilite:'tracaSubTab',rentabilite:'rentSubTab',scans:'scansSous'};
@@ -416,6 +417,8 @@
         var rt=S.rentTri||{};
         if(rt.champ&&!(rt.champ==='debut'&&rt.sens==='desc')){ p.tri=rt.champ; p.sens=rt.sens||'asc'; }
         if(S.rentSelEntryId){ p.entree=S.rentSelEntryId; nav+='/entree:'+S.rentSelEntryId; }
+      }else if(rs==='revoir'){
+        if(S.rentRevoirFiltre&&S.rentRevoirFiltre!=='tous') p.filtre=S.rentRevoirFiltre;
       }else if(rs==='pilotage'){
         // Machine : seulement si choisie (le défaut est calculé, la machine
         // qui a le plus à lier). Semaine : seulement si ce n'est pas l'actuelle.
@@ -733,6 +736,8 @@
         S.rentTdbClient=(tc.length<=120&&!/[\u0000-\u001f<>]/.test(tc))?tc:'';
         S.rentTdbEcart=u.get('ecart','',['','moins','plus']);
         S.rentTdbTri=u.get('tri','date',['statut','ecart_marge','ecart_heure','date']);
+      }else if(S.rentSubTab==='revoir'){
+        S.rentRevoirFiltre=u.get('filtre','tous',['tous','trouve','chercher','confirmes']);
       }else if(S.rentSubTab==='pilotage'){
         S.rentPilotMachine=u.get('machine',null);
         S.rentPilotSemaines=Number(u.get('semaines','2',['1','2','4']));
@@ -10852,6 +10857,7 @@ async function rentSaveLinks(entryId, devis_id, no_dossiers){
   set({rentLinksById:{...mp,[entryId]:{devis_id:devis_id||null,
     no_dossiers:no_dossiers||[], origine:'manuel',
     valide_at:new Date().toISOString(), motif:'', score:null}}});
+  if(window.MySifaRentRevoir) window.MySifaRentRevoir.oublier();
   toast('Liaisons enregistrées');
 }
 
@@ -11000,6 +11006,7 @@ function renderRentabilite(){
       {key:'tableau',  label:'Tableau de bord', icon:'bar-chart-2'},
       {key:'pilotage', label:'Pilotage', icon:'trending-up'},
       {key:'devis',    label:'Devis',    icon:'file'},
+      {key:'revoir',   label:'Devis à revoir', icon:'alert-triangle'},
       {key:'dossiers', label:'Dossiers', icon:'layers'},
     ].map(t=>h('button',{
       type:'button', role:'tab',
@@ -11011,14 +11018,54 @@ function renderRentabilite(){
       // dans le Pilotage.
       (t.key==='pilotage' && isSuperAdmin(S.user) && Number(S.devisATraiterCount||0)>0)
         ? rentPastilleNav(Number(S.devisATraiterCount), Number(S.devisATraiterCount)+' dossiers à venir sans devis')
+        : (t.key==='revoir' && Number(S.rentRevoirNb||0)>0)
+        ? rentPastilleNav(Number(S.rentRevoirNb), S.rentRevoirNb+' rattachements au mauvais prix')
         : null))
   );
 
   const contenu = sub==='tableau'  ? renderRentTableau()
                 : sub==='pilotage' ? renderRentPilotage()
                 : sub==='devis'    ? renderRentDevis()
+                : sub==='revoir'   ? renderRentRevoir()
                 :                    renderRentDossiers();
   return h('div',null, subNav, contenu);
+}
+
+// ── Sous-onglet Devis à revoir ───────────────────────────────────
+// Dessin dans mysifa_rent_revoir.js. Changer de devis ou confirmer un prix
+// vide son cache : la liste se relit au rendu suivant.
+function renderRentRevoir(){
+  const zone = h('div',{className:'rent-tableau'});
+  if(!window.MySifaRentRevoir) return zone;
+  const fait = async (action, message) => {
+    try{ await action(); }catch(e){ toast(e.message, 'error'); throw e; }
+    window.MySifaRentRevoir.oublier();
+    toast(message);
+    set({});
+  };
+  const ouvrir = async id => {
+    if(!S.rentLinksCharges) await loadRentLinks();
+    ouvrirRattachementModal(Number(id));
+  };
+  window.MySifaRentRevoir.monter(zone, {
+    filtre: S.rentRevoirFiltre || 'tous',
+    surFiltre: f => set({rentRevoirFiltre:f}),
+    surNombre: n => { if(n !== S.rentRevoirNb) set({rentRevoirNb:n}); },
+    ouvrir,
+    prendre: (id, devisId) => fait(async () => {
+      // Les dossiers de production liés sont réenregistrés avec le devis.
+      if(!S.rentLinksCharges) await loadRentLinks();
+      await rentSaveLinks(id, devisId, ((S.rentLinksById || {})[id] || {}).no_dossiers || []);
+    }, 'Devis remplacé.'),
+    confirmer: (id, prix) => fait(() => rentConfirmerPrix(id, prix), 'Devis confirmé à ce prix.'),
+    annuler: id => fait(() => rentConfirmerPrix(id, null), 'Dossier remis à revoir.'),
+  });
+  return zone;
+}
+
+function rentConfirmerPrix(entryId, prix){
+  return api('/api/rentabilite/links/' + entryId + '/prix-confirme', {method:'PUT',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({prix})});
 }
 
 // ── Sous-onglet Tableau de bord ──────────────────────────────────
@@ -11447,12 +11494,14 @@ async function rentRapprochementAuto(){
 
 async function rentValiderLien(entryId){
   await api('/api/rentabilite/links/' + entryId + '/valider', {method:'POST'});
+  if(window.MySifaRentRevoir) window.MySifaRentRevoir.oublier();
   await loadRentLinks();
   toast('Rattachement confirmé.');
 }
 
 async function rentRejeterLien(entryId){
   await api('/api/rentabilite/links/' + entryId, {method:'DELETE'});
+  if(window.MySifaRentRevoir) window.MySifaRentRevoir.oublier();
   await loadRentLinks();
   toast('Rattachement retiré.');
 }
@@ -11857,9 +11906,13 @@ async function ouvrirRattachementModal(entryId, file){
      Rejeter à droite du libellé. Posés dessous, ils collaient au bandeau et
      se lisaient comme une seconde rangée sans rapport (retour du 15/10/2026). */
   const actionsHaut = [];
+  let prixVu = null;
   if(etat === 'orange'){
     actionsHaut.push(h('button',{type:'button',className:'btn-sm',onClick:async()=>{
-      await rentValiderLien(entryId); await relancer();
+      await rentValiderLien(entryId);
+      // « Confirmer quand même » : le prix différent a été vu, il ne se redemande pas.
+      if(prixVu != null) await rentConfirmerPrix(entryId, prixVu);
+      await relancer();
     }}, iconEl('check-circle',13), ' Confirmer'));
     actionsHaut.push(h('button',{type:'button',className:'btn-danger',onClick:async()=>{
       await rentRejeterLien(entryId); await relancer();
@@ -11911,7 +11964,7 @@ async function ouvrirRattachementModal(entryId, file){
     if(etat === 'vert' || !(r.prix || {}).alerte || !window.MySifaRentFiche) return;
     zonePrix.append(window.MySifaRentFiche.alertePrix(r.prix, choisir));
     const ok = bandeau.querySelector('.rent-lier-actions .btn-sm');
-    if(ok) ok.lastChild.textContent = ' Confirmer quand même';
+    if(ok){ ok.lastChild.textContent = ' Confirmer quand même'; prixVu = r.prix.prix; }
   }) : null;
   if(etat === 'vert' && window.MySifaRentFiche){
     corps.appendChild(rentDevisRattache(lien, selecteur, carac, bandeau));

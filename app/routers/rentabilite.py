@@ -587,6 +587,9 @@ async def put_links(planning_entry_id: int, request: Request):
             if not dv:
                 raise HTTPException(404, "Devis introuvable")
 
+            devis_id = int(devis_id)
+        avant = conn.execute("SELECT devis_id FROM rent_links WHERE planning_entry_id=?", (planning_entry_id,)).fetchone()
+
         # Une liaison posée depuis l'écran est, par construction, une décision
         # humaine : elle naît validée. C'est ce qui la distingue d'une
         # proposition du moteur, qui attend d'être confirmée.
@@ -611,6 +614,10 @@ async def put_links(planning_entry_id: int, request: Request):
                      SET devis_id=excluded.devis_id, updated_at=excluded.updated_at""",
                 (planning_entry_id, int(devis_id) if devis_id is not None else None, now),
             )
+        # Un prix confirmé l'a été pour CE devis.
+        if _colonne_prix_confirme(conn) and (not avant or avant["devis_id"] != devis_id):
+            conn.execute("UPDATE rent_links SET prix_confirme=NULL, prix_confirme_par=NULL, prix_confirme_at=NULL "
+                         "WHERE planning_entry_id=?", (planning_entry_id,))
         conn.execute("DELETE FROM rent_prod_links WHERE planning_entry_id=?", (planning_entry_id,))
         for dos in no_dossiers:
             conn.execute(
@@ -618,6 +625,8 @@ async def put_links(planning_entry_id: int, request: Request):
                 (planning_entry_id, dos),
             )
         conn.commit()
+    from app.services.rentabilite_reel import oublier_fiche
+    oublier_fiche(planning_entry_id)
     return {"success": True}
 
 
@@ -915,6 +924,47 @@ def valider_lien(planning_entry_id: int, request: Request):
         )
         conn.commit()
     return {"success": True, "valide_at": now}
+
+
+def _colonne_prix_confirme(conn) -> bool:
+    return "prix_confirme" in {r[1] for r in conn.execute("PRAGMA table_info(rent_links)").fetchall()}
+
+
+@router.get("/api/rentabilite/devis-a-revoir")
+def devis_a_revoir(request: Request):
+    """Les rattachements validés dont le prix vendu n'est pas celui du devis."""
+    require_rentabilite(request)
+    from app.services.rentabilite_prix import a_revoir
+    with get_db() as conn:
+        return a_revoir(conn)
+
+
+@router.put("/api/rentabilite/links/{planning_entry_id}/prix-confirme")
+async def confirmer_prix(planning_entry_id: int, request: Request):
+    """« C'est le bon devis » : `{prix}` vu à l'écran, ou null pour remettre à revoir."""
+    user = require_rentabilite(request)
+    prix = (await request.json()).get("prix")
+    if prix is not None:
+        try:
+            prix = float(prix)
+        except (TypeError, ValueError):
+            prix = 0.0
+        if not 0 < prix < 1e6:
+            raise HTTPException(400, "Prix invalide — un montant en euros au mille est attendu.")
+    with get_db() as conn:
+        if not _colonne_prix_confirme(conn):
+            raise HTTPException(409, "Migration du prix confirmé non appliquée.")
+        n = conn.execute(
+            "UPDATE rent_links SET prix_confirme=?, prix_confirme_par=?, prix_confirme_at=? "
+            "WHERE planning_entry_id=? AND devis_id IS NOT NULL",
+            (prix, user.get("email", "") if prix else None, datetime.now().isoformat() if prix else None,
+             planning_entry_id)).rowcount
+        if not n:
+            raise HTTPException(404, "Aucun devis rattaché à ce dossier")
+        conn.commit()
+    from app.services.rentabilite_reel import oublier_fiche
+    oublier_fiche(planning_entry_id)
+    return {"success": True}
 
 
 def _colonnes_palier(conn) -> bool:
