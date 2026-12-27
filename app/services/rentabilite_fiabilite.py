@@ -174,6 +174,33 @@ def sessions_saisies(conn, dossiers: list[str]) -> list[dict]:
     return out
 
 
+def arbitrer_impossible(sessions: list[dict], ex_par_metre: float, total: float, qte_of: float) -> dict:
+    """Étiquettes et compteur se contredisent : lequel croire ? L'OF tranche.
+
+    « 9 450 000 ex » pour 5 059 m sur un OF de 452 000 : la quantité est fausse,
+    la fin de production fautive est estimée au compteur. « 256 000 ex » pour
+    58 m sur un OF de 256 000 : c'est le compteur. Sans OF, ou si rien ne s'en
+    approche, on ne tranche pas.
+
+    Rend `{qte, estimees: [{dossier, date, qte, ml, estime}], compteur_faux}`."""
+    neutre = {"qte": total, "estimees": [], "compteur_faux": False}
+    if qte_of <= 0 or total <= 0 or ex_par_metre <= 0:
+        return neutre
+    estime, estimees = 0.0, []
+    for s in sessions:
+        q, au_compteur = float(s.get("qte") or 0), ex_par_metre * max(float(s.get("ml") or 0), 0.0)
+        if q > QUANTITE_IMPOSSIBLE * au_compteur > 0:
+            arrondi = float(round(au_compteur, -3) if au_compteur >= 10000 else round(au_compteur))
+            estimees.append({"dossier": s.get("dossier"), "date": s.get("date"), "qte": q,
+                             "ml": s.get("ml"), "estime": arrondi})
+            q = arrondi
+        estime += q
+    ecart = lambda x: abs(math.log(x / qte_of)) if x > 0 else math.inf
+    if estimees and ecart(estime) < ecart(total):
+        return {"qte": estime, "estimees": estimees, "compteur_faux": False}
+    return {**neutre, "compteur_faux": ecart(total) <= math.log(2)}
+
+
 def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of: float = 0.0) -> dict:
     """`qte_stats` (le chiffre de MyProd), corrigée des saisies en cumul."""
     try:
@@ -189,8 +216,12 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
         cumuls += r["cumuls"]
         impossible = impossible or r["impossible"]
     corrigee = bool(cumuls) and 0 < total < qte_stats
-    return {"qte": total if corrigee else qte_stats, "saisie": qte_stats,
-            "cumuls": cumuls if corrigee else [], "impossible": impossible}
+    out = {"qte": total if corrigee else qte_stats, "saisie": qte_stats,
+           "cumuls": cumuls if corrigee else [], "impossible": impossible,
+           "estimees": [], "compteur_faux": False}
+    if impossible and not corrigee:
+        out.update(arbitrer_impossible(sessions, epm, qte_stats, qte_of))
+    return out
 
 
 # ── 3. Palier de prix ─────────────────────────────────────────────

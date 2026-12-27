@@ -68,6 +68,47 @@ def temps_par_dossier(dossiers: list[str], lire) -> list[dict]:
     return out
 
 
+def recap_production(conn, dossiers: list[str], estimees: list[dict]) -> dict:
+    """Le bref de la production : qui, quand, combien de temps, quels arrêts.
+
+    Un passage = un début (01) à une fin (89) par un opérateur. Mêmes chiffres
+    que MyProd : c'est son code qui les calcule."""
+    from app.routers.besoins_matieres import _saisies_dossier
+    from app.services import dossier_stats
+    passages, arrets, presents, reste = [], {}, [], list(estimees or [])
+    for no in dossiers:
+        lignes = _saisies_dossier(conn, no)
+        if not lignes:
+            continue
+        presents.append(no)
+        temps = [t for t in dossier_stats.compute_dossier_times([dict(r) for r in lignes])
+                 if str(t.get("no_dossier") or "").strip() == str(no).strip()]
+        for t in dossier_stats._enrich_metrage(lignes, temps):
+            jour, qte = str(t.get("debut_ts") or "")[:10], _f(t.get("etiquettes"))
+            fin = str(t.get("fin_ts") or "")[:10]
+            faux = next((e for e in reste if e["dossier"] == no and e["date"] in (jour, fin)
+                         and abs(e["qte"] - qte) < 1), None)
+            if faux:
+                reste.remove(faux)
+            passages.append({
+                "dossier": no, "debut": str(t.get("debut_ts") or "")[:16], "fin": str(t.get("fin_ts") or "")[:16],
+                "machine": t.get("machine") or "", "operateur": dossier_stats._clean_operateur(str(t.get("operateur") or "?")),
+                "calage_mn": round(_f(t.get("temps_calage_min")), 1), "production_mn": round(_f(t.get("temps_prod_min")), 1),
+                "arret_mn": round(_f(t.get("temps_arret_min")), 1), "nettoyage_mn": round(_f(t.get("temps_nettoyage_min")), 1),
+                "duree_mn": round(_f(t.get("temps_total_calage_min")) or _f(t.get("temps_total_min")), 1),
+                "metrage_ml": round(_f(t.get("metrage_m"))), "qte": round(qte),
+                "estime": faux["estime"] if faux else None})
+        for o in dossier_stats._by_operation(lignes):
+            if o["category"] in ("arret", "nettoyage") and _f(o["minutes"]) >= 1:
+                nom = str(o["label"]).split(" - ", 1)[-1]
+                a = arrets.setdefault(nom, {"libelle": nom, "minutes": 0.0, "fois": 0})
+                a["minutes"] += _f(o["minutes"])
+                a["fois"] += int(o["count"])
+    passages.sort(key=lambda p: p["debut"])
+    return {"dossiers": presents, "passages": passages,
+            "arrets": sorted(({**a, "minutes": round(a["minutes"], 1)} for a in arrets.values()), key=lambda a: -a["minutes"])}
+
+
 def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devis: float, qte_prod: float,
                laize_devis, prix_m2_devis, prix_vente: float, source_pv: str, nature_pv: str,
                surface_m2: float, prix_m2: float, source_matiere: str, matiere_mesuree: bool,
@@ -127,6 +168,9 @@ def construire(*, valeurs: dict, ramene: dict, sources: dict, k: float, qte_devi
         notes.append(f"Prix du devis : {_n(palier['prix_mille'], 2)} €/mille, celui de {_n(palier['quantite'])} ex "
                      f"({palier['raison']}). Les calculs de l'Excel sont faits à {_n(au_mille, 2)} €/mille pour "
                      f"{_n(qte_devis)} ex.")
+    for e in (quantite or {}).get("estimees") or []:
+        notes.append(f"Quantité : {_n(e['qte'])} ex saisis pour {_n(_f(e['ml']))} m, impossible. "
+                     f"{_n(e['estime'])} ex retenus, d'après le compteur et les poses du devis.")
     if (quantite or {}).get("cumuls"):
         notes.append(f"Quantité : {_n(quantite['qte'])} ex retenus. Les saisies additionnées donnent "
                      f"{_n(quantite['saisie'])} ex, une fin de production portant le total du dossier.")

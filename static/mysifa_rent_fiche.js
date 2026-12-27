@@ -348,6 +348,74 @@
     return bloc;
   }
 
+  // ── Production en bref ─────────────────────────────────────────────
+  // Qui, quand, combien de temps, quels arrêts : ce qu'il faut pour juger un
+  // chiffre surprenant sans quitter la fenêtre. Les saisies complètes sont
+  // dans la fenêtre Production de MyProd.
+  var PASSAGES_VISIBLES = 5;
+
+  function duree(mn) {
+    var m = Math.round(Number(mn) || 0), h = Math.floor(m / 60);
+    return h ? h + ' h ' + String(m % 60).padStart(2, '0') : m + ' min';
+  }
+  function somme(liste, cle) {
+    return liste.reduce(function (t, x) { return t + (Number(x[cle]) || 0); }, 0);
+  }
+
+  function production(f) {
+    var p = f.production, ps = (p && p.passages) || [];
+    if (!ps.length) return null;
+    var bloc = el('section', 'rf-prod');
+    var tete = bloc.appendChild(el('div', 'rf-prod-tete'));
+    tete.appendChild(el('span', 'rf-prod-titre', 'Production'));
+    if (typeof window.prodOuvrirProduction === 'function') {
+      p.dossiers.forEach(function (no) {
+        var b = el('button', 'btn-sec', p.dossiers.length > 1 ? 'Saisies ' + no : 'Voir les saisies');
+        b.type = 'button';
+        b.addEventListener('click', function () { window.prodOuvrirProduction(no); });
+        tete.appendChild(b);
+      });
+    }
+
+    var d = p.devis || {}, prod = somme(ps, 'production_mn'), ml = somme(ps, 'metrage_ml');
+    var chiffres = bloc.appendChild(el('dl', 'rf-prod-chiffres'));
+    function chiffre(lib, val, note, faux) {
+      var c = chiffres.appendChild(el('div', faux ? 'rf-prod-faux' : ''));
+      c.appendChild(el('dt', '', lib));
+      c.appendChild(el('dd', '', val));
+      if (note) c.appendChild(el('span', '', note));
+    }
+    chiffre('Calage', duree(somme(ps, 'calage_mn')), d.calage_mn ? 'devis ' + duree(d.calage_mn) : '');
+    chiffre('Production', duree(prod), d.production_mn ? 'devis ' + duree(d.production_mn) : '');
+    chiffre('Arrêts', duree(somme(ps, 'arret_mn') + somme(ps, 'nettoyage_mn')), 'nettoyage compris');
+    chiffre('Occupation machine', duree(somme(ps, 'duree_mn')), 'du début à la fin');
+    chiffre('Métrage', nb(ml) + ' m', prod > 0 && ml > 0 ? nb(ml / prod) + ' m/min' : '');
+    var estime = ps.some(function (x) { return x.estime != null; });
+    // La quantité du calcul ; les saisies additionnées quand elles diffèrent.
+    var saisi = somme(ps, 'qte');
+    chiffre('Étiquettes', nb(p.retenue),
+      [estime ? 'estimé' : Math.abs(saisi - p.retenue) > 1 ? 'saisi ' + nb(saisi) : '', p.of ? 'OF ' + nb(p.of) : ''].filter(Boolean).join(' · '), estime);
+
+    var plusieurs = p.dossiers.length > 1;
+    var t = tableau([['Passage', ''], ['Opérateur', ''], ['Calage', 'rf-num'], ['Production', 'rf-num'], ['Arrêts', 'rf-num'],
+      ['Métrage', 'rf-num'], ['Étiquettes', 'rf-num']], ps.map(function (x) {
+        var quand = x.debut.slice(8, 10) + '/' + x.debut.slice(5, 7) + ' ' + x.debut.slice(11, 16) + ' – ' + x.fin.slice(11, 16);
+        var q = el('span', '', nb(x.qte));
+        if (x.estime != null) infobulle(q, {titre: 'Quantité impossible',
+          note: nb(x.qte) + ' ex saisis pour ' + nb(x.metrage_ml) + ' m. ' + nb(x.estime) + ' ex retenus. À corriger dans MyProd.'});
+        return {cls: x.estime != null ? 'rf-modifie' : '', cases: [
+          (plusieurs ? x.dossier + ' · ' : '') + quand, x.operateur, duree(x.calage_mn), duree(x.production_mn),
+          duree(x.arret_mn + x.nettoyage_mn), nb(x.metrage_ml) + ' m', q]};
+      }));
+    bloc.appendChild(ps.length > PASSAGES_VISIBLES ? detail('Passages', ps.length, t) : t);
+    if ((p.arrets || []).length) {
+      bloc.appendChild(el('div', 'rf-detail-note', 'Arrêts : ' + p.arrets.map(function (a) {
+        return a.libelle + ' ' + duree(a.minutes) + (a.fois > 1 ? ' (' + a.fois + ' fois)' : '');
+      }).join(' · ')));
+    }
+    return bloc;
+  }
+
   // ── Fiche ──────────────────────────────────────────────────────────
   function dessiner(f) {
     var racine = el('div', 'rf-fiche');
@@ -360,7 +428,10 @@
 
     var tete = el('div', 'rf-tete');
     var v = VERDICT[(f.verdict || {}).global];
-    tete.appendChild(el('span', 'rf-verdict rf-' + (v ? v.cls : 'neutre'), v ? v.lib : 'Verdict non calculable'));
+    // Un résultat hors norme n'est ni réussi ni raté : il est faux.
+    if (!(f.hors_norme && f.hors_norme.length)) {
+      tete.appendChild(el('span', 'rf-verdict rf-' + (v ? v.cls : 'neutre'), v ? v.lib : 'Verdict non calculable'));
+    }
     if (f.etat === 'a_verifier') {
       tete.appendChild(infobulle(el('span', 'rf-etat rf-etat-bad', 'À vérifier'),
         (f.hors_norme && f.hors_norme.length)
@@ -397,6 +468,8 @@
     jauges.appendChild(jauge('Marge brute', r.mb_pct, d.mb_pct, s.mb_pct, '%', 1, 10));
     jauges.appendChild(jauge('Marge par heure machine', r.cout_horaire, d.cout_horaire, s.cout_horaire, '€/h', 0, 100, 0));
     racine.appendChild(jauges);
+    var prod = production(f);
+    if (prod) racine.appendChild(prod);
 
     if (f.redevise && Math.abs(f.redevise.non_refacture) >= 1) {
       racine.appendChild(el('div', 'rf-redevise',
