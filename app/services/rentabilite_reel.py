@@ -40,12 +40,13 @@ import re
 import sqlite3
 from typing import Optional
 
-from app.services import devis_chiffrage, rentabilite_fiabilite as fiab, rentabilite_parametres, rentabilite_verification
+from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
+from app.services import rentabilite_parametres, rentabilite_verification
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_paliers import paliers_du_devis
 from app.services.devis_prix_commande import marches
 from app.services.rentabilite_calcul import (
-    EntreesReelles, Fourchette, calcul_devis, calcul_reel, cascade_cout_horaire,
+    POSTES_DIRECTS, EntreesReelles, Fourchette, calcul_devis, calcul_reel, cascade_cout_horaire,
     cascade_marge, controler_devis, croiser_surfaces, redevise_laize, verdict,
 )
 
@@ -722,6 +723,9 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
             f"Devis à plusieurs prix : {prix} €/mille retenu, celui de {_milliers(palier['quantite'])} ex "
             f"({palier['raison']})."})
     if k != 1.0:
+        # Le devis se compare à CE dossier : son calage pèse sur 460 800 ex,
+        # pas sur les 4 960 000 chiffrés (96 €/h attendus, et non 380).
+        calc_d = calcul_devis(vr)
         alertes.append({"niveau": "info",
                         "message": f"Devis chiffré pour {_milliers(qte_devis)} ex, dossier de "
                                    f"{_milliers(qte_prod)} ex : montants du devis ramenés à cette quantité."})
@@ -864,6 +868,11 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
                sum(annexes[k].probable for k in ("outil", "encre", "cliche")), "€", "exact",
                "repris du devis · non mesuré"),
     ]
+    comparaison = rentabilite_comparaison.construire(
+        lignes, cascade_mb, cascade_eh, prorata=prorata, prix_vente=(_f(vr.get("prix_vente")), pv / prorata),
+        annexes=(sum(_f(vr.get(c)) for c in POSTES_DIRECTS if c != "cout_matiere"),
+                 sum(a.probable for a in annexes.values())))
+    comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(qte_devis, qte_prod)
 
     return {
         **tete,
@@ -895,6 +904,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True) -> dict
         "redevise": {"prix_vente": round(pv_redevise, 2),
                      "non_refacture": round(pv_redevise - _f(vr["prix_vente"]), 2)} if pv_redevise else None,
         "parametres": lignes,
+        "comparaison": comparaison,
         "consommations": conso,
         "verification": verification,
         "factures": (fact or {}).get("lignes", []),
@@ -1035,6 +1045,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "prix_vente": reel.get("prix_vente"),
         "devis_mb_pct": d.get("mb_pct"), "devis_cout_horaire": d.get("cout_horaire"),
         "devis_prix_vente": d.get("prix_vente"),
+        "devis_eloigne": (f.get("comparaison") or {}).get("eloigne"),
         "cascade_pv": (f.get("devis_ramene") or {}).get("prix_vente"),
         "modifies": [l["parametre"] for l in (f.get("parametres") or []) if l.get("modifie")],
         "cascade_marge": f.get("cascade_marge") or [],
@@ -1080,12 +1091,14 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
         if a.get("devis_id"):
             par_devis.setdefault(int(a["devis_id"]), []).append(a)
     pv = mb = h = 0.0
+    eloigne = None
     for did, lignes in par_devis.items():
         ch = devis_chiffrage.chiffrage_du_devis(conn, did)
         if not ch or ch["valeurs"].get("prix_vente") is None:
             return None
         qte = sum(_f(a["qte"]) for a in lignes)
         qd = _f(lignes[0]["qte_devis"])
+        eloigne = eloigne or rentabilite_comparaison.quantite_eloignee(qd, qte)
         k = (qte / qd) if (qd > 0 and qte > 0) else 1.0
         if 0.9 <= k <= 1.1:
             k = 1.0
@@ -1099,7 +1112,7 @@ def _devis_commande(conn, membres: list[dict]) -> Optional[dict]:
     if pv <= 0:
         return None
     return {"prix_vente": pv, "marge_brute": mb, "mb_pct": mb / pv * 100.0,
-            "cout_horaire": (mb / h) if h > 0 else None}
+            "cout_horaire": (mb / h) if h > 0 else None, "eloigne": eloigne}
 
 
 def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
@@ -1162,6 +1175,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "devis_mb_pct": round(dv["mb_pct"], 2) if dv else None,
             "devis_cout_horaire": round(dv["cout_horaire"], 1) if dv and dv["cout_horaire"] is not None else None,
             "devis_prix_vente": round(dv["prix_vente"], 2) if dv else None,
+            "devis_eloigne": dv["eloigne"] if dv else None,
             "modifies": sorted({x for m in ms for x in (m.get("modifies") or [])}),
             "cascade_marge": list(cascade_mb.values()),
             "cascade_pv": sum(_f(m.get("cascade_pv")) for m in ms) or None,
