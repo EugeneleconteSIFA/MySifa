@@ -1,0 +1,165 @@
+"""
+Rentabilité : lignes de commande, quantités saisies en cumul, palier de prix.
+
+Les cas viennent des vrais dossiers relevés le 25/12/2026. Autant de cas à NE
+PAS corriger que de cas à corriger : une quantité changée à tort fausse une
+marge sans que rien ne le signale.
+
+Le dossier Evergreen 9931996 LIGNE 2-3-4 est rejoué de bout en bout : 4 lignes
+de 752 000 ex, la ligne 1 produite ailleurs, les lignes 3 et 4 pas facturées.
+
+Lancer : python3 tests/test_rentabilite_fiabilite.py
+"""
+import contextlib
+import io
+import os
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+RACINE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RACINE))
+os.chdir(RACINE)
+tmp = tempfile.mkdtemp(prefix="mysifa_rent_fiab_")
+db, erp = os.path.join(tmp, "test.db"), os.path.join(tmp, "erp.db")
+os.environ.update(DB_PATH=db, ERP_MIRROR_DB=erp)
+import config; config.DB_PATH = db; config.ERP_MIRROR_DB = erp   # noqa: E402,E702
+import database                                          # noqa: E402,F401
+import app.core.database as dbmod                        # noqa: E402
+dbmod.DB_PATH = db
+with contextlib.redirect_stdout(io.StringIO()):
+    dbmod.init_db()
+from database import get_db                              # noqa: E402
+from app.services import erp_mirror                      # noqa: E402
+erp_mirror.ERP_MIRROR_DB = erp
+from app.services import rentabilite_fiabilite as F      # noqa: E402
+from app.services.rentabilite_reel import factures_rvgi, fiche_rentabilite  # noqa: E402
+
+FAIL = []
+
+
+def check(nom, cond, detail=""):
+    print(f"  {'ok ' if cond else 'KO '} {nom}" + ("" if cond else f" {detail}"))
+    if not cond:
+        FAIL.append(nom)
+
+
+print("1. Lignes citées par une référence")
+for txt, attendu in (("9931996 LIGNE 2-3-4", {2, 3, 4}), ("9932681 - L2", {2}), ("9932100 L1 à L3", {1, 2, 3}),
+                     ("9932100 -L3&L4-", {3, 4}), ("9932661 L2 + 9932662", {2}), ("9931765 + Stock", set()),
+                     ("M.718/3 cartons", set()), ("9932610+611+612", set()), (None, set())):
+    check(repr(txt), F.lignes_citees(txt) == attendu, F.lignes_citees(txt))
+L = [{"ligne": i, "qte": 752000, "pun": 15.07} for i in (1, 2, 3, 4)]
+check("lignes 2-3-4 retenues sur quatre", F.lignes_du_dossier(["9931996"], ["LIGNE 2-3-4"], L) == {2, 3, 4})
+check("aucune ligne citée : toutes", F.lignes_du_dossier(["9931996"], ["9931996"], L) is None)
+check("ligne inconnue de RVGI : on ne filtre pas", F.lignes_du_dossier(["9932681"], ["L7"], L) is None)
+check("article sur une seule ligne : on ne filtre pas", F.lignes_du_dossier(["1"], ["L1"], L[1:2]) is None)
+check("deux commandes : on ne filtre pas", F.lignes_du_dossier(["1", "2"], ["L1"], L) is None)
+sf = lambda c, f, r=None: [x["ligne"] for x in F.lignes_sans_facture(c, f, r)]
+check("lignes 3 et 4 en attente", sf(L, [{"livlg": 2}], {2, 3, 4}) == [3, 4])
+check("ligne gratuite : aucune facture attendue", sf([L[0], {**L[1], "pun": 0}], [{"livlg": 1}]) == [])
+check("miroir sans numéro de ligne : rien d'affirmé", sf(L, [{"livlg": None}]) == [])
+
+print("2. Quantités saisies en cumul (attendu au compteur, 1 ex par mètre)")
+Q = lambda sessions, of=0.0: F.quantite_retenue([{"date": "2026-12-07", "qte": q, "ml": m} for q, m in sessions], 1.0, of)
+for nom, s, of, attendu in (
+        ("Evergreen", [(624000, 658324), (0, 512936), (268800, 211980), (537600, 631646), (2262400, 333240)], 2256000, 2262400),
+        ("M.718/3", [(260000, 311909), (1260000, 1229954), (2500000, 1115387)], 1087500, 2500000),
+        ("9932467 : cumul puis sessions normales", [(1487400, 1951433), (1124800, 1569110), (7474000, 2616378),
+                                                    (2368000, 2849866), (155400, 328787)], 5860800, 9997400),
+        ("dernière saisie égale à l'OF", [(225500, 203498), (900000, 682440)], 900000, 900000)):
+    r = Q(s, of)
+    check(f"{nom} : corrigé", r["qte"] == attendu and len(r["cumuls"]) == 1, r)
+for nom, s, of in (
+        ("deux équipes régulières", [(240000, 250000), (360000, 380000)], 600000),
+        ("somme égale à l'OF", [(300000, 500000), (300000, 100000)], 600000),
+        ("Marché 783, rien ne tranche", [(0, 68727), (268000, 278753), (330000, 85919)], 800000),
+        ("une seule fin de production", [(500000, 100000)], 500000)):
+    r = Q(s, of)
+    check(f"{nom} : inchangé", r["qte"] == sum(q for q, _ in s) and not r["cumuls"], r)
+r = F.quantite_retenue([{"date": "d", "qte": 10, "ml": None}, {"date": "d", "qte": 20, "ml": 1}], 1.0)
+check("compteur absent : inchangé", r["qte"] == 30 and not r["cumuls"])
+check("9932770 : 30 millions signalés impossibles", Q([(650000, 1259353), (30000000, 4024431)], 4000000)["impossible"])
+
+print("3. Palier de prix")
+P = [{"rang": 1, "quantite": 200000, "prix_mille": 18.83}, {"rang": 2, "quantite": 1000000, "prix_mille": 16.0},
+     {"rang": 3, "quantite": 3000000, "prix_mille": 15.07}]
+pal = lambda prix, q, conf=None, p=P: F.palier_retenu(p, 200000, 18.83, prix, q, conf)
+check("prix de la commande d'abord", pal([15.07], 900000)["rang"] == 3)
+check("sinon quantité la plus proche", pal([], 900000)["rang"] == 2 and pal([99.0], 2262400)["rang"] == 3)
+check("un palier confirmé prime", pal([15.07], 2262400, 2)["rang"] == 2)
+check("palier du classeur : rien ne change", pal([18.83], 3000000) is None and pal([], 210000) is None)
+check("un seul prix : rien ne change", pal([15.07], 3000000, None, P[:1]) is None)
+v0 = {"prix_vente": 3766.0, "cout_matiere": 10.0}
+v1 = F.au_palier(v0, P[2], 2262400)
+check("seul le prix de vente bouge", round(v1["prix_vente"], 2) == 34094.37 and v1["cout_matiere"] == 10.0
+      and v0["prix_vente"] == 3766.0, v1)
+
+print("4. Evergreen de bout en bout")
+e = sqlite3.connect(erp)
+e.executescript("""
+CREATE TABLE vte_entete (numero INTEGER, corbeille INTEGER, amjf TEXT);
+CREATE TABLE vte_ligne (numero INTEGER, corbeille INTEGER, livno INTEGER, livlg INTEGER, ligne INTEGER,
+                        code1 TEXT, code2 TEXT, des1 TEXT, qte REAL, pun REAL, htn REAL, cuv TEXT);
+CREATE TABLE cde_entete (numero INTEGER, corbeille INTEGER, amjc TEXT);
+CREATE TABLE cde_ligne (numero INTEGER, corbeille INTEGER, ligne INTEGER, code1 TEXT, code2 TEXT,
+                        qte REAL, pun REAL, cuv TEXT, des1 TEXT);
+INSERT INTO cde_entete VALUES (9931996, 0, '2026-09-01');
+INSERT INTO vte_entete VALUES (1, 0, '2026-10-23'), (2, 0, '2026-12-11');
+INSERT INTO vte_ligne VALUES (1, 0, 9931996, 1, 1, '470', '0011', 'x', 752000, 15.07, 11332.64, '11'),
+                             (2, 0, 9931996, 2, 1, '470', '0011', 'x', 752000, 15.07, 11332.64, '11');
+""")
+e.executemany("INSERT INTO cde_ligne VALUES (9931996, 0, ?, '470', '0011', 752000, 15.07, '11', 'x')", [(i,) for i in (1, 2, 3, 4)])
+e.commit()
+f = factures_rvgi(["9931996"], "470/0011", ["9931996 LIGNE 2-3-4"])
+check("seule la facture de la ligne 2", f["montant"] == 11332.64 and [x["ligne"] for x in f["sans_facture"]] == [3, 4], f)
+f = factures_rvgi(["9931996"], "470/0011", ["9931996"])
+check("sans ligne citée, les deux factures", f["montant"] == 22665.28 and f["lignes_retenues"] is None, f)
+
+SAISIES = [("2026-12-01", 624000, 5000), ("2026-12-03", 806400, 10500), ("2026-12-07", 2262400, 2250)]
+with get_db() as conn:
+    conn.execute("INSERT OR IGNORE INTO machines (id, nom, code, actif) VALUES (1, 'Cohésio 1', 'C1', 1)")
+    conn.execute("""INSERT INTO planning_entries (id, machine_id, position, reference, client, statut, numero_of, ref_produit, laize)
+                    VALUES (292, 1, 1, '9931996 LIGNE 2-3-4', 'EVERGREEN', 'termine', '9931996', '470/0011', 470)""")
+    compteur = 0
+    for jour, qte, ml in SAISIES:
+        for h, code, lib, q, deb, fin in (("08:00:00", "01", "01 - Démarrer un dossier", 0, compteur, None),
+                                          ("08:10:00", "03", "03 - Production", 0, None, None),
+                                          ("12:00:00", "89", "89 - Fin de production", qte, None, compteur + ml)):
+            conn.execute("""INSERT INTO production_data (operateur, date_operation, operation, operation_code, no_dossier,
+                                machine, quantite_traitee, metrage_total_debut, metrage_total_fin, fin_dossier, data)
+                            VALUES ('A', ?, ?, ?, '9931996 LIGNE 2-3-4', 'Cohésio 1', ?, ?, ?, 0, '{}')""",
+                         (f"{jour}T{h}", lib, code, q, deb, fin))
+        compteur += ml
+    conn.execute("""INSERT INTO devis (id, filename, client, qte_etiquettes, metrage_production_ml, imported_at)
+                    VALUES (286, 'x.xlsx', 'EVERGREEN', 200000, 1550, '2026-08-01')""")
+    conn.execute("INSERT INTO rent_links (planning_entry_id, devis_id, updated_at) VALUES (292, 286, '2026-12-01')")
+    for p in P:
+        for lib, val in (("Quantité proposée", p["quantite"]), ("Prix au mille", p["prix_mille"])):
+            conn.execute("INSERT INTO devis_indicateurs (devis_id, libelle, valeur_nombre) VALUES (286, ?, ?)",
+                         (f"{lib} (palier {p['rang']})", val))
+    conn.execute("""INSERT INTO planning_entries (id, machine_id, position, reference, client, statut, numero_of, ref_produit, laize)
+                    VALUES (293, 1, 2, '9931996 LIGNE 1', 'EVERGREEN', 'termine', '9931996', '470/0011', 470)""")
+    conn.execute("""INSERT INTO production_data (operateur, date_operation, operation, operation_code, no_dossier,
+                        machine, quantite_traitee, data)
+                    VALUES ('A', '2026-10-20T12:00:00', '89 - Fin de production', '89', '9931996 LIGNE 1', 'Cohésio 1', 752000, '{}')""")
+    from app.services import devis_chiffrage
+    valeurs = {**{c: None for c in devis_chiffrage.CHAMPS_CHIFFRAGE}, "prix_vente": 3766.0, "cout_matiere": 1500.0,
+               "marge_brute": 2266.0, "prix_revient": 3500.0, "taux_horaire": 360.0, "temps_total_mn": 100.0,
+               "metrage_total_ml": 1600.0, "prix_m2_corrige": 0.3}
+    devis_chiffrage.enregistrer(conn, 286, {"valeurs": valeurs, "sources": {}, "erreurs": []})
+    conn.commit()
+    fi = fiche_rentabilite(conn, 292)
+check("quantité sans le cumul", fi["quantite"]["qte"] == 2262400 and fi["quantite"]["saisie"] == 3692800, fi.get("quantite"))
+check("prix du palier de la commande", (fi.get("palier") or {}).get("prix_mille") == 15.07, fi.get("palier"))
+check("provisoire : factures 3 et 4 attendues", "facture des lignes 3, 4" in fi["manque"] and fi["etat"] != "complet", fi["manque"])
+check("un tiers de la commande est facturé", fi["reel"]["prix_vente"] == 11332.64 and abs(
+    fi["devis_ramene"]["prix_vente"] - 34094.37) < 1, fi["reel"].get("prix_vente"))
+check("chaque correction est dite", all(any(m in a["message"] for a in fi["alertes"]) for m in
+      ("saisie en cumul le 07/12/2026", "15,07 €/mille retenu", "lignes 3, 4 sans facture")), fi["alertes"])
+check("et reprise dans « Vérifier le calcul »", any("15,07" in n for n in fi["verification"]["notes"])
+      and any("total du dossier" in n for n in fi["verification"]["notes"]), fi["verification"]["notes"])
+
+print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
+sys.exit(1 if FAIL else 0)
