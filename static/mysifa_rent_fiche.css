@@ -169,37 +169,24 @@
 .rd-valeurs > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text2); }
 .rd-valeurs[open] > summary { margin-bottom: 10px; }
 
-/* Tableau de bord › Dans le temps */
+/* Tableau de bord › Une barre par commande */
 .rt-temps { margin-bottom: 14px; }
-.rt-temps-outils { display: flex; flex-wrap: wrap; gap: 10px; }
 .rt-chip-petit { font-size: 12px; padding: 4px 10px; }
 .rt-temps-svg { width: 100%; height: auto; display: block; }
-.rt-courbe { stroke: var(--text); stroke-width: 3; fill: none; }
 .rt-temps-svg > * { pointer-events: none; }
-.rt-temps-svg > .rt-temps-zone, .rt-temps-svg > .rt-bloc { pointer-events: all; cursor: pointer; }
-.rt-temps-svg > .rt-temps-vide { cursor: default; }
+.rt-temps-svg > .rt-temps-zone { pointer-events: all; cursor: pointer; }
 .rt-temps-zone { fill: transparent; }
-.rt-temps-zone:hover, .rt-temps-zone.is-on { fill: var(--accent-bg); }
-.rt-temps-zone.is-on { stroke: var(--accent); stroke-width: 1.5; }
-.rt-bloc:hover, .rt-bloc:focus-visible { stroke: var(--text); stroke-width: 2.5; outline: none; }
-.rt-f-verif { fill: var(--card); stroke: var(--text2); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.rt-pt-verif { background: var(--card); border: 1.5px dashed var(--text2); }
-/* Les commandes de la période cliquée, sous le graphique. */
-.rt-detail { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
-.rt-detail-ligne { display: grid; grid-template-columns: 14px minmax(180px, 1fr) 170px minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; padding: 9px 8px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.rt-detail-ligne:hover { background: var(--accent-bg); }
-.rt-detail-qui, .rt-detail-val { display: flex; flex-direction: column; min-width: 0; }
-.rt-detail-qui span, .rt-detail-val small { font-size: 12px; color: var(--text2); }
-.rt-detail-val { text-align: right; font-variant-numeric: tabular-nums; }
-.rt-detail-etat { font-size: 12px; font-weight: 600; }
-.rt-detail-motif { grid-column: 4 / -1; font-size: 12px; color: var(--text2); }
-@media (max-width: 720px) {
-  .rt-detail-ligne { grid-template-columns: 14px 1fr 1fr; }
-  .rt-detail-qui { grid-column: 2 / -1; }
-  .rt-detail-etat, .rt-detail-motif { grid-column: 2 / -1; }
-  .rt-detail-val { text-align: left; }
-  .rt-detail-val:nth-of-type(3) { grid-column: 2; }
-}
+.rt-temps-zone:hover, .rt-f-verif { fill: var(--card); stroke: var(--rt-prov); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.rt-imprecis { fill: var(--card); stroke-width: 2; }
+.rt-f-ok.rt-imprecis { stroke: var(--success); } .rt-f-warn.rt-imprecis { stroke: var(--warn); } .rt-f-bad.rt-imprecis { stroke: var(--danger); }
+.rt-f-verif.rt-serre { fill: var(--rt-prov); stroke: none; }
+.rt-fourchette { stroke: var(--text); stroke-width: 1.5; }
+.rt-coupe { fill: var(--text2); }
+.rt-coupe-doute { fill: var(--rt-prov); }
+.rt-pt-imprecis { background: var(--card); border: 2px solid var(--text2); }
+.rt-defile { overflow-x: auto; }
+@media (max-width: 720px) { .rt-defile .rt-temps-svg { width: 900px; } }
+.rt-pt-verif { background: var(--card); border: 1.5px dashed var(--rt-prov); }
 .rt-hors-axe { stroke: var(--text); stroke-width: 2; stroke-dasharray: 2 2; }
 .rt-lecture { font-size: 13px; color: var(--text2); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
 .rf-etat-bad { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
@@ -377,9 +364,6 @@
 .rt-mes { font-size: 14px; }
 .rt-mes-piste { height: 18px; background: color-mix(in srgb, var(--text) 6%, var(--card)); border-radius: 3px; }
 .rt-mes-piste::before { width: 2px; margin-left: -1px; background: var(--text); z-index: 1; }
-.rt-nb { fill: var(--card); font-size: 14px; font-weight: 700; pointer-events: none; }
-.rt-nb-prov { fill: var(--text); }
-.rt-valeur { fill: var(--text); font-size: 14px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
 
 /* Filtres de la liste */
 .rt-filtres { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 14px; }

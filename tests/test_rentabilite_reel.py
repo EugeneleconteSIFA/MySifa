@@ -572,6 +572,18 @@ with get_db() as conn:
     check("matière non déstockée : pas dans les graphiques", not attendu(manque=["matière déstockée", "facture"]))
     check("facture partielle : pas dans les graphiques", not attendu(manque=["solde de la facture"]))
     check("avertissement : pas dans les graphiques", not attendu(raisons=["Compteur et MyStock"]))
+
+    def sur(*ds):
+        return par_commande(conn, list(ds), seuils)[0]["resultat_sur"]
+    flou = {**dossier(1, 1200, 3000, 4.0, "2026-11-19", etat="a_verifier"), "manque": [], "imprecis": True,
+            "raisons": ["Compteur et MyStock"], "verdict": {"global": "sous_seuil"}}
+    check("écart de surface, même résultat des deux côtés : sûr", sur(flou))
+    check("écart de surface, résultat à cheval : pas sûr", not sur({**flou, "verdict": {"global": "limite"}}))
+    check("autre avertissement : pas sûr", not sur({**flou, "imprecis": False}))
+    check("facture manquante en plus : pas sûr", not sur({**flou, "manque": ["facture"]}))
+    check("commande complète : pas concernée", not sur(dossier(1, 1200, 3000, 4.0, "2026-11-19")))
+    autre = dossier(2, 1500, 3000, 1.0, "2026-11-20", etat="a_verifier")
+    check("un autre dossier douteux dans la commande : pas sûr", not sur(flou, {**autre, "manque": []}))
     check("complet : prix connu, rien d'estimé", not attendu(etat="complet", manque=[]))
 
 # ── Commande dont un dossier n'a pas de devis, ou rien de mesurable ──
