@@ -227,6 +227,7 @@
     rentTdbGrain: 'jour',
     rentTdbCourbe: 'marge',
     rentTdbGains: 'commande',
+    rentTdbDetail: '',
     rentTdbVerdict: '',
     rentTdbClient: '',
     rentTdbEcart: '',
@@ -411,6 +412,7 @@
         if(S.rentTdbGrain&&S.rentTdbGrain!=='jour') p.grain=S.rentTdbGrain;
         if(S.rentTdbCourbe&&S.rentTdbCourbe!=='marge') p.courbe=S.rentTdbCourbe;
         if(S.rentTdbGains&&S.rentTdbGains!=='commande') p.gains=S.rentTdbGains;
+        if(S.rentTdbDetail) p.detail=S.rentTdbDetail;
         if(S.rentTdbVerdict) p.verdict=S.rentTdbVerdict;
         if(S.rentTdbClient) p.client=S.rentTdbClient;
         if(S.rentTdbEcart) p.ecart=S.rentTdbEcart;
@@ -735,6 +737,8 @@
         S.rentTdbGrain=u.get('grain','jour',['jour','semaine','mois']);
         S.rentTdbCourbe=u.get('courbe','marge',['marge','horaire']);
         S.rentTdbGains=u.get('gains','commande',['commande','client']);
+        var td=u.get('detail','');
+        S.rentTdbDetail=/^\d{4}-\d{2}(-\d{2})?$/.test(td)?td:'';
         S.rentTdbVerdict=u.get('verdict','',['','reussi','limite','sous_seuil','a_verifier','provisoire']);
         var tc=u.get('client','');
         S.rentTdbClient=(tc.length<=120&&!/[\u0000-\u001f<>]/.test(tc))?tc:'';
@@ -11091,6 +11095,7 @@ function renderRentTableau(){
     grain: S.rentTdbGrain || 'jour',
     courbe: S.rentTdbCourbe || 'marge',
     gains: S.rentTdbGains || 'commande',
+    detail: S.rentTdbDetail || '',
     verdict: S.rentTdbVerdict || '',
     client: S.rentTdbClient || '',
     ecart: S.rentTdbEcart || '',
@@ -11103,6 +11108,7 @@ function renderRentTableau(){
       if(patch.grain !== undefined) p.rentTdbGrain = patch.grain;
       if(patch.courbe !== undefined) p.rentTdbCourbe = patch.courbe;
       if(patch.gains !== undefined) p.rentTdbGains = patch.gains;
+      if(patch.detail !== undefined) p.rentTdbDetail = patch.detail;
       if(patch.verdict !== undefined) p.rentTdbVerdict = patch.verdict;
       if(patch.client !== undefined) p.rentTdbClient = patch.client;
       if(patch.ecart !== undefined) p.rentTdbEcart = patch.ecart;
