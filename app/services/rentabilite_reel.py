@@ -45,7 +45,7 @@ from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
 from app.services import rentabilite_parametres, rentabilite_prix, rentabilite_repartition, rentabilite_verification
-from app.services import rentabilite_lancement as lancement_commun
+from app.services import rentabilite_bilan, rentabilite_lancement as lancement_commun
 from app.services import rentabilite_sans_devis as seul
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_paliers import paliers_du_devis
@@ -1333,7 +1333,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "raisons": f.get("raisons") or [],
         "imprecis": bool(f.get("imprecis")),
         "commande": cle_commande(f),
-        "agregat": f.get("agregat"),
+        "agregat": f.get("agregat"), "qte": (f.get("agregat") or {}).get("qte"),
         "heures_f": (reel.get("heures") or None),
         "marge_brute_f": (reel.get("marge_brute") or None),
         "devis_id": (f.get("devis") or {}).get("id") or f.get("devis_id"),
@@ -1520,6 +1520,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "hors_norme": [x for m in ms for x in (m.get("hors_norme") or [])],
             "raisons": [x for m in ms for x in (m.get("raisons") or [])],
             "surface_m2": sum(_f((m.get("agregat") or {}).get("surface_m2")) for m in ms),
+            "qte": sum(_f(m["agregat"].get("qte")) for m in mesurables),
             "nb_dossiers": len(ms),
             "repartition": rentabilite_repartition.somme([m.get("repartition") for m in mesurables]),
             "membres": affiches,
@@ -1831,6 +1832,7 @@ def _tableau_de_bord(conn, periode: str, machine: str, force: bool, reparti: boo
                         "heures": round(sum(_f(c.get("heures")) for c in avec_devis), 2),
                         "devis_prix_vente": round(pv_dv, 2), "devis_marge_brute": round(mb_dv, 2),
                         "devis_heures": round(sum(_f(c.get("devis_heures")) for c in avec_devis), 2)},
+        "bilan": rentabilite_bilan.construire(commandes, toutes, seuils),
         "dossiers": commandes,
         "lecture_devis": {"en_cours": _lecture["en_cours"] or bool(a_lire),
                           "restants": _lecture["restants"] or len(set(a_lire))},
