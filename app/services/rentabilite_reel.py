@@ -679,7 +679,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     surf_stock = Fourchette.relative(surface_stock, params["fourchette_matiere_pct"]) if surface_stock else None
     surface, croisement, ecart = croiser_surfaces(surf_compteur, surf_stock, params["ecart_croisement_pct"])
     if croisement == "incoherent":
-        alertes.append({"niveau": "avertissement",
+        alertes.append({"niveau": "avertissement", "code": "ecart_surface",
                         "message": f"Compteur et MyStock s'écartent de {_pct(ecart)} sur la surface consommée : "
                                    "erreur de saisie probable. La fourchette retenue couvre les deux."})
 
@@ -1002,6 +1002,9 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         "etat": etat,
         "hors_norme": hors_norme,
         "raisons": raisons,
+        # Seul doute : compteur contre MyStock. La fourchette couvre les deux.
+        "imprecis": etat == "a_verifier" and all(a.get("code") == "ecart_surface" for a in alertes
+                                                 if a.get("niveau") == "avertissement"),
         "ramene": round(k, 4),
         "manque": manque,
         "prix_estime": prix_estime,
@@ -1192,6 +1195,7 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
         "alertes": len(f.get("alertes") or []),
         "hors_norme": f.get("hors_norme") or [],
         "raisons": f.get("raisons") or [],
+        "imprecis": bool(f.get("imprecis")),
         "commande": cle_commande(f),
         "agregat": f.get("agregat"),
         "heures_f": (reel.get("heures") or None),
@@ -1384,7 +1388,19 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
         })
     for c in out:
         c["prix_attendu"] = facture_seule_manquante(c)
+        c["resultat_sur"] = resultat_sur(c)
     return out
+
+
+def resultat_sur(c: dict) -> bool:
+    """« À vérifier » pour le seul écart compteur / MyStock, mais du même côté
+    des seuils avec l'une ou l'autre mesure : la fourchette couvre les deux.
+    Dessinée en creux dans le graphique des commandes, jamais dans les totaux."""
+    dossiers = c.get("membres") or [c]
+    return bool(c.get("etat") == "a_verifier" and not c.get("hors_calcul") and not c.get("manque")
+                and all(m.get("etat") == "complet" or m.get("imprecis") for m in dossiers)
+                and c.get("mb_pct") and c.get("cout_horaire")
+                and (c.get("verdict") or {}).get("global") in ("reussi", "sous_seuil"))
 
 
 def facture_seule_manquante(c: dict) -> bool:

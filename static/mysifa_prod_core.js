@@ -224,10 +224,8 @@
     rentTdbPeriode: 'ouvres7',
     rentMode: 'reel',
     rentTdbMachine: '',
-    rentTdbGrain: 'jour',
     rentTdbCourbe: 'marge',
     rentTdbGains: 'commande',
-    rentTdbDetail: '',
     rentTdbVerdict: '',
     rentTdbClient: '',
     rentTdbEcart: '',
@@ -409,10 +407,8 @@
       if(rs==='tableau'){
         if(S.rentTdbPeriode&&S.rentTdbPeriode!=='ouvres7') p.periode=S.rentTdbPeriode;
         if(S.rentTdbMachine) p.machine=S.rentTdbMachine;
-        if(S.rentTdbGrain&&S.rentTdbGrain!=='jour') p.grain=S.rentTdbGrain;
         if(S.rentTdbCourbe&&S.rentTdbCourbe!=='marge') p.courbe=S.rentTdbCourbe;
         if(S.rentTdbGains&&S.rentTdbGains!=='commande') p.gains=S.rentTdbGains;
-        if(S.rentTdbDetail) p.detail=S.rentTdbDetail;
         if(S.rentTdbVerdict) p.verdict=S.rentTdbVerdict;
         if(S.rentTdbClient) p.client=S.rentTdbClient;
         if(S.rentTdbEcart) p.ecart=S.rentTdbEcart;
@@ -734,11 +730,8 @@
         S.rentTdbPeriode=u.get('periode','ouvres7',['ouvres7','last30','last90','thisYear','all']);
         var tm=u.get('machine','');
         S.rentTdbMachine=(tm.length<=80&&!/[\u0000-\u001f<>]/.test(tm))?tm:'';
-        S.rentTdbGrain=u.get('grain','jour',['jour','semaine','mois']);
         S.rentTdbCourbe=u.get('courbe','marge',['marge','horaire']);
         S.rentTdbGains=u.get('gains','commande',['commande','client']);
-        var td=u.get('detail','');
-        S.rentTdbDetail=/^\d{4}-\d{2}(-\d{2})?$/.test(td)?td:'';
         S.rentTdbVerdict=u.get('verdict','',['','reussi','limite','sous_seuil','a_verifier','provisoire']);
         var tc=u.get('client','');
         S.rentTdbClient=(tc.length<=120&&!/[\u0000-\u001f<>]/.test(tc))?tc:'';
@@ -11092,10 +11085,8 @@ function renderRentTableau(){
     mode: S.rentMode || 'reel',
     periode: S.rentTdbPeriode || 'ouvres7',
     machine: S.rentTdbMachine || '',
-    grain: S.rentTdbGrain || 'jour',
     courbe: S.rentTdbCourbe || 'marge',
     gains: S.rentTdbGains || 'commande',
-    detail: S.rentTdbDetail || '',
     verdict: S.rentTdbVerdict || '',
     client: S.rentTdbClient || '',
     ecart: S.rentTdbEcart || '',
@@ -11105,10 +11096,8 @@ function renderRentTableau(){
       if(patch.mode !== undefined) p.rentMode = patch.mode;
       if(patch.periode !== undefined) p.rentTdbPeriode = patch.periode;
       if(patch.machine !== undefined) p.rentTdbMachine = patch.machine;
-      if(patch.grain !== undefined) p.rentTdbGrain = patch.grain;
       if(patch.courbe !== undefined) p.rentTdbCourbe = patch.courbe;
       if(patch.gains !== undefined) p.rentTdbGains = patch.gains;
-      if(patch.detail !== undefined) p.rentTdbDetail = patch.detail;
       if(patch.verdict !== undefined) p.rentTdbVerdict = patch.verdict;
       if(patch.client !== undefined) p.rentTdbClient = patch.client;
       if(patch.ecart !== undefined) p.rentTdbEcart = patch.ecart;
