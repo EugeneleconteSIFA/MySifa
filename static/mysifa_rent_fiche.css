@@ -391,9 +391,16 @@
 .rt-gain-qui { min-width: 0; display: flex; flex-direction: column; }
 .rt-gain-qui b, .rt-gain-qui span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rt-gain-qui b { font-size: 13px; } .rt-gain-qui span { font-size: 12px; color: var(--text2); }
-.rt-gain-piste { height: 18px; background: color-mix(in srgb, var(--text) 6%, var(--card)); border-radius: 3px; overflow: hidden; }
-.rt-gain-piste i { display: block; height: 100%; border-radius: 3px; }
 .rt-gain-val { font-size: 14px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-bilan-ressort { background: var(--bg); border-radius: 8px; padding: 9px 12px; margin: 8px 0; font-size: 13px; line-height: 1.55; }
+.rt-bilan-client { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.rt-bilan-client:hover { color: var(--accent); }
+.rt-gain.rt-bilan-ligne { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) auto; align-items: start; }
+.rt-bilan-pourquoi { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.rt-bilan-cause { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--bg); color: var(--text2); }
+.rt-bilan-bad { background: var(--danger-bg); color: var(--danger); } .rt-bilan-ok { background: var(--success-bg); color: var(--success); }
+.rt-bilan-note { font-size: 12px; color: var(--text2); }
+@media (max-width: 600px) { .rt-gain.rt-bilan-ligne { grid-template-columns: minmax(0, 1fr) auto; } .rt-bilan-pourquoi { grid-row: 2; grid-column: 1 / -1; } }
 .rt-gain-reste { font-size: 12px; color: var(--text2); padding: 6px 4px 0; }
 .rt-temps > .rt-legende { margin: 2px 0 10px; }
 .rt-ligne-hors .rt-hors-note { grid-column: 2 / 4; font-size: 13px; color: var(--text2); }
@@ -512,8 +519,6 @@
 .rt-f-warn.rt-est { fill: color-mix(in srgb, var(--warn) 32%, var(--card)); stroke: var(--warn); }
 .rt-f-bad.rt-est { fill: color-mix(in srgb, var(--danger) 32%, var(--card)); stroke: var(--danger); }
 .rt-est { stroke-width: 2; }
-.rt-gain-piste .rt-b-ok.rt-est { background: color-mix(in srgb, var(--success) 32%, var(--card)); box-shadow: inset 0 0 0 2px var(--success); }
-.rt-gain-piste .rt-b-bad.rt-est { background: color-mix(in srgb, var(--danger) 32%, var(--card)); box-shadow: inset 0 0 0 2px var(--danger); }
 .rt-pt-est { background: color-mix(in srgb, var(--text) 18%, var(--card)); border: 2px solid var(--text2); }
 .rt-base { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--rt-trait); font-size: 12px; color: var(--text2); }
 .rt-totaux .rt-plus-est { font-weight: 600; color: var(--text); }

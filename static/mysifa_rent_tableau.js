@@ -16,7 +16,7 @@
  * où se lit la fiche détaillée.
  *
  * Données : textContent partout, jamais innerHTML.
- * API : MySifaRentTableau.monter(conteneur, {mode, calage, periode, machine, courbe, gains, tri, verdict, client, ecart, surFiltre, ouvrir})
+ * API : MySifaRentTableau.monter(conteneur, {mode, calage, periode, machine, courbe, bilan, tri, verdict, client, ecart, surFiltre, ouvrir})
  */
 (function () {
   'use strict';
@@ -858,98 +858,109 @@
     return carte;
   }
 
-  // ── Gagné ou perdu par rapport aux devis ───────────────────────────
-  /* Remplace « Progression » (28/12/2026) : une moyenne au fil des m² cumulés,
-     lue comme « les gros volumes rapportent plus », et tracée sur une quinzaine
-     de commandes. Ici, en euros : marge réelle moins marge du devis RAMENÉ à la
-     quantité produite. La taille de la commande n'explique donc pas l'écart. */
-  var GAINS = [['commande', 'Par commande'], ['client', 'Par client']];
-  var GAINS_MAX = 6;
-  function ecartEuros(l) {
-    if (!dessinee(l) || l.devis_eloigne || l.marge_brute == null
-        || l.devis_mb_pct == null || !(Number(l.devis_prix_vente) > 0)) return null;
-    return Number(l.marge_brute) - Number(l.devis_mb_pct) * Number(l.devis_prix_vente) / 100;
+  // ── Bilan : ce qui marche, ce qui ne marche pas, et pourquoi ────────
+  /* Remplace « Marge gagnée ou manquante » (29/12/2026). Écarts, causes,
+     clients et prix à viser viennent du serveur (rentabilite_bilan.py) :
+     ici on ne fait que les dire. Un critère à la fois, celui du bloc. */
+  var BILAN_MAX = 6;
+  function duree(h) {
+    var m = Math.round(Math.abs(h) * 60), r = m % 60;
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (r ? ' ' + (r < 10 ? '0' : '') + r : '');
   }
-  // Mode Réel : la marge au-delà (ou en deçà) de ce que le seuil demande.
-  function surplusEuros(l, seuil) {
-    if (!dessinee(l) || l.marge_brute == null || !(Number(l.prix_vente) > 0)) return null;
-    return Number(l.marge_brute) - seuil * Number(l.prix_vente) / 100;
+  function valeurCause(v, unite) { return nb(v) + (unite === '€' ? ' €' : ' ' + unite); }
+  // « Matière : 98 % du prix », ou « Arrêts : 1 h 20 de plus que prévu ».
+  function direCause(c) {
+    if (c.ecart != null) {
+      return c.libelle + ' : ' + (c.unite === 'h' ? duree(c.ecart) : nb(Math.abs(c.ecart)) + ' €') + ' de ' + (c.ecart > 0 ? 'plus' : 'moins') + ' que prévu';
+    }
+    return c.libelle + (c.valeur == null ? '' : ' : ' + valeurCause(c.valeur, c.unite));
   }
-  function gainsCarte(d, o) {
-    var reel = !compare(o), seuilMb = (d.seuils || {}).mb_pct || 40;
-    var par = o.gains || 'commande';
-    var carte = el('div', 'rt-carte rt-temps');
-    var tete = carte.appendChild(el('div', 'rt-carte-tete'));
-    tete.appendChild(bulle(el('b', '', reel ? 'Marge gagnée ou manquante par rapport au seuil de ' + nb(seuilMb) + ' %' : 'Gagné ou perdu par rapport aux devis'), {titre: 'Écart de marge en euros',
-      note: reel ? 'Marge réelle moins la marge qu\'il fallait pour atteindre ' + nb(seuilMb) + ' % du prix de vente. Commandes complètes, et à prix estimé quand il ne manque que la facture.' : 'Marge réelle moins marge prévue par le devis, ramené à la quantité produite. Commandes complètes, et à prix estimé quand il ne manque que la facture.'}));
+  function bilanCarte(d, o) {
+    var reel = !compare(o), horaire = o.bilan === 'horaire', S = d.seuils || {mb_pct: 40, cout_horaire: 325};
+    var b = ((d.bilan || {})[reel ? 'reel' : 'comparaison'] || {})[horaire ? 'cout_horaire' : 'mb_pct'];
+    var seuil = horaire ? nb(S.cout_horaire) + ' €/h' : nb(S.mb_pct) + ' %';
+    var carte = el('div', 'rt-carte rt-temps'), tete = carte.appendChild(el('div', 'rt-carte-tete'));
+    tete.appendChild(bulle(el('b', '', 'Bilan'), {titre: 'Écart de marge en euros', note: (reel
+      ? 'Marge réelle moins celle qu\'il fallait pour atteindre ' + seuil + '. '
+      : horaire ? 'Marge réelle moins la marge par heure du devis, appliquée aux heures passées. '
+        : 'Marge réelle moins marge prévue par le devis, ramené à la quantité produite. ')
+      + 'Commandes complètes, et à prix estimé quand il ne manque que la facture.'
+      + (reel ? ' « D\'habitude » : la médiane des commandes au-dessus du seuil, sur tout l\'historique.' : '')}));
     var grp = tete.appendChild(el('div', 'rt-chips'));
     grp.setAttribute('role', 'group');
-    grp.setAttribute('aria-label', 'Regrouper les écarts');
-    GAINS.forEach(function (x) {
+    grp.setAttribute('aria-label', 'Critère du bilan');
+    CRITERES.forEach(function (x) {
       var c = grp.appendChild(el('button', 'rt-chip rt-chip-petit', x[1]));
       c.type = 'button';
-      c.setAttribute('aria-pressed', String(par === x[0]));
-      c.addEventListener('click', function () { o.surFiltre({gains: x[0]}); });
+      c.setAttribute('aria-pressed', String((horaire ? 'horaire' : 'marge') === x[0]));
+      c.addEventListener('click', function () { o.surFiltre({bilan: x[0]}); });
     });
-    var cs = (d.dossiers || []).map(function (l) { return {l: l, e: reel ? surplusEuros(l, seuilMb) : ecartEuros(l)}; }).filter(function (x) { return x.e != null; });
-    if (!cs.length) {
+    if (!b || !b.nb) {
       carte.appendChild(el('div', 'rt-vide', reel ? vide(d) : 'Aucune commande complète à comparer à son devis sur cette période.'));
       return carte;
     }
-    var total = cs.reduce(function (t, x) { return t + x.e; }, 0);
-    var estimes = cs.filter(function (x) { return x.l.prix_attendu; }).length;
-    var moins = cs.filter(function (x) { return x.e < 0; }).length;
     var resume = carte.appendChild(el('div', 'rt-gain-resume'));
-    resume.appendChild(el('b', total >= 0 ? 'rt-e-ok' : 'rt-e-bad', signe(total) + ' €'));
-    resume.appendChild(el('span', '', (reel ? ' de marge par rapport au seuil, sur ' : ' de marge par rapport aux devis, sur ') + nb(cs.length) + ' commande' + (cs.length > 1 ? 's' : '')
-      + ' : ' + nb(cs.length - moins) + (reel ? ' au seuil ou au-dessus, ' : ' au niveau du devis ou mieux, ') + nb(moins) + ' en dessous.'
-      + (estimes ? ' Dont ' + nb(estimes) + ' à prix estimé, facture à venir.' : '')));
-    var lignes;
-    if (par === 'client') {
-      var parClient = {};
-      cs.forEach(function (x) {
-        var nom = x.l.client || '(client non renseigné)', g = parClient[nom];
-        if (!g) g = parClient[nom] = {nom: nom, e: 0, n: 0, est: 0};
-        g.e += x.e; g.n += 1; g.est += x.l.prix_attendu ? 1 : 0;
-      });
-      lignes = Object.keys(parClient).map(function (k) {
-        var g = parClient[k];
-        return {nom: g.nom, sous: g.n + ' commande' + (g.n > 1 ? 's' : '') + (g.est ? ', dont ' + g.est + ' à prix estimé' : ''), e: g.e, est: g.est,
-          aller: function () { o.surFiltre({client: g.nom}); }, geste: 'Filtrer les commandes sur ce client'};
-      });
-    } else {
-      lignes = cs.map(function (x) {
-        return {nom: x.l.client || '(client non renseigné)', sous: [x.l.reference, jour(x.l.date), x.l.prix_attendu ? 'prix estimé' : ''].filter(Boolean).join(' · '), e: x.e, est: x.l.prix_attendu,
-          aller: function () { o.ouvrir(x.l.planning_entry_id); }, geste: 'Ouvrir la commande'};
-      });
-    }
-    lignes.sort(function (a, b) { return a.e - b.e; });
-    var maxi = Math.max.apply(null, lignes.map(function (x) { return Math.abs(x.e); }).concat([1]));
+    resume.appendChild(el('b', b.total >= 0 ? 'rt-e-ok' : 'rt-e-bad', signe(b.total) + ' €'));
+    resume.appendChild(el('span', '', (reel ? ' de marge par rapport au seuil de ' + seuil : ' de marge par rapport aux devis') + ', sur ' + nb(b.nb) + ' commande' + (b.nb > 1 ? 's' : '')
+      + ' : ' + nb(b.plus.nb) + (reel ? ' au seuil ou au-dessus, ' : ' au niveau du devis ou mieux, ') + nb(b.moins.nb) + ' en dessous.'
+      + (b.estimes ? ' Dont ' + nb(b.estimes) + ' à prix estimé, facture à venir.' : '')));
     var cote = carte.appendChild(el('div', 'rt-gains'));
-    function colonne(titre, cls, toutes) {
-      var col = cote.appendChild(el('div', ''));
-      col.appendChild(el('div', 'rt-gain-titre rt-e-' + cls, titre));
-      if (!toutes.length) { col.appendChild(el('div', 'rt-vide', 'Aucune.')); return; }
-      toutes.slice(0, GAINS_MAX).forEach(function (x) {
-        var b = col.appendChild(el('button', 'rt-gain'));
-        b.type = 'button';
-        var qui = b.appendChild(el('span', 'rt-gain-qui'));
-        qui.appendChild(el('b', '', x.nom));
-        qui.appendChild(el('span', '', x.sous));
-        var piste = b.appendChild(el('span', 'rt-gain-piste'));
-        piste.appendChild(el('i', 'rt-b-' + cls + (x.est ? ' rt-est' : ''))).style.width = Math.max(1.5, Math.abs(x.e) / maxi * 100) + '%';
-        b.appendChild(el('span', 'rt-gain-val rt-e-' + cls, signe(x.e) + ' €'));
-        b.setAttribute('aria-label', x.nom + ', ' + x.sous + ', ' + signe(x.e) + ' €. ' + x.geste);
-        b.addEventListener('click', x.aller);
-      });
-      if (toutes.length > GAINS_MAX) {
-        var reste = toutes.slice(GAINS_MAX);
-        col.appendChild(el('div', 'rt-gain-reste', 'et ' + nb(reste.length) + ' autre' + (reste.length > 1 ? 's' : '') + ' : '
-          + signe(reste.reduce(function (t, x) { return t + x.e; }, 0)) + ' €'));
+    function ressort(col, c, bien) {
+      var r = c.ressort;
+      if (!r && !c.clients.length) return;
+      var z = col.appendChild(el('div', 'rt-bilan-ressort'));
+      if (r) {
+        var p = z.appendChild(el('div', '', bien ? 'Point fort le plus fréquent : ' : 'Cause la plus fréquente : '));
+        p.appendChild(el('b', '', r.libelle.charAt(0).toLowerCase() + r.libelle.slice(1)));
+        p.appendChild(document.createTextNode(' (' + nb(r.nb) + ' commande' + (r.nb > 1 ? 's' : '') + ' sur ' + nb(r.sur) + ')'
+          + (r.valeur != null ? ', ' + valeurCause(r.valeur, r.unite) + (r.repere != null ? ' contre ' + nb(r.repere) + ' d\'habitude' : '') : '')
+          + (r.total != null ? ', ' + (r.unite === 'h' ? duree(r.total) : nb(Math.abs(r.total)) + ' €') + ' de ' + (r.total > 0 ? 'plus' : 'moins') + ' que prévu au total' : '') + '.'));
+      }
+      if (c.clients.length) {
+        var q = z.appendChild(el('div', '', c.clients.length > 1 ? 'Clients qui reviennent : ' : 'Client qui revient : '));
+        c.clients.forEach(function (x, i) {
+          if (i) q.appendChild(document.createTextNode(', '));
+          var a = q.appendChild(el('button', 'rt-bilan-client', x.client));
+          a.type = 'button';
+          a.setAttribute('aria-label', 'Filtrer les commandes sur ' + x.client);
+          a.addEventListener('click', function () { o.surFiltre({client: x.client}); });
+          q.appendChild(document.createTextNode(' (' + nb(x.nb) + ' sur ' + nb(x.sur) + ')'));
+        });
       }
     }
-    colonne(reel ? 'Sous le seuil' : 'Moins que prévu', 'bad', lignes.filter(function (x) { return x.e < 0; }));
-    colonne(reel ? 'Au-dessus du seuil' : 'Plus que prévu', 'ok', lignes.filter(function (x) { return x.e >= 0; }).reverse());
+    function colonne(titre, cls, c) {
+      var col = cote.appendChild(el('div', ''));
+      col.appendChild(el('div', 'rt-gain-titre rt-e-' + cls, titre));
+      if (!c.nb) { col.appendChild(el('div', 'rt-vide', 'Aucune commande.')); return; }
+      ressort(col, c, cls === 'ok');
+      c.lignes.slice(0, BILAN_MAX).forEach(function (l) {
+        var ligne = col.appendChild(el('button', 'rt-gain rt-bilan-ligne')), nom = l.client || '(client non renseigné)';
+        ligne.type = 'button';
+        var qui = ligne.appendChild(el('span', 'rt-gain-qui'));
+        qui.appendChild(el('b', '', nom));
+        qui.appendChild(el('span', '', [l.reference, jour(l.date), l.estime ? 'prix estimé' : ''].filter(Boolean).join(' · ')));
+        var pq = ligne.appendChild(el('span', 'rt-bilan-pourquoi'));
+        var dit = l.cause ? direCause(l.cause) : 'Aucun poste ne ressort';
+        pq.appendChild(el('span', 'rt-bilan-cause' + (l.cause ? ' rt-bilan-' + cls : ''), dit));
+        if (l.cause && l.cause.repere != null) pq.appendChild(el('span', 'rt-bilan-note', nb(l.cause.repere) + (l.cause.unite === '€' ? ' €' : ' %') + ' d\'habitude'));
+        var v = l.viser, vise = '';
+        if (v) {
+          vise = 'Prix à viser : ' + (v.mille ? nb(v.mille, 2) + ' €/mille au lieu de ' + nb(v.mille_actuel, 2) + ' (+' + nb(v.hausse_pct, 1) + ' %)' : '+' + nb(v.hausse_pct, 1) + ' %');
+          pq.appendChild(bulle(el('span', 'rt-bilan-note', vise), {titre: 'Prix à viser',
+            note: 'Le prix qui atteignait ' + seuil + ', à coûts et temps identiques, rapporté aux étiquettes produites.'}));
+        }
+        ligne.appendChild(el('span', 'rt-gain-val rt-e-' + cls, signe(l.ecart) + ' €'));
+        ligne.setAttribute('aria-label', [nom, l.reference, signe(l.ecart) + ' €', dit, vise, 'Ouvrir la commande'].filter(Boolean).join('. '));
+        ligne.addEventListener('click', function () { o.ouvrir(l.planning_entry_id); });
+      });
+      if (c.nb > BILAN_MAX) {
+        var reste = c.lignes.slice(BILAN_MAX);
+        col.appendChild(el('div', 'rt-gain-reste', 'et ' + nb(reste.length) + ' autre' + (reste.length > 1 ? 's' : '') + ' : '
+          + signe(reste.reduce(function (t, x) { return t + x.ecart; }, 0)) + ' €'));
+      }
+    }
+    colonne('Ce qui ne marche pas', 'bad', b.moins);
+    colonne('Ce qui marche', 'ok', b.plus);
     return carte;
   }
 
@@ -980,7 +991,7 @@
     grille.appendChild(repartitionCarte(d, o));
     conteneur.appendChild(grille);
     conteneur.appendChild(parCommande(d, o));
-    conteneur.appendChild(gainsCarte(d, o));
+    conteneur.appendChild(bilanCarte(d, o));
     conteneur.appendChild(liste(d, o));
   }
 

@@ -226,7 +226,7 @@
     rentCalage: 'reparti',
     rentTdbMachine: '',
     rentTdbCourbe: 'marge',
-    rentTdbGains: 'commande',
+    rentTdbBilan: 'marge',
     rentTdbVerdict: '',
     rentTdbClient: '',
     rentTdbEcart: '',
@@ -410,7 +410,7 @@
         if(S.rentTdbPeriode&&S.rentTdbPeriode!=='ouvres7') p.periode=S.rentTdbPeriode;
         if(S.rentTdbMachine) p.machine=S.rentTdbMachine;
         if(S.rentTdbCourbe&&S.rentTdbCourbe!=='marge') p.courbe=S.rentTdbCourbe;
-        if(S.rentTdbGains&&S.rentTdbGains!=='commande') p.gains=S.rentTdbGains;
+        if(S.rentTdbBilan&&S.rentTdbBilan!=='marge') p.bilan=S.rentTdbBilan;
         if(S.rentTdbVerdict) p.verdict=S.rentTdbVerdict;
         if(S.rentTdbClient) p.client=S.rentTdbClient;
         if(S.rentTdbEcart) p.ecart=S.rentTdbEcart;
@@ -734,7 +734,7 @@
         var tm=u.get('machine','');
         S.rentTdbMachine=(tm.length<=80&&!/[\u0000-\u001f<>]/.test(tm))?tm:'';
         S.rentTdbCourbe=u.get('courbe','marge',['marge','horaire']);
-        S.rentTdbGains=u.get('gains','commande',['commande','client']);
+        S.rentTdbBilan=u.get('bilan','marge',['marge','horaire']);
         S.rentTdbVerdict=u.get('verdict','',['','reussi','limite','sous_seuil','a_verifier','provisoire']);
         var tc=u.get('client','');
         S.rentTdbClient=(tc.length<=120&&!/[\u0000-\u001f<>]/.test(tc))?tc:'';
@@ -11120,7 +11120,7 @@ function renderRentTableau(){
     periode: S.rentTdbPeriode || 'ouvres7',
     machine: S.rentTdbMachine || '',
     courbe: S.rentTdbCourbe || 'marge',
-    gains: S.rentTdbGains || 'commande',
+    bilan: S.rentTdbBilan || 'marge',
     verdict: S.rentTdbVerdict || '',
     client: S.rentTdbClient || '',
     ecart: S.rentTdbEcart || '',
@@ -11132,7 +11132,7 @@ function renderRentTableau(){
       if(patch.periode !== undefined) p.rentTdbPeriode = patch.periode;
       if(patch.machine !== undefined) p.rentTdbMachine = patch.machine;
       if(patch.courbe !== undefined) p.rentTdbCourbe = patch.courbe;
-      if(patch.gains !== undefined) p.rentTdbGains = patch.gains;
+      if(patch.bilan !== undefined) p.rentTdbBilan = patch.bilan;
       if(patch.verdict !== undefined) p.rentTdbVerdict = patch.verdict;
       if(patch.client !== undefined) p.rentTdbClient = patch.client;
       if(patch.ecart !== undefined) p.rentTdbEcart = patch.ecart;
