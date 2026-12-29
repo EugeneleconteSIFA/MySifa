@@ -645,6 +645,11 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         alertes.append({"niveau": "avertissement", "message":
             f"Quantité trop faible : {_saisi(qte_prod)} ex pour {_milliers(metrage)} m au compteur. "
             "À vérifier dans MyProd."})
+    for e in quantite["en_retrait"]:
+        alertes.append({"niveau": "avertissement", "message":
+            f"Quantité à vérifier le {'/'.join(reversed(e['date'].split('-')))} : {_milliers(e['qte'])} ex pour "
+            f"{_milliers(e['ml'])} m, soit {_milliers(e['au_metre'])} au mètre contre {_milliers(e['autres_au_metre'])} "
+            "sur les autres passages. Des cartons ont pu être comptés comme des bobines. À vérifier dans MyProd."})
     produit = (entree["statut"] == "termine") or _fin_saisie(conn, dossiers)
 
     # ── Matière ───────────────────────────────────────────────────
@@ -913,9 +918,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     # avertissement (compteur et MyStock qui divergent, matière sans prix,
     # temps absent, résultat hors norme). Sinon il est « à vérifier » : listé,
     # jamais compté ni placé sur le nuage. Un provisoire reste provisoire,
-    # il n'est de toute façon pas encore jugé.
+    # il n'est de toute façon pas encore jugé. Sauf résultat hors norme ou passage
+    # à moitié rendement : attendre la facture ne corrigera pas la saisie.
     raisons = [a["message"] for a in alertes if a.get("niveau") == "avertissement"]
-    if hors_norme:
+    if hors_norme or quantite["en_retrait"]:
         etat = "a_verifier"
     elif provisoire:
         etat = "provisoire"

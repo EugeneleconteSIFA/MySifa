@@ -207,7 +207,8 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
         epm = float(devis["qte_etiquettes"] or 0) / float(devis["metrage_production_ml"] or 0)
     except (TypeError, ValueError, ZeroDivisionError, KeyError, IndexError):
         epm = 0.0
-    sessions = sessions_saisies(conn, dossiers) if epm > 0 else []
+    toutes = sessions_saisies(conn, dossiers)
+    sessions = toutes if epm > 0 else []
     total, cumuls, impossible = 0.0, [], False
     for no in dossiers:
         r = quantite_retenue([s for s in sessions if s["dossier"] == no], epm,
@@ -218,7 +219,7 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
     corrigee = bool(cumuls) and 0 < total < qte_stats
     out = {"qte": total if corrigee else qte_stats, "saisie": qte_stats,
            "cumuls": cumuls if corrigee else [], "impossible": impossible,
-           "estimees": [], "compteur_faux": False, "trop_faible": False}
+           "estimees": [], "compteur_faux": False, "trop_faible": False, "en_retrait": []}
     if impossible and not corrigee:
         out.update(arbitrer_impossible(sessions, epm, qte_stats, qte_of))
     elif session_aberrante(sessions, epm) and qte_of > 0 and out["qte"] > SOMME_IMPOSSIBLE * qte_of:
@@ -230,6 +231,8 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
     if not out["estimees"] and not out["cumuls"] and not out["impossible"]:
         r = quantites_trop_faibles(sessions, epm, out["qte"], qte_of)
         out.update({"qte": r["qte"], "estimees": r["estimees"], "trop_faible": r["trop_faible"]})
+        if not r["estimees"] and not r["trop_faible"]:
+            out["en_retrait"] = passages_en_retrait(toutes, out["qte"], qte_of, epm)
     return out
 
 
@@ -278,6 +281,49 @@ def quantites_trop_faibles(sessions: list[dict], ex_par_metre: float, total: flo
     return {"qte": qte, "estimees": sures,
             "trop_faible": bool(douteuses) and qte * QUANTITE_IMPOSSIBLE < ex_par_metre * metres
             and ecart(qte) > math.log(SOMME_IMPOSSIBLE)}
+
+
+# Un passage « en retrait » sort environ moitié moins d'étiquettes au mètre que
+# les autres du même dossier. Il faut assez de mètres ailleurs pour comparer, et
+# un manque qui pèse sur le résultat.
+RETRAIT_MAX = 0.62
+RETRAIT_METRES = 2000.0
+RETRAIT_MANQUE = 0.10
+
+
+def passages_en_retrait(sessions: list[dict], total: float, qte_of: float, ex_par_metre: float = 0.0) -> list[dict]:
+    """Les passages dont la quantité semble comptée dans une autre unité.
+
+    EBLY Marché 778 : 838 350 ex pour 33 400 m, soit 25 au mètre quand les deux
+    autres postes en font 50. 243 cartons de 2 bobines comptés comme 243 bobines.
+    On ne corrige rien : une vraie casse donne le même chiffre, seul l'atelier
+    tranche. Rien non plus si le total atteint l'OF, ou si combler le manque ne
+    l'en rapproche pas nettement : le poste suivant a pu tout reprendre.
+
+    `ex_par_metre` (devis) écarte une référence elle-même impossible : Marché 783,
+    13 au mètre comme prévu, contre 50 au poste suivant qui a saisi trop.
+
+    Rend `[{dossier, date, qte, ml, au_metre, autres_au_metre}]`."""
+    if total <= 0 or qte_of <= 0 or total >= qte_of * (1 - TOLERANCE_OF):
+        return []
+    out, manque = [], 0.0
+    for i, s in enumerate(sessions):
+        q, ml = float(s.get("qte") or 0), float(s.get("ml") or 0)
+        autres = [x for j, x in enumerate(sessions) if j != i and x["dossier"] == s["dossier"] and x.get("ml") is not None]
+        ml_autres = sum(float(x["ml"]) for x in autres)
+        if q <= 0 or ml <= 0 or ml_autres < RETRAIT_METRES:
+            continue
+        au_metre, reference = q / ml, sum(float(x.get("qte") or 0) for x in autres) / ml_autres
+        ecart = reference * ml - q
+        if ex_par_metre > 0 and reference > SESSION_IMPOSSIBLE * ex_par_metre:
+            continue
+        if au_metre > RETRAIT_MAX * reference or ecart < RETRAIT_MANQUE * total:
+            continue
+        manque += ecart
+        out.append({"dossier": s["dossier"], "date": s.get("date"), "qte": q, "ml": ml,
+                    "au_metre": round(au_metre, 1), "autres_au_metre": round(reference, 1)})
+    comble = abs(math.log((total + manque) / qte_of)) <= CUMUL_NET * abs(math.log(total / qte_of))
+    return out if comble else []
 
 
 def session_aberrante(sessions: list[dict], ex_par_metre: float) -> bool:

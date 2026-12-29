@@ -372,5 +372,21 @@ check("l'OF demandait bien 10 000 : rien", r == {"qte": 10000, "estimees": [], "
 r = F.quantites_trop_faibles([{"dossier": "x", "date": "d", "qte": 0, "ml": 9000.0}, {"dossier": "x", "date": "e", "qte": 240000.0, "ml": 9000.0}], 13.0, 240000, 0)
 check("saisie à zéro reprise par le poste suivant : rien", r["qte"] == 240000 and not r["trop_faible"], r)
 
+print("13. Un passage à moitié rendement")
+P = lambda *l: [{"dossier": "x", "date": f"2026-12-{23 + i}", "qte": q, "ml": m} for i, (q, m) in enumerate(l)]
+EB = P((331200.0, 6093.0), (2028600.0, 40736.0), (838350.0, 33400.0))
+r = F.passages_en_retrait(EB, 3198150, 4015800)
+check("EBLY Marché 778 : le dernier passage seul", [(e["date"], e["au_metre"]) for e in r] == [("2026-12-25", 25.1)], r)
+check("saisie corrigée : plus rien", F.passages_en_retrait(P((331200, 6093), (2028600, 40736), (1676700, 33400)), 4036500, 4015800) == [])
+check("sans OF : rien", F.passages_en_retrait(EB, 3198150, 0) == [])
+check("total déjà à l'OF : rien", F.passages_en_retrait(EB, 3198150, 3200000) == [])
+check("un seul passage : rien à comparer", F.passages_en_retrait(P((838350, 33400)), 838350, 1676700) == [])
+check("poste suivant qui reprend tout : rien", F.passages_en_retrait(P((100000, 10000), (900000, 10000)), 1000000, 1000000) == [])
+check("manque négligeable : rien", F.passages_en_retrait(P((2000000, 40000), (10000, 1000)), 2010000, 2100000) == [])
+check("référence plausible au devis : toujours signalé", len(F.passages_en_retrait(EB, 3198150, 4015800, 49.7)) == 1)
+M783 = P((0.0, 5237.0), (268000.0, 21241.0), (330000.0, 6547.0))
+check("Marché 783 : c'est l'autre passage qui est impossible", F.passages_en_retrait(M783, 598000, 800000, 13.1) == [])
+check("combler n'approche pas l'OF : rien", F.passages_en_retrait(EB, 3198150, 3300000) == [])
+
 print("\nTOUT OK" if not FAIL else f"\n{len(FAIL)} ECHEC(S) : {FAIL}")
 sys.exit(1 if FAIL else 0)
