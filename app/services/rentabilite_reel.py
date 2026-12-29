@@ -38,6 +38,7 @@ des appels restent à facturer.
 """
 import re
 import sqlite3
+from dataclasses import replace
 from contextvars import ContextVar
 from datetime import datetime
 from typing import Optional
@@ -526,8 +527,10 @@ def _lancement(conn, entree, dossiers: list[str], devis, qte: float, ma_part: fl
             continue
         siens = dossiers_du_creneau(conn, x)
         cle = tuple(sorted(siens))
-        meme_commande = bool(mes_racines) and set(racines_commande(x, siens)) == mes_racines
-        if not cle or cle in vus or not (meme_commande or lancement_commun.meme_marche(moi, vu(x, x["devis_id"]))):
+        lui = vu(x, x["devis_id"])
+        meme_commande = (bool(mes_racines) and set(racines_commande(x, siens)) == mes_racines
+                         and not lancement_commun.separes({"date": entree["planned_end"]}, {"date": x["planned_end"]}))
+        if not cle or cle in vus or not (meme_commande or lancement_commun.meme_marche(moi, lui)):
             continue
         vus.add(cle)
         s = _saisies(conn, siens)
@@ -536,6 +539,28 @@ def _lancement(conn, entree, dossiers: list[str], devis, qte: float, ma_part: fl
             q = fiab.quantite_produite(conn, siens, q, devis, _quantite_of(conn, x["id"]))["qte"]
         freres.append({"id": x["id"], "reference": x["reference"], "qte": q, "calage_mn": _f(s["temps_calage_mn"])})
     return lancement_commun.partager({"qte": qte, "calage_mn": calage}, freres, calage_devis)
+
+
+def taille_du_dossier(conn, planning_entry_id: int, dossiers: list[str], devis) -> Optional[dict]:
+    """`{k, part_calage, qte_devis, qte, nb}` pour ramener le devis à un dossier
+    terminé, comme sa fiche. None s'il est en cours (sa quantité n'est pas
+    encore saisie) ou si le devis est déjà à sa taille."""
+    entree = conn.execute("SELECT * FROM planning_entries WHERE id=?", (planning_entry_id,)).fetchone()
+    if not entree or not dossiers or not (entree["statut"] == "termine" or _fin_saisie(conn, dossiers)):
+        return None
+    s, qte_devis = _saisies(conn, dossiers), _f(devis["qte_etiquettes"])
+    of = _quantite_of(conn, planning_entry_id)
+    qte = fiab.quantite_produite(conn, dossiers, _f(s["qte_etiquettes"]), devis, of)["qte"]
+    if qte <= 0 or qte_devis <= 0:
+        return None
+    k = qte / qte_devis
+    if 0.9 <= k <= 1.1:
+        k = 1.0
+    l = _lancement(conn, entree, dossiers, devis, qte, 1.0, _f(s["temps_calage_mn"]), 0.0)
+    part = l["part"] if l else 1.0
+    if k == 1.0 and part >= 1.0:
+        return None
+    return {"k": k, "part_calage": part, "qte_devis": round(qte_devis), "qte": round(qte), "nb": l["nb"] if l else 1}
 
 
 def _part_de_commande(conn, entree, racines: list[str], qte_produite: float,
@@ -1006,7 +1031,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     else:
         etat = "complet"
 
-    verification = rentabilite_verification.construire(
+    controle = dict(
         valeurs=v, ramene=vr, sources=ch["sources"] if fiable else {}, k=k, qte_devis=qte_devis, qte_prod=qte_prod,
         laize_devis=laize_d, prix_m2_devis=prix_m2_retenu(v), prix_vente=pv, source_pv=source_pv,
         nature_pv="mesure" if facture else "estime", surface_m2=surface.probable, prix_m2=prix_m2_r,
@@ -1016,7 +1041,8 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         palier=palier, quantite=quantite,
         annexes={n: f.probable for n, f in annexes.items()},
         mesures={n for n, ok in (("emballage", emballage_eur > 0), ("transport", transport is not None)) if ok},
-        prorata=prorata, duree_mn=duree, poids=None if fiable else poids)
+        prorata=prorata, poids=None if fiable else poids)
+    verification = rentabilite_verification.construire(**controle, duree_mn=duree)
     # Le détail à déplier. Le tableau de bord juge des dizaines de dossiers
     # d'un coup et n'en montre rien : il s'en passe.
     if relire:
@@ -1060,13 +1086,15 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
                sum(annexes[k].probable for k in ("outil", "encre", "cliche")), "€", "exact",
                "repris du devis · non mesuré"),
     ]
-    comparaison = {} if not fiable else rentabilite_comparaison.construire(
-        lignes, cascade_mb, cascade_eh, prorata=prorata, prix_vente=(_f(vr.get("prix_vente")), pv / prorata),
-        annexes=(sum(_f(vr.get(c)) for c in POSTES_DIRECTS if c != "cout_matiere"),
-                 sum(a.probable for a in annexes.values())))
-    if fiable:
-        comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(
-            qte_devis, lancement["qte"] if lancement else qte_prod)
+    def comparer(parametres, cascade):
+        if not fiable:
+            return {}
+        return {**rentabilite_comparaison.construire(
+            parametres, cascade_mb, cascade, prorata=prorata, prix_vente=(_f(vr.get("prix_vente")), pv / prorata),
+            annexes=(sum(_f(vr.get(c)) for c in POSTES_DIRECTS if c != "cout_matiere"),
+                     sum(a.probable for a in annexes.values()))),
+            "eloigne": rentabilite_comparaison.quantite_eloignee(qte_devis, lancement["qte"] if lancement else qte_prod)}
+    comparaison = comparer(lignes, cascade_eh)
 
     fiche = {
         **tete,
@@ -1117,6 +1145,31 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         fiche["devis_repartition"] = rentabilite_repartition.du_devis(vr, calage_d)
         fiche["repartition_devis"] = rentabilite_repartition.lignes(
             fiche["devis_repartition"], _f((calc_d or {}).get("prix_vente")), _f((calc_d or {}).get("marge_brute")))
+
+    # ── Le même dossier avec sa juste part du calage ──────────────
+    # Tout ce qui dépend des heures, et rien d'autre : la page passe de l'une à
+    # l'autre lecture sans relancer le calcul. L'état (complet, à vérifier) se
+    # juge sur la mesure, il est donc le même dans les deux.
+    if lancement and reel and abs(lancement["part_calage_mn"] - calage) >= 0.5:
+        part = lancement["part_calage_mn"]
+        mn = duree - calage + part
+        entrees_r = replace(entrees, duree_mn=Fourchette.relative(mn, params["fourchette_duree_pct"]), calage_mn=part)
+        reel_r = calcul_reel(entrees_r)
+        eh_r = cascade_cout_horaire(vr, calage_d, entrees_r) if fiable else []
+        autres = {"Durée totale": mn, "dont calage": part}
+        lignes_r = [{**l, "reel": round(autres[l["parametre"]]), "source": "calage réparti entre les dossiers"}
+                    if l["parametre"] in autres else l for l in lignes]
+        verif_r = {**verification, **rentabilite_verification.construire(**controle, duree_mn=mn)}
+        for l in verif_r["lignes"]:
+            if l["cle"] == "heures":
+                l["source"] = f"saisies MyProd, avec {_heures(part)} de calage au lieu de {_heures(calage)}"
+        repartie = {"reel": reel_r, "verification": verif_r, "parametres": lignes_r, "cascade_cout_horaire": eh_r,
+                    "verdict": verdict(reel_r["mb_pct"], reel_r["cout_horaire"], seuils["mb_pct"], seuils["cout_horaire"]),
+                    "comparaison": comparer(lignes_r, eh_r), "temps_mn": {**fiche["temps_mn"], "calage": part}}
+        repartie["repartition"] = rentabilite_repartition.lignes(
+            rentabilite_repartition.du_dossier({**fiche, **repartie}), pv,
+            _f((reel_r.get("marge_brute") or {}).get("probable")))
+        fiche["reparti"] = repartie
     return fiche
 
 
@@ -1249,7 +1302,13 @@ def resume_fiche(f: dict, date_fin: Optional[str] = None) -> dict:
     """
     reel = f.get("reel") or {}
     d = f.get("devis_calcul") or {}
+    r = f.get("reparti")
+    reparti = {"verdict": r["verdict"], "cout_horaire": r["reel"].get("cout_horaire"),
+               "heures": (r["reel"].get("heures") or {}).get("probable"), "heures_f": r["reel"].get("heures"),
+               "cascade_cout_horaire": r["cascade_cout_horaire"],
+               "repartition": rentabilite_repartition.du_dossier({**f, **r})} if r else None
     return {
+        "reparti": reparti,
         "planning_entry_id": f.get("planning_entry_id"),
         "date": (date_fin or "")[:10] or None,
         "heures": (reel.get("heures") or {}).get("probable"),
@@ -1399,6 +1458,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
                     seul_dossier["etat"] = "provisoire"
             out.append(seul_dossier)
             continue
+        affiches, ms = ms, [lancement_commun.mesuree(m) for m in ms]
         etats = {m["etat"] for m in ms}
         etat = "a_verifier" if "a_verifier" in etats else ("complet" if etats == {"complet"} else "provisoire")
         if hors and etat == "complet":
@@ -1462,7 +1522,7 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "surface_m2": sum(_f((m.get("agregat") or {}).get("surface_m2")) for m in ms),
             "nb_dossiers": len(ms),
             "repartition": rentabilite_repartition.somme([m.get("repartition") for m in mesurables]),
-            "membres": ms,
+            "membres": affiches,
         })
     for c in out:
         c["prix_attendu"] = facture_seule_manquante(c)
@@ -1632,15 +1692,16 @@ def rattraper_montants(devis_ids: list[int]) -> bool:
     return True
 
 
-def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", force: bool = False) -> dict:
+def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", force: bool = False,
+                    reparti: bool = True) -> dict:
     jeton = _saisies_lues.set({})
     try:
-        return _tableau_de_bord(conn, periode, machine, force)
+        return _tableau_de_bord(conn, periode, machine, force, reparti)
     finally:
         _saisies_lues.reset(jeton)
 
 
-def _tableau_de_bord(conn, periode: str, machine: str, force: bool) -> dict:
+def _tableau_de_bord(conn, periode: str, machine: str, force: bool, reparti: bool) -> dict:
     """Les COMMANDES terminées, jugées une par une, avec ou sans devis fiable.
 
     Tout l'historique est jugé (cache de dix minutes par dossier), regroupé par
@@ -1648,6 +1709,8 @@ def _tableau_de_bord(conn, periode: str, machine: str, force: bool) -> dict:
     finit : une commande à cheval sur deux périodes reste entière. Compteurs,
     chiffres de tête et causes ne portent que sur les commandes COMPLÈTES.
     Machines retirées du suivi des devis exclues, comme dans le Pilotage.
+    `reparti` : le calage d'un lancement partagé entre ses dossiers (défaut) ou
+    laissé sur celui qui l'a fait.
     """
     if periode not in PERIODES:
         periode = PERIODE_DEFAUT
@@ -1692,7 +1755,7 @@ def _tableau_de_bord(conn, periode: str, machine: str, force: bool) -> dict:
             # doit réapparaître dès que ses montants sont lus.
             if not f.get("a_lire"):
                 _cache_fiches[eid] = (maintenant, resume)
-        lignes.append(resume)
+        lignes.append(lancement_commun.lecture(resume, reparti))
     if a_lire:
         _relire_en_fond(sorted(set(a_lire)))
 
@@ -1735,7 +1798,7 @@ def _tableau_de_bord(conn, periode: str, machine: str, force: bool) -> dict:
     pv_v, mb_v = (sum(_f(c.get(k)) for c in ventiles) for k in ("prix_vente", "marge_brute"))
     return {
         "periode": periode, "du": du, "au": au, "machine": machine or None,
-        "machines": machines, "seuils": seuils,
+        "machines": machines, "seuils": seuils, "calage": "reparti" if reparti else "mesure",
         "comptes": {**comptes, "complets": len(complets),
                     "attente": sum(1 for c in commandes if c["etat"] == "provisoire"),
                     "a_verifier": sum(1 for c in commandes if c["etat"] == "a_verifier"),

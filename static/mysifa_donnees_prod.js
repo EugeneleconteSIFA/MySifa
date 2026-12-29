@@ -121,7 +121,7 @@
     + '.dp-frise b:hover::after{opacity:1}'
     + '.dp-cartes.dp-3{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px}'
     + '.dp-cartes.dp-3+.dp-cartes.dp-3{margin-bottom:14px}'
-    + '.dp-carte-sub{font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.dp-carte-sub{font-size:11px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}'
     + '.dp-attente{display:none;font-size:12px;font-style:italic;color:var(--muted);margin-top:4px}'
     + '.dp-attente .dp-carte-sub{font-style:normal}'
     + '.releve-attente .dp-releve>.dp-carte-val,.releve-attente .dp-releve>.dp-carte-sub{display:none}'
@@ -343,7 +343,15 @@
   function devisSource(c) {
     const dv = c.devis || {};
     return 'Devis' + (dv.client ? ' ' + esc(dv.client) : '') + (dv.date_devis ? ' du ' + esc(String(dv.date_devis).slice(0, 10).split('-').reverse().join('/')) : '')
-      + (c.palier && Number(c.palier.qte_retenue) > 0 ? ' · recalé sur ' + nombre(c.palier.qte_retenue) + ' étiquettes' : '');
+      + devisTaille(c);
+  }
+  // Le devis mis à la taille du dossier : quantité produite, et part du calage
+  // quand il a servi à plusieurs dossiers.
+  function devisTaille(c) {
+    const r = c.ramene;
+    if (r) return (Number(r.k) !== 1 ? ' · ' + nombre(r.qte_devis) + ' ex, ramené aux ' + nombre(r.qte) + ' ex du dossier' : '')
+      + (Number(r.nb) > 1 ? ' · calage partagé entre ' + nombre(r.nb) + ' dossiers' : '');
+    return c.palier && Number(c.palier.qte_retenue) > 0 ? ' · recalé sur ' + nombre(c.palier.qte_retenue) + ' étiquettes' : '';
   }
 
   function comparaisonHtml(c) {
@@ -357,8 +365,7 @@
       + '<td class="n">' + t + '</td><td class="n">' + r + '</td><td class="n">' + e + '</td></tr>';
     const dv = c.devis || {};
     const src = 'Devis' + (dv.client ? ' ' + esc(dv.client) : '') + (dv.date_devis ? ' du ' + esc(String(dv.date_devis).slice(0, 10).split('-').reverse().join('/')) : '')
-      // Palier retenu : le devis a été recalé sur la quantité réellement commandée.
-      + (c.palier && Number(c.palier.qte_retenue) > 0 ? ' · recalé sur ' + nombre(c.palier.qte_retenue) + ' étiquettes' : '');
+      + devisTaille(c);
     const concl = c.conclusion || {};
     const coul = {success: 'var(--success)', warn: 'var(--warn)', danger: 'var(--danger)'}[concl.color] || 'var(--muted)';
     const avert = (c.avertissements || []).map(a => esc(a.message || a.texte || a)).filter(Boolean);

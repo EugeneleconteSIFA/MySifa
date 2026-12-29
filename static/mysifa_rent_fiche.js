@@ -484,6 +484,7 @@
     chiffre('Occupation machine', duree(somme(ps, 'duree_mn')), 'du début à la fin');
     chiffre('Métrage', nb(ml) + ' m', 'au compteur');
     chiffre('Vitesse', prod > 0 && ml > 0 ? nb(ml / prod) + ' m/min' : '—', 'hors calage et arrêts');
+    if (f.mesuree) bloc.appendChild(el('div', 'rf-comp-note', 'Temps tels que saisis, avant répartition du calage.'));
     if (f.partage) {
       bloc.appendChild(el('div', 'rf-comp-note', 'Saisies communes à ' + f.partage.articles + ' articles. '
         + nb(f.partage.part * 100) + ' % des temps, des mètres et de la matière sont comptés pour celui-ci.'));
@@ -549,9 +550,13 @@
     return bloc;
   }
 
-  // `o` : {mode, surMode} — le mode vit dans l'adresse de la page.
-  function dessiner(f, choisirDevis, o) {
+  // `o` : {mode, surMode, calage, surCalage} — les deux vivent dans l'adresse.
+  function dessiner(brute, choisirDevis, o) {
     o = o || {};
+    // Calage réparti : ce qui dépend des heures est remplacé, la mesure reste
+    // lisible sous `mesuree`.
+    var f = brute && brute.reparti && o.calage !== 'mesure'
+      ? Object.assign({}, brute, brute.reparti, {mesuree: brute}) : brute;
     var comparer = o.mode === 'comparaison' && f && f.devis_etat === 'ok';
     var racine = el('div', 'rf-fiche');
     if (!f || f.etat === 'sans_mesure') {
@@ -583,10 +588,18 @@
       tete.appendChild(infobulle(el('span', 'rf-etat rf-etat-ok', 'Complet'),
         {titre: 'Complet', lignes: [['Production', 'terminée'], ['Matière', 'déstockée'], ['Facture', !f.prix_estime ? 'RVGI' : f.prix_estime.surplus ? 'RVGI, stock au prix de la commande' : 'aucune (stock), prix estimé']]}));
     }
-    tete.appendChild(choixMode(f, comparer ? 'comparaison' : 'reel', function (m) {
+    var redessiner = function (change) {
+      racine.replaceWith(dessiner(brute, choisirDevis, Object.assign({}, o, change)));
+    };
+    var choix = choixMode(f, comparer ? 'comparaison' : 'reel', function (m) {
       if (o.surMode) o.surMode(m);
-      racine.replaceWith(dessiner(f, choisirDevis, {mode: m, surMode: o.surMode}));
-    }));
+      redessiner({mode: m});
+    });
+    if (brute.reparti) choix.insertBefore(interrupteurCalage(!!f.mesuree, function (c) {
+      if (o.surCalage) o.surCalage(c);
+      redessiner({calage: c});
+    }), choix.firstChild);
+    tete.appendChild(choix);
     racine.appendChild(tete);
 
     var b = comparer ? bilan(f) : null, alerteDevis = f.prix_devis && f.prix_devis.alerte;
@@ -622,12 +635,39 @@
     return racine;
   }
 
+  /* « Répartition du calage » : un calage sert souvent à plusieurs dossiers.
+     Activée (défaut), chacun en compte sa part ; coupée, on lit les temps tels
+     que saisis. Le même interrupteur sert à la liste et à la fiche. */
+  function interrupteurCalage(actif, changer) {
+    var b = el('button', 'rf-switch');
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', String(!!actif));
+    b.appendChild(el('span', 'rf-switch-piste'));
+    b.appendChild(el('span', '', 'Répartition du calage'));
+    b.addEventListener('click', function () { changer(actif ? 'mesure' : 'reparti'); });
+    return infobulle(b, {titre: 'Répartition du calage', note: actif
+      ? 'Un calage qui a servi à plusieurs dossiers est partagé entre eux, selon leur quantité. Couper pour lire les temps tels que saisis.'
+      : 'Le calage reste compté en entier sur le dossier qui l\'a fait. Activer pour le partager entre les dossiers, selon leur quantité.'});
+  }
+
   // Un calage pour plusieurs dossiers : celui qui le porte paraît mauvais, les
   // autres paraissent excellents. Dit avant la marge par heure, pas après.
   function calagePartage(f) {
-    var l = f.lancement, eh = ((f.reel || {}).cout_horaire || {}).probable;
+    var l = f.lancement, base = f.mesuree || f, eh = ((base.reel || {}).cout_horaire || {}).probable;
     if (!l || !l.signale || l.cout_horaire == null || eh == null) return null;
     var p = el('div', 'rf-alerte');
+    if (f.mesuree) {
+      p.appendChild(el('b', '', 'Calage réparti'));
+      p.appendChild(document.createTextNode(' : ' + duree(l.part_calage_mn) + ' comptés ici, sur ' + duree(l.calage_mn) + ' pour '
+        + nb(l.qte) + ' ex en ' + l.nb + ' dossiers. '
+        + (l.signale === 'profite' ? 'Il a été fait ' + (l.seul_porteur ? '' : 'surtout ') + 'sur ' + l.porteur + '. '
+          : l.seul_porteur ? 'Il a été fait en entier ici. ' : '')
+        + 'Avec ses temps saisis, ce dossier serait à '));
+      p.appendChild(el('b', '', nb(eh) + ' €/h'));
+      p.appendChild(document.createTextNode('.'));
+      return p;
+    }
     p.appendChild(el('b', '', l.signale === 'profite' ? 'Calage fait ' + (l.seul_porteur ? '' : 'surtout ') + 'sur ' + l.porteur
       : l.seul_porteur ? 'Ce dossier a porté le calage de ' + l.nb + ' dossiers' : 'Ce dossier a calé plus que sa part'));
     p.appendChild(document.createTextNode(' : ' + duree(l.calage_mn) + ' pour ' + nb(l.qte) + ' ex en ' + l.nb
@@ -673,5 +713,5 @@
     });
   }
 
-  window.MySifaRentFiche = {monter: monter, dessiner: dessiner, alertePrix: alertePrix, infobulle: infobulle, lienExcel: lienExcel};
+  window.MySifaRentFiche = {monter: monter, dessiner: dessiner, alertePrix: alertePrix, interrupteurCalage: interrupteurCalage, infobulle: infobulle, lienExcel: lienExcel};
 })();

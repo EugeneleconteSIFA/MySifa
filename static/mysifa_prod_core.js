@@ -223,6 +223,7 @@
     rentSubTab: 'tableau',
     rentTdbPeriode: 'ouvres7',
     rentMode: 'reel',
+    rentCalage: 'reparti',
     rentTdbMachine: '',
     rentTdbCourbe: 'marge',
     rentTdbGains: 'commande',
@@ -404,6 +405,7 @@
       var rs=S.rentSubTab||'tableau';
       // Réel ou comparaison au devis : tableau de bord et fiche d'un dossier.
       if(S.rentMode==='comparaison') p.mode=S.rentMode;
+      if(S.rentCalage==='mesure') p.calage=S.rentCalage;
       if(rs==='tableau'){
         if(S.rentTdbPeriode&&S.rentTdbPeriode!=='ouvres7') p.periode=S.rentTdbPeriode;
         if(S.rentTdbMachine) p.machine=S.rentTdbMachine;
@@ -726,6 +728,7 @@
       // liste Dossiers (notification « à venir sans devis ») y mène encore.
       if(!u.a('sous')&&(u.a('filtre')||u.a('entree'))) S.rentSubTab='dossiers';
       S.rentMode=u.get('mode','reel',['reel','comparaison']);
+      S.rentCalage=u.get('calage','reparti',['reparti','mesure']);
       if(S.rentSubTab==='tableau'){
         S.rentTdbPeriode=u.get('periode','ouvres7',['ouvres7','last30','last90','thisYear','all']);
         var tm=u.get('machine','');
@@ -11113,6 +11116,7 @@ function renderRentTableau(){
   }
   window.MySifaRentTableau.monter(zone, {
     mode: S.rentMode || 'reel',
+    calage: S.rentCalage || 'reparti',
     periode: S.rentTdbPeriode || 'ouvres7',
     machine: S.rentTdbMachine || '',
     courbe: S.rentTdbCourbe || 'marge',
@@ -11124,6 +11128,7 @@ function renderRentTableau(){
     surFiltre: patch => {
       const p = {};
       if(patch.mode !== undefined) p.rentMode = patch.mode;
+      if(patch.calage !== undefined) p.rentCalage = patch.calage;
       if(patch.periode !== undefined) p.rentTdbPeriode = patch.periode;
       if(patch.machine !== undefined) p.rentTdbMachine = patch.machine;
       if(patch.courbe !== undefined) p.rentTdbCourbe = patch.courbe;
@@ -12021,6 +12026,8 @@ async function ouvrirRattachementModal(entryId, file){
     if(resultatDabord) corps.prepend(zoneFiche); else corps.appendChild(zoneFiche);
     window.MySifaRentFiche.monter(zoneFiche, entryId, choisir, {mode: S.rentMode || 'reel', surMode: m => {
       set({rentMode:m});
+    }, calage: S.rentCalage || 'reparti', surCalage: c => {
+      set({rentCalage:c});
     }});
   }
   corps.appendChild(h('div',{className:'rent-lier-pied'},
@@ -17844,19 +17851,35 @@ function fermerProductionDossier(sansAdresse){
     prodSyncUrl();
   }
 }
+/* L'onglet Saisies filtré sur le dossier : la page où une saisie se corrige.
+   Les dates viennent des saisies, la période par défaut cacherait un dossier
+   ancien. Nouvel onglet : la fiche qu'on lisait reste ouverte. */
+function lienSaisiesDossier(no, saisies){
+  const jours = (saisies||[]).map(r => String(r.date_operation||'').slice(0,10))
+    .filter(j => /^\d{4}-\d{2}-\d{2}$/.test(j)).sort();
+  if(!jours.length) return null;
+  const refs = [...new Set((saisies||[]).map(r => r.no_dossier).filter(Boolean))];
+  const p = new URLSearchParams({sous:'saisies', du:jours[0], au:jours[jours.length-1]});
+  (refs.length ? refs : [no]).forEach(r => p.append('dossier', r));
+  return h('a',{className:'btn-sec',href:'/prod?'+p,target:'_blank',rel:'noopener',
+    title:'Ouvrir l\'onglet Saisies de MyProd, filtré sur ce dossier',
+    style:{textDecoration:'none',display:'inline-flex',alignItems:'center',gap:'6px'}},
+    iconEl('pencil',13), 'Ouvrir dans Saisies');
+}
 async function openProductionDossier(no){
   no = String(no||'').trim();
   if(!no || no.length>120) return;
   fermerProductionDossier(true);
   const corps = h('div',{style:{overflowY:'auto',maxHeight:'calc(90vh - 90px)',paddingRight:'4px'}},
     h('div',{style:{padding:'18px 4px',color:'var(--muted)',fontSize:'13px'}},'Chargement des saisies…'));
+  const ligne = h('div',{style:{display:'flex',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:'8px',margin:'0 0 12px'}},
+    h('span',{style:{fontSize:'12px',color:'var(--muted)'}},'Dossier '+no));
   const form = h('div',{className:'add-row-form',role:'dialog','aria-modal':'true','aria-label':'Production · dossier '+no,
       style:{width:'min(1080px,94vw)',maxHeight:'90vh',boxSizing:'border-box'}},
     h('button',{type:'button',className:'add-row-close',title:'Fermer',onClick:e=>{ e.stopPropagation(); fermerProductionDossier(); }},'×'),
     h('h3',{style:{marginBottom:'4px',display:'flex',alignItems:'center',gap:'8px'}},
       h('span',{style:{color:'var(--accent)',display:'inline-flex'}},iconEl('activity',16)),' Production'),
-    h('p',{style:{fontSize:'12px',color:'var(--muted)',margin:'0 0 12px'}},'Dossier '+no),
-    corps);
+    ligne, corps);
   const modal = h('div',{className:'add-row-modal ps-production-modal',onClick:e=>{ if(e.target===modal) fermerProductionDossier(); }}, form);
   modal._clavier = e=>{ if(e.key==='Escape'){ e.stopPropagation(); fermerProductionDossier(); } };
   document.addEventListener('keydown', modal._clavier, true);
@@ -17877,6 +17900,8 @@ async function openProductionDossier(no){
       'Aucune saisie de production dans MySifa pour ce dossier (les saisies commencent le 30/03/2026).'));
     return;
   }
+  const lien = lienSaisiesDossier(no, d.saisies);
+  if(lien) ligne.appendChild(lien);
   if(!window.MySifaDonneesProd){ corps.appendChild(h('div',{style:{color:'var(--muted)',fontSize:'13px'}},'Module de production indisponible.')); return; }
   if(window.MySifaDonneesProd.css) corps.appendChild(h('style',null,window.MySifaDonneesProd.css));
   // HTML produit par mysifa_donnees_prod.js (données échappées à la source).

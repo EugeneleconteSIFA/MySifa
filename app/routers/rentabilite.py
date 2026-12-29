@@ -194,12 +194,22 @@ def _calage_theorique(devis_row) -> float:
 
 
 def _comparaison_from_no_dossiers(conn, devis_row, no_dossiers: list[str],
-                                  part_vitesse: Optional[float] = None) -> dict:
+                                  part_vitesse: Optional[float] = None,
+                                  ramener: Optional[dict] = None) -> dict:
     """Calcule la comparaison devis vs réel pour une liste de no_dossier (production_data).
 
     `part_vitesse` : part de la vitesse conducteur que vaut le devis sur la
-    machine du dossier (`part_vitesse_machine`) ; à défaut, celle de config."""
+    machine du dossier (`part_vitesse_machine`) ; à défaut, celle de config.
+    `ramener` : `{k, part_calage}`, le devis mis à la taille du dossier."""
     d = devis_row
+    if ramener:
+        d = dict(d)
+        for champs, facteur in ((("temps_production_mn", "metrage_production_ml", "qte_etiquettes"), ramener["k"]),
+                                (("temps_calage_mn", "temps_calage_impression_mn", "metrage_calage_ml",
+                                  "metrage_calage_impression_ml"), ramener["part_calage"])):
+            for c in champs:
+                if d.get(c):
+                    d[c] = d[c] * facteur
     no_dossiers = [str(x).strip() for x in (no_dossiers or []) if str(x or "").strip()]
     if not no_dossiers:
         return {"devis": dict(d), "reel": None, "message": "Aucun dossier lié"}
@@ -1058,7 +1068,8 @@ def supprimer_lien(planning_entry_id: int, request: Request):
 
 
 def _comparaison_planning(conn, planning_entry_id: int,
-                          dossiers_si_aucun_lien: Optional[list] = None) -> Optional[dict]:
+                          dossiers_si_aucun_lien: Optional[list] = None,
+                          au_dossier: bool = False) -> Optional[dict]:
     """Comparaison devis / réel d'un créneau, ou None s'il n'a pas de devis.
 
     Une seule écriture du calcul : la Rentabilité et le détail d'un dossier
@@ -1066,7 +1077,10 @@ def _comparaison_planning(conn, planning_entry_id: int,
 
     `dossiers_si_aucun_lien` : saisies à comparer quand le créneau n'a encore
     aucun dossier de production rattaché (le créneau porte alors lui-même la
-    référence du dossier)."""
+    référence du dossier).
+
+    `au_dossier` : le devis est ramené à la quantité du dossier terminé (un
+    devis de 3 750 000 face à une ligne de 945 000 affichait −79 % de temps)."""
     link = conn.execute(
         "SELECT devis_id FROM rent_links WHERE planning_entry_id=?",
         (planning_entry_id,),
@@ -1083,8 +1097,13 @@ def _comparaison_planning(conn, planning_entry_id: int,
     no_dossiers = [r["no_dossier"] for r in prod] or list(dossiers_si_aucun_lien or [])
     etat = _palier_du_lien(conn, planning_entry_id, d, _qte_of(conn, planning_entry_id))
     from app.services.calage_cloture import part_vitesse_entree
+    ramener = None
+    if au_dossier:
+        from app.services.rentabilite_reel import taille_du_dossier
+        ramener = taille_du_dossier(conn, planning_entry_id, no_dossiers, etat["devis"])
     res = _comparaison_from_no_dossiers(conn, etat["devis"], no_dossiers,
-                                        part_vitesse_entree(conn, planning_entry_id))
+                                        part_vitesse_entree(conn, planning_entry_id), ramener)
+    res["ramene"] = ramener
     # Le devis d'origine reste exposé tel quel : l'écran doit pouvoir dire
     # « le classeur chiffrait 500 000, on compare sur 1 000 000 ».
     res["palier"] = etat["palier"]
@@ -1116,7 +1135,7 @@ def comparaison_pour_dossier(conn, no_dossier: str) -> Optional[dict]:
     for pe_id in ids:
         # Créneau trouvé par sa référence : s'il n'a aucun dossier rattaché,
         # ses saisies sont celles de ce dossier.
-        res = _comparaison_planning(conn, int(pe_id), dossiers_si_aucun_lien=[ref])
+        res = _comparaison_planning(conn, int(pe_id), dossiers_si_aucun_lien=[ref], au_dossier=True)
         if res and res.get("reel") is not None:
             return res
     return None
@@ -2141,14 +2160,15 @@ def caracteristiques_rentabilite(planning_entry_id: int, request: Request, devis
 
 @router.get("/api/rentabilite/tableau-de-bord")
 def tableau_de_bord_rentabilite(request: Request, periode: str = "ouvres7", machine: str = "",
-                                force: int = 0):
+                                force: int = 0, calage: str = "reparti"):
     """Dossiers terminés jugés devisé contre réel, compteurs et causes d'écart.
 
     `force=1` (bouton « Recalculer ») ignore le cache des fiches."""
     require_rentabilite(request)
     from app.services.rentabilite_reel import tableau_de_bord
     with get_db() as conn:
-        return tableau_de_bord(conn, periode, (machine or "").strip()[:80], force=bool(force))
+        return tableau_de_bord(conn, periode, (machine or "").strip()[:80], force=bool(force),
+                               reparti=calage != "mesure")
 
 
 @router.get("/api/rentabilite/parametres")

@@ -319,6 +319,7 @@ with get_db() as conn:
         conn.execute(f"DELETE FROM {t} IN (20,21,22,23)")
     conn.commit()
 
+from app.services import rentabilite_lancement as rl     # noqa: E402
 print("2 bis. Le calage du devis partagé avec un autre dossier de la commande")
 with get_db() as conn:
     avant = fiche_rentabilite(conn, 707)
@@ -336,6 +337,12 @@ with get_db() as conn:
     apres = fiche_rentabilite(conn, 707)
     conn.rollback()
 la = apres["lancement"]
+check("fiche seule : une seule lecture", "reparti" not in avant)
+# Un frère qui n'a pas calé : ce dossier-ci a calé pour deux.
+moi = {"heures": 4.0, "commande": "c", "reparti": {"heures": 3.0}}
+lu = rl.lecture(moi)
+check("lecture répartie, mesure gardée", lu["heures"] == 3.0 and rl.mesuree(lu)["heures"] == 4.0
+      and rl.lecture(moi, False)["heures"] == 4.0 and rl.lecture({"heures": 1})["heures"] == 1)
 check("fiche seule : pas de partage", avant["lancement"] is None)
 check("fiche : trois quarts du calage du devis", la and la["part"] == 0.75 and la["part_devis_calage_mn"] == 112.5, la)
 h0, h1 = avant["devis_calcul"]["heures"], apres["devis_calcul"]["heures"]
@@ -669,7 +676,6 @@ pv, fact = pv_au_produit(10000.0, None, 1.0, 300000)
 check("facture sans quantité au mille : inchangée", proche(pv, 10000.0) and fact is None, (pv, fact))
 
 print("10. Un même lancement sous plusieurs noms")
-from app.services import rentabilite_lancement as rl     # noqa: E402
 
 
 def m(ref, date="2026-12-21", fmt="75 × 80 mm", dev=817):
@@ -680,6 +686,8 @@ L1, L2 = m("Marché 792+AR 9933126"), m("Marché 792 - L2")
 check("même marché, noms différents : réunis", rl.meme_marche(L1, L2))
 check("devis pas encore rattaché : réunis", rl.meme_marche({**L1, "devis_id": None}, L2))
 check("deux devis différents : séparés", not rl.meme_marche(m("Marché 792", dev=1), L2))
+check("une commande, neuf mois d'écart : deux calages", rl.separes(m("a", "2025-05-06"), m("b", "2026-01-30"))
+      and not rl.separes(m("a", "2026-12-01"), m("b", "2026-12-21")) and not rl.separes(m("a", ""), m("b")))
 check("autre format : séparés", not rl.meme_marche(m("Marché 792/2 box", fmt="105 × 148 mm"), L2))
 check("format inconnu : séparés", not rl.meme_marche(m("Marché 792", fmt=""), m("Marché 792 - L2", fmt="")))
 check("un mois plus tard : séparés", not rl.meme_marche(m("Marché 792", "2026-11-20"), L2))
