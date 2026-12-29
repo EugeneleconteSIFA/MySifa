@@ -16,7 +16,7 @@
  * où se lit la fiche détaillée.
  *
  * Données : textContent partout, jamais innerHTML.
- * API : MySifaRentTableau.monter(conteneur, {mode, periode, machine, grain, courbe, gains, tri, verdict, client, ecart, surFiltre, ouvrir})
+ * API : MySifaRentTableau.monter(conteneur, {mode, periode, machine, grain, courbe, gains, tri, verdict, client, ecart, detail, surFiltre, ouvrir})
  */
 (function () {
   'use strict';
@@ -397,7 +397,25 @@
      fin de production. En haut, combien de dossiers par verdict ; en bas, la
      marge brute ou le coût horaire de la période, PONDÉRÉS (Σ MB ÷ Σ PV,
      Σ MB ÷ Σ heures) sur les commandes complètes ou à prix estimé. Les périodes vides
-     restent à leur place : un creux de production se voit. */
+     restent à leur place : un creux de production se voit.
+     Un bloc = une commande, un clic l'ouvre ; un clic sur la colonne liste la
+     période dessous. Les « À vérifier » sont dessinées sans entrer dans la
+     courbe : absentes, elles faisaient croire à un trou de données (29/12/2026). */
+  var SORTES = [['reussi', 'ok', 'Réussi'], ['est_reussi', 'ok', 'Réussi · prix estimé'], ['limite', 'warn', 'À la limite'],
+    ['est_limite', 'warn', 'À la limite · prix estimé'], ['sous_seuil', 'bad', 'Sous un seuil'],
+    ['est_sous_seuil', 'bad', 'Sous un seuil · prix estimé'], ['attente', 'neutre', 'Provisoire'], ['a_verifier', 'verif', 'À vérifier']];
+  function sorte(l) {
+    var g = (l.verdict || {}).global;
+    if (dessinee(l) && l.mb_pct && l.cout_horaire && VERDICT[g]) return (l.prix_attendu ? 'est_' : '') + g;
+    return l.etat === 'provisoire' ? 'attente' : l.etat === 'a_verifier' ? 'a_verifier' : null;
+  }
+  function estEstimee(k) { return k.slice(0, 4) === 'est_'; }
+  // Ce qui empêche de juger une commande, en clair.
+  function motif(l) {
+    if (l.etat === 'a_verifier') return (l.raisons || []).join(' ') || 'Résultat incertain.';
+    if (l.etat === 'provisoire' && !l.prix_attendu) return l.manque && l.manque.length ? 'Il manque : ' + l.manque.join(', ') + '.' : 'Marché partiellement facturé.';
+    return '';
+  }
   var GRAINS = [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']];
   var COURBES = [['marge', 'Marge brute'], ['horaire', 'Marge par heure']];
   var MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -456,15 +474,17 @@
     }
     var parCle = {};
     cles.forEach(function (k) {
-      parCle[k] = {cle: k, reussi: 0, limite: 0, sous_seuil: 0, attente: 0, estimes: 0, est_reussi: 0, est_limite: 0, est_sous_seuil: 0, mb: 0, pv: 0, heures: 0, complets: 0, dmb: 0, dpv: 0, dh: 0};
+      parCle[k] = {cle: k, reussi: 0, limite: 0, sous_seuil: 0, attente: 0, estimes: 0, est_reussi: 0, est_limite: 0, est_sous_seuil: 0, a_verifier: 0, liste: [], mb: 0, pv: 0, heures: 0, complets: 0, dmb: 0, dpv: 0, dh: 0};
     });
     dossiers.forEach(function (l) {
       if (!l.date) return;
       var p = parCle[cleDe(l.date, grain)];
       if (!p) return;
-      var g = (l.verdict || {}).global;
-      if (dessinee(l) && l.mb_pct && l.cout_horaire && p[g] !== undefined) {
-        p[(l.prix_attendu ? 'est_' : '') + g] += 1;
+      var g = sorte(l);
+      if (!g) return;
+      p[g] += 1;
+      p.liste.push(l);
+      if (g !== 'attente' && g !== 'a_verifier') {
         p[l.prix_attendu ? 'estimes' : 'complets'] += 1;
         p.mb += Number(l.marge_brute) || 0;
         p.pv += Number(l.prix_vente) || 0;
@@ -472,9 +492,11 @@
         p.dpv += Number(l.devis_prix_vente) || 0;
         p.dmb += (Number(l.devis_mb_pct) || 0) * (Number(l.devis_prix_vente) || 0) / 100;
         p.dh += Number(l.devis_heures) || 0;
-      } else if (l.etat === 'provisoire') {
-        p.attente += 1;
       }
+    });
+    var rang = SORTES.map(function (x) { return x[0]; });
+    cles.forEach(function (k) {
+      parCle[k].liste.sort(function (a, b) { return rang.indexOf(sorte(a)) - rang.indexOf(sorte(b)); });
     });
     return cles.map(function (k) {
       var p = parCle[k];
@@ -500,7 +522,7 @@
         var c = el('button', 'rt-chip rt-chip-petit', x[1]);
         c.type = 'button';
         c.setAttribute('aria-pressed', String(g[2] === x[0]));
-        c.addEventListener('click', function () { var p = {}; p[g[1]] = x[0]; o.surFiltre(p); });
+        c.addEventListener('click', function () { var p = {}; p[g[1]] = x[0]; if (g[1] === 'grain') p.detail = ''; o.surFiltre(p); });
         grp.appendChild(c);
       });
       outils.appendChild(grp);
@@ -509,7 +531,9 @@
     carte.appendChild(tete);
 
     var leg = carte.appendChild(el('div', 'rt-legende'));
-    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil'], ['prov', 'Autre provisoire']].concat(nbEstimees(d) ? [['est', ESTIME]] : [], compare(o) ? [['devis', 'Prévu au devis']] : []).forEach(function (x) {
+    var aVerifier = (d.dossiers || []).filter(function (l) { return l.date && sorte(l) === 'a_verifier'; }).length;
+    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil'], ['prov', 'Autre provisoire']].concat(nbEstimees(d) ? [['est', ESTIME]] : [],
+      aVerifier ? [['verif', 'À vérifier, hors courbe (' + nb(aVerifier) + ')']] : [], compare(o) ? [['devis', 'Prévu au devis']] : []).forEach(function (x) {
       var sp = leg.appendChild(el('span', 'rt-leg'));
       sp.appendChild(el('i', 'rt-pt ' + (x[0] === 'devis' ? '' : 'rt-pt-carre ') + 'rt-pt-' + x[0]));
       sp.appendChild(document.createTextNode(x[1]));
@@ -522,10 +546,10 @@
     var S = d.seuils || {mb_pct: 40, cout_horaire: 325};
     // Dessinée pour la pleine largeur de l'onglet : un viewBox étroit étiré
     // sur 1 200 px grossissait le texte d'autant.
-    var W = 1200, L = 56, R = 1186, T1 = 26, B1 = 150, T2 = 200, B2 = 350, H = 380;
+    var W = 1200, L = 56, R = 1186, T1 = 26, B1 = 190, T2 = 240, B2 = 390, H = 420;
     var n = ps.length, pas = (R - L) / n, bw = Math.max(2, Math.min(56, pas * 0.68));
     var X = function (i) { return L + pas * i + pas / 2; };
-    var maxN = Math.max.apply(null, ps.map(function (p) { return p.complets + p.estimes + p.attente; }).concat([1]));
+    var maxN = Math.max.apply(null, ps.map(function (p) { return p.liste.length; }).concat([1]));
     var Yn = function (v) { return B1 - v / maxN * (B1 - T1); };
 
     var cleV = courbe === 'horaire' ? 'cout_horaire' : 'mb_pct';
@@ -568,17 +592,63 @@
     ls.textContent = nb(seuil) + ' ' + unite;
     s.appendChild(ls);
 
-    // Barres empilées par verdict.
+    // Colonnes cliquables, DERRIÈRE le dessin : les blocs gardent leur propre clic.
+    var choisie = ps.filter(function (p) { return p.cle === o.detail && p.liste.length; })[0];
+    ps.forEach(function (p, i) {
+      var zone = svg('rect', {x: L + pas * i, y: T1, width: pas, height: B2 - T1,
+        'class': 'rt-temps-zone' + (p === choisie ? ' is-on' : '') + (p.liste.length ? '' : ' rt-temps-vide')});
+      var tot = p.reussi + p.limite + p.sous_seuil;
+      bulle(zone, {titre: libelleLong(p.cle, grain),
+        sous: tot ? nb(tot) + ' commande' + (tot > 1 ? 's' : '') + ' complète' + (tot > 1 ? 's' : '') : 'Aucune commande complète',
+        lignes: [['Réussis', p.reussi ? nb(p.reussi) : ''], ['À la limite', p.limite ? nb(p.limite) : ''],
+                 ['Sous un seuil', p.sous_seuil ? nb(p.sous_seuil) : ''], [ESTIME, p.estimes ? nb(p.estimes) : ''],
+                 ['Autres provisoires', p.attente ? nb(p.attente) : ''], ['À vérifier', p.a_verifier ? nb(p.a_verifier) : ''],
+                 ['Marge brute', p.mb_pct != null ? nb(p.mb_pct, 1) + ' %' : ''],
+                 ['Marge brute prévue', cleD && p.devis_mb_pct != null ? nb(p.devis_mb_pct, 1) + ' %' : ''],
+                 ['Marge par heure', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
+                 ['Marge par heure prévue', cleD && p.devis_cout_horaire != null ? nb(p.devis_cout_horaire) + ' €/h' : ''],
+                 ['Marge dégagée', p.complets || p.estimes ? nb(p.mb) + ' €' : '']],
+        note: p.liste.length ? 'Cliquer pour lister les commandes.' : ''});
+      if (p.liste.length) activer(zone, 'Lister les commandes : ' + libelleLong(p.cle, grain),
+        function () { o.surFiltre({detail: p === choisie ? '' : p.cle}); });
+      s.appendChild(zone);
+    });
+
+    // Un bloc par commande ; trop serrés pour être visés, ils se groupent par verdict.
+    var hBloc = (B1 - T1) / maxN, unParUn = hBloc >= 9 && bw >= 9;
     ps.forEach(function (p, i) {
       var y = B1;
-      [['reussi', 'ok'], ['est_reussi', 'ok'], ['limite', 'warn'], ['est_limite', 'warn'], ['sous_seuil', 'bad'],
-        ['est_sous_seuil', 'bad'], ['attente', 'neutre']].forEach(function (k) {
+      if (unParUn) {
+        p.liste.forEach(function (l) {
+          var k = SORTES.filter(function (x) { return x[0] === sorte(l); })[0], devis = compare(o) && !l.devis_eloigne;
+          var bloc = svg('rect', {x: X(i) - bw / 2, y: y - hBloc + 1, width: bw, height: hBloc - 3, rx: 2,
+            'class': 'rt-bloc ' + (k[0] === 'attente' ? 'rt-provisoire' : 'rt-f-' + k[1] + (estEstimee(k[0]) ? ' rt-est' : ''))});
+          bulle(bloc, {titre: l.client || '(client non renseigné)', sous: [l.reference, nbDossiers(l), l.machine, jour(l.date)].filter(Boolean).join(' · '),
+            etat: k[2], ton: {ok: 'vert', warn: 'orange', bad: 'rouge'}[k[1]] || 'inconnu',
+            lignes: motif(l) ? [] : [['Marge brute', nb(l.mb_pct.probable, 1) + ' %'],
+              ['Marge brute prévue', devis && l.devis_mb_pct != null ? nb(l.devis_mb_pct, 1) + ' %' : ''],
+              ['Marge par heure', nb(l.cout_horaire.probable) + ' €/h'],
+              ['Marge par heure prévue', devis && l.devis_cout_horaire != null ? nb(l.devis_cout_horaire) + ' €/h' : ''],
+              ['Marge dégagée', l.marge_brute != null ? nb(l.marge_brute) + ' €' : '']],
+            note: motif(l) || 'Cliquer pour ouvrir la commande.'});
+          activer(bloc, 'Ouvrir ' + (l.client || '') + ' ' + (l.reference || '') + ' : ' + k[2], function () { o.ouvrir(l.planning_entry_id); });
+          s.appendChild(bloc);
+          if (k[0] === 'a_verifier' && hBloc >= 16 && bw >= 14) {
+            var q = svg('text', {x: X(i), y: y - hBloc / 2 + 4, 'text-anchor': 'middle', 'class': 'rt-nb rt-nb-prov'});
+            q.textContent = '?';
+            s.appendChild(q);
+          }
+          y -= hBloc;
+        });
+        return;
+      }
+      SORTES.forEach(function (k) {
         if (!p[k[0]]) return;
-        var h = p[k[0]] / maxN * (B1 - T1), est = k[0].slice(0, 4) === 'est_';
+        var h = p[k[0]] * hBloc, est = estEstimee(k[0]);
         s.appendChild(svg('rect', {x: X(i) - bw / 2, y: y - h, width: bw, height: Math.max(1, h - 1),
           rx: 2, 'class': k[0] === 'attente' ? 'rt-provisoire' : 'rt-f-' + k[1] + (est ? ' rt-est' : '')}));
         if (bw >= 22 && h >= 20) {
-          var tn = svg('text', {x: X(i), y: y - h / 2 + 5, 'text-anchor': 'middle', 'class': est || k[0] === 'attente' ? 'rt-nb rt-nb-prov' : 'rt-nb'});
+          var tn = svg('text', {x: X(i), y: y - h / 2 + 5, 'text-anchor': 'middle', 'class': est || k[0] === 'attente' || k[0] === 'a_verifier' ? 'rt-nb rt-nb-prov' : 'rt-nb'});
           tn.textContent = p[k[0]];
           s.appendChild(tn);
         }
@@ -626,24 +696,45 @@
       s.appendChild(t);
     });
 
-    // Une colonne de survol par période, toute la hauteur.
-    ps.forEach(function (p, i) {
-      var zone = svg('rect', {x: L + pas * i, y: T1, width: pas, height: B2 - T1, 'class': 'rt-temps-zone'});
-      var tot = p.reussi + p.limite + p.sous_seuil;
-      bulle(zone, {titre: libelleLong(p.cle, grain),
-        sous: tot ? nb(tot) + ' commande' + (tot > 1 ? 's' : '') + ' complète' + (tot > 1 ? 's' : '') : 'Aucune commande complète',
-        lignes: [['Réussis', p.reussi ? nb(p.reussi) : ''], ['À la limite', p.limite ? nb(p.limite) : ''],
-                 ['Sous un seuil', p.sous_seuil ? nb(p.sous_seuil) : ''], [ESTIME, p.estimes ? nb(p.estimes) : ''],
-                 ['Autres provisoires', p.attente ? nb(p.attente) : ''],
-                 ['Marge brute', p.mb_pct != null ? nb(p.mb_pct, 1) + ' %' : ''],
-                 ['Marge brute prévue', cleD && p.devis_mb_pct != null ? nb(p.devis_mb_pct, 1) + ' %' : ''],
-                 ['Marge par heure', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
-                 ['Marge par heure prévue', cleD && p.devis_cout_horaire != null ? nb(p.devis_cout_horaire) + ' €/h' : ''],
-                 ['Marge dégagée', p.complets || p.estimes ? nb(p.mb) + ' €' : '']]});
-      s.appendChild(zone);
-    });
     carte.appendChild(s);
+    if (choisie) carte.appendChild(detailPeriode(choisie, grain, o));
     return carte;
+  }
+  // Un élément du dessin qui se clique, à la souris comme au clavier.
+  function activer(e, nom, geste) {
+    e.setAttribute('role', 'button');
+    e.setAttribute('tabindex', '0');
+    e.setAttribute('aria-label', nom);
+    // Le bloc peut disparaître au clic : son infobulle se ferme avant.
+    var go = function () { e.dispatchEvent(new Event('mouseleave')); geste(); };
+    e.addEventListener('click', go);
+    e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+  }
+  function detailPeriode(p, grain, o) {
+    var z = el('div', 'rt-detail'), tete = z.appendChild(el('div', 'rt-carte-tete'));
+    tete.appendChild(el('b', '', libelleLong(p.cle, grain) + ' : ' + nb(p.liste.length) + ' commande' + (p.liste.length > 1 ? 's' : '')));
+    var f = tete.appendChild(el('button', 'rt-chip rt-chip-petit', 'Fermer'));
+    f.type = 'button';
+    f.addEventListener('click', function () { o.surFiltre({detail: ''}); });
+    p.liste.forEach(function (l) {
+      var k = SORTES.filter(function (x) { return x[0] === sorte(l); })[0];
+      var r = z.appendChild(el('button', 'rt-detail-ligne'));
+      r.type = 'button';
+      r.addEventListener('click', function () { o.ouvrir(l.planning_entry_id); });
+      r.appendChild(el('i', 'rt-pt rt-pt-carre rt-pt-' + ({neutre: 'prov'}[k[1]] || k[1])));
+      var qui = r.appendChild(el('span', 'rt-detail-qui'));
+      qui.appendChild(el('b', '', l.client || '(client non renseigné)'));
+      qui.appendChild(el('span', '', [l.reference, nbDossiers(l), l.machine].filter(Boolean).join(' · ')));
+      r.appendChild(el('span', 'rt-detail-etat', k[2]));
+      if (motif(l)) { r.appendChild(el('span', 'rt-detail-motif', motif(l))); return; }
+      var devis = compare(o) && !l.devis_eloigne;
+      [['mb_pct', '%', 1], ['cout_horaire', '€/h', 0]].forEach(function (m) {
+        var c = r.appendChild(el('span', 'rt-detail-val'));
+        c.appendChild(el('b', '', nb(l[m[0]].probable, m[2]) + ' ' + m[1]));
+        if (devis && l['devis_' + m[0]] != null) c.appendChild(el('small', '', 'prévu ' + nb(l['devis_' + m[0]], m[2]) + ' ' + m[1]));
+      });
+    });
+    return z;
   }
 
   // ── Liste des dossiers ─────────────────────────────────────────────
