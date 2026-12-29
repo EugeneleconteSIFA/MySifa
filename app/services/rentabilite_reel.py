@@ -650,6 +650,12 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
             f"Quantité à vérifier le {'/'.join(reversed(e['date'].split('-')))} : {_milliers(e['qte'])} ex pour "
             f"{_milliers(e['ml'])} m, soit {_milliers(e['au_metre'])} au mètre contre {_milliers(e['autres_au_metre'])} "
             "sur les autres passages. Des cartons ont pu être comptés comme des bobines. À vérifier dans MyProd."})
+    if quantite["exces"]:
+        e = quantite["exces"]
+        alertes.append({"niveau": "avertissement", "message":
+            f"Trop d'étiquettes pour les mètres produits : {_milliers(qte_prod)} ex pour {_milliers(e['ml'])} m, soit "
+            f"{_milliers(e['au_metre'])} au mètre quand le devis en prévoit {_milliers(e['prevu_au_metre'])}. "
+            "Quantité ou métrage à vérifier dans MyProd."})
     produit = (entree["statut"] == "termine") or _fin_saisie(conn, dossiers)
 
     # ── Matière ───────────────────────────────────────────────────
@@ -918,10 +924,10 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     # avertissement (compteur et MyStock qui divergent, matière sans prix,
     # temps absent, résultat hors norme). Sinon il est « à vérifier » : listé,
     # jamais compté ni placé sur le nuage. Un provisoire reste provisoire,
-    # il n'est de toute façon pas encore jugé. Sauf résultat hors norme ou passage
-    # à moitié rendement : attendre la facture ne corrigera pas la saisie.
+    # il n'est de toute façon pas encore jugé. Sauf résultat hors norme ou quantité
+    # qui contredit les mètres : attendre la facture ne corrigera pas la saisie.
     raisons = [a["message"] for a in alertes if a.get("niveau") == "avertissement"]
-    if hors_norme or quantite["en_retrait"]:
+    if hors_norme or quantite["en_retrait"] or quantite["exces"]:
         etat = "a_verifier"
     elif provisoire:
         etat = "provisoire"
@@ -1376,7 +1382,22 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
             "repartition": rentabilite_repartition.somme([m.get("repartition") for m in mesurables]),
             "membres": ms,
         })
+    for c in out:
+        c["prix_attendu"] = facture_seule_manquante(c)
     return out
+
+
+def facture_seule_manquante(c: dict) -> bool:
+    """Tout est mesuré, il ne manque que la facture : le prix estimé suffit à
+    situer la commande dans les graphiques.
+
+    Rejoué le 29/12/2026 sur 23 dossiers complets privés de leur facture : 22 à
+    moins de 2 points de marge, aucun ne change de côté du seuil. L'inverse d'une
+    matière pas encore déstockée (6 bascules sur 19) ou d'un avertissement : ces
+    commandes-là restent hors des graphiques."""
+    return bool(c.get("etat") == "provisoire" and c.get("manque") == ["facture"] and not c.get("raisons")
+                and not c.get("hors_calcul") and c.get("mb_pct") and c.get("cout_horaire")
+                and (c.get("verdict") or {}).get("global"))
 
 
 def _mediane(v: list[float]) -> Optional[float]:
@@ -1603,8 +1624,11 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
     ehs_dv = sorted(_f(c["devis_cout_horaire"]) for c in avec_eh)
     eh_cmp = _mediane(sorted(c["cout_horaire"]["probable"] for c in avec_eh))
     mediane = _mediane(sorted(c["cout_horaire"]["probable"] for c in complets))
-    # Même périmètre que la marge de tête : les postes et la marge font le prix.
-    ventiles = [c for c in complets if c.get("repartition")]
+    # Les graphiques ajoutent les commandes à prix estimé ; pas les chiffres de tête.
+    estimees = [c for c in commandes if c["prix_attendu"]]
+    est_comparees = [c for c in estimees if _f(c.get("devis_prix_vente")) > 0 and c.get("devis_mb_pct") is not None
+                     and not c.get("devis_eloigne")]
+    ventiles = [c for c in complets + estimees if c.get("repartition")]
     chrono = [c for c in ventiles if c["repartition"]["temps"]]
     pv_v, mb_v = (sum(_f(c.get(k)) for c in ventiles) for k in ("prix_vente", "marge_brute"))
     return {
@@ -1617,6 +1641,7 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
                                            ("complet", "provisoire", "a_verifier")),
                     "dossiers": sum(c["nb_dossiers"] for c in commandes),
                     "compares": len(avec_devis),
+                    "prix_estimes": len(estimees),
                     # Terminés, mais ni devis fiable ni de quoi mesurer : absents de la liste.
                     "non_mesures": sum(1 for l in dans_periode if _hors_calcul(l)),
                     "erreurs": erreurs},
@@ -1632,9 +1657,11 @@ def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", forc
         "totaux": {"prix_vente": round(pv_tot, 2), "marge_brute": round(mb_tot, 2),
                    "heures": round(sum(_f(c.get("heures")) for c in complets), 2)},
         "repartition": {
+            "commandes": len(ventiles), "estimees": sum(1 for c in ventiles if c["prix_attendu"]),
             "prix": rentabilite_repartition.lignes(rentabilite_repartition.somme([c["repartition"] for c in ventiles]), pv_v, mb_v)["prix"],
             "temps": rentabilite_repartition.lignes(rentabilite_repartition.somme([c["repartition"] for c in chrono]), pv_v, mb_v)["temps"]},
-        "comparaison": {**rentabilite_repartition.comparee(avec_devis),
+        "comparaison": {**rentabilite_repartition.comparee(avec_devis + est_comparees),
+                        "estimees": len(est_comparees),
                         "prix_vente": round(pv_cmp, 2), "marge_brute": round(mb_cmp, 2),
                         "heures": round(sum(_f(c.get("heures")) for c in avec_devis), 2),
                         "devis_prix_vente": round(pv_dv, 2), "devis_marge_brute": round(mb_dv, 2),

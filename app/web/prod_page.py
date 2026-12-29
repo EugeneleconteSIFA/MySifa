@@ -158,12 +158,12 @@ __ARRIVEE_PLANNING__
 <script src="/static/mysifa_url.js?v=4"></script>
 <script src="/static/mysifa_confirm.js?v=4"></script>
 <!-- Fiche rentabilite d'un dossier, devise contre reel (Pilotage de Rentabilite) -->
-<link rel="stylesheet" href="/static/mysifa_rent_fiche.css?v=19">
+<link rel="stylesheet" href="/static/mysifa_rent_fiche.css?v=20">
 <script src="/static/mysifa_rent_fiche.js?v=15"></script>
 <!-- Rentabilite, mode Reel : repartition du prix de vente et du temps -->
 <script src="/static/mysifa_rent_repartition.js?v=2"></script>
 <!-- Rentabilite > Tableau de bord (nuage MB x cout horaire, causes, liste) -->
-<script src="/static/mysifa_rent_tableau.js?v=16"></script>
+<script src="/static/mysifa_rent_tableau.js?v=17"></script>
 <!-- Rentabilite, devis au mauvais prix, avant mysifa_prod_core.js -->
 <script src="/static/mysifa_rent_revoir.js?v=2"></script>
 <!-- Rentabilite > lecture d'un devis : resultat, chaine du classeur, sensibilite -->

@@ -563,6 +563,16 @@ with get_db() as conn:
     cs = par_commande(conn, [dossier(1, 1200, 3000, 4.0, "2026-11-19"),
                              dossier(2, 1500, 3000, 1.0, "2026-11-20", etat="provisoire")], seuils)
 check("un dossier non facturé : commande provisoire", cs[0]["etat"] == "provisoire" and cs[0]["manque"] == ["facture"], cs[0]["etat"])
+check("il ne manque que la facture : dans les graphiques", cs[0]["prix_attendu"] is True, cs[0].get("prix_attendu"))
+with get_db() as conn:
+    def attendu(**k):
+        return par_commande(conn, [{**dossier(1, 1200, 3000, 4.0, "2026-11-19", etat="provisoire"),
+                                    "verdict": {"global": "limite"}, **k}], seuils)[0]["prix_attendu"]
+    check("un seul dossier sans facture : dans les graphiques", attendu())
+    check("matière non déstockée : pas dans les graphiques", not attendu(manque=["matière déstockée", "facture"]))
+    check("facture partielle : pas dans les graphiques", not attendu(manque=["solde de la facture"]))
+    check("avertissement : pas dans les graphiques", not attendu(raisons=["Compteur et MyStock"]))
+    check("complet : prix connu, rien d'estimé", not attendu(etat="complet", manque=[]))
 
 # ── Commande dont un dossier n'a pas de devis, ou rien de mesurable ──
 from app.services.rentabilite_reel import lancements  # noqa: E402

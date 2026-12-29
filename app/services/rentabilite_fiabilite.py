@@ -219,7 +219,8 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
     corrigee = bool(cumuls) and 0 < total < qte_stats
     out = {"qte": total if corrigee else qte_stats, "saisie": qte_stats,
            "cumuls": cumuls if corrigee else [], "impossible": impossible,
-           "estimees": [], "compteur_faux": False, "trop_faible": False, "en_retrait": []}
+           "estimees": [], "compteur_faux": False, "trop_faible": False, "en_retrait": [],
+           "exces": None}
     if impossible and not corrigee:
         out.update(arbitrer_impossible(sessions, epm, qte_stats, qte_of))
     elif session_aberrante(sessions, epm) and qte_of > 0 and out["qte"] > SOMME_IMPOSSIBLE * qte_of:
@@ -233,6 +234,7 @@ def quantite_produite(conn, dossiers: list[str], qte_stats: float, devis, qte_of
         out.update({"qte": r["qte"], "estimees": r["estimees"], "trop_faible": r["trop_faible"]})
         if not r["estimees"] and not r["trop_faible"]:
             out["en_retrait"] = passages_en_retrait(toutes, out["qte"], qte_of, epm)
+            out["exces"] = quantite_en_exces(sessions, out["qte"], epm)
     return out
 
 
@@ -324,6 +326,24 @@ def passages_en_retrait(sessions: list[dict], total: float, qte_of: float, ex_pa
                     "au_metre": round(au_metre, 1), "autres_au_metre": round(reference, 1)})
     comble = abs(math.log((total + manque) / qte_of)) <= CUMUL_NET * abs(math.log(total / qte_of))
     return out if comble else []
+
+
+def quantite_en_exces(sessions: list[dict], total: float, ex_par_metre: float) -> Optional[dict]:
+    """L'inverse : plus d'étiquettes que les mètres du dossier n'en permettent.
+
+    Marché 783 : 598 000 ex pour 33 025 m, soit 18 au mètre quand le devis en
+    prévoit 13. La marge montait à 60 %. On juge le TOTAL : un poste saisit
+    souvent la quantité du précédent. Sur 201 dossiers (29/12/2026), aucun ne
+    tombe entre 1,1 et 1,37 fois le devis. On ne corrige rien : le compteur peut
+    être en cause autant que la quantité.
+
+    Rend `{ml, au_metre, prevu_au_metre}`, ou None."""
+    if ex_par_metre <= 0 or total <= 0 or any(s.get("ml") is None for s in sessions if s.get("qte")):
+        return None
+    metres = sum(max(float(s.get("ml") or 0), 0.0) for s in sessions)
+    if metres < RETRAIT_METRES or total <= SOMME_IMPOSSIBLE * ex_par_metre * metres:
+        return None
+    return {"ml": metres, "au_metre": round(total / metres, 1), "prevu_au_metre": round(ex_par_metre, 1)}
 
 
 def session_aberrante(sessions: list[dict], ex_par_metre: float) -> bool:
