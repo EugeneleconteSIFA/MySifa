@@ -1214,6 +1214,8 @@ body.light .upd-card kbd{background:rgba(0,0,0,.1)}
 <script src="/static/planning_stock_matiere.js?v=13"></script>
 <script src="/static/planning_controle_of.js?v=2"></script>
 <script src="/static/planning_historique.js?v=4"></script>
+<link rel="stylesheet" href="/static/mysifa_devis_prix.css?v=1">
+<script src="/static/mysifa_devis_prix.js?v=1"></script>
 <script src="/static/mysifa_traceur_pdf.js?v=3"></script>
 <script>
 // Handler d'erreurs installé *avant* le script principal (capte aussi les erreurs de parsing).
@@ -2549,19 +2551,33 @@ async function _devisPlanChercher(q){
   const liste=document.getElementById("dvp-liste");
   if(liste) liste.innerHTML=_devisPlanListe();
 }
+// Un devis au mauvais prix s'annonce avant d'enregistrer (mysifa_devis_prix.js) ; null = annulé.
+async function _devisPlanPrix(st,devisId){
+  return window.MySifaDevisPrix?window.MySifaDevisPrix.verifier({entryId:st.id,devisId,api:apiAbs}):{devisId,prix:null};
+}
+async function _devisPlanPrixVu(st,choix){
+  if(choix.prix!=null) await apiAbs("/api/rentabilite/links/"+st.id+"/prix-confirme",{method:"PUT",body:JSON.stringify({prix:choix.prix})});
+}
 async function _devisPlanChoisir(devisId){
   const st=_devisPlan; if(!st) return;
+  const choix=await _devisPlanPrix(st,devisId); if(!choix) return;
+  devisId=choix.devisId;
   try{
     await apiAbs("/api/rentabilite/links/"+st.id,{method:"PUT",
       body:JSON.stringify({devis_id:devisId,no_dossiers:(st.lien&&st.lien.no_dossiers)||[]})});
+    await _devisPlanPrixVu(st,choix);
     showToast(devisId?"Devis rattaché.":"Devis retiré.");
   }catch(e){ showToast(apiErrorMessage(e,"Rattachement impossible."),"danger"); return; }
   await _devisPlanApres();
 }
 async function _devisPlanAction(quoi){
   const st=_devisPlan; if(!st) return;
+  const lieId=Number(st.lien&&st.lien.devis_id)||null;
+  const choix=quoi==="valider"?await _devisPlanPrix(st,lieId):null;
+  if(quoi==="valider"&&!choix) return;
+  if(choix&&Number(choix.devisId)!==lieId){ await _devisPlanChoisir(choix.devisId); return; }
   try{
-    if(quoi==="valider") await apiAbs("/api/rentabilite/links/"+st.id+"/valider",{method:"POST"});
+    if(quoi==="valider"){ await apiAbs("/api/rentabilite/links/"+st.id+"/valider",{method:"POST"}); await _devisPlanPrixVu(st,choix); }
     else await apiAbs("/api/rentabilite/links/"+st.id,{method:"DELETE"});
     showToast(quoi==="valider"?"Rattachement confirmé.":"Rattachement retiré.");
   }catch(e){ showToast(apiErrorMessage(e,"Action impossible."),"danger"); return; }

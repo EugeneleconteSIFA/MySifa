@@ -37,7 +37,7 @@ with contextlib.redirect_stdout(io.StringIO()):
 
 from database import get_db                              # noqa: E402
 from app.services.devis_rapprochement import (           # noqa: E402
-    caracteristiques_devis, caracteristiques_entree, evaluer, meilleur_devis,
+    caracteristiques_devis, caracteristiques_entree, evaluer, meilleur_devis, proposer,
     signature_produit, vocabulaire,
 )
 
@@ -193,6 +193,34 @@ with get_db() as conn:
     conn.execute("DELETE FROM devis WHERE id=?", (d3,))
     conn.execute("DELETE FROM rent_links WHERE planning_entry_id=?", (e3,))
     conn.execute("DELETE FROM planning_entries WHERE id=?", (e3,))
+
+    # Le prix facturé : commande citée, sinon la facture la plus proche de l'article.
+    F = lambda n, cde, art, jour, prix: {"facture": n, "commande": cde, "article": art, "jour": jour, "ht": prix * 10, "qte": 10000}
+    factures = [F(1, "9930001", ("1153", "27"), "2026-09-29", 6.29), F(2, "9930002", ("1153", "27"), "2025-01-10", 5.0),
+                F(3, "9930003", ("638", "17"), "2026-03-01", 40.4), F(4, "9930004", ("1", "1"), "2026-03-01", 1.0),
+                F(5, "9930004", ("1", "2"), "2026-03-01", 2.0)]
+    D = lambda i, ref, art, fin="2026-12-18", maj=None: {"id": i, "reference": ref, "numero_of": None, "ref_produit": art,
+                                                     "planned_end": fin, "updated_at": maj}
+    fa = _dpc.prix_factures([
+        D(1, "Stock 1153/0027", "1153/0027"), D(2, "9930002", "1153/0027"), D(3, "9930003", None), D(4, "9930004", None),
+        D(5, "Marché 798", "1153/0027"), D(6, "Stock", "1153/0027", "2029-01-01"), D(7, "Stock", "1153/0027", None),
+        D(8, "Stock", "1153/0027", None, "2026-12-01T10:00:00"), D(9, "9930009", "1153/0027")], factures)
+    check("prix facturé : stock, commande, commande sans article, date de mise à jour",
+          {i: (v["prix"], v["dit"]) for i, v in fa.items()},
+          {1: ([6.29], "facturé pour le même article"), 2: ([5.0], "facturé sur la commande"),
+           3: ([40.4], "facturé sur la commande"), 8: ([6.29], "facturé pour le même article")})
+    check("jamais « fort » : il ne valide rien seul", {v["fort"] for v in fa.values()}, {False})
+    base = {"client": "LDC", "format_h": 140, "format_v": 66, "date_devis": "2026-11-19"}
+    deux = [{**base, "id": 867, "filename": "66x140 mm thermique eco.xlsx", "laize": 570, "prix_mille": [5.29]},
+            {**base, "id": 127, "filename": "66x140 mm congelation.xlsx", "laize": 510, "prix_mille": [6.29], "date_devis": "2026-02-10"}]
+    dossier = {"id": 1, "client": "LDC", "format_l": 66, "format_h": 140, "laize": 570, "planned_start": "2026-12-18"}
+    m = meilleur_devis(deux, {**dossier, "prix_vendu": fa[1]})
+    check("le devis au prix facturé passe devant une laize plus proche", m and m["devis_id"], 127)
+    check("mais reste à confirmer", [p["valide"] for p in proposer(deux, [{**dossier, "prix_vendu": fa[1]}], [])], [False])
+    check("sans prix facturé, la laize décide", (meilleur_devis(deux, dossier) or {}).get("devis_id"), 867)
+    m = meilleur_devis(deux[:1], {**dossier, "prix_vendu": fa[1]})
+    check("aucun devis à ce prix : proposé, avec l'écart écrit",
+          "prix différent : 6,29 € facturé pour le même article, 5,29 € au devis" in (m or {}).get("motif", ""), True)
 
     # Rejet sur e1, comme le fait DELETE /links/{id}
     conn.execute("INSERT INTO rent_rejets (planning_entry_id, devis_id) VALUES (?,?)", (e1, ids[0]))

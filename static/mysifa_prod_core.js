@@ -10405,9 +10405,14 @@ async function saveDevis(body){
     }else if(rat&&rat.type==='planning'&&rat.entryId){
       // `saveLinks` vit dans le rendu de Rentabilité : on appelle la route
       // directement plutôt que de dépendre de sa portée.
-      await api('/api/rentabilite/links/'+rat.entryId,{method:'PUT',
+      const choix=window.MySifaDevisPrix
+        ? await window.MySifaDevisPrix.verifier({entryId:rat.entryId, devisId:r.devis_id, api})
+        : {devisId:Number(r.devis_id), prix:null};
+      if(!choix) rat.libelle='';
+      else await api('/api/rentabilite/links/'+rat.entryId,{method:'PUT',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({devis_id:Number(r.devis_id),no_dossiers:(rat.dossiers||[])})}).catch(()=>{});
+        body:JSON.stringify({devis_id:choix.devisId,no_dossiers:(rat.dossiers||[])})})
+        .then(()=>choix.prix!=null&&rentConfirmerPrix(rat.entryId, choix.prix)).catch(()=>{});
     }
     if(r.doublon){
       toast('Ce fichier était déjà enregistré — le devis existant a été conservé.','warn');
@@ -10860,6 +10865,29 @@ async function rentSaveLinks(entryId, devis_id, no_dossiers){
     valide_at:new Date().toISOString(), motif:'', score:null}}});
   if(window.MySifaRentRevoir) window.MySifaRentRevoir.oublier();
   toast('Liaisons enregistrées');
+}
+
+/* Rattacher un devis choisi par quelqu'un : un prix qui n'est pas le prix vendu
+   s'annonce avant d'enregistrer (mysifa_devis_prix.js). Faux si on annule. */
+async function rentChoisirDevis(entryId, devisId, no_dossiers){
+  const choix = window.MySifaDevisPrix
+    ? await window.MySifaDevisPrix.verifier({entryId, devisId, api}) : {devisId, prix:null};
+  if(!choix) return false;
+  await rentSaveLinks(entryId, choix.devisId, no_dossiers);
+  // « Garder ce devis » : l'écart a été vu, il ne revient pas dans « Devis à revoir ».
+  if(choix.prix != null) await rentConfirmerPrix(entryId, choix.prix);
+  return true;
+}
+
+/* Confirmer une proposition, avec le même contrôle du prix. */
+async function rentConfirmerLien(entryId){
+  const lien = (S.rentLinksById || {})[Number(entryId)] || {};
+  const choix = window.MySifaDevisPrix && lien.devis_id
+    ? await window.MySifaDevisPrix.verifier({entryId, devisId:lien.devis_id, api}) : {devisId:lien.devis_id, prix:null};
+  if(!choix) return;
+  if(Number(choix.devisId) !== Number(lien.devis_id)){ await rentSaveLinks(entryId, choix.devisId, lien.no_dossiers || []); return; }
+  await rentValiderLien(entryId);
+  if(choix.prix != null) await rentConfirmerPrix(entryId, choix.prix);
 }
 
 /* Le palier de quantite retenu pour comparer.
@@ -11910,9 +11938,9 @@ async function ouvrirRattachementModal(entryId, file){
   let prixVu = null;
   if(etat === 'orange'){
     actionsHaut.push(h('button',{type:'button',className:'btn-sm',onClick:async()=>{
-      await rentValiderLien(entryId);
       // « Confirmer quand même » : le prix différent a été vu, il ne se redemande pas.
-      if(prixVu != null) await rentConfirmerPrix(entryId, prixVu);
+      if(prixVu != null){ await rentValiderLien(entryId); await rentConfirmerPrix(entryId, prixVu); }
+      else await rentConfirmerLien(entryId);
       await relancer();
     }}, iconEl('check-circle',13), ' Confirmer'));
     actionsHaut.push(h('button',{type:'button',className:'btn-danger',onClick:async()=>{
@@ -11949,7 +11977,8 @@ async function ouvrirRattachementModal(entryId, file){
   if(!document.getElementById('rent-lier-modal')) return; // fermée entre-temps
 
   const choisir = async (devisId) => {
-    await rentSaveLinks(entryId, devisId, (lien.no_dossiers || []));
+    // Annulé : la fenêtre se rouvre sur le devis enregistré.
+    await rentChoisirDevis(entryId, devisId, (lien.no_dossiers || []));
     await relancer();
   };
 
@@ -12646,7 +12675,7 @@ function renderRentDossiers(){
       couleur === 'orange'
         ? h('button',{type:'button', className:'rent-devis-ok', title:'Confirmer ce rattachement',
             'aria-label':'Confirmer ce rattachement',
-            onClick:async e => { e.stopPropagation(); await rentValiderLien(entryId); }},
+            onClick:async e => { e.stopPropagation(); await rentConfirmerLien(entryId); }},
             iconEl('check',14))
         : null);
 
@@ -12865,7 +12894,7 @@ function renderRentPanneau(g, listeVisible){
 
   const enregistrer=async(puisSuivant)=>{
     const did = devisSel.valeur();
-    await rentSaveLinks(entryId, did, curDossiers);
+    if(!await rentChoisirDevis(entryId, did, curDossiers)) return;
     if(puisSuivant && suivant){
       // La pagination se recale au rendu, sur la liste à jour.
       set({rentSelEntryId:suivant.head.id});
@@ -12914,7 +12943,7 @@ function renderRentPanneau(g, listeVisible){
         h('span',{className:'rent-lier-etat-lib', title:lien.motif||''},
           'Rattachement proposé — à confirmer', rentDoute(lien, 'orange')),
         h('button',{type:'button',className:'btn-sm',onClick:async e=>{
-          e.stopPropagation(); await rentValiderLien(entryId);
+          e.stopPropagation(); await rentConfirmerLien(entryId);
         }}, iconEl('check-circle',13),' Confirmer'),
         h('button',{type:'button',className:'btn-danger',onClick:async e=>{
           e.stopPropagation(); await rentRejeterLien(entryId);
