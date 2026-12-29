@@ -105,6 +105,13 @@
     return n ? ' ' + nb(n) + ' dossier' + (n > 1 ? 's terminés ne sont pas affichés' : ' terminé n\'est pas affiché')
       + ' : il manque la matière déstockée ou le prix de vente pour calculer leur résultat réel.' : '';
   }
+  // Une commande à qui il ne manque que la facture se dessine en plus clair, au
+  // prix du devis ou de la commande. Les chiffres de tête l'ignorent.
+  var ESTIME = 'Prix estimé, facture à venir';
+  function dessinee(l) { return l.etat === 'complet' || l.prix_attendu; }
+  function nbEstimees(d) { return (d.dossiers || []).filter(function (l) { return l.prix_attendu; }).length; }
+  function plusEstimees(n) { return '+ ' + nb(n) + ' à prix estimé'; }
+
   // ── Réel ou comparaison au devis ───────────────────────────────────
   function compare(o) { return o.mode === 'comparaison'; }
   // Mode comparaison : les seules commandes au devis fiable, comptes compris.
@@ -222,24 +229,31 @@
 
   // Les montants derrière les deux pourcentages, sur les mêmes commandes.
   function totaux(d, o) {
-    var t = d.totaux || {}, c = d.comptes || {}, z = el('div', 'rt-totaux');
+    var t = d.totaux || {}, c = d.comptes || {}, z = el('div', 'rt-totaux'), ne = nbEstimees(d);
+    function mention(s) {
+      if (ne) bulle(s.appendChild(el('span', 'rt-plus-est', ' ' + plusEstimees(ne))), {titre: ESTIME,
+        note: 'Visibles en plus clair dans les graphiques, au prix du devis ou de la commande. Elles n\'entrent pas dans les chiffres ci-dessus.'});
+      return z;
+    }
     if (compare(o)) {
       var k = d.comparaison || {};
-      if (!k.commandes) return null;
+      if (!c.compares) return ne ? mention(z.appendChild(el('span', '', 'Aucune commande complète'))) : null;
       [['Vendu', 'prix_vente', ' €'], ['Marge', 'marge_brute', ' €'], ['Heures machine', 'heures', ' h']].forEach(function (x) {
         var s = z.appendChild(el('span', '', x[0] + ' '));
         s.appendChild(el('b', '', nb(k[x[1]]) + x[2]));
         s.appendChild(document.createTextNode(' pour ' + nb(k['devis_' + x[1]]) + x[2] + ' prévus'));
       });
-      return z;
+      var cc = z.appendChild(el('span', '', 'Commandes comparées '));
+      cc.appendChild(el('b', '', nb(c.compares)));
+      return mention(cc);
     }
-    if (!c.complets) return null;
+    if (!c.complets) return ne ? mention(z.appendChild(el('span', '', 'Aucune commande complète'))) : null;
     [['Vendu', nb(t.prix_vente) + ' €'], ['Marge dégagée', nb(t.marge_brute) + ' €'], ['Heures machine', nb(t.heures) + ' h'],
      ['Commandes complètes', nb(c.complets)]].forEach(function (x) {
       var s = z.appendChild(el('span', '', x[0] + ' '));
       s.appendChild(el('b', '', x[1]));
     });
-    return z;
+    return mention(z.lastChild);
   }
 
   // ── Nuage MB % × coût horaire ──────────────────────────────────────
@@ -248,7 +262,7 @@
     var tete = el('div', 'rt-carte-tete');
     tete.appendChild(el('b', '', 'Marge brute et marge par heure machine, par commande'));
     var leg = el('div', 'rt-legende');
-    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil']].concat(compare(o) ? [['devis', 'Devis']] : [])
+    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil']].concat(compare(o) ? [['devis', 'Devis']] : [], nbEstimees(d) ? [['est', ESTIME]] : [])
       .forEach(function (x) {
         var s = el('span', 'rt-leg');
         s.appendChild(el('i', 'rt-pt rt-pt-' + x[0]));
@@ -258,10 +272,11 @@
     tete.appendChild(leg);
     carte.appendChild(tete);
 
-    // Seuls les dossiers COMPLETS : produits, déstockés, facturés, sans
-    // avertissement. Un provisoire ou un résultat douteux brouillerait le
-    // nuage ; ils restent dans la liste, avec ce qui leur manque.
-    var pts = (d.dossiers || []).filter(function (l) { return l.mb_pct && l.cout_horaire && l.etat === 'complet'; });
+    // Les commandes COMPLÈTES, et en plus clair celles à qui il ne manque que
+    // la facture. Les autres provisoires et les résultats douteux brouilleraient
+    // le nuage ; ils restent dans la liste, avec ce qui leur manque.
+    var pts = (d.dossiers || []).filter(function (l) { return l.mb_pct && l.cout_horaire && dessinee(l); })
+      .sort(function (a, b) { return (b.prix_attendu ? 1 : 0) - (a.prix_attendu ? 1 : 0); });
     var S = d.seuils || {mb_pct: 40, cout_horaire: 325};
     if (!pts.length) {
       carte.appendChild(el('div', 'rt-vide', vide(d)));
@@ -324,7 +339,7 @@
       var vd = VERDICT[v];
       bulle(g, {titre: l.client || '(client non renseigné)',
         sous: [l.reference, nbDossiers(l), l.machine].filter(Boolean).join(' · '),
-        etat: vd ? vd.lib : '',
+        etat: (vd ? vd.lib : '') + (l.prix_attendu ? ' · prix estimé' : ''),
         ton: {ok: 'vert', warn: 'orange', bad: 'rouge'}[cls] || 'inconnu',
         lignes: [['Marge brute', nb(l.mb_pct.bas, 1) + ' – ' + nb(l.mb_pct.haut, 1) + ' %'],
                  ['Marge devisée', compare(o) && l.devis_mb_pct != null ? nb(l.devis_mb_pct, 1) + ' %' : ''],
@@ -342,7 +357,7 @@
       var dehors = l.cout_horaire.probable > x1 || l.cout_horaire.probable < x0
         || l.mb_pct.probable > y1 || l.mb_pct.probable < y0;
       g.appendChild(svg('circle', {cx: cx, cy: cy, r: 7,
-        'class': 'rt-pt-svg rt-f-' + cls + (dehors ? ' rt-hors-axe' : '')}));
+        'class': 'rt-pt-svg rt-f-' + cls + (l.prix_attendu ? ' rt-est' : '') + (dehors ? ' rt-hors-axe' : '')}));
       var go = function () { o.ouvrir(l.planning_entry_id); };
       g.addEventListener('click', go);
       g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -355,17 +370,25 @@
   // ── Où vont le prix et le temps, sur la période (mode Réel) ────────
   function repartitionCarte(d, o) {
     var carte = el('div', 'rt-carte'), R = window.MySifaRentRepartition;
+    // Une barre additionne tout : la carte dit combien de prix sont estimés.
+    function base(x) {
+      if (!x || !x.estimees) return;
+      var n = x.commandes - x.estimees;
+      carte.appendChild(el('div', 'rt-base', nb(n) + ' commande' + (n > 1 ? 's' : '') + ' complète' + (n > 1 ? 's' : '') + ' ' + plusEstimees(x.estimees)));
+    }
     if (compare(o)) {
       var k = d.comparaison || {}, duo = R && k.commandes && R.dessiner(k.reel, {devis: k.devis});
       if (!duo) { carte.appendChild(el('div', 'rt-vide', 'Aucune commande complète à comparer à son devis.')); return carte; }
       carte.appendChild(duo);
-      return bulle(carte, {titre: 'Prévu contre réel, commandes complètes', note: 'Barre grise : le devis, ramené à la quantité produite. '
+      base(k);
+      return bulle(carte, {titre: 'Prévu contre réel', note: 'Barre grise : le devis, ramené à la quantité produite. '
         + 'Barre de couleur : le réel, en rouge quand il est moins bon que prévu. Un devis ne prévoit pas d\'arrêts.'});
     }
     var w = R && R.dessiner(d.repartition, {seuil: (d.seuils || {}).mb_pct});
     if (!w) { carte.appendChild(el('div', 'rt-vide', vide(d))); return carte; }
     carte.appendChild(w);
-    return bulle(carte, {titre: 'Commandes complètes de la période', note: 'Coûts et marge en part du prix de vente ; '
+    base(d.repartition);
+    return bulle(carte, {titre: 'Commandes de la période', note: 'Coûts et marge en part du prix de vente ; '
       + 'temps en part des heures machine. « Estimé » : au moins une commande n\'a pas ce poste mesuré, il est pris à sa part habituelle du prix.'});
   }
 
@@ -373,7 +396,7 @@
   /* Les dossiers de la période, rangés par jour, semaine (lundi) ou mois de
      fin de production. En haut, combien de dossiers par verdict ; en bas, la
      marge brute ou le coût horaire de la période, PONDÉRÉS (Σ MB ÷ Σ PV,
-     Σ MB ÷ Σ heures) sur les seuls dossiers complets. Les périodes vides
+     Σ MB ÷ Σ heures) sur les commandes complètes ou à prix estimé. Les périodes vides
      restent à leur place : un creux de production se voit. */
   var GRAINS = [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']];
   var COURBES = [['marge', 'Marge brute'], ['horaire', 'Marge par heure']];
@@ -433,16 +456,16 @@
     }
     var parCle = {};
     cles.forEach(function (k) {
-      parCle[k] = {cle: k, reussi: 0, limite: 0, sous_seuil: 0, attente: 0, mb: 0, pv: 0, heures: 0, complets: 0, dmb: 0, dpv: 0, dh: 0};
+      parCle[k] = {cle: k, reussi: 0, limite: 0, sous_seuil: 0, attente: 0, estimes: 0, est_reussi: 0, est_limite: 0, est_sous_seuil: 0, mb: 0, pv: 0, heures: 0, complets: 0, dmb: 0, dpv: 0, dh: 0};
     });
     dossiers.forEach(function (l) {
       if (!l.date) return;
       var p = parCle[cleDe(l.date, grain)];
       if (!p) return;
       var g = (l.verdict || {}).global;
-      if (l.etat === 'complet' && l.mb_pct && l.cout_horaire && p[g] !== undefined) {
-        p[g] += 1;
-        p.complets += 1;
+      if (dessinee(l) && l.mb_pct && l.cout_horaire && p[g] !== undefined) {
+        p[(l.prix_attendu ? 'est_' : '') + g] += 1;
+        p[l.prix_attendu ? 'estimes' : 'complets'] += 1;
         p.mb += Number(l.marge_brute) || 0;
         p.pv += Number(l.prix_vente) || 0;
         p.heures += Number(l.heures) || 0;
@@ -486,7 +509,7 @@
     carte.appendChild(tete);
 
     var leg = carte.appendChild(el('div', 'rt-legende'));
-    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil'], ['prov', 'Provisoire']].concat(compare(o) ? [['devis', 'Prévu au devis']] : []).forEach(function (x) {
+    [['ok', 'Réussi'], ['warn', 'À la limite'], ['bad', 'Sous un seuil'], ['prov', 'Autre provisoire']].concat(nbEstimees(d) ? [['est', ESTIME]] : [], compare(o) ? [['devis', 'Prévu au devis']] : []).forEach(function (x) {
       var sp = leg.appendChild(el('span', 'rt-leg'));
       sp.appendChild(el('i', 'rt-pt ' + (x[0] === 'devis' ? '' : 'rt-pt-carre ') + 'rt-pt-' + x[0]));
       sp.appendChild(document.createTextNode(x[1]));
@@ -502,7 +525,7 @@
     var W = 1200, L = 56, R = 1186, T1 = 26, B1 = 150, T2 = 200, B2 = 350, H = 380;
     var n = ps.length, pas = (R - L) / n, bw = Math.max(2, Math.min(56, pas * 0.68));
     var X = function (i) { return L + pas * i + pas / 2; };
-    var maxN = Math.max.apply(null, ps.map(function (p) { return p.reussi + p.limite + p.sous_seuil + p.attente; }).concat([1]));
+    var maxN = Math.max.apply(null, ps.map(function (p) { return p.complets + p.estimes + p.attente; }).concat([1]));
     var Yn = function (v) { return B1 - v / maxN * (B1 - T1); };
 
     var cleV = courbe === 'horaire' ? 'cout_horaire' : 'mb_pct';
@@ -548,13 +571,14 @@
     // Barres empilées par verdict.
     ps.forEach(function (p, i) {
       var y = B1;
-      [['reussi', 'ok'], ['limite', 'warn'], ['sous_seuil', 'bad'], ['attente', 'neutre']].forEach(function (k) {
+      [['reussi', 'ok'], ['est_reussi', 'ok'], ['limite', 'warn'], ['est_limite', 'warn'], ['sous_seuil', 'bad'],
+        ['est_sous_seuil', 'bad'], ['attente', 'neutre']].forEach(function (k) {
         if (!p[k[0]]) return;
-        var h = p[k[0]] / maxN * (B1 - T1);
+        var h = p[k[0]] / maxN * (B1 - T1), est = k[0].slice(0, 4) === 'est_';
         s.appendChild(svg('rect', {x: X(i) - bw / 2, y: y - h, width: bw, height: Math.max(1, h - 1),
-          rx: 2, 'class': k[0] === 'attente' ? 'rt-provisoire' : 'rt-f-' + k[1]}));
+          rx: 2, 'class': k[0] === 'attente' ? 'rt-provisoire' : 'rt-f-' + k[1] + (est ? ' rt-est' : '')}));
         if (bw >= 22 && h >= 20) {
-          var tn = svg('text', {x: X(i), y: y - h / 2 + 5, 'text-anchor': 'middle', 'class': k[0] === 'attente' ? 'rt-nb rt-nb-prov' : 'rt-nb'});
+          var tn = svg('text', {x: X(i), y: y - h / 2 + 5, 'text-anchor': 'middle', 'class': est || k[0] === 'attente' ? 'rt-nb rt-nb-prov' : 'rt-nb'});
           tn.textContent = p[k[0]];
           s.appendChild(tn);
         }
@@ -583,7 +607,7 @@
       var v = p[cleV];
       if (v == null) return;
       s.appendChild(svg('circle', {cx: X(i), cy: Yv(v), r: n > 60 ? 3 : 6,
-        'class': 'rt-pt-svg rt-f-' + (v >= seuil ? 'ok' : 'bad')}));
+        'class': 'rt-pt-svg rt-f-' + (v >= seuil ? 'ok' : 'bad') + (p.estimes ? ' rt-est' : '')}));
       // La valeur s'écrit près du point dès qu'il y a la place.
       if (pas >= 62) {
         var bas = Yv(v) - 12 < T2;
@@ -609,12 +633,13 @@
       bulle(zone, {titre: libelleLong(p.cle, grain),
         sous: tot ? nb(tot) + ' commande' + (tot > 1 ? 's' : '') + ' complète' + (tot > 1 ? 's' : '') : 'Aucune commande complète',
         lignes: [['Réussis', p.reussi ? nb(p.reussi) : ''], ['À la limite', p.limite ? nb(p.limite) : ''],
-                 ['Sous un seuil', p.sous_seuil ? nb(p.sous_seuil) : ''], ['En attente', p.attente ? nb(p.attente) : ''],
+                 ['Sous un seuil', p.sous_seuil ? nb(p.sous_seuil) : ''], [ESTIME, p.estimes ? nb(p.estimes) : ''],
+                 ['Autres provisoires', p.attente ? nb(p.attente) : ''],
                  ['Marge brute', p.mb_pct != null ? nb(p.mb_pct, 1) + ' %' : ''],
                  ['Marge brute prévue', cleD && p.devis_mb_pct != null ? nb(p.devis_mb_pct, 1) + ' %' : ''],
                  ['Marge par heure', p.cout_horaire != null ? nb(p.cout_horaire) + ' €/h' : ''],
                  ['Marge par heure prévue', cleD && p.devis_cout_horaire != null ? nb(p.devis_cout_horaire) + ' €/h' : ''],
-                 ['Marge dégagée', p.complets ? nb(p.mb) + ' €' : '']]});
+                 ['Marge dégagée', p.complets || p.estimes ? nb(p.mb) + ' €' : '']]});
       s.appendChild(zone);
     });
     carte.appendChild(s);
@@ -855,8 +880,9 @@
             : {titre: 'Résultat incertain', note: (l.raisons || []).join(' ')});
       }
       if (l.etat === 'provisoire') {
-        return bulle(el('span', 'rt-tag rt-tag-neutre', 'Provisoire'), {titre: 'Provisoire', note: l.manque && l.manque.length
-          ? 'Il manque : ' + l.manque.join(', ') : 'Marché partiellement facturé'});
+        return bulle(el('span', 'rt-tag rt-tag-neutre', 'Provisoire'), {titre: 'Provisoire', note: l.prix_attendu
+          ? 'Il ne manque que la facture. Affichée en plus clair dans les graphiques, au prix estimé : ' + VERDICT[l.verdict.global].lib.toLowerCase() + '.'
+          : l.manque && l.manque.length ? 'Il manque : ' + l.manque.join(', ') : 'Marché partiellement facturé'});
       }
       return el('span', 'rt-tag rt-tag-neutre', 'Non mesurable');
     }
@@ -940,13 +966,13 @@
   var GAINS = [['commande', 'Par commande'], ['client', 'Par client']];
   var GAINS_MAX = 6;
   function ecartEuros(l) {
-    if (l.etat !== 'complet' || l.devis_eloigne || l.marge_brute == null
+    if (!dessinee(l) || l.devis_eloigne || l.marge_brute == null
         || l.devis_mb_pct == null || !(Number(l.devis_prix_vente) > 0)) return null;
     return Number(l.marge_brute) - Number(l.devis_mb_pct) * Number(l.devis_prix_vente) / 100;
   }
   // Mode Réel : la marge au-delà (ou en deçà) de ce que le seuil demande.
   function surplusEuros(l, seuil) {
-    if (l.etat !== 'complet' || l.marge_brute == null || !(Number(l.prix_vente) > 0)) return null;
+    if (!dessinee(l) || l.marge_brute == null || !(Number(l.prix_vente) > 0)) return null;
     return Number(l.marge_brute) - seuil * Number(l.prix_vente) / 100;
   }
   function gainsCarte(d, o) {
@@ -955,7 +981,7 @@
     var carte = el('div', 'rt-carte rt-temps');
     var tete = carte.appendChild(el('div', 'rt-carte-tete'));
     tete.appendChild(bulle(el('b', '', reel ? 'Marge gagnée ou manquante par rapport au seuil de ' + nb(seuilMb) + ' %' : 'Gagné ou perdu par rapport aux devis'), {titre: 'Écart de marge en euros',
-      note: reel ? 'Marge réelle moins la marge qu\'il fallait pour atteindre ' + nb(seuilMb) + ' % du prix de vente. Commandes complètes de la période seulement.' : 'Marge réelle moins marge prévue par le devis, ramené à la quantité produite. Commandes complètes de la période seulement.'}));
+      note: reel ? 'Marge réelle moins la marge qu\'il fallait pour atteindre ' + nb(seuilMb) + ' % du prix de vente. Commandes complètes, et à prix estimé quand il ne manque que la facture.' : 'Marge réelle moins marge prévue par le devis, ramené à la quantité produite. Commandes complètes, et à prix estimé quand il ne manque que la facture.'}));
     var grp = tete.appendChild(el('div', 'rt-chips'));
     grp.setAttribute('role', 'group');
     grp.setAttribute('aria-label', 'Regrouper les écarts');
@@ -971,27 +997,29 @@
       return carte;
     }
     var total = cs.reduce(function (t, x) { return t + x.e; }, 0);
+    var estimes = cs.filter(function (x) { return x.l.prix_attendu; }).length;
     var moins = cs.filter(function (x) { return x.e < 0; }).length;
     var resume = carte.appendChild(el('div', 'rt-gain-resume'));
     resume.appendChild(el('b', total >= 0 ? 'rt-e-ok' : 'rt-e-bad', signe(total) + ' €'));
     resume.appendChild(el('span', '', (reel ? ' de marge par rapport au seuil, sur ' : ' de marge par rapport aux devis, sur ') + nb(cs.length) + ' commande' + (cs.length > 1 ? 's' : '')
-      + ' : ' + nb(cs.length - moins) + (reel ? ' au seuil ou au-dessus, ' : ' au niveau du devis ou mieux, ') + nb(moins) + ' en dessous.'));
+      + ' : ' + nb(cs.length - moins) + (reel ? ' au seuil ou au-dessus, ' : ' au niveau du devis ou mieux, ') + nb(moins) + ' en dessous.'
+      + (estimes ? ' Dont ' + nb(estimes) + ' à prix estimé, facture à venir.' : '')));
     var lignes;
     if (par === 'client') {
       var parClient = {};
       cs.forEach(function (x) {
         var nom = x.l.client || '(client non renseigné)', g = parClient[nom];
-        if (!g) g = parClient[nom] = {nom: nom, e: 0, n: 0};
-        g.e += x.e; g.n += 1;
+        if (!g) g = parClient[nom] = {nom: nom, e: 0, n: 0, est: 0};
+        g.e += x.e; g.n += 1; g.est += x.l.prix_attendu ? 1 : 0;
       });
       lignes = Object.keys(parClient).map(function (k) {
         var g = parClient[k];
-        return {nom: g.nom, sous: g.n + ' commande' + (g.n > 1 ? 's' : ''), e: g.e,
+        return {nom: g.nom, sous: g.n + ' commande' + (g.n > 1 ? 's' : '') + (g.est ? ', dont ' + g.est + ' à prix estimé' : ''), e: g.e, est: g.est,
           aller: function () { o.surFiltre({client: g.nom}); }, geste: 'Filtrer les commandes sur ce client'};
       });
     } else {
       lignes = cs.map(function (x) {
-        return {nom: x.l.client || '(client non renseigné)', sous: [x.l.reference, jour(x.l.date)].filter(Boolean).join(' · '), e: x.e,
+        return {nom: x.l.client || '(client non renseigné)', sous: [x.l.reference, jour(x.l.date), x.l.prix_attendu ? 'prix estimé' : ''].filter(Boolean).join(' · '), e: x.e, est: x.l.prix_attendu,
           aller: function () { o.ouvrir(x.l.planning_entry_id); }, geste: 'Ouvrir la commande'};
       });
     }
@@ -1009,7 +1037,7 @@
         qui.appendChild(el('b', '', x.nom));
         qui.appendChild(el('span', '', x.sous));
         var piste = b.appendChild(el('span', 'rt-gain-piste'));
-        piste.appendChild(el('i', 'rt-b-' + cls)).style.width = Math.max(1.5, Math.abs(x.e) / maxi * 100) + '%';
+        piste.appendChild(el('i', 'rt-b-' + cls + (x.est ? ' rt-est' : ''))).style.width = Math.max(1.5, Math.abs(x.e) / maxi * 100) + '%';
         b.appendChild(el('span', 'rt-gain-val rt-e-' + cls, signe(x.e) + ' €'));
         b.setAttribute('aria-label', x.nom + ', ' + x.sous + ', ' + signe(x.e) + ' €. ' + x.geste);
         b.addEventListener('click', x.aller);
