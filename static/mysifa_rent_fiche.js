@@ -591,6 +591,9 @@
       if (a.cle !== 'prix_devis') racine.appendChild(el('div', 'rf-alerte rf-alerte-avertissement', a.message));
     });
 
+    var partage = calagePartage(f);
+    if (partage) racine.appendChild(partage);
+
     var r = f.reel || {}, d = comparer ? f.devis_calcul || {} : {}, s = f.seuils || {};
     var jauges = el('div', 'rf-jauges');
     jauges.appendChild(jauge('Marge brute', r.mb_pct, d.mb_pct, s.mb_pct, '%', 1, 10));
@@ -609,6 +612,21 @@
     // En réel, un mauvais devis ne change rien au résultat : il se signale à la fin.
     if (!comparer && alerteDevis) racine.appendChild(alertePrix(f.prix_devis, choisirDevis));
     return racine;
+  }
+
+  // Un calage pour plusieurs dossiers : celui qui le porte paraît mauvais, les
+  // autres paraissent excellents. Dit avant la marge par heure, pas après.
+  function calagePartage(f) {
+    var l = f.lancement, eh = ((f.reel || {}).cout_horaire || {}).probable;
+    if (!l || !l.signale || l.cout_horaire == null || eh == null) return null;
+    var p = el('div', 'rf-alerte');
+    p.appendChild(el('b', '', l.signale === 'profite' ? 'Calage fait ' + (l.seul_porteur ? '' : 'surtout ') + 'sur ' + l.porteur
+      : l.seul_porteur ? 'Ce dossier a porté le calage de ' + l.nb + ' dossiers' : 'Ce dossier a calé plus que sa part'));
+    p.appendChild(document.createTextNode(' : ' + duree(l.calage_mn) + ' pour ' + nb(l.qte) + ' ex en ' + l.nb
+      + ' dossiers. Avec sa part (' + duree(l.part_calage_mn) + '), celui-ci serait à '));
+    p.appendChild(el('b', '', nb(l.cout_horaire) + ' €/h'));
+    p.appendChild(document.createTextNode(' au lieu de ' + nb(eh) + ' €/h.'));
+    return p;
   }
 
   // « Le prix n'est pas celui du devis » et, s'il existe, le devis au bon prix.
