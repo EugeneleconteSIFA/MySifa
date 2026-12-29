@@ -79,6 +79,7 @@
 .rt-pt-ok { background: var(--success); } .rt-pt-warn { background: var(--warn); } .rt-pt-bad { background: var(--danger); }
 .rt-pt-devis { background: var(--card); border: 1.5px solid var(--muted); }
 .rt-pt-prov { background: var(--rt-prov); }
+.rt-pt-plein { background: var(--text2); }
 .rt-pt-carre { border-radius: 3px; }
 
 .rt-nuage { width: 100%; height: auto; display: block; }
@@ -173,20 +174,19 @@
 .rt-temps { margin-bottom: 14px; }
 .rt-chip-petit { font-size: 12px; padding: 4px 10px; }
 .rt-temps-svg { width: 100%; height: auto; display: block; }
+/* Seules les commandes répondent à la souris, pas le trait du seuil. */
 .rt-temps-svg > * { pointer-events: none; }
-.rt-temps-svg > .rt-temps-zone { pointer-events: all; cursor: pointer; }
+.rt-temps-svg > .rt-temps-cmd { pointer-events: all; cursor: pointer; outline: none; }
 .rt-temps-zone { fill: transparent; }
-.rt-temps-zone:hover, .rt-f-verif { fill: var(--card); stroke: var(--rt-prov); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.rt-imprecis { fill: var(--card); stroke-width: 2; }
-.rt-f-ok.rt-imprecis { stroke: var(--success); } .rt-f-warn.rt-imprecis { stroke: var(--warn); } .rt-f-bad.rt-imprecis { stroke: var(--danger); }
-.rt-f-verif.rt-serre { fill: var(--rt-prov); stroke: none; }
-.rt-fourchette { stroke: var(--text); stroke-width: 1.5; }
+.rt-temps-cmd:hover .rt-temps-zone, .rt-temps-cmd:focus-visible .rt-temps-zone { fill: color-mix(in srgb, var(--text) 7%, transparent); }
+.rt-temps-cmd:focus-visible .rt-temps-zone { stroke: var(--accent); stroke-width: 2; }
+.rt-temps-val { fill: var(--text); font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+.rt-temps-nom { fill: var(--text); font-size: 12px; font-weight: 700; }
+.rt-temps-ref { fill: var(--text2); font-size: 12px; }
+.rt-f-verif { fill: var(--rt-prov); }
 .rt-coupe { fill: var(--text2); }
-.rt-coupe-doute { fill: var(--rt-prov); }
-.rt-pt-imprecis { background: var(--card); border: 2px solid var(--text2); }
 .rt-defile { overflow-x: auto; }
 @media (max-width: 720px) { .rt-defile .rt-temps-svg { width: 900px; } }
-.rt-pt-verif { background: var(--card); border: 1.5px dashed var(--rt-prov); }
 .rt-hors-axe { stroke: var(--text); stroke-width: 2; stroke-dasharray: 2 2; }
 .rt-lecture { font-size: 13px; color: var(--text2); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; }
 .rf-etat-bad { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }

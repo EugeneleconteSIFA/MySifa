@@ -399,12 +399,9 @@
      retrouvait pas les dossiers. Ici une commande = une barre, à intervalle
      régulier, de la plus ancienne à la plus récente. Un seul critère à la fois,
      et la couleur ne parle que de lui : vers le haut l'objectif est atteint.
-     Un résultat douteux reste visible, en gris, mais dans aucun total. */
+     Couleur pleine : résultat définitif. Couleur claire : à confirmer (facture
+     à venir, provisoire, à vérifier), la raison se lit au survol. */
   var CRITERES = [['marge', 'Marge brute'], ['horaire', 'Marge par heure']];
-  var DOUTES = {
-    imprecis: 'Mesure imprécise, résultat sûr',
-    doute: 'Provisoire ou à vérifier, hors totaux'
-  };
   function fiabilite(l) {
     if (l.prix_attendu) return 'est';
     if (l.etat === 'complet') return 'plein';
@@ -436,12 +433,9 @@
       return carte;
     }
     var devis = function (l) { return compare(o) && !l.devis_eloigne && l[cleD] != null ? Number(l[cleD]) : null; };
-    var combien = function (k) { return ls.filter(function (l) { return fiabilite(l) === k; }).length; };
     var leg = carte.appendChild(el('div', 'rt-legende'));
-    [['ok', 'Au-dessus du seuil'], ['bad', 'En dessous'], ['warn', 'À cheval sur le seuil']]
-      .concat(combien('est') ? [['est', ESTIME]] : [], combien('imprecis') ? [['imprecis', DOUTES.imprecis + ' (' + nb(combien('imprecis')) + ')']] : [],
-        combien('doute') ? [['verif', DOUTES.doute + ' (' + nb(combien('doute')) + ')']] : [],
-        ls.some(function (l) { return devis(l) != null; }) ? [['devis', 'Prévu au devis']] : []).forEach(function (x) {
+    [['plein', 'Résultat définitif'], ['est', 'À confirmer']]
+      .concat(ls.some(function (l) { return devis(l) != null; }) ? [['devis', 'Prévu au devis']] : []).forEach(function (x) {
         var sp = leg.appendChild(el('span', 'rt-leg'));
         sp.appendChild(el('i', 'rt-pt ' + (x[0] === 'devis' ? '' : 'rt-pt-carre ') + 'rt-pt-' + x[0]));
         sp.appendChild(document.createTextNode(x[1]));
@@ -458,8 +452,10 @@
     var lo = Math.min(seuil - marge, vals.length ? quantile(vals, 0.03) : seuil), hi = Math.max(seuil + marge, vals.length ? quantile(vals, 0.97) : seuil);
     var pasY = pasNet(hi - lo, 5);
     lo = Math.floor(lo / pasY) * pasY; hi = Math.ceil(hi / pasY) * pasY;
-    var W = 1200, L = 62, R = 1118, T = 18, B = 318, H = 352;
-    var n = ls.length, pas = (R - L) / n, bw = Math.max(2, Math.min(30, pas * 0.68)), serre = bw < 7;
+    // Chaque commande garde la place de son nom : au-delà, le dessin s'élargit
+    // et défile au lieu de se serrer.
+    var n = ls.length, L = 90, W = Math.max(1200, L + 82 + n * 44), R = W - 82, T = 38, B = 358;
+    var pas = (R - L) / n, bw = Math.min(34, pas * 0.6), aPlat = pas >= 125, H = B + (aPlat ? 66 : 150);
     var X = function (i) { return L + pas * i + pas / 2; };
     var Y = function (v) { return B - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (B - T); };
     var s = svg('svg', {viewBox: '0 0 ' + W + ' ' + H, 'class': 'rt-temps-svg', role: 'group',
@@ -470,45 +466,64 @@
       tg.textContent = nb(g) + (horaire ? '' : ' %');
     }
 
-    var dernier = -1e9;
+    var court = function (v, max) { v = String(v || ''); return v.length > max ? v.slice(0, max - 1).trim() + '…' : v; };
     ls.forEach(function (l, i) {
-      var x = X(i), f = l[cleV], fi = fiabilite(l), pos = fi === 'doute' ? 'verif' : position(f, seuil), y0 = Y(seuil), dv = devis(l);
-      // Toute la hauteur répond à la souris : une barre courte reste facile à viser.
-      var zone = s.appendChild(svg('rect', {x: L + pas * i, y: T, width: pas, height: B - T, 'class': 'rt-temps-zone'}));
+      var x = X(i), f = l[cleV], fi = fiabilite(l), y0 = Y(seuil), dv = devis(l);
+      // Toute la colonne et le nom répondent à la souris.
+      var g = s.appendChild(svg('g', {'class': 'rt-temps-cmd'}));
+      g.appendChild(svg('rect', {x: L + pas * i, y: T - 32, width: pas, height: B - T + 58, rx: 6, 'class': 'rt-temps-zone'}));
+      var texte = function (cls, tx, ty, dit, ancre, tourne) {
+        var e = g.appendChild(svg('text', {x: tx, y: ty, 'text-anchor': ancre || 'middle', 'class': cls}));
+        if (tourne) e.setAttribute('transform', 'rotate(-42 ' + tx + ' ' + ty + ')');
+        e.textContent = dit;
+      };
       var etat = l.etat === 'a_verifier' ? 'À vérifier' + (fi === 'imprecis' ? ' · même résultat avec le compteur ou MyStock' : '')
         : fi === 'doute' ? 'Provisoire' : ((VERDICT[(l.verdict || {}).global] || {}).lib || '') + (fi === 'est' ? ' · prix estimé' : '');
       function val(k, dec, u) {
         var m = l[k];
         return !m ? '' : nb(m.probable, dec) + ' ' + u + (Math.round(m.haut - m.bas) > 0 ? ' (' + nb(m.bas, dec) + ' à ' + nb(m.haut, dec) + ')' : '');
       }
-      bulle(zone, {titre: l.client || '(client non renseigné)', sous: [l.reference, nbDossiers(l), l.machine, jour(l.date)].filter(Boolean).join(' · '),
+      bulle(g, {titre: l.client || '(client non renseigné)', sous: [l.reference, nbDossiers(l), l.machine, jour(l.date)].filter(Boolean).join(' · '),
         etat: etat, ton: {ok: 'vert', warn: 'orange', bad: 'rouge'}[(VERDICT[fi === 'doute' ? '' : (l.verdict || {}).global] || {}).cls] || 'inconnu',
         lignes: [['Marge brute', val('mb_pct', 1, '%')],
           ['Marge brute prévue', compare(o) && !l.devis_eloigne && l.devis_mb_pct != null ? nb(l.devis_mb_pct, 1) + ' %' : ''],
           ['Marge par heure', val('cout_horaire', 0, '€/h')],
           ['Marge par heure prévue', compare(o) && !l.devis_eloigne && l.devis_cout_horaire != null ? nb(l.devis_cout_horaire) + ' €/h' : ''],
           ['Marge dégagée', l.marge_brute != null ? nb(l.marge_brute) + ' €' : '']],
-        note: motif(l) || 'Cliquer pour ouvrir la commande.'});
-      activer(zone, 'Ouvrir ' + (l.client || '') + ' ' + (l.reference || '') + ' : ' + etat + (f ? ', ' + nb(f.probable, horaire ? 0 : 1) + ' ' + unite : ''),
+        note: motif(l) ? motif(l) + ' Hors totaux.' : 'Cliquer pour ouvrir la commande.'});
+      activer(g, 'Ouvrir ' + (l.client || '') + ' ' + (l.reference || '') + ' : ' + etat + (f ? ', ' + nb(f.probable, horaire ? 0 : 1) + ' ' + unite : ''),
         function () { o.ouvrir(l.planning_entry_id); });
       if (f) {
-        var y = Y(f.probable), cls = 'rt-f-' + pos + (fi === 'est' ? ' rt-est' : fi === 'imprecis' ? ' rt-imprecis' : '') + (serre ? ' rt-serre' : '');
-        s.appendChild(svg('rect', {x: x - bw / 2, y: Math.min(y, y0), width: bw, height: Math.max(2, Math.abs(y - y0)), rx: serre ? 0 : 2, 'class': cls}));
-        if (fi === 'imprecis' && !serre) s.appendChild(svg('line', {x1: x, x2: x, y1: Y(f.bas), y2: Y(f.haut), 'class': 'rt-fourchette'}));
-        if (f.probable < lo || f.probable > hi) {
-          var bas = f.probable < lo, yb = bas ? B + 1 : T - 1, k = bas ? 9 : -9, w = Math.min(7, Math.max(3, pas / 2));
-          s.appendChild(svg('path', {d: 'M' + (x - w) + ' ' + yb + 'L' + (x + w) + ' ' + yb + 'L' + x + ' ' + (yb + k) + 'Z', 'class': 'rt-coupe' + (fi === 'doute' ? ' rt-coupe-doute' : '')}));
+        var v = f.probable, y = Y(v), haut = v >= seuil, clair = fi === 'est' || fi === 'doute';
+        g.appendChild(svg('rect', {x: x - bw / 2, y: Math.min(y, y0), width: bw, height: Math.max(2, Math.abs(y - y0)), rx: 2,
+          'class': 'rt-f-' + (haut ? 'ok' : 'bad') + (clair ? ' rt-est' : '')}));
+        var coupee = v < lo || v > hi;
+        if (coupee) {
+          var yb = haut ? T - 1 : B + 1, k = haut ? -9 : 9;
+          g.appendChild(svg('path', {d: 'M' + (x - 7) + ' ' + yb + 'L' + (x + 7) + ' ' + yb + 'L' + x + ' ' + (yb + k) + 'Z', 'class': 'rt-coupe'}));
         }
+        // La valeur au bout de la barre, à l'écart du rond du devis ; sous un
+        // bas de graphique, elle passe de l'autre côté du seuil.
+        var yv = haut ? y - (coupee ? 14 : 6) : y + 16, yd = dv != null ? Y(dv) : null;
+        if (yd != null && Math.abs(yd - (yv - 5)) < 13) yv = haut ? yd - 9 : yd + 19;
+        if (!haut && yv > B - 2) yv = yd != null && yd < y0 && y0 - yd < 28 ? yd - 9 : y0 - 7;
+        texte('rt-temps-val', x, yv, nb(v, horaire ? 0 : 1));
       } else {
-        s.appendChild(svg('circle', {cx: x, cy: y0, r: Math.min(5, Math.max(2, bw / 2)), 'class': 'rt-f-verif'}));
+        g.appendChild(svg('circle', {cx: x, cy: y0, r: 5, 'class': 'rt-f-verif'}));
       }
-      if (dv != null) s.appendChild(svg('circle', {cx: x, cy: Y(dv), r: serre ? 2.5 : 5, 'class': 'rt-devis'}));
-      // Une date par jour, éclaircie pour ne jamais se chevaucher.
-      if ((!i || ls[i - 1].date !== l.date) && x - dernier >= 56) {
-        s.appendChild(svg('line', {x1: L + pas * i, x2: L + pas * i, y1: B, y2: B + 6, 'class': 'rt-grille'}));
-        var td = s.appendChild(svg('text', {x: x, y: H - 6, 'text-anchor': 'middle', 'class': 'rt-axe'}));
-        td.textContent = l.date.slice(8, 10) + '/' + l.date.slice(5, 7);
-        dernier = x;
+      if (dv != null) g.appendChild(svg('circle', {cx: x, cy: Y(dv), r: 5, 'class': 'rt-devis'}));
+      // Une date par jour, sous la première commande de ce jour.
+      if (!i || ls[i - 1].date !== l.date) {
+        g.appendChild(svg('line', {x1: L + pas * i, x2: L + pas * i, y1: B, y2: B + 24, 'class': 'rt-grille'}));
+        texte('rt-axe', x, B + 23, l.date.slice(8, 10) + '/' + l.date.slice(5, 7));
+      }
+      var client = l.client || '(client non renseigné)', max = aPlat ? Math.floor(pas / 8) : 18;
+      if (aPlat) {
+        texte('rt-temps-nom', x, B + 42, court(client, max));
+        texte('rt-temps-ref', x, B + 58, court(l.reference, max));
+      } else {
+        texte('rt-temps-nom', x + 2, B + 42, court(client, max), 'end', true);
+        texte('rt-temps-ref', x + 12, B + 52, court(l.reference, max), 'end', true);
       }
     });
     s.appendChild(svg('line', {x1: L, x2: R, y1: Y(seuil), y2: Y(seuil), 'class': 'rt-seuil'}));
@@ -517,6 +532,7 @@
     // Sur téléphone, le dessin défile : il s'ouvre sur les plus récentes.
     var cadre = carte.appendChild(el('div', 'rt-defile'));
     cadre.appendChild(s);
+    if (W > 1200) s.style.minWidth = W + 'px';
     requestAnimationFrame(function () { cadre.scrollLeft = cadre.scrollWidth; });
     return carte;
   }
