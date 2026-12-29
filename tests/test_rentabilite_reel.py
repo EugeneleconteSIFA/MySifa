@@ -319,6 +319,34 @@ with get_db() as conn:
         conn.execute(f"DELETE FROM {t} IN (20,21,22,23)")
     conn.commit()
 
+print("2 bis. Le calage du devis partagé avec un autre dossier de la commande")
+with get_db() as conn:
+    avant = fiche_rentabilite(conn, 707)
+    conn.execute("""INSERT INTO planning_entries (id, machine_id, position, reference, client, format_l, format_h,
+                        statut, numero_of, ref_produit, laize, planned_end)
+                    VALUES (909, 1, 9, '9932862 - L2', 'DANONE', 148, 105.125, 'termine', '', '185/0010', 470, '2026-11-10')""")
+    for d, code, lib, cat, q, deb, fin in (("2026-11-10T08:00:00", "01", "01 - Démarrer un dossier", "personnel", 0, 100, None),
+                                           ("2026-11-10T08:00:10", "03", "03 - Production", "production", 0, None, None),
+                                           ("2026-11-10T10:00:00", "89", "89 - Fin de production", "personnel", 200000, None, 8000)):
+        conn.execute("""INSERT INTO production_data (operateur, date_operation, operation, operation_code, operation_severity,
+                            operation_category, machine, no_dossier, quantite_traitee, metrage_total_debut, metrage_total_fin,
+                            fin_dossier, est_annule, data)
+                        VALUES ('Tony', ?, ?, ?, 'info', ?, 'Cohésio 1', '9932862 - L2', ?, ?, ?, ?, 0, '{}')""",
+                     (d, lib, code, cat, q, deb, fin, int(code == "89")))
+    apres = fiche_rentabilite(conn, 707)
+    conn.rollback()
+la = apres["lancement"]
+check("fiche seule : pas de partage", avant["lancement"] is None)
+check("fiche : trois quarts du calage du devis", la and la["part"] == 0.75 and la["part_devis_calage_mn"] == 112.5, la)
+h0, h1 = avant["devis_calcul"]["heures"], apres["devis_calcul"]["heures"]
+check("heures prévues allégées de la part de l'autre dossier", abs((h0 - h1) * 60 - 37.5) < 0.01, (h0, h1))
+check("le réel mesuré ne bouge pas", avant["reel"]["cout_horaire"] == apres["reel"]["cout_horaire"])
+check("marge devisée inchangée", abs(avant["devis_calcul"]["marge_brute"] - apres["devis_calcul"]["marge_brute"]) < 0.01)
+check("commande : calage entier transmis", apres["agregat"]["calage_devis_mn"] == 150)
+ce = apres["cascade_cout_horaire"]
+check("cascade €/h : retombe toujours sur le réel",
+      proche(ce[0]["valeur"] + sum(x["valeur"] for x in ce if x["nature"] != "total"), ce[-1]["valeur"], 0.002), ce)
+
 print("3. États explicites")
 with get_db() as conn:
     vide = fiche_rentabilite(conn, 708)
@@ -507,6 +535,10 @@ vr = devis_ramene({"prix_vente": 20000.0, "cout_matiere": 10000.0, "metrage_tota
                    "temps_total_mn": 1000.0, "marge_brute": 9000.0}, 0.2, 100)
 check("devis ramené au cinquième", vr["prix_vente"] == 4000 and vr["metrage_total_ml"] == 20000, vr)
 check("calage non divisé", abs(vr["temps_total_mn"] - (100 + 900 * 0.2)) < 1e-9, vr)
+vr = devis_ramene({"temps_total_mn": 1000.0}, 0.2, 100, 0.25)
+check("calage partagé entre dossiers d'un lancement", abs(vr["temps_total_mn"] - (25 + 900 * 0.2)) < 1e-9, vr)
+vr = devis_ramene({"temps_total_mn": 1000.0}, 1.0, 100, 0.9)
+check("calage partagé même à quantité égale", abs(vr["temps_total_mn"] - (90 + 900)) < 1e-9, vr)
 e = sqlite3.connect(erp)
 e.execute("UPDATE vte_ligne SET htn = 600")    # facture d'une autre commande : 600 € au lieu de 6 756 €
 e.commit()
@@ -636,6 +668,38 @@ check("commande à plusieurs créneaux : part puis plafond", proche(pv, 3000.0) 
 pv, fact = pv_au_produit(10000.0, None, 1.0, 300000)
 check("facture sans quantité au mille : inchangée", proche(pv, 10000.0) and fact is None, (pv, fact))
 
+print("10. Un même lancement sous plusieurs noms")
+from app.services import rentabilite_lancement as rl     # noqa: E402
+
+
+def m(ref, date="2026-12-21", fmt="75 × 80 mm", dev=817):
+    return {"reference": ref, "date": date, "format": fmt, "devis_id": dev}
+
+
+L1, L2 = m("Marché 792+AR 9933126"), m("Marché 792 - L2")
+check("même marché, noms différents : réunis", rl.meme_marche(L1, L2))
+check("devis pas encore rattaché : réunis", rl.meme_marche({**L1, "devis_id": None}, L2))
+check("deux devis différents : séparés", not rl.meme_marche(m("Marché 792", dev=1), L2))
+check("autre format : séparés", not rl.meme_marche(m("Marché 792/2 box", fmt="105 × 148 mm"), L2))
+check("format inconnu : séparés", not rl.meme_marche(m("Marché 792", fmt=""), m("Marché 792 - L2", fmt="")))
+check("un mois plus tard : séparés", not rl.meme_marche(m("Marché 792", "2026-11-20"), L2))
+check("deux cadences : séparées", not rl.meme_marche(m("Marché 793 - 2ème cadence"), m("Marché 793 - 3ème cadence")))
+check("« 4e », « 1ere », « 2ème » cadence, « Prod 1 » reconnus", [rl.cadence(x) for x in (
+      "M.718/3 box - 4e cadence", "Marché 646 - 1ere cadence", "Marché 793 - 2ème cadence", "Marché 770  - Prod 1+ 9932662",
+      "Marché 792 - L2")] == ["4", "1", "2", "1", None])
+check("solde et 4e cadence : séparés", not rl.meme_marche(m("Solde marché 718-1+M787"), m("M718/3 carton - 4e cadence")))
+g = rl.reunir([("marché 792", [L2]), ("9932862", [m("9932862")]), ("9933126", [L1])])
+check("la commande garde son numéro RVGI", dict((c, len(x)) for c, x in g) == {"9932862": 1, "9933126": 2}, g)
+p = rl.partager({"qte": 603000, "calage_mn": 0}, [{"id": 1, "reference": "L1", "qte": 1010000, "calage_mn": 55.4}], 150)
+check("L2 : 56 min du devis, 21 min du réel", round(p["part_devis_calage_mn"]) == 56 and round(p["part_calage_mn"]) == 21
+      and p["signale"] == "profite" and p["porteur"] == "L1", p)
+p = rl.partager({"qte": 1010000, "calage_mn": 55.4}, [{"id": 2, "reference": "L2", "qte": 603000, "calage_mn": 0}], 150)
+check("L1 : porte le calage", p["signale"] == "porte" and round(p["part_devis_calage_mn"]) == 94, p)
+check("L1 : seul à caler", p["seul_porteur"])
+p = rl.partager({"qte": 196800, "calage_mn": 69}, [{"id": 1, "reference": "Reliquat", "qte": 819200, "calage_mn": 158}], 240)
+check("calage réparti sur deux dossiers : aucun ne l'a porté seul", p["signale"] == "porte" and not p["seul_porteur"], p)
+check("dossier seul, ou frère pas encore produit : rien à partager", rl.partager({"qte": 1, "calage_mn": 9}, []) is None
+      and rl.partager({"qte": 1, "calage_mn": 9}, [{"id": 1, "reference": "x", "qte": 0, "calage_mn": 0}]) is None)
 import shutil                                            # noqa: E402
 shutil.rmtree(tmp, ignore_errors=True)
 print()

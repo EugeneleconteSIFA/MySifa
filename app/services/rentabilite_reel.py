@@ -38,11 +38,13 @@ des appels restent à facturer.
 """
 import re
 import sqlite3
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Optional
 
 from app.services import devis_chiffrage, rentabilite_comparaison, rentabilite_fiabilite as fiab
 from app.services import rentabilite_parametres, rentabilite_prix, rentabilite_repartition, rentabilite_verification
+from app.services import rentabilite_lancement as lancement_commun
 from app.services import rentabilite_sans_devis as seul
 from app.services.devis_chiffrage import prix_m2_retenu
 from app.services.devis_paliers import paliers_du_devis
@@ -61,16 +63,17 @@ _MONTANTS = ("prix_vente", "prix_revient", "surmarge", "remise", "marge_brute",
              "cout_production", "cout_conditionnement", "cout_manutention", "cout_transport")
 
 
-def devis_ramene(valeurs: dict, k: float, calage_mn: float) -> dict:
+def devis_ramene(valeurs: dict, k: float, calage_mn: float, part_calage: float = 1.0) -> dict:
     """Le devis ramené à la quantité d'un dossier (facteur k).
 
     Un même devis couvre souvent plusieurs lignes d'une commande (L1 à L5) :
     comparer UNE ligne au devis entier mettait 8,6 millions d'étiquettes
     devisées face à 1,7 million produites. Montants et métrage suivent la
-    quantité ; le calage, lui, ne se divise pas. Approximation assumée : outil
-    et transport suivent aussi, faute de savoir comment les répartir.
+    quantité ; le calage, lui, ne se divise pas : il se partage seulement entre
+    les dossiers du même lancement (`part_calage`). Approximation assumée :
+    outil et transport suivent aussi, faute de savoir comment les répartir.
     """
-    if k == 1.0:
+    if k == 1.0 and part_calage >= 1.0:
         return dict(valeurs)
     v = dict(valeurs)
     for c in _MONTANTS:
@@ -80,7 +83,7 @@ def devis_ramene(valeurs: dict, k: float, calage_mn: float) -> dict:
         v["metrage_total_ml"] = _f(v["metrage_total_ml"]) * k
     if v.get("temps_total_mn") is not None:
         cal = min(_f(calage_mn), _f(v["temps_total_mn"]))
-        v["temps_total_mn"] = cal + (_f(v["temps_total_mn"]) - cal) * k
+        v["temps_total_mn"] = cal * part_calage + (_f(v["temps_total_mn"]) - cal) * k
     return v
 MARCHE_RE = re.compile(r"march[ée]", re.IGNORECASE)
 
@@ -177,9 +180,20 @@ def _article(ref_produit) -> tuple[Optional[str], Optional[str]]:
     return (m.group(1), m.group(2)) if m else (None, None)
 
 
+# Le temps d'un tableau de bord : les saisies d'un dossier y sont relues pour sa
+# fiche, puis pour celle de chaque dossier de la même commande.
+_saisies_lues: ContextVar[Optional[dict]] = ContextVar("saisies_lues", default=None)
+
+
 def _saisies(conn, dossiers: list[str]) -> dict:
     from app.routers.rentabilite import _reel_depuis_saisies
-    return _reel_depuis_saisies(conn, dossiers)
+    lues = _saisies_lues.get()
+    if lues is None:
+        return _reel_depuis_saisies(conn, dossiers)
+    cle = tuple(dossiers)
+    if cle not in lues:
+        lues[cle] = _reel_depuis_saisies(conn, dossiers)
+    return dict(lues[cle])
 
 
 def _quantite_of(conn, planning_entry_id: int) -> float:
@@ -484,6 +498,44 @@ def _part_des_saisies(conn, entree, dossiers: list[str], produit: float) -> tupl
             poids[art] = _quantite_of(conn, x["id"])
     part = fiab.part_des_saisies(poids, moi, produit)
     return (part, len(poids), sum(poids.values())) if part < 1.0 else seul
+
+
+def _lancement(conn, entree, dossiers: list[str], devis, qte: float, ma_part: float,
+               calage: float, calage_devis: float) -> Optional[dict]:
+    """La part de calage du créneau quand d'autres dossiers ont été produits sur
+    le même lancement (cf. `rentabilite_lancement`). None s'il est seul."""
+    if qte <= 0 or not entree["format_l"]:
+        return None
+    did = devis["id"] if devis else None
+
+    def vu(x, devis_id):
+        return {"reference": x["reference"], "date": x["planned_end"] or x["updated_at"],
+                "format": (_f(x["format_l"]), _f(x["format_h"])), "devis_id": devis_id}
+    moi, mes_racines = vu(entree, did), set(racines_commande(entree, dossiers))
+    freres, vus = [], {tuple(sorted(dossiers))}
+    if ma_part < 1.0:
+        # D'autres articles sous les mêmes saisies : le reste de la production.
+        reste = (1.0 - ma_part) / ma_part
+        freres.append({"id": None, "reference": entree["reference"], "qte": qte * reste, "calage_mn": calage * reste})
+    for x in conn.execute(
+            """SELECT e.id, e.reference, e.numero_of, e.format_l, e.format_h, e.planned_end, e.updated_at, l.devis_id
+                 FROM planning_entries e LEFT JOIN rent_links l ON l.planning_entry_id = e.id
+                WHERE e.id != ? AND e.format_l = ? AND e.format_h = ? AND COALESCE(e.statut,'') != 'annule'""",
+            (entree["id"], entree["format_l"], entree["format_h"])).fetchall():
+        if did and x["devis_id"] and x["devis_id"] != did:
+            continue
+        siens = dossiers_du_creneau(conn, x)
+        cle = tuple(sorted(siens))
+        meme_commande = bool(mes_racines) and set(racines_commande(x, siens)) == mes_racines
+        if not cle or cle in vus or not (meme_commande or lancement_commun.meme_marche(moi, vu(x, x["devis_id"]))):
+            continue
+        vus.add(cle)
+        s = _saisies(conn, siens)
+        q = _f(s["qte_etiquettes"])
+        if devis and q > 0:
+            q = fiab.quantite_produite(conn, siens, q, devis, _quantite_of(conn, x["id"]))["qte"]
+        freres.append({"id": x["id"], "reference": x["reference"], "qte": q, "calage_mn": _f(s["temps_calage_mn"])})
+    return lancement_commun.partager({"qte": qte, "calage_mn": calage}, freres, calage_devis)
 
 
 def _part_de_commande(conn, entree, racines: list[str], qte_produite: float,
@@ -798,11 +850,18 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
             alertes.append({"niveau": "info", "message": "Miroir RVGI absent : prix de vente estimé depuis le devis."})
 
     # ── Devis ramené à la quantité du dossier ─────────────────────
-    calage_d = (_f(devis["temps_calage_mn"]) + _f(devis["temps_calage_impression_mn"])) if fiable else 0.0
+    calage_plein = (_f(devis["temps_calage_mn"]) + _f(devis["temps_calage_impression_mn"])) if fiable else 0.0
+    if fiable and _f(v.get("temps_total_mn")) > 0:
+        calage_plein = min(calage_plein, _f(v["temps_total_mn"]))
+    lancement = _lancement(conn, entree, dossiers, devis if fiable else devis_metre, qte_prod, ma_part, calage, calage_plein)
+    part_calage = lancement["part"] if lancement else 1.0
+    calage_d = calage_plein * part_calage
     k = (qte_prod / qte_devis) if (qte_devis > 0 and qte_prod > 0) else 1.0
     if 0.9 <= k <= 1.1:
         k = 1.0
-    vr = devis_ramene(v, k, calage_d)
+    vr = devis_ramene(v, k, calage_plein, part_calage)
+    if part_calage < 1.0 and fiable:
+        calc_d = calcul_devis(vr)
     if palier:
         vr = fiab.au_palier(vr, palier, qte_prod if k != 1.0 else qte_devis)
         calc_d = calcul_devis(vr)
@@ -817,6 +876,11 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         alertes.append({"niveau": "info",
                         "message": f"Devis chiffré pour {_milliers(qte_devis)} ex, dossier de "
                                    f"{_milliers(qte_prod)} ex : montants du devis ramenés à cette quantité."})
+
+    if lancement and fiable and calage_plein > 0:
+        alertes.append({"niveau": "info", "message":
+            f"Le devis prévoit un seul calage ({_heures(calage_plein)}) pour {_milliers(lancement['qte'])} ex produits en "
+            f"{lancement['nb']} dossiers : {_heures(calage_d)} comptés pour celui-ci, selon sa quantité."})
 
     # ── Postes annexes ────────────────────────────────────────────
     transport = transport_myexpe(conn, planning_entry_id, dossiers)
@@ -851,6 +915,12 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
     reel = calcul_reel(entrees) if duree > 0 else None
     if reel is None:
         alertes.append({"niveau": "avertissement", "message": "Aucun temps saisi : marge par heure machine non calculable."})
+    if lancement and reel:
+        # Sa marge par heure s'il avait porté sa juste part du calage réel.
+        mn = duree - calage + lancement["part_calage_mn"]
+        # À perte, « meilleur sans le calage » ne veut plus rien dire.
+        mb = reel["marge_brute_pleine"]["probable"]
+        lancement["cout_horaire"] = round(mb / mn * 60.0) if mn > 0 and mb > 0 else None
     seuils = {"mb_pct": params["seuil_mb_pct"], "cout_horaire": params["seuil_cout_horaire"]}
     vd = verdict(reel["mb_pct"] if reel else None, reel["cout_horaire"] if reel else None,
                  seuils["mb_pct"], seuils["cout_horaire"])
@@ -995,7 +1065,8 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         annexes=(sum(_f(vr.get(c)) for c in POSTES_DIRECTS if c != "cout_matiere"),
                  sum(a.probable for a in annexes.values())))
     if fiable:
-        comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(qte_devis, qte_prod)
+        comparaison["eloigne"] = rentabilite_comparaison.quantite_eloignee(
+            qte_devis, lancement["qte"] if lancement else qte_prod)
 
     fiche = {
         **tete,
@@ -1017,7 +1088,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         "palier": palier,
         "devis_ramene": {"prix_vente": round(_f(vr.get("prix_vente")), 2)} if fiable else None,
         "agregat": {"palier": palier, "prix_vente": round(pv, 2), "qte": qte_prod, "devis_id": devis["id"] if fiable else None,
-                    "qte_devis": qte_devis, "calage_devis_mn": calage_d,
+                    "qte_devis": qte_devis, "calage_devis_mn": calage_plein,
                     "surface_m2": round(surface.probable, 1)},
         "seuils": seuils,
         "devis_calcul": calc_d,
@@ -1033,6 +1104,7 @@ def fiche_rentabilite(conn, planning_entry_id: int, relire: bool = True, mauvais
         "comparaison": comparaison,
         "prix_devis": prix_devis,
         "partage": {"articles": nb_articles, "part": round(ma_part, 4)} if ma_part < 1.0 else None,
+        "lancement": lancement,
         "consommations": conso,
         "verification": verification,
         "factures": (fact or {}).get("lignes", []),
@@ -1058,6 +1130,11 @@ def _milliers(n) -> str:
         return f"{float(n):,.0f}".replace(",", " ")
     except (TypeError, ValueError):
         return str(n)
+
+
+def _heures(mn) -> str:
+    m = round(_f(mn))
+    return f"{m} min" if m < 60 else f"{m // 60} h {m % 60:02d}"
 
 
 def _pct(v) -> str:
@@ -1304,7 +1381,8 @@ def par_commande(conn, lignes: list[dict], seuils: dict) -> list[dict]:
     for l in lignes:
         groupes.setdefault(l.get("commande") or f"creneau-{l['planning_entry_id']}", []).append(l)
     out = []
-    for cle, tous in [(c, g) for c, d in groupes.items() for g in lancements(c, d)]:
+    par_lancement = [(c, g) for c, d in groupes.items() for g in lancements(c, d)]
+    for cle, tous in lancement_commun.reunir(par_lancement):
         hors = sorted((m for m in tous if _hors_calcul(m)), key=lambda m: m.get("fin") or "", reverse=True)
         ms = sorted((m for m in tous if not _hors_calcul(m)), key=lambda x: (x.get("date") or "", x.get("reference") or ""))
         if not ms:
@@ -1555,6 +1633,14 @@ def rattraper_montants(devis_ids: list[int]) -> bool:
 
 
 def tableau_de_bord(conn, periode: str = PERIODE_DEFAUT, machine: str = "", force: bool = False) -> dict:
+    jeton = _saisies_lues.set({})
+    try:
+        return _tableau_de_bord(conn, periode, machine, force)
+    finally:
+        _saisies_lues.reset(jeton)
+
+
+def _tableau_de_bord(conn, periode: str, machine: str, force: bool) -> dict:
     """Les COMMANDES terminées, jugées une par une, avec ou sans devis fiable.
 
     Tout l'historique est jugé (cache de dix minutes par dossier), regroupé par
