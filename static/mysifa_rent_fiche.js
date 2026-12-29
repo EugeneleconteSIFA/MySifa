@@ -47,6 +47,14 @@
     sous_seuil: {lib: 'Sous le seuil', cls: 'bad'}
   };
 
+  // Un seul critère suffit à changer le verdict : le badge dit lequel, sinon
+  // « Sous le seuil » à côté d'une marge par heure en vert ne se comprend pas.
+  function libelleVerdict(v) {
+    var noms = v.global === 'reussi' ? [] : [['marge', 'marge brute'], ['cout_horaire', 'marge par heure']]
+      .filter(function (c) { return v[c[0]] === v.global; }).map(function (c) { return c[1]; });
+    return VERDICT[v.global].lib + (noms.length ? ' : ' + noms.join(' et ') : '');
+  }
+
   function api(path) {
     var core = window.__prodCore;
     if (core && typeof core.api === 'function') return core.api(path);
@@ -557,7 +565,7 @@
     var v = VERDICT[(f.verdict || {}).global];
     // Un résultat hors norme n'est ni réussi ni raté : il est faux.
     if (!(f.hors_norme && f.hors_norme.length)) {
-      tete.appendChild(el('span', 'rf-verdict rf-' + (v ? v.cls : 'neutre'), v ? v.lib : 'Verdict non calculable'));
+      tete.appendChild(el('span', 'rf-verdict rf-' + (v ? v.cls : 'neutre'), v ? libelleVerdict(f.verdict) : 'Verdict non calculable'));
     }
     if (f.etat === 'a_verifier') {
       tete.appendChild(infobulle(el('span', 'rf-etat rf-etat-bad', 'À vérifier'),
