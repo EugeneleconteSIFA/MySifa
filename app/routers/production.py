@@ -989,7 +989,7 @@ def dossier_detail(request: Request, no_dossier: str = ""):
                     "theorique": c.get("theorique"), "reel": c.get("reel"),
                     "ecarts": c.get("ecarts"), "conclusion": c.get("conclusion"),
                     "avertissements": c.get("avertissements") or [],
-                    "palier": c.get("palier"), "dossiers": c.get("dossiers") or [],
+                    "palier": c.get("palier"), "ramene": c.get("ramene"), "dossiers": c.get("dossiers") or [],
                     "devis": {"id": dv.get("id"), "client": dv.get("client"),
                               "date_devis": dv.get("date_devis"), "filename": dv.get("filename")},
                     "planning_entry_id": c.get("planning_entry_id"),

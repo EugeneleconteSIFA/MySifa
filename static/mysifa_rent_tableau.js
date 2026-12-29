@@ -16,7 +16,7 @@
  * où se lit la fiche détaillée.
  *
  * Données : textContent partout, jamais innerHTML.
- * API : MySifaRentTableau.monter(conteneur, {mode, periode, machine, courbe, gains, tri, verdict, client, ecart, surFiltre, ouvrir})
+ * API : MySifaRentTableau.monter(conteneur, {mode, calage, periode, machine, courbe, gains, tri, verdict, client, ecart, surFiltre, ouvrir})
  */
 (function () {
   'use strict';
@@ -139,9 +139,11 @@
         ? nb(k) + ' commande' + (k > 1 ? 's' : '') + ' sur ' + nb(t) + ' : celles dont le devis est validé, au bon prix et d\'une quantité proche.'
         : nb(t) + ' commande' + (t > 1 ? 's' : '') + ', avec ou sans devis : prix, coûts et temps réels.'));
     }
+    var F = window.MySifaRentFiche;
+    if (F && F.interrupteurCalage) z.appendChild(F.interrupteurCalage(o.calage !== 'mesure', function (c) { o.surFiltre({calage: c}); }));
     return z;
   }
-  function cle(o) { return (o.periode || 'ouvres7') + '|' + (o.machine || ''); }
+  function cle(o) { return (o.periode || 'ouvres7') + '|' + (o.machine || '') + '|' + (o.calage || 'reparti'); }
   function position(f, seuil) {
     if (!f) return 'neutre';
     return f.bas >= seuil ? 'ok' : (f.haut < seuil ? 'bad' : 'warn');
@@ -977,7 +979,7 @@
     if (!enCours[k]) {
       var url = '/api/rentabilite/tableau-de-bord?periode=' + encodeURIComponent(o.periode || 'ouvres7')
         + (o.machine ? '&machine=' + encodeURIComponent(o.machine) : '')
-        + (forcer[k] ? '&force=1' : '');
+        + (o.calage === 'mesure' ? '&calage=mesure' : '') + (forcer[k] ? '&force=1' : '');
       delete forcer[k];
       enCours[k] = api(url).then(function (d) { cache[k] = d; return d; })
         .finally(function () { delete enCours[k]; });
