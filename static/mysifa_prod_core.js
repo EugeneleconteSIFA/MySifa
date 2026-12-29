@@ -10986,7 +10986,9 @@ function rentFmtFormat(e){
 function rentEtat(head, link){
   const statut = String(head.statut||'attente');
   const aDevis = link ? !!link.devis_id : null;
-  const aProd  = link ? ((link.no_dossiers||[]).length>0) : null;
+  // Produit = l'atelier a saisi un début sous cette référence, ou un dossier a
+  // été lié à la main. Les liens seuls ne laissaient qu'un dossier comparable.
+  const aProd  = head.debut_production ? true : (link ? ((link.no_dossiers||[]).length>0) : null);
   // Machine retirée du suivi des devis (bascule du Pilotage) : ses dossiers
   // ne sont jamais « à lier » ni « à venir sans devis ».
   const suivi  = rentMachineSuivie(head);
@@ -12509,7 +12511,7 @@ function renderRentDossiers(){
     {key:'a_venir',     label:'À venir sans devis', test:e=>e.aVenir,
      aide:'Planifiés après aujourd\'hui, sans devis — à rattacher avant leur passage en machine'},
     {key:'comparables', label:'Comparables', test:e=>e.comparable,
-     aide:'Devis et production liés — l\'écart est calculable'},
+     aide:'Un devis et des saisies de production : le prévu et le réel se comparent'},
     {key:'tous',        label:'Tous',        test:()=>true, aide:'Tout le planning'},
   ];
   const filtreActif = S.rentFiltre || 'a_lier';
@@ -12664,7 +12666,7 @@ function renderRentDossiers(){
        rattachement sans déplier le panneau. Une proposition se confirme d'un
        clic sur la coche, sans ouvrir quoi que ce soit. */
     const nomDevis = (lienLigne && lienLigne.devis && lienLigne.devis.client) || 'Devis lié';
-    const pastilleDevis = couleur === 'inconnu' ? null : h('div',{className:'rent-devis-cell'},
+    const pastilleDevis = couleur === 'inconnu' ? h('div',{className:'rent-devis-cell'}, '…') : h('div',{className:'rent-devis-cell'},
       h('button',{type:'button', className:'rent-devis-chip is-' + couleur,
           title: couleur === 'rouge' ? 'Rattacher un devis'
                : (couleur === 'orange' ? 'Proposé — à confirmer' + (lienLigne.motif ? ' · ' + lienLigne.motif : '')
@@ -12694,31 +12696,18 @@ function renderRentDossiers(){
     const dureeTxt = rentDureeTxt(head.duree_heures);
     const livTxt = rentJourCourt(head.date_livraison);
 
-    /* N'afficher que ce qui apprend quelque chose.
-       Sur un dossier pas encore produit, « pas de devis » n'est pas un manque
-       — c'est l'état normal : on ne montre que son statut. Et dans la file
-       « À lier », le statut terminé et le devis absent SONT la définition du
-       filtre : les répéter sur 104 lignes redonne le mur de rouge qu'on
-       cherchait à supprimer. Ne reste alors que l'information non déductible
-       — la production déjà rattachée, qui dit que la moitié du travail est
-       faite. */
-    const dansFileALier = filtreActif==='a_lier';
-    const etats = [];
-    if(!dansFileALier){
-      etats.push(rentPastille(
-        etat.termine?'Terminé':(etat.statut==='en_cours'?'En cours':'En attente'),
-        etat.termine?'ok':'attente'));
-    }
-    // Le devis a sa propre pastille, cliquable (`pastilleDevis`).
-    if(etat.termine || etat.aProd===true){
-      if(etat.aProd===null) etats.push(rentPastille('Prod …','attente'));
-      else if(etat.aProd) etats.push(rentPastille('Prod','ok','Des dossiers de production sont liés'));
-      else if(!dansFileALier) etats.push(rentPastille('Prod','manque','Aucun dossier de production lié'));
-    }
-    const pastilles = h('div',{className:'rent-etats'}, pastilleDevis, ...etats);
+    /* Une seule colonne pour la production : l'avancement au planning et, s'il
+       manque, le fait que l'atelier n'a rien saisi. Une pastille « Prod » rouge
+       sur chaque ligne ne disait que l'absence de lien posé à la main. */
+    const sansSaisie = etat.termine && etat.aProd === false;
+    const production = h('div',{className:'rd-prod' + (etat.termine ? ' is-termine' : (etat.statut === 'en_cours' ? ' is-cours' : '')),
+        title: sansSaisie ? 'Aucune saisie de début de production sous cette référence' : ''},
+      h('div',null, etat.termine ? 'Terminé' : (etat.statut === 'en_cours' ? 'En cours' : 'En attente')),
+      sansSaisie ? h('div',{className:'rd-manque'}, 'sans saisie') : null);
 
-    const cellule = (cls, txt, titreAttr) => h('div',
-      {className:'rd-cell'+(cls?' '+cls:''), title: titreAttr || ''},
+    // `data-lib` : l'intitulé repris devant la valeur quand l'en-tête disparaît.
+    const cellule = (cls, txt, titreAttr, lib) => h('div',
+      {className:'rd-cell'+(cls?' '+cls:'')+(txt?'':' is-vide'), title: titreAttr || '', 'data-lib': lib || ''},
       txt || '—');
 
     const ligne = h('div',{className:'rent-ligne rent-ligne-'+couleur+(ouvert?' is-open':''),
@@ -12727,15 +12716,16 @@ function renderRentDossiers(){
         set({rentSelEntryId:suivant});
         if(suivant) await rentEnsureLinks(Number(suivant)).catch(()=>{});
       }},
-      h('div',{className:'rd-dossier'},
+      h('div',{className:'rd-dossier', title:[titre, reference].filter(Boolean).join(' — ')},
         h('div',{className:'rent-ligne-titre'}, titre || reference),
         h('div',{className:'rd-ref'}, titre ? reference : '')
       ),
       cellule('rd-machine', (head.machine_nom||'').trim()),
-      cellule('rd-date', debutTxt, head.debut_production ? 'Première saisie 01 le '+String(head.debut_production).slice(0,10) : 'Aucune saisie de début de production'),
-      cellule('rd-duree', dureeTxt),
-      cellule('rd-date', livTxt, String(head.date_livraison||'')),
-      pastilles,
+      cellule('rd-date', debutTxt, head.debut_production ? 'Première saisie 01 le '+String(head.debut_production).slice(0,10) : 'Aucune saisie de début de production', 'Début'),
+      cellule('rd-duree', dureeTxt, 'Durée inscrite au planning', 'Durée'),
+      cellule('rd-date', livTxt, String(head.date_livraison||''), 'Livraison'),
+      pastilleDevis,
+      production,
       h('span',{className:'rent-chevron'+(ouvert?' is-open':'')}, iconEl('chevron-down',16))
     );
     return ouvert ? h('div',null, ligne, renderRentPanneau(g, shown)) : ligne;
@@ -12782,7 +12772,8 @@ function renderRentDossiers(){
     enTete('debut','Début','rd-date'),
     enTete('duree','Durée','rd-duree'),
     enTete('livraison','Livraison','rd-date'),
-    h('span',{className:'rd-th rd-th-etat rd-th-fixe'},'État'),
+    h('span',{className:'rd-th rd-th-fixe'},'Devis'),
+    h('span',{className:'rd-th rd-th-fixe'},'Production'),
     h('span',{className:'rd-th-vide'})
   );
 

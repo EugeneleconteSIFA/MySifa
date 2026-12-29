@@ -1295,13 +1295,20 @@ body.light .trc-ruptures-t,body.light .trc-rupture{color:#b45309}
    530 — livraison 2026-09-03 » : une phrase differente a chaque ligne, que
    l'oeil doit relire en entier pour y trouver la durée. En colonnes, on
    descend la colonne. La grille est partagee par l'en-tete et les lignes,
-   sinon rien ne s'aligne. */
+   sinon rien ne s'aligne. Aucune colonne `auto` : chaque ligne est sa propre
+   grille, `auto` prend donc une largeur differente a chaque ligne et decale
+   toutes les autres. La largeur utile est celle de la carte, pas de la
+   fenetre : la barre laterale en mange une partie. */
+.rent-dossiers{container-type:inline-size}
 .rent-dossiers .rent-tete,
 .rent-dossiers .rent-ligne{
-  display:grid;align-items:center;gap:14px;
-  grid-template-columns:minmax(200px,2.4fr) minmax(90px,.9fr) 92px 82px 92px
-                        minmax(200px,auto) 18px}
-.rent-tete{padding:8px 18px;border-bottom:1px solid var(--border);
+  display:grid;align-items:center;column-gap:20px;
+  grid-template-columns:minmax(0,1fr) 92px 72px 72px 108px 260px 92px 18px}
+@container (max-width:1000px){
+  .rent-dossiers .rent-tete,.rent-dossiers .rent-ligne{column-gap:12px;
+    grid-template-columns:minmax(0,1.6fr) 76px 62px 68px 74px minmax(0,1.2fr) 78px 18px}
+}
+.rent-tete{padding:8px 18px;border-left:3px solid transparent;border-bottom:1px solid var(--border);
   background:var(--bg)}
 .rd-th{display:inline-flex;align-items:center;gap:4px;background:none;border:0;
   padding:0;font-family:inherit;font-size:10px;font-weight:700;
@@ -1310,7 +1317,7 @@ body.light .trc-ruptures-t,body.light .trc-rupture{color:#b45309}
 .rd-th:hover{color:var(--accent)}
 .rd-th.is-tri{color:var(--accent)}
 .rd-fleche{font-size:8px;line-height:1}
-.rd-th-etat{justify-content:flex-end}
+.rd-th.rd-duree{justify-content:flex-end}
 .rd-th-fixe{cursor:default}
 .rd-th-fixe:hover{color:var(--muted)}
 .rd-th-vide{display:block}
@@ -1326,19 +1333,21 @@ body.light .trc-ruptures-t,body.light .trc-rupture{color:#b45309}
 .rent-ligne.rent-ligne-orange{border-left-color:var(--warn)}
 .rent-ligne.rent-ligne-vert{border-left-color:var(--success)}
 .rent-ligne.is-open{border-left-color:var(--accent)}
-.rent-devis-cell{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.rent-devis-chip{display:inline-flex;align-items:center;gap:6px;max-width:190px;
+/* La coche garde sa place meme absente : les pastilles se finissent toutes au
+   meme endroit et les coches se suivent d'une ligne a l'autre. */
+.rent-devis-cell{display:grid;grid-template-columns:minmax(0,1fr) 28px;align-items:center;gap:8px;min-width:0}
+.rent-devis-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;justify-self:start;
   font-family:inherit;font-size:12px;font-weight:600;padding:5px 11px;
   border-radius:999px;border:1px solid var(--border);background:var(--bg);
   color:var(--text2);cursor:pointer;transition:filter .15s,border-color .15s}
 .rent-devis-chip:hover{filter:brightness(.97);border-color:var(--accent)}
 .rent-devis-chip-nom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rent-devis-chip.is-rouge{color:var(--danger);border-color:var(--danger);
-  background:var(--danger-bg)}
+  background:color-mix(in srgb,var(--danger) 10%,var(--card))}
 .rent-devis-chip.is-orange{color:var(--warn);border-color:var(--warn);
-  background:var(--warn-bg)}
+  background:color-mix(in srgb,var(--warn) 10%,var(--card))}
 .rent-devis-chip.is-vert{color:var(--success);border-color:var(--success);
-  background:var(--success-bg)}
+  background:color-mix(in srgb,var(--success) 10%,var(--card))}
 .rent-devis-ok{display:inline-flex;align-items:center;justify-content:center;
   width:28px;height:28px;border-radius:999px;border:1px solid var(--success);
   background:var(--card);color:var(--success);cursor:pointer;flex-shrink:0}
@@ -1353,12 +1362,17 @@ body.light .trc-ruptures-t,body.light .trc-rupture{color:#b45309}
 .rd-cell{font-size:12px;color:var(--text2);min-width:0;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rd-date,.rd-duree{font-variant-numeric:tabular-nums}
+.rd-cell.rd-duree{text-align:right}
+.rd-cell.is-vide{color:var(--muted)}
+.rd-prod{font-size:12px;font-weight:600;color:var(--muted);line-height:1.35;white-space:nowrap}
+.rd-prod.is-termine{color:var(--text2)}
+.rd-prod.is-cours{color:var(--accent)}
+.rd-manque{font-size:11px;font-weight:400;color:var(--muted)}
 .rd-machine{font-weight:600}
 .rent-chevron{display:inline-flex;color:var(--muted);flex-shrink:0;
   transition:transform .15s}
 .rent-chevron.is-open{transform:rotate(180deg);color:var(--accent)}
 
-.rent-etats{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
 .rent-pastille{font-size:10px;font-weight:700;padding:3px 9px;border-radius:999px;
   white-space:nowrap;border:1px solid var(--border);background:var(--card);
   color:var(--muted)}
@@ -1480,15 +1494,19 @@ body.light .trc-ruptures-t,body.light .trc-rupture{color:#b45309}
   .rent-panneau-grille{grid-template-columns:1fr;gap:16px}
 }
 @media(max-width:640px){
-  /* Sous 900 px, sept colonnes ne tiennent pas : la ligne redevient une
-     pile, et l'en-tete de tri disparait avec elles. Le tri reste celui qui
-     etait choisi sur grand ecran. */
-  .rent-dossiers .rent-tete{display:none}
-  .rent-dossiers .rent-ligne{display:flex;flex-wrap:wrap;gap:8px}
-  .rent-dossiers .rd-dossier{flex:1 1 100%}
-  .rent-etats{width:100%;justify-content:flex-start}
   .rent-filtres{width:100%;justify-content:space-between}
   .rent-kpi-val{font-size:20px}
+}
+
+@container (max-width:680px){
+  /* Huit colonnes ne tiennent pas : la ligne redevient une pile, et l'en-tete
+     de tri disparait avec elles. Chaque valeur porte alors son intitule. */
+  .rent-dossiers .rent-tete{display:none}
+  .rent-dossiers .rent-ligne{display:flex;flex-wrap:wrap;gap:6px 14px}
+  .rent-dossiers .rd-dossier{flex:1 1 100%}
+  .rent-dossiers .rent-devis-cell{flex:1 1 60%}
+  .rent-dossiers .rd-cell.is-vide{display:none}
+  .rd-cell[data-lib]:not([data-lib=""])::before{content:attr(data-lib) ' ';color:var(--muted)}
 }
 
 /* Devis ramassés automatiquement : le motif du doute se lit sur la ligne, et
