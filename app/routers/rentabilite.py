@@ -645,7 +645,7 @@ _COLONNES_DEVIS_RAPPROCHEMENT = (
 _SQL_ENTREES_RAPPROCHEMENT = """
     SELECT e.id, e.client, e.description, e.ref_produit, e.reference,
            e.numero_of, e.format_l, e.format_h, e.laize, e.planned_start, e.planned_end,
-           o.matiere AS matiere, o.adhesif_label AS adhesif
+           e.updated_at, o.matiere AS matiere, o.adhesif_label AS adhesif
       FROM planning_entries e
       JOIN machines m ON m.id = e.machine_id
       LEFT JOIN of_imports o ON o.id = e.of_import_id

@@ -13,8 +13,11 @@ le même. Il ne compte qu'ajouté au format et au client.
 DEUX SOURCES, DANS CET ORDRE :
 - la commande ou le marché que porte la référence du dossier, sur l'article du
   dossier (« fort ») ;
-- à défaut (production pour le stock), le dernier prix vendu de l'article avant
-  la production (« faible ») : il départage deux devis, il n'en valide aucun.
+- à défaut, un prix « faible », qui départage deux devis sans en valider aucun à
+  lui seul : le prix FACTURÉ, celui-là même que lit « Devis à revoir »
+  (`rentabilite_prix.lire_prix_vendu`), sinon la dernière commande de l'article.
+  Sans lui, Stock 1153/0027 et 0030 recevaient un devis à 5,29 € quand
+  l'article est facturé 6,29 (29/12/2026).
 
 Une ligne vendue À LA BOBINE se ramène au mille quand sa désignation donne le
 nombre d'étiquettes (« B250/Etiquette … », 0,899 € → 3,596 € le mille). Sur 17
@@ -33,6 +36,7 @@ Lecture seule, et jamais bloquant : sans miroir RVGI, tout rend « rien ».
 from __future__ import annotations
 
 import re
+from datetime import date
 
 # Unité de vente « au mille » dans RVGI (table fic_uv).
 UNITE_MILLE = "11"
@@ -214,6 +218,63 @@ def prix_des_dossiers(entrees: list[dict], tarifs: list[dict]) -> dict[int, dict
     return out
 
 
+def _factures(erp) -> list[dict]:
+    """Le prix au mille de chaque article, facture par facture et commande par commande."""
+    try:
+        rows = erp.execute(
+            """SELECT l.numero, l.livno, l.code1, l.code2, substr(e.amjf,1,10) AS jour,
+                      SUM(l.htn) AS ht, SUM(l.qte) AS qte
+                 FROM vte_ligne l JOIN vte_entete e ON e.numero = l.numero AND e.corbeille = 0
+                WHERE l.corbeille = 0 AND TRIM(l.cuv) = ? AND l.htn > 0 AND l.qte > 0
+                GROUP BY l.numero, l.livno, l.code1, l.code2""", (UNITE_MILLE,)).fetchall()
+    except Exception:
+        return []
+    return [{"facture": int(r["numero"]), "commande": str(r["livno"] or "").strip(), "article": art,
+             "jour": str(r["jour"] or ""), "ht": float(r["ht"]), "qte": float(r["qte"])}
+            for r in rows if (art := _article_rvgi(r["code1"], r["code2"]))]
+
+
+def prix_factures(entrees: list[dict], factures: list[dict]) -> dict[int, dict]:
+    """Le prix facturé de chaque dossier : sa commande d'abord ; pour une production
+    de stock, la facture de l'article la plus proche, avant ou après."""
+    from app.services.rentabilite_reel import PRIX_STOCK_JOURS_MAX, racines_commande
+    par_article: dict[tuple, list[dict]] = {}
+    par_commande: dict[str, list[dict]] = {}
+    for f in factures:
+        par_article.setdefault(f["article"], []).append(f)
+        par_commande.setdefault(f["commande"], []).append(f)
+    out: dict[int, dict] = {}
+    for e in entrees:
+        art = article(e.get("ref_produit"))
+        connues = par_article.get(art) or []
+        ref, num = e.get("reference"), e.get("numero_of")
+        racines = racines_commande({"numero_of": num, "reference": ref}, [], plages=True)
+        if racines:
+            retenues, dit = [f for r in racines for f in par_commande.get(r, [])
+                             if not art or f["article"] == art], "facturé sur la commande"
+            if len({f["article"] for f in retenues}) > 1:
+                continue                    # dossier sans article : on ne sait pas lequel
+        elif not connues or marches(num, ref):
+            continue
+        else:
+            try:
+                jour = date.fromisoformat(str(e.get("planned_end") or e.get("updated_at") or "")[:10])
+                ecarts = [(abs((date.fromisoformat(f["jour"]) - jour).days), -f["facture"]) for f in connues]
+            except ValueError:
+                continue
+            proche = min(ecarts)
+            if proche[0] > PRIX_STOCK_JOURS_MAX:
+                continue
+            retenues, dit = [f for f in connues if f["facture"] == -proche[1]], "facturé pour le même article"
+        qte = sum(f["qte"] for f in retenues)
+        if qte > 0:
+            out[int(e["id"])] = {
+                "prix": [round(sum(f["ht"] for f in retenues) / qte * 1000.0, 2)], "fort": False, "facture": True, "bobine": {},
+                "source": "facture %s" % retenues[-1]["facture"], "dit": dit,
+                "jour": max(f["jour"] for f in retenues)}
+    return out
+
+
 def commande_du_dossier(entree: dict) -> dict:
     """Ce que RVGI sait d'un dossier dont l'OF n'est pas encore lié.
 
@@ -242,12 +303,14 @@ def commande_du_dossier(entree: dict) -> dict:
 
 
 def charger(entrees: list[dict]) -> dict[int, dict]:
-    """`prix_des_dossiers` sur le miroir RVGI ; vide s'il est absent."""
+    """Le prix vendu de chaque dossier, lu dans le miroir RVGI ; vide s'il est absent."""
     try:
         from app.services import erp_mirror
         if not erp_mirror.miroir_present():
             return {}
         with erp_mirror.get_erp_db() as erp:
-            return prix_des_dossiers(entrees, _tarifs(erp))
+            vendus = prix_des_dossiers(entrees, _tarifs(erp))
+            sans = [e for e in entrees if not (vendus.get(int(e["id"])) or {}).get("fort")]
+            return {**vendus, **prix_factures(sans, _factures(erp))}
     except Exception:
         return {}

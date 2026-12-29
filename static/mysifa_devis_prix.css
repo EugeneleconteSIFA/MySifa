@@ -1,0 +1,21 @@
+/* Alerte « ce devis n'est pas au prix vendu » (mysifa_devis_prix.js).
+   Partagée par MyProd et le Planning : variables communes aux deux pages. */
+.dpx-voile { position: fixed; inset: 0; z-index: 9600; display: flex; align-items: center; justify-content: center;
+  padding: 18px; box-sizing: border-box; background: rgba(0, 0, 0, .5); }
+.dpx-boite { width: 100%; max-width: 520px; max-height: calc(100dvh - 36px); overflow: auto; box-sizing: border-box;
+  padding: 18px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 14px; }
+.dpx-titre { font-size: 16px; font-weight: 700; }
+.dpx-texte { margin: 6px 0 14px; font-size: 13px; line-height: 1.45; }
+.dpx-carte { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 10px; }
+.dpx-carte.is-choisi { border-left-color: var(--danger); }
+.dpx-carte.is-bon { border-left-color: var(--success); }
+.dpx-tete { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.dpx-tete b { white-space: nowrap; }
+.dpx-nom { margin-top: 4px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; color: var(--text2); }
+.dpx-pied { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dpx-btn { min-height: 36px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  color: var(--text); background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+.dpx-btn.is-plein { color: var(--card); background: var(--accent); border-color: var(--accent); }
+.dpx-btn:hover { border-color: var(--accent); }
+.dpx-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { .dpx-btn { flex: 1 1 100%; min-height: 44px; } }

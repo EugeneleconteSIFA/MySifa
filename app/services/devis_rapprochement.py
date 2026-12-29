@@ -398,6 +398,14 @@ def _score_prix(devis: dict, entree: dict) -> tuple[float, str, bool | None]:
                 else "prix %s identique au %s" % (_dit_prix(vendu, egal), vendu["source"]), True
         v, proche = min(((v, c) for v in vendu["prix"] for c in chiffres), key=lambda t: abs(t[0] - t[1]))
         return 0.0, "prix différent : %s vendu, %s au devis" % (_dit_prix(vendu, v), _eur(proche)), False
+    if vendu.get("facture"):
+        # Ce que le client a payé : aussi parlant que la commande pour choisir,
+        # mais jamais « égal », donc jamais suffisant pour valider seul.
+        if egal is not None:
+            return POIDS_PRIX, "prix %s %s" % (_eur(egal), vendu["dit"]), None
+        proche = min(chiffres, key=lambda c: abs(c - vendu["prix"][0]))
+        return 0.0, "prix différent : %s %s, %s au devis" % (
+            _eur(vendu["prix"][0]), vendu["dit"], _eur(proche)), False
     if egal is not None:
         return POIDS_PRIX_ARTICLE, "prix %s du dernier achat de l'article" % _dit_prix(vendu, egal), None
     return 0.0, "", None
@@ -750,6 +758,10 @@ def meilleur_devis(devis_rows, entree: dict, voc: dict | None = None,
     lignes = [d for d in devis_rows if int(d.get("id")) not in exclus]
     classes = [c for c in classer_pour_entree(lignes, entree, limite=50, voc=voc)
                if not c["contradiction"] or (c.get("prix_egal") and c.get("client_ok"))]
+    # Un devis de ce client est au prix facturé : les autres, à un autre prix,
+    # ne sont pas le bon, même avec une laize ou une date plus proches.
+    if (entree.get("prix_vendu") or {}).get("facture"):
+        classes = [c for c in classes if c["prix_retrouve"] and c["client_ok"]] or classes
     # Papier ou colle contraires, mais client et prix de la commande : l'OF ou
     # le nom du fichier se trompe. À confirmer par quelqu'un, jamais validé.
     avec = _choisir(classes, lignes, entree)
